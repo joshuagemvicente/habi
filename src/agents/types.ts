@@ -1,6 +1,5 @@
 // Coding agents ("harnesses") that likha runs: Codex, Claude Code, Antigravity, opencode, …
 // Phase 1 uses a fake agent; real ones are added here in Phase 2 (see docs/PLAN.md).
-// TODO: [phase 1, step 2] AgentEvent and the Agent interface (spec section 8).
 
 export type AgentId = "mock" | "gemini" | "agy" | "claude" | "codex" | "opencode" | "omp" | "pi";
 
@@ -40,3 +39,49 @@ export const permissionModes: { id: PermissionMode; label: string; short: string
 
 export type ApprovalOption = { id: string; label: string; kind: "allow" | "reject" };
 export type ApprovalRequest = { id: string; toolCallId: string; title: string; options: ApprovalOption[] };
+
+/** One step of the agent's plan (ACP's "plan" update). */
+export type PlanEntry = { text: string; status: "pending" | "running" | "done" };
+
+/** A command the agent offers; the composer suggests it after "/" and sends the text as typed. */
+export type SlashCommand = { name: string; description: string; hint?: string };
+
+export type AgentEvent =
+  | { type: "text"; delta: string }
+  | { type: "thought"; delta: string } // the agent's thinking, shown folded
+  | { type: "image"; image: AgentImage }
+  | { type: "tool-call"; call: ToolCall } // sent again with the same call.id when its status changes
+  | { type: "plan"; entries: PlanEntry[] } // the whole plan, sent again when a step changes
+  | { type: "approval-request"; request: ApprovalRequest }
+  // NOTE: on "done" and "error" the UI marks tool calls still pending or running as failed, so no spinner outlives the turn.
+  | { type: "done"; reason: "end" | "cancelled" }
+  | { type: "error"; message: string; kind: "usage-limit" | "auth" | "other" }; // ends the turn; no "done" follows
+
+export type PromptRequest = {
+  threadId: string;
+  cwd: string;
+  text: string;
+  permission: PermissionMode;
+  plan: boolean; // plan mode: the agent proposes a plan and changes no files
+};
+
+export interface Agent {
+  readonly id: AgentId;
+  readonly label: string;
+  /** The permission modes this agent enforces itself. The UI offers only these; likha never fakes one by answering approvals. */
+  readonly permissions: PermissionMode[];
+  /** Whether the agent has a plan mode. The UI hides the plan toggle otherwise. */
+  readonly planMode: boolean;
+  readonly commands: SlashCommand[];
+  /** Runs one turn. Emits events, the last one is "done" or "error", then the promise resolves. Never rejects. */
+  prompt(request: PromptRequest, emit: (event: AgentEvent) => void): Promise<void>;
+  /** Answers the pending approval request of a thread. Ignored if requestId is not the pending one. */
+  respond(threadId: string, requestId: string, optionId: string): void;
+  /**
+   * Stops the running turn of a thread; the turn then emits { type: "done", reason: "cancelled" }.
+   * Safe at any time, also before the agent has registered the prompt (an early ACP cancel can strand a session).
+   */
+  cancel(threadId: string): void;
+  /** Stops everything, without further events. Called once from quit(). */
+  dispose(): void | Promise<void>;
+}

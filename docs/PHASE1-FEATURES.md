@@ -92,15 +92,15 @@ The step column shows the build step in section 11 of the specification.
 | F-27 | The transcript shows errors on a line that starts with "Error:". | 7 | Done |
 | F-52 | Your prompts have a bar on the left. The agent's thinking, its tool calls and their output fold and unfold with `[`, `]` and Enter, or a click. Images show in the transcript. See `docs/DESIGN-transcript.md`. | 7 | Done (look; live data in steps 2–3) |
 | F-53 | Each thread has a permission mode: Supervised (ask before commands and file changes), Auto-accept edits (auto-approve edits, ask before other actions), Auto (supported providers approve routine actions; others still ask), Full access (no prompts). The status bar shows it; Ctrl+P or a click changes it. | 1 | Done (look; passed to agents in Phase 2) |
-| F-28 | likha collects streamed text and updates the screen not more than one time in 30 ms. | 2 | To do |
+| F-28 | likha collects streamed text and updates the screen not more than one time in 30 ms. | 2 | Done (agent side; live in step 3) |
 
 ### 3.6 Mock agent
 
 | ID | Feature | Step | Status |
 |---|---|---|---|
-| F-29 | The mock agent uses the same `Agent` interface as the real agents in Phase 2. | 2 | To do |
-| F-30 | A prompt with the word `edit` gives tool calls and an approval request. | 2 | To do |
-| F-31 | A prompt with the word `fail` gives an error. Other prompts give a markdown reply. | 2 | To do |
+| F-29 | The mock agent uses the same `Agent` interface as the real agents in Phase 2. | 2 | Done (agent side; live in step 3) |
+| F-30 | A prompt with the word `edit` gives tool calls and an approval request. | 2 | Done (agent side; live in step 3) |
+| F-31 | A prompt with the word `fail` gives an error. Other prompts give a markdown reply. | 2 | Done (agent side; live in step 3) |
 | F-32 | The events and approval options of the mock agent are the same as those of Claude Code. | 2 | To do |
 
 ### 3.7 Approvals and cancel

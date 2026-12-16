@@ -607,27 +607,49 @@ export type AgentImage = { name: string; source: string | Uint8Array; width?: nu
 export type ApprovalOption = { id: string; label: string; kind: "allow" | "reject" };
 export type ApprovalRequest = { id: string; toolCallId: string; title: string; options: ApprovalOption[] };
 
+/** One step of the agent's plan (ACP's "plan" update). */
+export type PlanEntry = { text: string; status: "pending" | "running" | "done" };
+
+/** A command the agent offers; the composer suggests it after "/" and sends the text as typed. */
+export type SlashCommand = { name: string; description: string; hint?: string };
+
 export type AgentEvent =
   | { type: "text"; delta: string }
-  | { type: "thought"; delta: string }                  // the agent's thinking, shown folded
+  | { type: "thought"; delta: string } // the agent's thinking, shown folded
   | { type: "image"; image: AgentImage }
-  | { type: "tool-call"; call: ToolCall }               // sent again with the same call.id when its status changes
+  | { type: "tool-call"; call: ToolCall } // sent again with the same call.id when its status changes
+  | { type: "plan"; entries: PlanEntry[] } // the whole plan, sent again when a step changes
   | { type: "approval-request"; request: ApprovalRequest }
+  // NOTE: on "done" and "error" the UI marks tool calls still pending or running as failed, so no spinner outlives the turn.
   | { type: "done"; reason: "end" | "cancelled" }
-  | { type: "error"; message: string };                 // ends the turn; no "done" follows
+  | { type: "error"; message: string; kind: "usage-limit" | "auth" | "other" }; // ends the turn; no "done" follows
 
-export type PromptRequest = { threadId: string; cwd: string; text: string };
+export type PromptRequest = {
+  threadId: string;
+  cwd: string;
+  text: string;
+  permission: PermissionMode;
+  plan: boolean; // plan mode: the agent proposes a plan and changes no files
+};
 
 export interface Agent {
   readonly id: AgentId;
   readonly label: string;
+  /** The permission modes this agent enforces itself. The UI offers only these; likha never fakes one by answering approvals. */
+  readonly permissions: PermissionMode[];
+  /** Whether the agent has a plan mode. The UI hides the plan toggle otherwise. */
+  readonly planMode: boolean;
+  readonly commands: SlashCommand[];
   /** Runs one turn. Emits events, the last one is "done" or "error", then the promise resolves. Never rejects. */
   prompt(request: PromptRequest, emit: (event: AgentEvent) => void): Promise<void>;
-  /** Answers the pending approval request of a thread. */
+  /** Answers the pending approval request of a thread. Ignored if requestId is not the pending one. */
   respond(threadId: string, requestId: string, optionId: string): void;
-  /** Stops the running turn of a thread. The turn then emits { type: "done", reason: "cancelled" }. */
+  /**
+   * Stops the running turn of a thread; the turn then emits { type: "done", reason: "cancelled" }.
+   * Safe at any time, also before the agent has registered the prompt (an early ACP cancel can strand a session).
+   */
   cancel(threadId: string): void;
-  /** Stops everything. Called once from quit(). */
+  /** Stops everything, without further events. Called once from quit(). */
   dispose(): void | Promise<void>;
 }
 ```
@@ -668,7 +690,19 @@ so manual runs and tests are repeatable:
 | `demo` | Every block type of `docs/DESIGN-transcript.md` in one turn, including 5 tool calls in a row (one live tool-run row). For manual checks. |
 | anything else | A thought, then a markdown reply word by word (a heading, a list, a fenced code block), then done. |
 
-`cancel` clears the thread's timers and emits `done` with reason `cancelled`. `dispose` clears all timers.
+The mock also follows the request: with `permission` other than `supervised` the `edit` script applies
+the edit without an approval request, and with `plan: true` it sends a `plan` event and no edit. It
+enforces all four permission modes, has a plan mode, and offers two slash commands (`/compact`,
+`/review`). A second prompt in a thread whose turn is still running gets an `error` event.
+
+Lessons from T3 Code (`docs/internals/03_providers.md` in its repo) behind this interface: permission
+mode and plan mode are separate settings; an agent lists only the modes it enforces, and likha never
+fakes one by answering approvals; the UI hides plan mode when `planMode` is false; errors carry a
+`kind` so a usage limit is not shown as a crash; cancel must be safe before the agent has the prompt;
+every end of a turn settles open tool calls.
+
+`cancel` clears the thread's timers and emits `done` with reason `cancelled`. `dispose` clears all timers
+and resolves running turns without further events.
 
 ## 9. Theme and accessibility
 
@@ -778,7 +812,7 @@ time, and one feature at a time inside a step.
    light themes, size guard. Done before this spec was aligned.
 1. **State.** Extend `state/types.ts` and `state/seed.ts` to section 7; add `state/reducer.ts`
    with its tests. The app is untouched.
-2. **Agents.** Extend `agents/types.ts` to section 8; add `buffer.ts` and `mock.ts` with their
+2. ✓ **Agents.** Extend `agents/types.ts` to section 8; add `buffer.ts` and `mock.ts` with their
    tests. No UI change.
 3. **Wire up.** Add `state/store.tsx`. `app.tsx` keeps the layout but reads state from the
    provider and sends through the mock agent; remove the inline fake agent (`HACK:` in `app.tsx`).
