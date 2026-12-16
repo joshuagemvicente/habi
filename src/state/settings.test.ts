@@ -57,3 +57,16 @@ describe("changed", () => {
     expect(changed(defaultSettings, perm, -1).defaultPermission).toBe("full");
   });
 });
+
+describe("Providers preview", () => {
+  test("lists Claude Code, Codex and OpenCode as read-only rows", () => {
+    const rows = settingDefs.filter((d) => d.section === "Providers");
+    expect(rows.every((d) => d.kind === "info")).toBe(true);
+    expect(rows.map((d) => d.title)).toEqual(["Mock", "Claude Code", "Codex", "OpenCode", "Default agent"]);
+  });
+
+  test("a preview row never changes the settings, and the file cannot set it", () => {
+    expect(changed(defaultSettings, def("provider-claude"))).toBe(defaultSettings);
+    expect(parseSettings({ "provider-claude": true, "provider-default": "codex" })).toEqual(defaultSettings);
+  });
+});

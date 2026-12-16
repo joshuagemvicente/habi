@@ -91,7 +91,7 @@ screens/MainScreen.tsx  ✓ sidebar + transcript + composer or approval bar
 screens/NewThreadScreen.tsx pick a project, or open a folder by path
 screens/DiffScreen.tsx    full-screen diff of one tool call
 screens/HelpScreen.tsx    full keymap of the current key mode
-screens/SettingsScreen.tsx ✓ sections on the left, options on the right (General, Threads; key mode later)
+screens/SettingsScreen.tsx ✓ sections on the left, options on the right (General, Providers preview, Threads; key mode later)
 screens/GroupNameScreen.tsx name a new group or rename one
 screens/MoveThreadScreen.tsx pick the group a thread moves to
 ```
@@ -223,7 +223,7 @@ export type Route =
   that has a diff in the active thread.
 - `help`: every row of `keys.ts` for the current key mode, grouped by scope, in a scrollbox.
 - `settings` ✓ (after T3 Code's settings screen): a `Settings` pane on the left lists the sections
-  under headers (General; Agents › Threads), with `/ search` at the top. The right pane, titled
+  under headers (General; Agents › Providers, Threads), with `/ search` at the top. The right pane, titled
   `Settings / <section>`, shows each group as a heading and a rounded box of rows: the title, the
   description dimmed, and on the right a switch (`●━━ on` / `━━○ off`) or a choice (`‹ value ›`).
   Every row comes from `settingDefs` in `state/settings.ts`, so a new setting is one entry.
@@ -231,7 +231,10 @@ export type Route =
   ← → change a choice; `/` searches all sections; Shift+R twice restores the defaults (the first
   press asks); Esc or F2 closes. A click on a section opens it, a click on a row changes it. Every
   change works at once and is saved to the settings file. Only settings likha applies are listed:
-  approval alerts, turn end alerts, and the permission mode and plan mode of a new thread. TODO:
+  approval alerts, turn end alerts, and the permission mode and plan mode of a new thread.
+  Providers is a read-only preview (`kind: "info"` rows, from `agents/catalog.ts`): Mock, Claude
+  Code, Codex and OpenCode with how each connects and its phase, and a "Default agent" row. Preview
+  rows never change and are never saved; Phase 2 and 4 make them real. TODO:
   [phase 1] key mode (Standard / Vim) joins with step 5.
 - `group-name`: one `input` (verified element), prefilled when renaming. Enter saves; an empty or
   whitespace-only name is ignored. Esc goes back without saving.

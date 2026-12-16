@@ -478,7 +478,9 @@ test("settings: the default permission mode applies to a new thread; Esc closes 
   await renderOnce();
   mockInput.pressKey("F2");
   await renderOnce();
-  mockInput.pressArrow("down"); // General → Threads
+  mockInput.pressArrow("down"); // General → Providers
+  await renderOnce();
+  mockInput.pressArrow("down"); // Providers → Threads
   await renderOnce();
   expect(captureCharFrame()).toContain("Settings / Threads");
   mockInput.pressEnter(); // into the options; the first is Permission mode
@@ -566,5 +568,32 @@ test("settings: fast changes are saved in order, so the file has the last value"
   await Bun.sleep(100);
   expect(captureCharFrame()).toContain("━━○ off");
   expect(await Bun.file(path).json()).toMatchObject({ notifyApprovals: false });
+  renderer.destroy();
+});
+
+test("settings: Providers previews the agents; its rows do not change or save anything", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "likha-settings-")), "settings.json");
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App settingsPath={path} />, { width: 120, height: 40 });
+  await renderOnce();
+  mockInput.pressKey("F2");
+  await renderOnce();
+  mockInput.pressArrow("down"); // General → Providers
+  await renderOnce();
+  const frame = captureCharFrame();
+  expect(frame).toContain("Settings / Providers");
+  for (const text of ["Claude Code", "Codex", "OpenCode", "● active", "Phase 2", "Phase 4", "Default agent", "‹ Mock ›"])
+    expect(frame).toContain(text);
+
+  mockInput.pressEnter(); // into the rows
+  await renderOnce();
+  mockInput.pressKey(" ");
+  await renderOnce();
+  mockInput.pressArrow("right");
+  await Bun.sleep(50);
+  await renderOnce();
+  const after = captureCharFrame();
+  expect(after).toContain("● active");
+  expect(after).toContain("‹ Mock ›");
+  expect(await Bun.file(path).exists()).toBe(false); // nothing was saved
   renderer.destroy();
 });

@@ -1,6 +1,7 @@
 // User settings: their shapes, the list the settings screen draws from, and the file (spec F-45).
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { agentCatalog } from "../agents/catalog";
 import { permissionModes, type PermissionMode } from "../agents/types";
 
 export type Settings = {
@@ -24,12 +25,13 @@ export type SettingDef = Base &
   (
     | { key: { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]; kind: "switch" }
     | { key: "defaultPermission"; kind: "choice"; options: { value: PermissionMode; label: string }[] }
+    | { key: string; kind: "info"; value: string } // read-only preview row: not saved, never changes
   );
 
 /** Sidebar of the settings screen: headers (null section) and sections, in order. */
 export const settingsSections: { header: string | null; sections: string[] }[] = [
   { header: null, sections: ["General"] },
-  { header: "Agents", sections: ["Threads"] },
+  { header: "Agents", sections: ["Providers","Threads"] },
 ];
 
 // WARN: the alerts use the terminal's notification (OSC 9/777); terminals without it ignore them silently.
@@ -49,6 +51,25 @@ export const settingDefs: SettingDef[] = [
     kind: "switch",
     title: "Turn end alerts",
     description: "Alert when a thread you are not looking at finishes or fails.",
+  },
+  // Preview only (Phase 2 and 4): the planned agents and the default-agent choice, read-only.
+  ...agentCatalog.map((a): SettingDef => ({
+    section: "Providers",
+    group: "Agents",
+    key: `provider-${a.id}`,
+    kind: "info",
+    title: a.label,
+    description: a.how,
+    value: a.phase === 1 ? "● active" : `Phase ${a.phase}`,
+  })),
+  {
+    section: "Providers",
+    group: "Selection",
+    key: "provider-default",
+    kind: "info",
+    title: "Default agent",
+    description: `The agent a new thread starts with: ${agentCatalog.map((a) => a.label).join(", ")}. Preview: only Mock works now.`,
+    value: "‹ Mock ›",
   },
   {
     section: "Threads",
@@ -71,6 +92,7 @@ export const settingDefs: SettingDef[] = [
 
 /** The new settings after one change of a setting: a switch flips, a choice moves by dir and wraps. */
 export function changed(settings: Settings, def: SettingDef, dir: 1 | -1 = 1): Settings {
+  if (def.kind === "info") return settings; // the same object: callers skip the save
   if (def.kind === "switch") return { ...settings, [def.key]: !settings[def.key] };
   const at = def.options.findIndex((o) => o.value === settings[def.key]);
   const n = def.options.length;

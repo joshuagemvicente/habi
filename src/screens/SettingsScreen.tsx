@@ -40,6 +40,9 @@ export function SettingsScreen(props: { settings: Settings; onChange: (settings:
 
   useEffect(() => scroll.current?.scrollChildIntoView(`setting-${row}`), [row]);
 
+  // A preview row gives back the same object: nothing changes, nothing is saved.
+  const apply = (next: Settings) => next !== settings && onChange(next);
+
   // Restore asks first: the first R (or click) arms it, the second restores, any other key disarms it.
   const restore = () => {
     if (!confirmRestore) return setConfirmRestore(true);
@@ -71,8 +74,8 @@ export function SettingsScreen(props: { settings: Settings; onChange: (settings:
     if (step) return setCursor(Math.min(defs.length - 1, Math.max(0, row + step)));
     const def = defs[row];
     if (!def) return;
-    if (key.name === "space" || key.name === "return") return onChange(changed(settings, def));
-    if (def.kind === "choice" && (key.name === "left" || key.name === "right")) onChange(changed(settings, def, key.name === "left" ? -1 : 1));
+    if (key.name === "space" || key.name === "return") return apply(changed(settings, def));
+    if (def.kind === "choice" && (key.name === "left" || key.name === "right")) apply(changed(settings, def, key.name === "left" ? -1 : 1));
     else if (key.name === "left" || key.name === "h") setPane("sections");
   });
 
@@ -141,7 +144,7 @@ export function SettingsScreen(props: { settings: Settings; onChange: (settings:
                         paddingLeft={1}
                         paddingRight={1}
                         backgroundColor={on ? (pane === "options" ? theme.bg.overlay : theme.bg.surface) : undefined}
-                        onClick={() => (setCursor(i), setPane("options"), onChange(changed(settings, def)))}
+                        onClick={() => (setCursor(i), setPane("options"), apply(changed(settings, def)))}
                       >
                         <box flexDirection="column" flexGrow={1} flexShrink={1}>
                           <text fg={on ? theme.text.accent : undefined}>{def.title}</text>
@@ -168,6 +171,7 @@ export function SettingsScreen(props: { settings: Settings; onChange: (settings:
 function Control(props: { def: SettingDef; settings: Settings }) {
   const theme = useTheme();
   const { def, settings } = props;
+  if (def.kind === "info") return <text flexShrink={0} attributes={DIM}>{def.value}</text>;
   if (def.kind === "switch") {
     const value = settings[def.key];
     return value ? (
