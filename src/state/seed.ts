@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import type { ApprovalRequest, ToolCall } from "../agents/types";
-import type { Message, Project, Thread } from "./types";
+import type { Group, Message, Project, Thread } from "./types";
 
 // Sample data shown on start, until threads are saved (Phase 5). The threads cover every transcript
 // block and every thread status, so the finished look shows without an agent (DESIGN-transcript.md).
@@ -95,10 +95,17 @@ const approval: ApprovalRequest = {
 
 const base = { agentId: "mock", projectId: "p1", approval: null, unread: false, turnStartedAt: null, permission: "supervised", plan: false } as const;
 
+/** Two groups and one ungrouped thread (spec step 6). */
+export const seedGroups: Group[] = [
+  { id: "g1", name: "ui", collapsed: false },
+  { id: "g2", name: "auth", collapsed: false },
+];
+
 export const seedThreads: Thread[] = [
   {
     ...base,
     id: "t1",
+    groupId: "g1",
     title: "design demo",
     status: "idle",
     messages: [
@@ -126,6 +133,7 @@ export const seedThreads: Thread[] = [
   {
     ...base,
     id: "t2",
+    groupId: "g1",
     title: "add dark mode",
     status: "waiting",
     approval,
@@ -143,6 +151,7 @@ export const seedThreads: Thread[] = [
   {
     ...base,
     id: "t3",
+    groupId: "g2",
     title: "fix login bug",
     status: "running",
     unread: true,
@@ -157,6 +166,7 @@ export const seedThreads: Thread[] = [
   {
     ...base,
     id: "t4",
+    groupId: null,
     title: "bump deps",
     status: "error",
     messages: [

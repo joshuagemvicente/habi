@@ -502,6 +502,7 @@ export type Thread = {
 export type AppState = {
   projects: Project[]; threads: Thread[]; activeThreadId: string | null;
   groups: Group[];          // array order = sidebar order; Ungrouped is implicit and always last
+  ungroupedCollapsed: boolean; // Ungrouped has no Group entry, so its fold state lives here
   sidebarCursor: SidebarCursor;
   sidebarFilter: string | null; // null = closed (E-05)
   settings: Settings;
@@ -518,12 +519,13 @@ export type Action =
   | { type: "plan-toggle"; threadId: string }               // the store sends it only for an agent with planMode
   | { type: "permission-cycle"; threadId: string } // TODO: [phase 1] replaces cyclePermission in app.tsx (step 1)
   | { type: "project-add"; project: Project }               // a folder opened on the new-thread screen
-  | { type: "thread-create"; id: string; projectId: string; agentId: AgentId; groupId: string | null } // id made by the caller, the reducer stays pure
-  | { type: "sidebar-move"; dir: 1 | -1 }                  // cursor over visible rows; a thread row becomes active
+  | { type: "thread-create"; id: string; projectId: string; agentId: AgentId } // id made by the caller, the reducer stays pure; the group comes from the cursor
+  | { type: "sidebar-move"; dir: number }                  // cursor over visible rows, clamped (Home/End pass ±rows); a thread row becomes active
+  | { type: "sidebar-cursor"; cursor: SidebarCursor }      // ← on a thread moves the cursor to its group header
   | { type: "group-create"; id: string; name: string }
   | { type: "group-rename"; groupId: string; name: string }
   | { type: "group-delete"; groupId: string }              // its threads get groupId null, none are deleted
-  | { type: "group-toggle"; groupId: string | null; collapsed?: boolean } // omit collapsed to flip
+  | { type: "group-toggle"; groupId: string | null; collapsed?: boolean } // omit collapsed to flip; the cursor goes to the header
   | { type: "thread-move"; threadId: string; groupId: string | null }
   | { type: "draft"; threadId: string; text: string }
   | { type: "user-message"; threadId: string; text: string; at: number } // also sets status "running", the title and turnStartedAt
@@ -566,17 +568,23 @@ Group rules:
 - Collapsing a group that holds the cursor's thread moves the cursor to the group header.
 - Ungrouped is a header like the others: it collapses, but cannot be renamed, deleted or reordered.
   It is shown even when empty, so there is always somewhere to move a thread to.
+- `thread-select` and `sidebar-move` onto a thread put the cursor on that thread; `group-create`
+  puts it on the new header.
+- `thread-move` and `thread-create` open the target group, so the thread just put there is visible.
+- A cursor on a thread hidden in a collapsed group counts as being on that group's header.
 
 ```ts#src/state/sidebar.ts
 import type { AppState, Group, Thread } from "./types";
 
 export type SidebarRow =
-  | { kind: "group"; group: Group | null; count: number; running: number; waiting: number } // null = Ungrouped
+  | { kind: "group"; group: Group | null; count: number; running: number; waiting: number; collapsed: boolean } // null = Ungrouped
   | { kind: "thread"; thread: Thread };
 
-/** Groups in order, then Ungrouped; a collapsed group yields only its header row; the filter hides
- * threads whose title does not match and groups left empty by it. No React. */
+/** Groups in order, then Ungrouped; a collapsed group yields only its header row. No React.
+ * TODO: [phase 1] the filter (E-05) hides threads whose title does not match and groups left empty by it. */
 export function sidebarRows(state: AppState): SidebarRow[];
+export function cursorIndex(rows: SidebarRow[], cursor: SidebarCursor, threads: Thread[]): number;
+export function cursorGroup(state: AppState): string | null; // the group a new thread joins
 ```
 
 Where state lives: one `useReducer` in `AppProvider`, exposed through two React contexts (state, and

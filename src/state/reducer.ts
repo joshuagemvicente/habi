@@ -1,5 +1,6 @@
 // Every state change of the app, as one pure function: no React, no timers, no agent (spec section 7).
 import { permissionModes, type AgentEvent } from "../agents/types";
+import { cursorGroup, cursorIndex, rowCursor, sidebarRows } from "./sidebar";
 import type { Action, AppState, FocusPane, Message, Thread } from "./types";
 
 const focusOrder: FocusPane[] = ["prompt", "sidebar", "transcript"];
@@ -15,7 +16,47 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, focus: focusOrder[(focusOrder.indexOf(state.focus) + action.dir + n) % n]! };
     }
     case "thread-select":
-      return { ...update(state, action.threadId, (t) => ({ ...t, unread: false })), activeThreadId: action.threadId };
+      return select(state, action.threadId);
+    case "sidebar-move": {
+      const rows = sidebarRows(state);
+      const at = cursorIndex(rows, state.sidebarCursor, state.threads);
+      const row = rows[Math.min(rows.length - 1, Math.max(0, at + action.dir))];
+      if (!row) return state;
+      return row.kind === "thread" ? select(state, row.thread.id) : { ...state, sidebarCursor: rowCursor(row) };
+    }
+    case "sidebar-cursor":
+      return { ...state, sidebarCursor: action.cursor };
+    case "group-create": {
+      const name = action.name.trim();
+      if (!name) return state;
+      const group = { id: action.id, name, collapsed: false };
+      return { ...state, groups: [...state.groups, group], sidebarCursor: { kind: "group", groupId: group.id } };
+    }
+    case "group-rename": {
+      const name = action.name.trim();
+      if (!name) return state;
+      return { ...state, groups: state.groups.map((g) => (g.id === action.groupId ? { ...g, name } : g)) };
+    }
+    case "group-delete": {
+      const onIt = state.sidebarCursor.kind === "group" && state.sidebarCursor.groupId === action.groupId;
+      return {
+        ...state,
+        groups: state.groups.filter((g) => g.id !== action.groupId),
+        threads: state.threads.map((t) => (t.groupId === action.groupId ? { ...t, groupId: null } : t)),
+        sidebarCursor: onIt ? { kind: "group", groupId: null } : state.sidebarCursor,
+      };
+    }
+    case "group-toggle": {
+      const cursor = { kind: "group", groupId: action.groupId } as const;
+      if (action.groupId === null)
+        return { ...state, ungroupedCollapsed: action.collapsed ?? !state.ungroupedCollapsed, sidebarCursor: cursor };
+      const groups = state.groups.map((g) => (g.id === action.groupId ? { ...g, collapsed: action.collapsed ?? !g.collapsed } : g));
+      return { ...state, groups, sidebarCursor: cursor };
+    }
+    case "thread-move": {
+      const moved = update(state, action.threadId, (t) => ({ ...t, groupId: action.groupId }));
+      return expand(moved, action.groupId);
+    }
     case "project-add":
       return { ...state, projects: [...state.projects, action.project] };
     case "thread-create": {
@@ -31,8 +72,10 @@ export function reducer(state: AppState, action: Action): AppState {
         turnStartedAt: null,
         permission: state.settings.defaultPermission,
         plan: state.settings.defaultPlan,
+        groupId: cursorGroup(state),
       };
-      return { ...state, threads: [...state.threads, thread], activeThreadId: thread.id, focus: "prompt", route: { name: "main" } };
+      const next: AppState = { ...state, threads: [...state.threads, thread], focus: "prompt", route: { name: "main" } };
+      return select(expand(next, thread.groupId), thread.id);
     }
     case "permission-cycle":
       return update(state, action.threadId, (t) => {
@@ -63,6 +106,18 @@ export function reducer(state: AppState, action: Action): AppState {
       return update(next, action.threadId, (t) => ({ ...t, unread: true }));
     }
   }
+}
+
+/** Makes a thread active, puts the sidebar cursor on it and clears its unread mark. */
+function select(state: AppState, threadId: string): AppState {
+  const next = update(state, threadId, (t) => ({ ...t, unread: false }));
+  return { ...next, activeThreadId: threadId, sidebarCursor: { kind: "thread", threadId } };
+}
+
+/** Opens a group, so a thread just put in it is visible. */
+function expand(state: AppState, groupId: string | null): AppState {
+  if (groupId === null) return { ...state, ungroupedCollapsed: false };
+  return { ...state, groups: state.groups.map((g) => (g.id === groupId ? { ...g, collapsed: false } : g)) };
 }
 
 function update(state: AppState, threadId: string, change: (t: Thread) => Thread): AppState {

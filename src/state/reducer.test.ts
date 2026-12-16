@@ -3,6 +3,7 @@ import { createMockAgent } from "../agents/mock";
 import type { AgentEvent, ToolCall } from "../agents/types";
 import { reducer } from "./reducer";
 import { defaultSettings } from "./settings";
+import { sidebarRows } from "./sidebar";
 import type { AppState, Thread } from "./types";
 
 const thread = (id: string, extra: Partial<Thread> = {}): Thread => ({
@@ -10,6 +11,7 @@ const thread = (id: string, extra: Partial<Thread> = {}): Thread => ({
   title: "New thread",
   agentId: "mock",
   projectId: "p1",
+  groupId: null,
   status: "idle",
   messages: [],
   approval: null,
@@ -27,6 +29,9 @@ const start = (): AppState => ({
   route: { name: "main" },
   focus: "prompt",
   settings: defaultSettings,
+  groups: [],
+  ungroupedCollapsed: false,
+  sidebarCursor: { kind: "thread", threadId: "t1" },
 });
 
 /** A thread t1 with a running turn that started at 1000. */
@@ -177,4 +182,113 @@ test("a whole mock edit turn, allowed, ends idle with the edit done", async () =
   expect(t.status).toBe("idle");
   expect(t.messages.find((m) => m.role === "tool" && m.call.kind === "edit")).toMatchObject({ call: { status: "done" } });
   expect(t.messages.at(-1)).toMatchObject({ role: "turn-end", reason: "end" });
+});
+
+describe("groups", () => {
+  /** Groups g1 (a running, b waiting) and g2 (c, another project), then d ungrouped. Cursor on a. */
+  const grouped = (): AppState => ({
+    ...start(),
+    projects: [
+      { id: "p1", name: "likha", path: "/tmp/likha" },
+      { id: "p2", name: "api", path: "/tmp/api" },
+    ],
+    threads: [
+      thread("a", { groupId: "g1", status: "running" }),
+      thread("b", { groupId: "g1", status: "waiting", unread: true }),
+      thread("c", { groupId: "g2", projectId: "p2" }),
+      thread("d"),
+      thread("e", { groupId: "g2" }),
+    ],
+    activeThreadId: "a",
+    groups: [
+      { id: "g1", name: "ui", collapsed: false },
+      { id: "g2", name: "auth", collapsed: false },
+    ],
+    sidebarCursor: { kind: "thread", threadId: "a" },
+  });
+  const labels = (s: AppState) =>
+    sidebarRows(s).map((r) => (r.kind === "group" ? `[${r.group?.name ?? "Ungrouped"} ${r.count} ◐${r.running} ◆${r.waiting}]` : r.thread.id));
+  const move = (s: AppState, dir: number) => reducer(s, { type: "sidebar-move", dir });
+
+  test("rows: groups in order, their threads, then Ungrouped; a group can mix projects", () => {
+    expect(labels(grouped())).toEqual(["[ui 2 ◐1 ◆1]", "a", "b", "[auth 2 ◐0 ◆0]", "c", "e", "[Ungrouped 1 ◐0 ◆0]", "d"]);
+  });
+
+  test("a collapsed group shows only its header, still with running and waiting counts", () => {
+    const s = reducer(grouped(), { type: "group-toggle", groupId: "g1" });
+    expect(labels(s)).toEqual(["[ui 2 ◐1 ◆1]", "[auth 2 ◐0 ◆0]", "c", "e", "[Ungrouped 1 ◐0 ◆0]", "d"]);
+    expect(s.sidebarCursor).toEqual({ kind: "group", groupId: "g1" });
+    expect(reducer(s, { type: "group-toggle", groupId: "g1", collapsed: true })).toEqual(s);
+  });
+
+  test("Ungrouped collapses too, and is shown even when empty", () => {
+    const s = reducer(grouped(), { type: "group-toggle", groupId: null });
+    expect(labels(s).at(-1)).toBe("[Ungrouped 1 ◐0 ◆0]");
+    const empty = { ...grouped(), threads: grouped().threads.filter((t) => t.groupId !== null) };
+    expect(labels(empty).at(-1)).toBe("[Ungrouped 0 ◐0 ◆0]");
+  });
+
+  test("sidebar-move: a thread row becomes active and loses unread; a header row only moves the cursor", () => {
+    let s = move(grouped(), 1);
+    expect([s.activeThreadId, s.threads[1]!.unread]).toEqual(["b", false]);
+    s = move(s, 1);
+    expect(s.sidebarCursor).toEqual({ kind: "group", groupId: "g2" });
+    expect(s.activeThreadId).toBe("b");
+  });
+
+  test("sidebar-move clamps at both ends; a big dir jumps to the first or last row (Home, End)", () => {
+    expect(move(grouped(), -1).sidebarCursor).toEqual({ kind: "group", groupId: "g1" });
+    expect(move(grouped(), -99).sidebarCursor).toEqual({ kind: "group", groupId: "g1" });
+    expect(move(grouped(), 99).activeThreadId).toBe("d");
+  });
+
+  test("sidebar-move from a thread hidden in a collapsed group starts at its header", () => {
+    const s = { ...grouped(), groups: grouped().groups.map((g) => ({ ...g, collapsed: g.id === "g1" })) };
+    expect(move(s, 1).sidebarCursor).toEqual({ kind: "group", groupId: "g2" });
+  });
+
+  test("group-create trims the name, ignores an empty one and puts the cursor on the new header", () => {
+    const s = reducer(grouped(), { type: "group-create", id: "g3", name: "  docs  " });
+    expect(s.groups.at(-1)).toEqual({ id: "g3", name: "docs", collapsed: false });
+    expect(s.sidebarCursor).toEqual({ kind: "group", groupId: "g3" });
+    expect(reducer(grouped(), { type: "group-create", id: "g4", name: "   " })).toEqual(grouped());
+  });
+
+  test("group-rename changes the name; an empty name changes nothing", () => {
+    expect(reducer(grouped(), { type: "group-rename", groupId: "g1", name: " web " }).groups[0]!.name).toBe("web");
+    expect(reducer(grouped(), { type: "group-rename", groupId: "g1", name: "" })).toEqual(grouped());
+  });
+
+  test("group-delete keeps its threads as ungrouped; a cursor on it moves to Ungrouped", () => {
+    const onHeader = { ...grouped(), sidebarCursor: { kind: "group", groupId: "g2" } as const };
+    const s = reducer(onHeader, { type: "group-delete", groupId: "g2" });
+    expect(s.groups.map((g) => g.id)).toEqual(["g1"]);
+    expect(s.threads).toHaveLength(5);
+    expect(labels(s)).toEqual(["[ui 2 ◐1 ◆1]", "a", "b", "[Ungrouped 3 ◐0 ◆0]", "c", "d", "e"]);
+    expect(s.sidebarCursor).toEqual({ kind: "group", groupId: null });
+    expect(reducer(grouped(), { type: "group-delete", groupId: "g2" }).sidebarCursor).toEqual({ kind: "thread", threadId: "a" });
+  });
+
+  test("thread-move changes both groups' counts and opens the target group", () => {
+    const collapsed = { ...grouped(), groups: grouped().groups.map((g) => ({ ...g, collapsed: g.id === "g2" })) };
+    const s = reducer(collapsed, { type: "thread-move", threadId: "a", groupId: "g2" });
+    expect(labels(s)).toEqual(["[ui 1 ◐0 ◆1]", "b", "[auth 3 ◐1 ◆0]", "a", "c", "e", "[Ungrouped 1 ◐0 ◆0]", "d"]);
+  });
+
+  test("a new thread joins the cursor's group (header or thread), opens it and gets the cursor", () => {
+    const create = (s: AppState) => reducer(s, { type: "thread-create", id: "n", projectId: "p1", agentId: "mock" });
+    const onThread = create(grouped());
+    expect(onThread.threads.at(-1)!.groupId).toBe("g1");
+    expect(onThread.sidebarCursor).toEqual({ kind: "thread", threadId: "n" });
+    const onClosedHeader = reducer(grouped(), { type: "group-toggle", groupId: "g2" });
+    const s = create(onClosedHeader);
+    expect(s.threads.at(-1)!.groupId).toBe("g2");
+    expect(labels(s)).toContain("n");
+    const onUngrouped = create({ ...grouped(), sidebarCursor: { kind: "group", groupId: null } });
+    expect(onUngrouped.threads.at(-1)!.groupId).toBe(null);
+  });
+
+  test("thread-select puts the sidebar cursor on the thread", () => {
+    expect(reducer(grouped(), { type: "thread-select", threadId: "c" }).sidebarCursor).toEqual({ kind: "thread", threadId: "c" });
+  });
 });

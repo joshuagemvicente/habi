@@ -5,6 +5,12 @@ import type { AgentEvent, AgentId, AgentImage, ApprovalRequest, PermissionMode, 
 /** A folder on disk that agents work in. */
 export type Project = { id: string; name: string; path: string };
 
+/** A folder of threads in the sidebar. Not tied to a project. One level deep. */
+export type Group = { id: string; name: string; collapsed: boolean };
+
+/** Where the sidebar cursor is. groupId null = the Ungrouped header. */
+export type SidebarCursor = { kind: "group"; groupId: string | null } | { kind: "thread"; threadId: string };
+
 // No message id: messages are append-only, so the array index is a stable React key.
 export type Message =
   | { role: "user"; text: string; at: number } // at: Date.now() when added (E-01)
@@ -23,6 +29,7 @@ export type Thread = {
   title: string;
   agentId: AgentId;
   projectId: string;
+  groupId: string | null; // null = Ungrouped; independent of projectId
   status: ThreadStatus;
   messages: Message[];
   approval: ApprovalRequest | null;
@@ -35,8 +42,13 @@ export type Thread = {
 /** Which pane of the main screen receives the keyboard. */
 export type FocusPane = "sidebar" | "transcript" | "prompt";
 
-// TODO: [phase 1] the other routes of spec section 4 (diff, help, group-name, move-thread).
-export type Route = { name: "main" } | { name: "new-thread" } | { name: "settings" };
+// TODO: [phase 1] the other routes of spec section 4 (diff, help).
+export type Route =
+  | { name: "main" }
+  | { name: "new-thread" }
+  | { name: "settings" }
+  | { name: "group-name"; groupId: string | null } // null = create a group, else rename it
+  | { name: "move-thread"; threadId: string }; // pick a group for the thread
 
 export type AppState = {
   projects: Project[];
@@ -45,17 +57,27 @@ export type AppState = {
   route: Route;
   focus: FocusPane;
   settings: Settings;
+  groups: Group[]; // array order = sidebar order; Ungrouped is implicit and always last
+  ungroupedCollapsed: boolean;
+  sidebarCursor: SidebarCursor;
 };
 
 // Every state change is one action; state/reducer.ts applies it (spec section 7).
-// TODO: [phase 1] groups, filter and notice actions arrive with steps 5 and 6.
+// TODO: [phase 1] filter (E-05) and notice actions.
 export type Action =
   | { type: "route"; route: Route }
   | { type: "focus"; pane: FocusPane }
   | { type: "focus-cycle"; dir: 1 | -1 }
   | { type: "thread-select"; threadId: string }
   | { type: "project-add"; project: Project }
-  | { type: "thread-create"; id: string; projectId: string; agentId: AgentId } // id made by the caller, the reducer stays pure
+  | { type: "thread-create"; id: string; projectId: string; agentId: AgentId } // id made by the caller, the reducer stays pure; joins the cursor's group
+  | { type: "sidebar-move"; dir: number } // cursor over the visible rows, clamped (Home/End pass ±rows); a thread row becomes active
+  | { type: "sidebar-cursor"; cursor: SidebarCursor }
+  | { type: "group-create"; id: string; name: string }
+  | { type: "group-rename"; groupId: string; name: string }
+  | { type: "group-delete"; groupId: string } // its threads become ungrouped, none are deleted
+  | { type: "group-toggle"; groupId: string | null; collapsed?: boolean } // omit collapsed to flip; the cursor goes to the header
+  | { type: "thread-move"; threadId: string; groupId: string | null } // expands the target group
   | { type: "permission-cycle"; threadId: string }
   | { type: "plan-toggle"; threadId: string }
   | { type: "user-message"; threadId: string; text: string; at: number } // also sets status "running", the title and turnStartedAt

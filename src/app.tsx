@@ -11,7 +11,7 @@ import { MainScreen } from "./screens/MainScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { defaultSettings, type Settings } from "./state/settings";
-import { seedProjects, seedThreads } from "./state/seed";
+import { seedGroups, seedProjects, seedThreads } from "./state/seed";
 import { AppProvider, useActions, useAppState } from "./state/store";
 import type { AppState } from "./state/types";
 
@@ -22,6 +22,9 @@ const seedState = (settings: Settings): AppState => ({
   route: { name: "main" },
   focus: "prompt",
   settings,
+  groups: seedGroups,
+  ungroupedCollapsed: false,
+  sidebarCursor: { kind: "thread", threadId: seedThreads[0]?.id ?? "" },
 });
 
 /**
