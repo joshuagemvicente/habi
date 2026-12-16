@@ -244,7 +244,5 @@ Decided 2026-12-16:
 3. **Fold keys**: `[` and `]` move the block cursor, Enter or Space folds; a click also folds.
 4. **Diff preview**: up to 6 lines at 120 columns, 1 at 80, then `… F3 full diff`.
 
-Still open (the proposal holds until you change it):
-
-5. **Image height**: at most 10 rows. Smaller (6) so a screenshot never pushes the reply off screen?
-6. **Times**: only on your prompts (proposal) or also on each turn footer?
+5. **Image height**: at most 10 rows.
+6. **Times**: only on your prompts; the turn footer shows the duration only.

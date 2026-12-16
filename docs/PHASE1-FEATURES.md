@@ -85,8 +85,8 @@ The step column shows the build step in section 11 of the specification.
 
 | ID | Feature | Step | Status |
 |---|---|---|---|
-| F-23 | The prompt accepts more than one line. Enter sends. Ctrl+J or Shift+Enter starts a new line. | 7 | Partial |
-| F-24 | Each thread keeps its own draft prompt. | 7 | To do |
+| F-23 | The prompt accepts more than one line. Enter sends. Ctrl+J or Shift+Enter starts a new line. | 7 | Done |
+| F-24 | Each thread keeps its own draft prompt. | 7 | Done |
 | F-25 | The agent reply streams into the transcript as markdown, with code blocks. | 7 | Done |
 | F-26 | The transcript shows each tool call on one line: status, kind, file and changed lines. | 7 | Done |
 | F-27 | The transcript shows errors on a line that starts with "Error:". | 7 | Done |

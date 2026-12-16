@@ -306,3 +306,35 @@ test("approval options take a click; a new thread shows its folder, agent and wh
   expect(captureCharFrame()).toContain("agent   mock");
   renderer.destroy();
 });
+
+test("composer: Ctrl+J adds a line and the box grows; Enter sends both lines; a draft survives a thread switch", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 32 });
+  await renderOnce();
+  const promptRows = () => captureCharFrame().split("\n").findIndex((l) => l.includes("Prompt"));
+  const before = promptRows();
+  await mockInput.typeText("first");
+  mockInput.pressKey("j", { ctrl: true });
+  await mockInput.typeText("second");
+  await renderOnce();
+  expect(promptRows()).toBe(before - 1); // one more line, so the box starts one row higher
+  mockInput.pressEnter();
+  await Bun.sleep(100);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("┃ first");
+  expect(captureCharFrame()).toContain("second");
+
+  await Bun.sleep(1200); // let the fake reply end
+  await mockInput.typeText("unsent");
+  mockInput.pressTab(); // prompt → threads
+  await renderOnce();
+  mockInput.pressArrow("down");
+  await renderOnce();
+  mockInput.pressArrow("up");
+  await renderOnce();
+  mockInput.pressTab(); // threads → transcript
+  mockInput.pressTab({ shift: true });
+  mockInput.pressTab({ shift: true }); // back to the prompt
+  await renderOnce();
+  expect(captureCharFrame()).toContain("unsent");
+  renderer.destroy();
+});

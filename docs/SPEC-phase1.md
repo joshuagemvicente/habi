@@ -184,8 +184,10 @@ Responsive rules:
 - Width under 90: sidebar hidden. When focus moves to the sidebar it takes the full width in place of
   the main pane, and it goes away when focus leaves it. No extra state is needed for this.
 - Under 80 columns or 24 rows: only one line, `likha needs 80x24 (now WxH)`. Ctrl+C still quits.
-- Transcript takes the spare height. Composer is 3 rows and grows with its text up to 8 rows
-  (`minHeight` 1, `maxHeight` 6 on the textarea, verified options). Status bar is always 1 row.
+- Transcript takes the spare height. Composer is 3 rows and grows with its text up to 8 rows: the
+  Pane height is `rows(text, width) + 2`, capped at 6 text rows. NOTE: not the textarea's
+  `minHeight`/`maxHeight` or `virtualLineCount`: the box did not grow with them (checked in tests).
+  Status bar is always 1 row.
 - Status bar hints shorten under 90 columns: the counts stay, the hints are cut from the right.
 - Sizes come from `useTerminalDimensions()` (verified), read once in `app.tsx`.
 
@@ -396,13 +398,13 @@ export function Sidebar(props: {
 export function Pane(props: { title: string; focused?: boolean; onFocus?: () => void; /* size props */ children: ReactNode }): ReactNode; // ✓ exists; onFocus is new
 export function Transcript(props: { thread: Thread; projectName: string; width: number; focused: boolean; onFocus: () => void }): ReactNode; // ✓ keeps fold state and ticks its own clock (E-02); MainScreen keys it by thread id
 export function MessageView(props: { block: Block; agentId: string; width: number; folded: boolean; selected: boolean; waitingToolId: string | null; now: number; syntaxStyle: SyntaxStyle; onToggle?: () => void }): ReactNode; // ✓ block from transcriptBlocks(); short forms when width < 80
-export function Composer(props: {
-  threadId: string;      // the parent uses it as React key, so each thread gets a fresh textarea
+export function Composer(props: { // ✓ the parent keys it `composer-<thread id>`, so each thread gets a fresh textarea
   initialDraft: string;
-  busy: boolean;         // thread is running: Enter does nothing, title says "Esc to cancel"
+  busy: boolean;         // thread is running: Enter keeps the text, title says "agent is working" (TODO: [phase 1] "Esc to cancel" once cancel exists)
   focused: boolean;
-  onSubmit: (text: string) => void;
-  onDraftChange: (text: string) => void; // called on unmount, saves the draft to the thread
+  onFocus: () => void;
+  onSubmit: (text: string) => boolean; // false when not sent, so the text stays
+  onDraftChange: (text: string) => void; // called on unmount, saves the draft
 }): ReactNode;
 export function ApprovalBar(props: { request: ApprovalRequest; focused: boolean; onRespond: (optionId: string) => void }): ReactNode;
 export function StatusBar(props: { hints: KeyHint[]; running: number; waiting: number; width: number }): ReactNode;
@@ -422,7 +424,7 @@ export function SettingsScreen(): ReactNode;
 | Sidebar | `box`, `scrollbox`, `text` | Hand-built, because `select` cannot draw group headers. First line: `+ New thread  ^N` (dim `^N`), click opens new thread (decision 13). Then one `text` per row: group header (`▾`/`▸`, name, count, `◐n ◆n`) or thread (glyph + title + `•` when unread, then an indented project · agent line). The cursor row gets `theme.bg.overlay`. Its own `useKeyboard`, active only while `focused`. Rows are `Clickable` (hover + click), ↑↓/j/k move. Built in the quick wins without groups; the cursor row is kept in view with `scrollChildIntoView` (WARN: unverified in a real terminal). |
 | Transcript | `box`, `scrollbox`, `text` | `stickyScroll` and `stickyStart="bottom"` as today. Box title: title · agent · project · status word, and while running the turn time, e.g. `◐ running 0:42` (E-02). A thread with no messages shows `New thread`, its folder (`~` for home), its agent, and `Type a prompt below and press Enter`. |
 | MessageView | `box`, `text`, `markdown`, `diff`, `image` | The blocks of `docs/DESIGN-transcript.md` section 3. Your prompt: `box` with `border={["left"]}` heavy accent bar (verified: `border` takes sides), time dim at the right (E-01). Reply: `markdown` with `content`, `streaming`, `concealCode` and the required `syntaxStyle` (all verified), indented 2. Tool row: status glyph, kind word (`execute` shows as `run`), title shortened in the middle, summary; folded output after a dim `│`. Edit preview: `diff` with `showLineNumbers` (verified). Image: `image` with `source` and `fit` (verified; protocol `auto` falls back to block characters), at most 10 rows. Error: `✕ Error:`. Turn footer: glyph, agent, duration. |
-| Composer | `box`, `textarea` | Uncontrolled: `initialValue`, read `ref.plainText`, then `ref.clear()` (all verified). `onSubmit` takes no arguments (verified). |
+| Composer | `box`, `textarea` | Uncontrolled: `initialValue`, read `ref.plainText`, then `ref.clear()` (all verified). `onSubmit` takes no arguments (verified). ✓ Built: keyed `composer-<thread id>` (the Transcript sibling already uses the bare id), the draft is kept in a ref and saved on unmount, `onSubmit` returns false when the prompt was not sent so the text stays. Ctrl+J and Enter verified in tests; WARN: Shift+Enter and Alt+Enter need a terminal that reports them (the test terminal sends a plain Enter). |
 | ApprovalBar | `box`, `text`, `Clickable` rows | Options come from the request; ↑↓/j/k move, Enter chooses, Esc chooses the reject option, a click chooses at once. Keyed by request id so the cursor resets. |
 | StatusBar | `box`, `text` | |
 | NewThreadScreen | `box`, `input`, `text` rows, `select` | `listFolders` feeds the live list, `resolveFolder` checks the path; the `input` is the trust boundary. Enter uses the value `onSubmit` passes, not state, so a paste then Enter is not lost. WARN: where the text cursor lands after → sets the value is unverified. |

@@ -21,7 +21,7 @@ export function App() {
   const [route, setRoute] = useState<Route>({ name: "main" });
   const [active, setActive] = useState(0);
   const [focus, setFocus] = useState<FocusPane>("prompt");
-  const [draft, setDraft] = useState("");
+  const drafts = useRef<Record<string, string>>({}); // thread id → unsent prompt
   const streaming = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // NOTE: the single exit path: later this also stops every running agent process.
@@ -50,7 +50,6 @@ export function App() {
       },
     ]);
     setActive(threads.length);
-    setDraft("");
     setFocus("prompt");
     setRoute({ name: "main" });
   };
@@ -104,7 +103,7 @@ export function App() {
   // HACK: fake agent inline, streams word by word. Replaced by agents/mock.ts in spec step 2.
   const send = (text: string) => {
     const thread = threads[active]!;
-    if (!text.trim() || streaming.current || thread.status === "running" || thread.status === "waiting") return;
+    if (!text.trim() || streaming.current || thread.status === "running" || thread.status === "waiting") return false;
     const index = active;
     const start = Date.now();
     update(index, (t) => ({
@@ -115,7 +114,6 @@ export function App() {
       turnStartedAt: start,
       messages: [...t.messages, { role: "user", text, at: start }, { role: "agent", text: "", streaming: true, at: start }],
     }));
-    setDraft("");
     const words = `You said "${text}". A real agent reply will stream in here.`.split(" ");
     let i = 0;
     streaming.current = setInterval(() => {
@@ -136,6 +134,7 @@ export function App() {
         return { ...t, status: "idle", turnStartedAt: null, messages: [...messages, end] };
       });
     }, 80);
+    return true;
   };
 
   // HACK: answers the approval here until the mock agent does (spec step 8): the tool call ends
@@ -177,11 +176,11 @@ export function App() {
       threads={threads}
       activeIndex={active}
       focus={focus}
-      draft={draft}
+      drafts={drafts.current}
       onSelectThread={selectThread}
       onFocus={setFocus}
       onNewThread={newThread}
-      onDraftChange={setDraft}
+      onDraftChange={(id, text) => (drafts.current[id] = text)}
       onSend={send}
       onRespond={respond}
     />

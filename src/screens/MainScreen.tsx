@@ -24,12 +24,12 @@ export function MainScreen(props: {
   threads: Thread[];
   activeIndex: number;
   focus: FocusPane;
-  draft: string;
+  drafts: Record<string, string>; // thread id → unsent prompt
   onSelectThread: (index: number) => void;
   onFocus: (pane: FocusPane) => void;
   onNewThread: () => void;
-  onDraftChange: (text: string) => void;
-  onSend: (text: string) => void;
+  onDraftChange: (threadId: string, text: string) => void;
+  onSend: (text: string) => boolean;
   onRespond: (optionId: string) => void;
 }) {
   const thread = props.threads[props.activeIndex]!;
@@ -84,10 +84,12 @@ export function MainScreen(props: {
               />
             ) : (
               <Composer
-                value={props.draft}
+                key={`composer-${thread.id}`} // not thread.id: the Transcript sibling uses that key
+                initialDraft={props.drafts[thread.id] ?? ""}
+                busy={thread.status === "running"}
                 focused={props.focus === "prompt"}
                 onFocus={() => props.onFocus("prompt")}
-                onChange={props.onDraftChange}
+                onDraftChange={(text) => props.onDraftChange(thread.id, text)}
                 onSubmit={props.onSend}
               />
             )}
