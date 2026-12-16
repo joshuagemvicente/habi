@@ -23,10 +23,20 @@ export function App() {
   };
 
   // NOTE: OpenTUI has no automatic Tab order: the app decides what is focused.
+  // HACK: keys inline until keys.ts (spec step 4) holds both keymaps.
+  const order: FocusPane[] = ["prompt", "sidebar", "transcript"];
+  const step = (dir: 1 | -1) => setActive((a) => (a + dir + threads.length) % threads.length);
   useKeyboard((key) => {
-    if (key.name === "tab") setFocus((f) => (f === "prompt" ? "sidebar" : "prompt"));
-    if (key.ctrl && key.name === "l") renderer.console.toggle();
-    if (key.ctrl && key.name === "c") quit();
+    const handled = () => key.preventDefault();
+    if (key.ctrl && key.name === "c") return quit();
+    if (key.name === "tab") {
+      handled();
+      return setFocus((f) => order[(order.indexOf(f) + (key.shift ? -1 : 1) + order.length) % order.length]!);
+    }
+    if (key.name === "f12") return handled(), renderer.console.toggle();
+    if (key.ctrl && key.name === "b") return handled(), setFocus("sidebar");
+    if (key.ctrl && key.name === "n") return handled(), step(1);
+    if (key.ctrl && key.name === "p") return handled(), step(-1);
   });
 
   useEffect(() => () => { if (streaming.current) clearInterval(streaming.current); }, []);
@@ -65,6 +75,7 @@ export function App() {
       focus={focus}
       draft={draft}
       onSelectThread={setActive}
+      onFocus={setFocus}
       onDraftChange={setDraft}
       onSend={send}
     />

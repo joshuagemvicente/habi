@@ -27,5 +27,8 @@ export const themes: Record<ThemeMode, AppTheme> = {
   },
 };
 
+/** Status and focus symbols, so meaning never relies on colour alone. */
+export const glyph = { idle: "○", running: "◐", waiting: "◆", error: "✕", done: "✓", unread: "•", user: "›", focus: "▸" };
+
 // TODO: [later] a SyntaxStyle per theme for <markdown> and <code> blocks.
 // Create it with SyntaxStyle.fromStyles(...) once per renderer, and destroy the old one when the theme changes.

@@ -11,4 +11,4 @@ export type Thread = {
 };
 
 /** Which pane of the main screen receives the keyboard. */
-export type FocusPane = "sidebar" | "prompt";
+export type FocusPane = "sidebar" | "transcript" | "prompt";

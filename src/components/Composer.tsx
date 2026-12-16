@@ -5,11 +5,12 @@ import { Pane } from "./Pane";
 export function Composer(props: {
   value: string;
   focused: boolean;
+  onFocus: () => void;
   onChange: (text: string) => void;
   onSubmit: (text: string) => void;
 }) {
   return (
-    <Pane title="Prompt" height={3} focused={props.focused}>
+    <Pane title="Prompt" height={3} focused={props.focused} onFocus={props.onFocus}>
       <input
         placeholder="Ask the agent…"
         value={props.value}

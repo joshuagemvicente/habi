@@ -23,11 +23,18 @@ export function MainScreen(props: {
   focus: FocusPane;
   draft: string;
   onSelectThread: (index: number) => void;
+  onFocus: (pane: FocusPane) => void;
   onDraftChange: (text: string) => void;
   onSend: (text: string) => void;
 }) {
   const thread = props.threads[props.activeIndex]!;
-  const showSidebar = props.width >= 90;
+  const wide = props.width >= 90;
+  // NOTE: under 90 columns the sidebar replaces the main column while it has focus (spec section 3).
+  const showSidebar = wide || props.focus === "sidebar";
+  const showMain = wide || props.focus !== "sidebar";
+  const hints = wide
+    ? "Tab pane · ^B threads · ^N/^P thread · F12 logs · ^C quit"
+    : "Tab pane · ^B threads · ^C quit";
 
   return (
     <box flexDirection="column" flexGrow={1}>
@@ -36,21 +43,30 @@ export function MainScreen(props: {
           <Sidebar
             threads={props.threads}
             activeIndex={props.activeIndex}
+            width={wide ? 30 : undefined}
             focused={props.focus === "sidebar"}
+            onFocus={() => props.onFocus("sidebar")}
             onSelect={props.onSelectThread}
           />
         )}
-        <box flexDirection="column" flexGrow={1}>
-          <Transcript thread={thread} />
-          <Composer
-            value={props.draft}
-            focused={props.focus === "prompt"}
-            onChange={props.onDraftChange}
-            onSubmit={props.onSend}
-          />
-        </box>
+        {showMain && (
+          <box flexDirection="column" flexGrow={1}>
+            <Transcript
+              thread={thread}
+              focused={props.focus === "transcript"}
+              onFocus={() => props.onFocus("transcript")}
+            />
+            <Composer
+              value={props.draft}
+              focused={props.focus === "prompt"}
+              onFocus={() => props.onFocus("prompt")}
+              onChange={props.onDraftChange}
+              onSubmit={props.onSend}
+            />
+          </box>
+        )}
       </box>
-      <StatusBar hints="Tab switch pane · ↑↓ pick thread · Enter send · ^L logs · ^C quit" />
+      <StatusBar hints={hints} />
     </box>
   );
 }

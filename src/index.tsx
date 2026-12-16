@@ -4,6 +4,9 @@ import { App } from "./app";
 
 const renderer = await createCliRenderer({
   exitOnCtrlC: false, // App owns quitting so it can stop agent processes first
+  useMouse: true,
+  autoFocus: false, // a click focuses a pane through App's focus state, never a widget behind its back
+  useKittyKeyboard: {}, // tells Ctrl+H/J/L apart from Backspace/Enter where the terminal supports it
   consoleOptions: { position: ConsolePosition.BOTTOM, sizePercent: 30 },
 });
 createRoot(renderer).render(<App />);

@@ -7,10 +7,12 @@ export function Sidebar(props: {
   threads: Thread[];
   activeIndex: number;
   focused: boolean;
+  onFocus: () => void;
+  width?: number;
   onSelect: (index: number) => void;
 }) {
   return (
-    <Pane title="Threads" width={30} focused={props.focused}>
+    <Pane title="Threads" width={props.width} flexGrow={props.width ? undefined : 1} focused={props.focused} onFocus={props.onFocus}>
       <select
         flexGrow={1}
         options={props.threads.map((t) => ({ name: t.title, description: t.agentId }))}
