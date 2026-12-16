@@ -3,67 +3,60 @@ import {
   useRenderer,
   useTerminalDimensions,
 } from "@opentui/react";
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { basename } from "node:path";
-import { permissionModes } from "./agents/types";
+import { createMockAgent } from "./agents/mock";
+import type { Agent } from "./agents/types";
 import { MainScreen } from "./screens/MainScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
 import { seedProjects, seedThreads } from "./state/seed";
-import type { FocusPane, Message, Route, Thread } from "./state/types";
+import { AppProvider, useActions, useAppState } from "./state/store";
+import type { AppState } from "./state/types";
 
-// App owns the state, the global keys and quitting. Screens and components only display.
-// Later (spec step 3) the state moves into src/state/store.tsx.
+const seedState = (): AppState => ({
+  projects: seedProjects,
+  threads: seedThreads,
+  activeThreadId: seedThreads[0]?.id ?? null,
+  route: { name: "main" },
+  focus: "prompt",
+});
 
-export function App() {
+/** Tests pass a fast mock (tickMs: 1) or their own state. */
+export function App(props: { agents?: Agent[]; initialState?: AppState }) {
+  const agents = useRef(props.agents ?? [createMockAgent()]).current;
+  return (
+    <AppProvider agents={agents} initialState={props.initialState ?? seedState()}>
+      <Screens />
+    </AppProvider>
+  );
+}
+
+// Screens owns the global keys and picks the screen. Screens and components only display.
+function Screens() {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
-  const [projects, setProjects] = useState(seedProjects);
-  const [threads, setThreads] = useState(seedThreads);
-  const [route, setRoute] = useState<Route>({ name: "main" });
-  const [active, setActive] = useState(0);
-  const [focus, setFocus] = useState<FocusPane>("prompt");
-  const drafts = useRef<Record<string, string>>({}); // thread id → unsent prompt
-  const streaming = useRef<ReturnType<typeof setInterval> | null>(null);
+  const state = useAppState();
+  const { dispatch, send, respond, quit } = useActions();
+  const drafts = useRef<Record<string, string>>({}); // thread id → unsent prompt; not state, so typing never re-renders
+  const { route, threads, projects } = state;
+  const active = Math.max(0, threads.findIndex((t) => t.id === state.activeThreadId));
+  const thread = threads[active];
 
-  // NOTE: the single exit path: later this also stops every running agent process.
-  const quit = () => {
-    if (streaming.current) clearInterval(streaming.current);
-    renderer.destroy();
-  };
-
-  // NOTE: OpenTUI has no automatic Tab order: the app decides what is focused.
-  // HACK: keys inline until keys.ts (spec step 4) holds both keymaps.
-  const order: FocusPane[] = ["prompt", "sidebar", "transcript"];
-  const newThread = () => setRoute({ name: "new-thread" });
-  const createThread = (projectId: string) => {
-    setThreads((ts) => [
-      ...ts,
-      {
-        id: crypto.randomUUID(),
-        title: "New thread",
-        agentId: "mock",
-        projectId,
-        status: "idle",
-        messages: [],
-        approval: null,
-        unread: false,
-        turnStartedAt: null,
-        permission: "supervised",
-      },
-    ]);
-    setActive(threads.length);
-    setFocus("prompt");
-    setRoute({ name: "main" });
-  };
+  const newThread = () => dispatch({ type: "route", route: { name: "new-thread" } });
+  const createThread = (projectId: string) =>
+    dispatch({ type: "thread-create", id: crypto.randomUUID(), projectId, agentId: "mock" });
   // A folder already known reuses its project; a new one becomes a project named after its last path part.
   const openFolder = (path: string) => {
     const known = projects.find((p) => p.path === path);
     if (known) return createThread(known.id);
     const project = { id: crypto.randomUUID(), name: basename(path), path };
-    setProjects((ps) => [...ps, project]);
+    dispatch({ type: "project-add", project });
     createThread(project.id);
   };
+  const cyclePermission = () => thread && dispatch({ type: "permission-cycle", threadId: thread.id });
 
+  // NOTE: OpenTUI has no automatic Tab order: the app decides what is focused.
+  // HACK: keys inline until keys.ts (spec step 4) holds both keymaps.
   useKeyboard((key) => {
     const handled = () => key.preventDefault();
     if (key.ctrl && key.name === "c") return quit();
@@ -71,93 +64,13 @@ export function App() {
     // Every route other than main goes back to main on Esc (spec section 5.4, rule 1).
     if (route.name !== "main")
       return key.name === "escape"
-        ? (handled(), setRoute({ name: "main" }))
+        ? (handled(), dispatch({ type: "route", route: { name: "main" } }))
         : undefined;
-    if (key.name === "tab") {
-      handled();
-      return setFocus(
-        (f) =>
-          order[
-            (order.indexOf(f) + (key.shift ? -1 : 1) + order.length) %
-              order.length
-          ]!,
-      );
-    }
-    if (key.ctrl && key.name === "b") return (handled(), setFocus("sidebar"));
+    if (key.name === "tab") return (handled(), dispatch({ type: "focus-cycle", dir: key.shift ? -1 : 1 }));
+    if (key.ctrl && key.name === "b") return (handled(), dispatch({ type: "focus", pane: "sidebar" }));
     if (key.ctrl && key.name === "n") return (handled(), newThread());
     if (key.ctrl && key.name === "p") return (handled(), cyclePermission());
   });
-
-  useEffect(
-    () => () => {
-      if (streaming.current) clearInterval(streaming.current);
-    },
-    [],
-  );
-
-  const update = (index: number, change: (t: Thread) => Thread) =>
-    setThreads((ts) => ts.map((t, i) => (i === index ? change(t) : t)));
-
-  const cyclePermission = () =>
-    update(active, (t) => {
-      const at = permissionModes.findIndex((m) => m.id === t.permission);
-      return { ...t, permission: permissionModes[(at + 1) % permissionModes.length]!.id };
-    });
-  const selectThread = (index: number) => {
-    setActive(index);
-    update(index, (t) => ({ ...t, unread: false }));
-  };
-
-  // HACK: fake agent inline, streams word by word. Replaced by agents/mock.ts in spec step 2.
-  const send = (text: string) => {
-    const thread = threads[active]!;
-    if (!text.trim() || streaming.current || thread.status === "running" || thread.status === "waiting") return false;
-    const index = active;
-    const start = Date.now();
-    update(index, (t) => ({
-      ...t,
-      // A new thread is named after its first prompt (spec section 4).
-      title: t.messages.length === 0 ? text.slice(0, 40) : t.title,
-      status: "running",
-      turnStartedAt: start,
-      messages: [...t.messages, { role: "user", text, at: start }, { role: "agent", text: "", streaming: true, at: start }],
-    }));
-    const words = `You said "${text}". A real agent reply will stream in here.`.split(" ");
-    let i = 0;
-    streaming.current = setInterval(() => {
-      const word = words[i++];
-      const done = word === undefined;
-      if (done) {
-        clearInterval(streaming.current!);
-        streaming.current = null;
-      }
-      update(index, (t) => {
-        const messages = t.messages.map((m, j): Message =>
-          j === t.messages.length - 1 && m.role === "agent"
-            ? { ...m, text: done ? m.text : `${m.text} ${word}`.trim(), streaming: !done }
-            : m,
-        );
-        if (!done) return { ...t, messages };
-        const end: Message = { role: "turn-end", reason: "end", ms: Date.now() - start };
-        return { ...t, status: "idle", turnStartedAt: null, messages: [...messages, end] };
-      });
-    }, 80);
-    return true;
-  };
-
-  // HACK: answers the approval here until the mock agent does (spec step 8): the tool call ends
-  // done or rejected and the turn finishes.
-  const respond = (optionId: string) =>
-    update(active, (t) => {
-      if (!t.approval) return t;
-      const allowed = t.approval.options.find((o) => o.id === optionId)?.kind === "allow";
-      const toolId = t.approval.toolCallId;
-      const messages = t.messages.map((m): Message =>
-        m.role === "tool" && m.call.id === toolId ? { ...m, call: { ...m.call, status: allowed ? "done" : "rejected" } } : m,
-      );
-      const end: Message = { role: "turn-end", reason: "end", ms: Date.now() - (t.turnStartedAt ?? Date.now()) };
-      return { ...t, approval: null, status: "idle", turnStartedAt: null, messages: [...messages, end] };
-    });
 
   if (width < 80 || height < 24) {
     return (
@@ -177,20 +90,22 @@ export function App() {
     );
   }
 
+  if (!thread) return <text>No threads. Press Ctrl+N to start one.</text>;
+
   return (
     <MainScreen
       width={width}
       projects={projects}
       threads={threads}
       activeIndex={active}
-      focus={focus}
+      focus={state.focus}
       drafts={drafts.current}
-      onSelectThread={selectThread}
-      onFocus={setFocus}
+      onSelectThread={(index) => dispatch({ type: "thread-select", threadId: threads[index]!.id })}
+      onFocus={(pane) => dispatch({ type: "focus", pane })}
       onNewThread={newThread}
       onDraftChange={(id, text) => (drafts.current[id] = text)}
-      onSend={send}
-      onRespond={respond}
+      onSend={(text) => send(thread.id, text)}
+      onRespond={(optionId) => respond(thread.id, optionId)}
       onCyclePermission={cyclePermission}
     />
   );

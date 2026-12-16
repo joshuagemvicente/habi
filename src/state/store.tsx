@@ -1,0 +1,98 @@
+// The app's state lives here: one useReducer, shared through two contexts (spec section 7).
+import { useRenderer } from "@opentui/react";
+import { createContext, useContext, useMemo, useReducer, useRef, type ReactNode } from "react";
+import { bufferEvents } from "../agents/buffer";
+import type { Agent, AgentEvent } from "../agents/types";
+import { reducer } from "./reducer";
+import type { Action, AppState } from "./types";
+
+export type Actions = {
+  dispatch: (action: Action) => void;
+  /** user-message, then agent.prompt through bufferEvents. false if the thread cannot take a prompt now. */
+  send: (threadId: string, text: string) => boolean;
+  cancel: (threadId: string) => void;
+  /** agent.respond, then approval-resolved. */
+  respond: (threadId: string, optionId: string) => void;
+  /** The single exit path: flushes the buffers, stops every agent, restores the terminal. */
+  quit: () => void;
+};
+
+const StateContext = createContext<AppState | null>(null);
+const ActionsContext = createContext<Actions | null>(null);
+
+export function AppProvider(props: { agents: Agent[]; initialState: AppState; children: ReactNode }) {
+  const renderer = useRenderer();
+  const [state, dispatch] = useReducer(reducer, props.initialState);
+  // NOTE: actions read the latest state through a ref, so their identity never changes.
+  const latest = useRef(state);
+  latest.current = state;
+  // One buffer per running turn. It also marks the turn as live before the reducer has rendered "running".
+  const turns = useRef(new Map<string, ReturnType<typeof bufferEvents>>());
+
+  const actions = useMemo<Actions>(() => {
+    const find = (threadId: string) => {
+      const thread = latest.current.threads.find((t) => t.id === threadId);
+      return { thread, agent: props.agents.find((a) => a.id === thread?.agentId) };
+    };
+    return {
+      dispatch,
+      send(threadId, text) {
+        const { thread, agent } = find(threadId);
+        if (!thread || !agent || !text.trim() || turns.current.has(threadId)) return false;
+        if (thread.status === "running" || thread.status === "waiting") return false;
+        const cwd = latest.current.projects.find((p) => p.id === thread.projectId)?.path ?? process.cwd();
+        dispatch({ type: "user-message", threadId, text, at: Date.now() });
+        const buffer = bufferEvents((events) => dispatch({ type: "agent-events", threadId, events, at: Date.now() }));
+        turns.current.set(threadId, buffer);
+        // TODO: [phase 1] a plan-mode toggle in the composer; until then plan is off.
+        void agent.prompt({ threadId, cwd, text, permission: thread.permission, plan: false }, buffer.push).then(() => {
+          buffer.stop();
+          turns.current.delete(threadId);
+        });
+        return true;
+      },
+      cancel(threadId) {
+        find(threadId).agent?.cancel(threadId);
+      },
+      respond(threadId, optionId) {
+        const { thread, agent } = find(threadId);
+        const request = thread?.approval;
+        if (!thread || !request) return;
+        if (!turns.current.has(threadId)) {
+          // HACK: the seed threads wait on an approval with no live turn behind it. Finish them here;
+          // remove when the seed data goes (threads are saved from Phase 5).
+          const allowed = request.options.find((o) => o.id === optionId)?.kind === "allow";
+          const tool = thread.messages.find((m) => m.role === "tool" && m.call.id === request.toolCallId);
+          const events: AgentEvent[] = [{ type: "done", reason: "end" }];
+          if (tool?.role === "tool") events.unshift({ type: "tool-call", call: { ...tool.call, status: allowed ? "done" : "rejected" } });
+          return dispatch({ type: "agent-events", threadId, events, at: Date.now() });
+        }
+        agent?.respond(threadId, request.id, optionId);
+        dispatch({ type: "approval-resolved", threadId });
+      },
+      quit() {
+        for (const buffer of turns.current.values()) buffer.stop();
+        for (const agent of props.agents) void agent.dispose();
+        renderer.destroy();
+      },
+    };
+  }, [props.agents, renderer]);
+
+  return (
+    <ActionsContext.Provider value={actions}>
+      <StateContext.Provider value={state}>{props.children}</StateContext.Provider>
+    </ActionsContext.Provider>
+  );
+}
+
+export function useAppState(): AppState {
+  const state = useContext(StateContext);
+  if (!state) throw new Error("useAppState needs <AppProvider>");
+  return state;
+}
+
+export function useActions(): Actions {
+  const actions = useContext(ActionsContext);
+  if (!actions) throw new Error("useActions needs <AppProvider>");
+  return actions;
+}

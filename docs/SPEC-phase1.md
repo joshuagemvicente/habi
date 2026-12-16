@@ -821,7 +821,8 @@ time, and one feature at a time inside a step.
    with its tests. The app is untouched.
 2. ✓ **Agents.** Extend `agents/types.ts` to section 8; add `buffer.ts` and `mock.ts` with their
    tests. No UI change.
-3. **Wire up.** Add `state/store.tsx`. `app.tsx` keeps the layout but reads state from the
+3. ✓ **Wire up.** (Screens keep getting data through props, the code's rule; `Screens` in `app.tsx`
+   reads the store and passes it on. Drafts stay a ref in `app.tsx`, so typing never re-renders.) Add `state/store.tsx`. `app.tsx` keeps the layout but reads state from the
    provider and sends through the mock agent; remove the inline fake agent (`HACK:` in `app.tsx`).
    `MainScreen` reads the store instead of props. Update the existing tests.
 4. **Split and style.** Add `MessageView`, `glyph` in `theme.ts`, `keys.ts` feeding the status bar,

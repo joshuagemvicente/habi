@@ -3,6 +3,7 @@ import { testRender } from "@opentui/react/test-utils";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { createMockAgent } from "./agents/mock";
 import { App } from "./app";
 
 test("typing a prompt shows it and streams a reply", async () => {
@@ -17,7 +18,7 @@ test("typing a prompt shows it and streams a reply", async () => {
 
   const frame = captureCharFrame();
   expect(frame).toContain("┃ hello agent");
-  expect(frame).toContain("will stream in here.");
+  expect(frame).toContain("Here is the plan:");
   renderer.destroy();
 });
 
@@ -365,5 +366,37 @@ test("the status bar shows the thread's permission mode; Ctrl+P and a click cycl
   mockInput.pressArrow("down"); // another thread keeps its own mode
   await renderOnce();
   expect(last()).toContain("◈ Supervised");
+  renderer.destroy();
+});
+
+test("live mock: an edit prompt asks for approval; Allow once finishes the turn", async () => {
+  const agents = [createMockAgent({ tickMs: 1 })];
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
+  await renderOnce();
+  await mockInput.typeText("edit the settings page");
+  mockInput.pressEnter();
+  await Bun.sleep(150);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Approval needed");
+
+  mockInput.pressEnter(); // Allow once
+  await Bun.sleep(150);
+  await renderOnce();
+  const frame = captureCharFrame();
+  expect(frame).not.toContain("Approval needed");
+  expect(frame).toContain("The toggle is in.");
+  expect(frame).toContain("✓ mock");
+  renderer.destroy();
+});
+
+test("live mock: a fail prompt shows the error line", async () => {
+  const agents = [createMockAgent({ tickMs: 1 })];
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
+  await renderOnce();
+  await mockInput.typeText("fail please");
+  mockInput.pressEnter();
+  await Bun.sleep(100);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Error: The mock agent failed on purpose.");
   renderer.destroy();
 });

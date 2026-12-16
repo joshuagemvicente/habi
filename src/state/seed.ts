@@ -4,7 +4,7 @@ import type { Message, Project, Thread } from "./types";
 
 // Sample data shown on start, until threads are saved (Phase 5). The threads cover every transcript
 // block and every thread status, so the finished look shows without an agent (DESIGN-transcript.md).
-// TODO: [phase 1, step 2] the mock agent produces these blocks live; keep one demo thread for manual checks.
+// TODO: [phase 1] the mock agent now makes these blocks live (prompt "demo"); cut the seed to one demo thread.
 
 /** The folder likha was started in is the first project (spec decision 2). */
 export const seedProjects: Project[] = [{ id: "p1", name: basename(process.cwd()), path: process.cwd() }];
