@@ -100,6 +100,17 @@ export function MessageView(props: {
         </Gutter>
       );
     }
+    case "plan":
+      return (
+        <Gutter {...row}>
+          <text attributes={DIM}>Plan</text>
+          {m.entries.map((e, i) => (
+            <text key={i} paddingLeft={2} attributes={e.status === "done" ? DIM : 0}>
+              {e.status === "done" ? glyph.done : e.status === "running" ? glyph.running : glyph.idle} {e.text}
+            </text>
+          ))}
+        </Gutter>
+      );
     case "error":
       return (
         <Gutter {...row}>

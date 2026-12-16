@@ -459,6 +459,7 @@ export type Message =
   | { role: "agent"; text: string; streaming: boolean; at: number }
   | { role: "tool"; call: ToolCall }
   | { role: "image"; image: AgentImage }
+  | { role: "plan"; entries: PlanEntry[] }                         // the agent's latest plan in this turn
   | { role: "error"; text: string }
   | { role: "turn-end"; reason: "end" | "cancelled" | "error"; ms: number }; // the turn footer; the running footer is drawn from turnStartedAt
 
@@ -496,6 +497,7 @@ export type Action =
   | { type: "focus-cycle"; dir: 1 | -1 }
   | { type: "thread-select"; threadId: string }
   | { type: "permission-cycle"; threadId: string } // TODO: [phase 1] replaces cyclePermission in app.tsx (step 1)
+  | { type: "project-add"; project: Project }               // a folder opened on the new-thread screen
   | { type: "thread-create"; id: string; projectId: string; agentId: AgentId; groupId: string | null } // id made by the caller, the reducer stays pure
   | { type: "sidebar-move"; dir: 1 | -1 }                  // cursor over visible rows; a thread row becomes active
   | { type: "group-create"; id: string; name: string }
@@ -509,7 +511,7 @@ export type Action =
   | { type: "settings"; settings: Settings } // the store also saves them to the file
   | { type: "notice"; text: string | null }
   | { type: "approval-resolved"; threadId: string }
-  | { type: "agent-events"; threadId: string; events: AgentEvent[] };
+  | { type: "agent-events"; threadId: string; events: AgentEvent[]; at: number }; // at: arrival time, for durations (the reducer stays pure)
 ```
 
 How `agent-events` changes a thread:
@@ -518,8 +520,12 @@ How `agent-events` changes a thread:
 - `thought`: append to the last message if it is a streaming thought, else add one.
 - `image`: add an image message. Ends the streaming message.
 - `tool-call`: replace the tool message with the same `call.id`, else add one. Ends the streaming message.
+- `plan`: replace the plan message of this turn (after the last user message), else add one.
 - `approval-request`: set `approval`, status `waiting`.
 - `done`: status `idle`, clear `approval`, end the streaming message, add `turn-end` (`end` or `cancelled`).
+- `done` and `error` mark tool calls still `pending` or `running` as `failed`, so no spinner outlives
+  the turn (a lesson from T3 Code).
+- A thought that stops streaming gets `ms` = arrival time minus its `at`.
 - `error`: add an error message and `turn-end` `error`, status `error`, clear `approval`.
 - Folding and the block cursor are view state in `Transcript` (useState), not here.
 - Any event on a thread that is not active sets `unread`. `thread-select` clears it.
@@ -810,7 +816,8 @@ time, and one feature at a time inside a step.
 
 0. ✓ **Layout.** `MainScreen`, `Pane`, `Sidebar`, `Transcript`, `Composer`, `StatusBar`, dark and
    light themes, size guard. Done before this spec was aligned.
-1. **State.** Extend `state/types.ts` and `state/seed.ts` to section 7; add `state/reducer.ts`
+1. ✓ **State.** (reducer and its tests; groups, filter, settings, notice and drafts come with
+   steps 3, 5 and 6) Extend `state/types.ts` and `state/seed.ts` to section 7; add `state/reducer.ts`
    with its tests. The app is untouched.
 2. ✓ **Agents.** Extend `agents/types.ts` to section 8; add `buffer.ts` and `mock.ts` with their
    tests. No UI change.
