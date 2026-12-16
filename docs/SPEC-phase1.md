@@ -340,7 +340,11 @@ First rule that matches wins:
 The renderer starts with `useMouse: true` and `autoFocus: false` (both verified options).
 `autoFocus` is off because a click must go through the `focus` action, not focus a widget behind the
 state's back. Mouse handlers are the `onMouseDown` and `onMouseScroll` props (verified on every
-element).
+element). Every click target (thread rows, `+ New thread`, transcript blocks, folder rows) is a
+`Clickable` (components/Clickable.tsx): it shows `theme.bg.surface` on hover (`onMouseOver`/`onMouseOut`)
+and acts on mouse-up only when no drag happened, so dragging to select text never folds a block.
+Pane focus stays on mouse-down. `select` ignores the mouse (verified), so lists that need clicks are
+hand-built rows.
 
 | Target | Mouse | Action |
 |---|---|---|
@@ -349,7 +353,7 @@ element).
 | Sidebar group header | Click | Collapse / expand |
 | Sidebar, transcript, help, diff | Wheel | Scroll (WARN: unverified that `scrollbox` scrolls on the wheel by itself) |
 | Tool call row with a diff | Click | Open its diff |
-| Approval bar option | Click | Choose and confirm (WARN: unverified that `select` handles clicks; else use row `onMouseDown`) |
+| Approval bar option | Click | Choose and confirm (FIX: `select` ignores clicks (verified); make the options `Clickable` rows) |
 | Status bar "F1 help" / "F2 settings" | Click | Open help / settings |
 | Status bar ◐ / ◆ count | Click | Jump to the next running / waiting thread |
 | Settings and new-thread lists | Click | Choose |
@@ -415,7 +419,7 @@ export function SettingsScreen(): ReactNode;
 
 | Component | OpenTUI elements | Notes |
 |---|---|---|
-| Sidebar | `box`, `scrollbox`, `text` | Hand-built, because `select` cannot draw group headers. First line: `+ New thread  ^N` (dim `^N`), click opens new thread (decision 13). Then one `text` per row: group header (`▾`/`▸`, name, count, `◐n ◆n`) or thread (glyph + title + `•` when unread, then an indented project · agent line). The cursor row gets `theme.bg.overlay`. Its own `useKeyboard`, active only while `focused`. WARN: keeping the cursor row in view inside the scrollbox is unverified (look for a `scrollTo` / `scrollChildIntoView`-style method on the ref). |
+| Sidebar | `box`, `scrollbox`, `text` | Hand-built, because `select` cannot draw group headers. First line: `+ New thread  ^N` (dim `^N`), click opens new thread (decision 13). Then one `text` per row: group header (`▾`/`▸`, name, count, `◐n ◆n`) or thread (glyph + title + `•` when unread, then an indented project · agent line). The cursor row gets `theme.bg.overlay`. Its own `useKeyboard`, active only while `focused`. Rows are `Clickable` (hover + click), ↑↓/j/k move. Built in the quick wins without groups; the cursor row is kept in view with `scrollChildIntoView` (WARN: unverified in a real terminal). |
 | Transcript | `box`, `scrollbox`, `text` | `stickyScroll` and `stickyStart="bottom"` as today. Box title: title · agent · project · status word, and while running the turn time, e.g. `◐ running 0:42` (E-02). |
 | MessageView | `box`, `text`, `markdown`, `diff`, `image` | The blocks of `docs/DESIGN-transcript.md` section 3. Your prompt: `box` with `border={["left"]}` heavy accent bar (verified: `border` takes sides), time dim at the right (E-01). Reply: `markdown` with `content`, `streaming`, `concealCode` and the required `syntaxStyle` (all verified), indented 2. Tool row: status glyph, kind word (`execute` shows as `run`), title shortened in the middle, summary; folded output after a dim `│`. Edit preview: `diff` with `showLineNumbers` (verified). Image: `image` with `source` and `fit` (verified; protocol `auto` falls back to block characters), at most 10 rows. Error: `✕ Error:`. Turn footer: glyph, agent, duration. |
 | Composer | `box`, `textarea` | Uncontrolled: `initialValue`, read `ref.plainText`, then `ref.clear()` (all verified). `onSubmit` takes no arguments (verified). |

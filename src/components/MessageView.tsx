@@ -1,4 +1,5 @@
 import { TextAttributes, type SyntaxStyle } from "@opentui/core";
+import { Clickable } from "./Clickable";
 import type { ToolCall } from "../agents/types";
 import { useTheme } from "../hooks/useTheme";
 import { clock, diffPreview, diffStat, shortenMiddle, tail, timeOfDay, type Block } from "../state/transcript";
@@ -132,18 +133,18 @@ type RowProps = {
   syntaxStyle: SyntaxStyle;
 };
 
-/** The 2-column gutter with the block cursor; a click on the block's first row folds it. */
+/** The 2-column gutter with the block cursor; a click on the block folds it (on mouse-up, so a text drag doesn't). */
 function Gutter(props: RowProps & { children: React.ReactNode }) {
   const { theme, selected } = props;
   return (
-    <box flexDirection="row" onMouseDown={props.onToggle}>
+    <Clickable flexDirection="row" onClick={props.onToggle}>
       <text fg={theme.text.accent} width={2} flexShrink={0} bg={selected ? theme.bg.overlay : undefined}>
         {selected ? `${glyph.cursor} ` : "  "}
       </text>
       <box flexDirection="column" flexGrow={1} paddingRight={1}>
         {props.children}
       </box>
-    </box>
+    </Clickable>
   );
 }
 

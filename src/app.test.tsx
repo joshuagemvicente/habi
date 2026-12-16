@@ -251,3 +251,29 @@ test("sidebar and status bar show thread status; the approval bar answers a wait
   expect(frame).toContain("◐ 1 running · ◆ 0 waiting");
   renderer.destroy();
 });
+
+test("mouse: a click on a thread row opens it; a drag over a block selects text without folding it", async () => {
+  const { mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
+    width: 120,
+    height: 100,
+    useMouse: true,
+    autoFocus: false,
+  });
+  await renderOnce();
+  const rowOf = (text: string) => captureCharFrame().split("\n").findIndex((line) => line.includes(text));
+
+  const thought = rowOf("Thought for 3s");
+  const x = captureCharFrame().split("\n")[thought]!.indexOf("Thought");
+  await mockMouse.drag(x, thought, x + 6, thought);
+  await renderOnce();
+  expect(captureCharFrame()).not.toContain("A tour, then one real edit.");
+  await mockMouse.click(x, thought);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("A tour, then one real edit.");
+
+  const row = rowOf("add dark mode");
+  await mockMouse.click(captureCharFrame().split("\n")[row]!.indexOf("add dark mode"), row);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Approval needed");
+  renderer.destroy();
+});

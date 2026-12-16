@@ -1,4 +1,5 @@
 import { TextAttributes } from "@opentui/core";
+import { Clickable } from "../components/Clickable";
 import { useKeyboard } from "@opentui/react";
 import { useMemo, useState } from "react";
 import { Pane } from "../components/Pane";
@@ -84,16 +85,15 @@ export function NewThreadScreen(props: {
           const index = first + i;
           const on = index === highlight;
           return (
-            <text
-              key={name}
-              attributes={muted}
-              bg={on ? theme.bg.overlay : undefined}
+            <Clickable key={name} flexShrink={0} backgroundColor={on ? theme.bg.overlay : undefined}
               // First click highlights a folder, a click on the highlighted one opens it.
-              onMouseDown={() => (setField("path"), on ? open(`${base}${name}`) : setHighlight(index))}
+              onClick={() => (setField("path"), on ? open(`${base}${name}`) : setHighlight(index))}
             >
-              {on ? "▶ " : "  "}
-              {name}/
-            </text>
+              <text attributes={muted}>
+                {on ? "▶ " : "  "}
+                {name}/
+              </text>
+            </Clickable>
           );
         })}
         {folders.length > ROWS && (

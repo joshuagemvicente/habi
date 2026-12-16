@@ -68,7 +68,7 @@ gutter, where the block cursor `▶` shows; a tool row then has a 2-column fold 
 empty), so lone tool rows sit 2 columns right of a run's `▸`. Command output shows `… n earlier
 lines` above its tail. The short forms apply when the transcript is narrower than 80 columns
 (it is 78 at an 80-column terminal and 88 at 120). Long output and diff lines are cut, not
-wrapped. A click anywhere on a foldable block folds it. The mockups below predate the gutter.
+wrapped. A click anywhere on a foldable block folds it (on mouse-up, not after a drag, so selecting text does not fold); hover shades it. The mockups below predate the gutter.
 
 | Block | First row | Below it | Folds |
 |---|---|---|---|

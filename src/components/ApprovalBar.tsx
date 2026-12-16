@@ -23,6 +23,7 @@ export function ApprovalBar(props: {
         </text>
         <text attributes={TextAttributes.DIM}>F3 view diff · Esc reject</text>
       </box>
+      {/* FIX: select ignores clicks; make the options Clickable rows like the sidebar. */}
       <select
         flexGrow={1}
         options={request.options.map((o) => ({ name: o.label, description: "" }))}
