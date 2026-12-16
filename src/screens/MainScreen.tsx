@@ -4,7 +4,8 @@ import { Sidebar } from "../components/Sidebar";
 import { StatusBar } from "../components/StatusBar";
 import { Transcript } from "../components/Transcript";
 import { diffStat } from "../state/transcript";
-import type { FocusPane, Project, Thread } from "../state/types";
+import type { SidebarRow } from "../state/sidebar";
+import type { Action, FocusPane, Project, SidebarCursor, Thread } from "../state/types";
 
 // A screen only arranges components. It holds no state: it gets everything through props.
 //
@@ -23,9 +24,11 @@ export function MainScreen(props: {
   projects: Project[];
   threads: Thread[];
   activeIndex: number;
+  sidebarRows: SidebarRow[];
+  sidebarCursor: SidebarCursor;
   focus: FocusPane;
   drafts: Record<string, string>; // thread id → unsent prompt
-  onSelectThread: (index: number) => void;
+  onSidebarAction: (action: Action) => void;
   onFocus: (pane: FocusPane) => void;
   onNewThread: () => void;
   onDraftChange: (threadId: string, text: string) => void;
@@ -41,7 +44,9 @@ export function MainScreen(props: {
   const showMain = wide || props.focus !== "sidebar";
   const project = props.projects.find((p) => p.id === thread.projectId);
   const approvalCall = thread.messages.find((m) => m.role === "tool" && m.call.id === thread.approval?.toolCallId);
-  const hints = thread.approval
+  const hints = props.focus === "sidebar"
+    ? "↑↓ move · Enter fold · a group · r rename · m move · x delete · Tab pane · ^C quit"
+    : thread.approval
     ? wide
       ? "Tab pane · ^B threads · ^N new · ^P mode · ↑↓ Enter choose · F12 logs · ^C quit"
       : "Tab pane · ↑↓ Enter choose · ^C quit"
@@ -54,13 +59,15 @@ export function MainScreen(props: {
       <box flexDirection="row" flexGrow={1}>
         {showSidebar && (
           <Sidebar
+            rows={props.sidebarRows}
+            cursor={props.sidebarCursor}
+            activeThreadId={thread.id}
             threads={props.threads}
             projects={props.projects}
-            activeIndex={props.activeIndex}
             width={wide ? 30 : undefined}
             focused={props.focus === "sidebar"}
             onFocus={() => props.onFocus("sidebar")}
-            onSelect={props.onSelectThread}
+            onAction={props.onSidebarAction}
             onNew={props.onNewThread}
           />
         )}

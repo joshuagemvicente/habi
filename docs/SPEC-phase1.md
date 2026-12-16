@@ -238,7 +238,8 @@ export type Route =
   [phase 1] key mode (Standard / Vim) joins with step 5.
 - `group-name`: one `input` (verified element), prefilled when renaming. Enter saves; an empty or
   whitespace-only name is ignored. Esc goes back without saving.
-- `move-thread`: a `select` of every group plus "Ungrouped"; the current group is preselected.
+- `move-thread`: own rows (not `select`, which ignores the mouse) of every group plus "Ungrouped";
+  the current group is preselected and marked "(now)". ↑↓ and Enter, or a click, move the thread.
   Enter moves the thread and goes back.
 
 There is no history stack. Every route other than `main` goes back to `main`.
@@ -426,8 +427,8 @@ export function MainScreen(props: { width: number }): ReactNode;
 export function NewThreadScreen(): ReactNode;
 export function DiffScreen(props: { threadId: string; toolCallId: string }): ReactNode;
 export function HelpScreen(): ReactNode;
-export function GroupNameScreen(props: { groupId: string | null }): ReactNode;
-export function MoveThreadScreen(props: { threadId: string }): ReactNode;
+export function GroupNameScreen(props: { initialName: string; onSave: (name: string) => void }): ReactNode;
+export function MoveThreadScreen(props: { title: string; groups: Group[]; current: string | null; onPick: (groupId: string | null) => void }): ReactNode;
 export function SettingsScreen(props: { settings: Settings; onChange: (settings: Settings) => void }): ReactNode;
 ```
 
@@ -445,7 +446,7 @@ export function SettingsScreen(props: { settings: Settings; onChange: (settings:
 | DiffScreen | `box`, `tab-select`, `scrollbox`, `diff` | `diff` takes `diff`, `view: "unified" \| "split"`, `filetype` (verified). WARN: whether `diff` scrolls by itself is unverified, hence the scrollbox. |
 | HelpScreen | `box`, `scrollbox`, `text` | |
 | GroupNameScreen | `box`, `input` | |
-| MoveThreadScreen | `box`, `select` | |
+| MoveThreadScreen | `box`, `Clickable` rows | own rows, not `select`: `select` ignores the mouse |
 | SettingsScreen | `box`, `scrollbox`, `input`, `Pane`, `Clickable` | own rows, not `select`: `select` ignores the mouse |
 | Sidebar filter | `input` at the top of the sidebar | Shown after `/`. Case-insensitive match on the title; groups with no match are hidden; Esc clears it. |
 
@@ -866,7 +867,7 @@ time, and one feature at a time inside a step.
    both keymaps in `keys.ts`, directional focus keys, F12 for logs and F3 for diff, kitty keyboard
    on, `useMouse: true` and `autoFocus: false`, `Pane` `onFocus` click. Key mode and mouse tests.
    Test Ctrl+H/J/L and Ctrl+arrows in your own terminal (WARNs in 5.1 and 5.3).
-6. **Groups.** Group actions in the reducer and `state/sidebar.ts`, with tests first. Then the
+6. ✓ **Groups.** (all but the sidebar filter `/`, E-05, which waits) Group actions in the reducer and `state/sidebar.ts`, with tests first. Then the
    hand-built `Sidebar` with group headers and its keys, then `GroupNameScreen` and
    `MoveThreadScreen`. Seed data gets two groups and one ungrouped thread. Sidebar filter `/`
    (E-05), mouse on rows and headers.

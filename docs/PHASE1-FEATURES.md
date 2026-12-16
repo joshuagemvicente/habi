@@ -74,12 +74,12 @@ The step column shows the build step in section 11 of the specification.
 
 | ID | Feature | Step | Status |
 |---|---|---|---|
-| F-17 | The sidebar shows groups as folders. Threads without a group are under "Ungrouped". | 6 | To do |
-| F-18 | Press `a` in the sidebar to add a group. Press `r` to change the name of a group. | 6 | To do |
-| F-19 | Press Enter or Space on a group to collapse or expand it. | 6 | To do |
-| F-20 | A collapsed group shows the number of running and waiting threads in it. | 6 | To do |
-| F-21 | Press `m` on a thread to move it to a different group. | 6 | To do |
-| F-22 | Press `x` on a group to delete it. The threads in the group stay. They go to "Ungrouped". | 6 | To do |
+| F-17 | The sidebar shows groups as folders. Threads without a group are under "Ungrouped". | 6 | Done |
+| F-18 | Press `a` in the sidebar to add a group. Press `r` to change the name of a group. | 6 | Done |
+| F-19 | Press Enter or Space on a group to collapse or expand it. | 6 | Done |
+| F-20 | A collapsed group shows the number of running and waiting threads in it. | 6 | Done |
+| F-21 | Press `m` on a thread to move it to a different group. | 6 | Done |
+| F-22 | Press `x` on a group to delete it. The threads in the group stay. They go to "Ungrouped". | 6 | Done |
 
 ### 3.5 Prompt and transcript
 
@@ -130,7 +130,7 @@ The step column shows the build step in section 11 of the specification.
 | F-46 | In Vim mode, j and k move, gg and G go to the top and bottom, h and l collapse and expand. | 5 | To do |
 | F-47 | In Vim mode, Ctrl+H, Ctrl+J, Ctrl+K and Ctrl+L move the focus to the pane in that direction. | 5 | To do |
 | F-48 | A mouse click on a pane gives the focus to that pane. | 5 | Done |
-| F-49 | A mouse click selects threads, collapses groups, opens diffs and chooses approval options. | 6–9 | To do |
+| F-49 | A mouse click selects threads, collapses groups, opens diffs and chooses approval options. | 6–9 | Partial (threads, group headers, approval options; diffs with F3 later) |
 | F-50 | The mouse wheel scrolls the sidebar, the transcript, the help screen and the diff. | 5 | To do |
 | F-51 | A click on "F1 help" or "F2 settings" in the status bar opens that screen. | 5 | To do |
 

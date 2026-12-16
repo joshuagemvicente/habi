@@ -597,3 +597,86 @@ test("settings: Providers previews the agents; its rows do not change or save an
   expect(await Bun.file(path).exists()).toBe(false); // nothing was saved
   renderer.destroy();
 });
+
+test("groups: the sidebar shows groups; Enter folds one; a adds, m moves, r renames, x deletes", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  const step = async (press: () => void) => (press(), await renderOnce());
+  await renderOnce();
+  await step(() => mockInput.pressTab()); // prompt → threads
+  let frame = captureCharFrame();
+  for (const text of ["▾ ui (2)", "▾ auth (1)", "▾ Ungrouped (1)", "◆ add dark mode"]) expect(frame).toContain(text);
+
+  await step(() => mockInput.pressArrow("up")); // design demo → the ui header
+  await step(() => mockInput.pressEnter()); // fold it
+  frame = captureCharFrame();
+  expect(frame).toContain("▸ ui (2)  ◆1"); // a folded group still shows its waiting thread
+  expect(frame).not.toContain("◆ add dark mode");
+  await step(() => mockInput.pressEnter()); // open it again
+
+  await step(() => mockInput.pressKey("a"));
+  expect(captureCharFrame()).toContain("New group");
+  await mockInput.typeText("docs");
+  await step(() => mockInput.pressEnter());
+  expect(captureCharFrame()).toContain("▾ docs (0)");
+
+  await step(() => mockInput.pressKey("HOME")); // the ui header
+  await step(() => mockInput.pressArrow("down")); // design demo
+  await step(() => mockInput.pressKey("m"));
+  expect(captureCharFrame()).toContain('Move "design demo" to');
+  await step(() => mockInput.pressArrow("down")); // ui (now) → auth
+  await step(() => mockInput.pressArrow("down")); // → docs
+  await step(() => mockInput.pressEnter());
+  frame = captureCharFrame();
+  expect(frame).toContain("▾ ui (1)");
+  expect(frame).toContain("▾ docs (1)");
+
+  await step(() => mockInput.pressArrow("left")); // from design demo to its group header, docs
+  await step(() => mockInput.pressKey("r"));
+  expect(captureCharFrame()).toContain("Rename group");
+  for (let i = 0; i < 4; i++) await step(() => mockInput.pressBackspace());
+  await mockInput.typeText("notes");
+  await step(() => mockInput.pressEnter());
+  expect(captureCharFrame()).toContain("▾ notes (1)");
+
+  await step(() => mockInput.pressKey("x"));
+  frame = captureCharFrame();
+  expect(frame).not.toContain("notes");
+  expect(frame).toContain("▾ Ungrouped (2)"); // design demo is kept, now ungrouped
+  expect(frame).toContain("design demo");
+  renderer.destroy();
+});
+
+test("groups: a click on a header folds it; an empty group name is not saved", async () => {
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
+    width: 120,
+    height: 40,
+    useMouse: true,
+    autoFocus: false,
+  });
+  await renderOnce();
+  const at = (text: string) => {
+    const lines = captureCharFrame().split("\n");
+    const row = lines.findIndex((line) => line.includes(text));
+    return [lines[row]!.indexOf(text), row] as const;
+  };
+  await mockMouse.click(...at("auth (1)"));
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▸ auth (1)  ◐1"); // fix login bug runs inside it
+  expect(captureCharFrame()).not.toContain("fix login bug");
+
+  mockInput.pressTab(); // the click focused the sidebar; Tab → transcript, so go back with Ctrl+B
+  await renderOnce();
+  mockInput.pressKey("b", { ctrl: true });
+  await renderOnce();
+  mockInput.pressKey("a");
+  await renderOnce();
+  mockInput.pressEnter(); // empty name
+  await renderOnce();
+  expect(captureCharFrame()).toContain("New group"); // still on the screen
+  mockInput.pressEscape();
+  await Bun.sleep(50);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▾ Ungrouped (1)");
+  expect(captureCharFrame()).not.toContain("New group");
+  renderer.destroy();
+});

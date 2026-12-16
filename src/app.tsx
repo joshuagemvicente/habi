@@ -9,9 +9,12 @@ import { createMockAgent } from "./agents/mock";
 import type { Agent } from "./agents/types";
 import { MainScreen } from "./screens/MainScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
+import { GroupNameScreen } from "./screens/GroupNameScreen";
+import { MoveThreadScreen } from "./screens/MoveThreadScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { defaultSettings, type Settings } from "./state/settings";
 import { seedGroups, seedProjects, seedThreads } from "./state/seed";
+import { sidebarRows } from "./state/sidebar";
 import { AppProvider, useActions, useAppState } from "./state/store";
 import type { AppState } from "./state/types";
 
@@ -112,6 +115,35 @@ function Screens() {
 
   if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} />;
 
+  const toMain = () => dispatch({ type: "route", route: { name: "main" } });
+  if (route.name === "group-name") {
+    const { groupId } = route;
+    const group = state.groups.find((g) => g.id === groupId);
+    return (
+      <GroupNameScreen
+        initialName={group?.name ?? ""}
+        onSave={(name) => {
+          if (!name.trim()) return; // an empty name is ignored and the screen stays
+          dispatch(groupId ? { type: "group-rename", groupId, name } : { type: "group-create", id: crypto.randomUUID(), name });
+          toMain();
+        }}
+      />
+    );
+  }
+  if (route.name === "move-thread") {
+    const { threadId } = route;
+    const moving = threads.find((t) => t.id === threadId);
+    if (!moving) return <text>The thread no longer exists. Press Esc.</text>;
+    return (
+      <MoveThreadScreen
+        title={moving.title}
+        groups={state.groups}
+        current={moving.groupId}
+        onPick={(groupId) => (dispatch({ type: "thread-move", threadId, groupId }), toMain())}
+      />
+    );
+  }
+
   if (!thread) return <text>No threads. Press Ctrl+N to start one.</text>;
 
   return (
@@ -122,7 +154,9 @@ function Screens() {
       activeIndex={active}
       focus={state.focus}
       drafts={drafts.current}
-      onSelectThread={(index) => dispatch({ type: "thread-select", threadId: threads[index]!.id })}
+      sidebarRows={sidebarRows(state)}
+      sidebarCursor={state.sidebarCursor}
+      onSidebarAction={dispatch}
       onFocus={(pane) => dispatch({ type: "focus", pane })}
       onNewThread={newThread}
       onDraftChange={(id, text) => (drafts.current[id] = text)}
