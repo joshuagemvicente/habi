@@ -36,7 +36,7 @@ function Screens() {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
   const state = useAppState();
-  const { dispatch, send, respond, quit } = useActions();
+  const { dispatch, send, respond, cancel, togglePlan, quit } = useActions();
   const drafts = useRef<Record<string, string>>({}); // thread id → unsent prompt; not state, so typing never re-renders
   const { route, threads, projects } = state;
   const active = Math.max(0, threads.findIndex((t) => t.id === state.activeThreadId));
@@ -66,10 +66,16 @@ function Screens() {
       return key.name === "escape"
         ? (handled(), dispatch({ type: "route", route: { name: "main" } }))
         : undefined;
+    // Esc rules 4 and 5 of spec section 5.4; rule 3 (reject an approval) is in ApprovalBar.
+    if (key.name === "escape" && thread) {
+      if (state.focus !== "prompt") return (handled(), dispatch({ type: "focus", pane: "prompt" }));
+      if (thread.status === "running") return (handled(), cancel(thread.id));
+    }
     if (key.name === "tab") return (handled(), dispatch({ type: "focus-cycle", dir: key.shift ? -1 : 1 }));
     if (key.ctrl && key.name === "b") return (handled(), dispatch({ type: "focus", pane: "sidebar" }));
     if (key.ctrl && key.name === "n") return (handled(), newThread());
     if (key.ctrl && key.name === "p") return (handled(), cyclePermission());
+    if (key.ctrl && key.name === "o" && thread) return (handled(), togglePlan(thread.id));
   });
 
   if (width < 80 || height < 24) {
@@ -107,6 +113,7 @@ function Screens() {
       onSend={(text) => send(thread.id, text)}
       onRespond={(optionId) => respond(thread.id, optionId)}
       onCyclePermission={cyclePermission}
+      onTogglePlan={() => togglePlan(thread.id)}
     />
   );
 }

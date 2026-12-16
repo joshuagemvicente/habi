@@ -56,7 +56,7 @@ The step column shows the build step in section 11 of the specification.
 | F-07 | Tab moves the focus to the next pane. Shift+Tab moves it to the previous pane. | 4 | Done |
 | F-07a | Ctrl+arrow keys move the focus to the pane in that direction. | 5 | To do |
 | F-08 | One file, `keys.ts`, contains all keys. The status bar and the help screen use this file. | 4 | To do |
-| F-09 | Esc goes back, rejects an approval, or cancels a turn. Esc never stops likha. | 8 | To do |
+| F-09 | Esc goes back, rejects an approval, or cancels a turn. Esc never stops likha. | 8 | Done |
 | F-10 | Ctrl+C stops likha from all screens and restores the terminal. | 0 | Done |
 | F-11 | F12 shows or hides the log panel. | 5 | Done |
 
@@ -109,8 +109,8 @@ The step column shows the build step in section 11 of the specification.
 |---|---|---|---|
 | F-33 | When the agent asks for approval, the approval bar replaces the prompt. | 8 | Done (look; the mock answers it in step 8) |
 | F-34 | The approval bar has three options: Allow once, Always allow, Reject. | 8 | Done |
-| F-35 | Esc on the approval bar rejects the request. | 8 | To do |
-| F-36 | Esc while a turn runs cancels the turn. | 8 | To do |
+| F-35 | Esc on the approval bar rejects the request. | 8 | Done |
+| F-36 | Esc while a turn runs cancels the turn. | 8 | Done |
 
 ### 3.8 Other screens
 

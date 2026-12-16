@@ -30,6 +30,7 @@ export function reducer(state: AppState, action: Action): AppState {
         unread: false,
         turnStartedAt: null,
         permission: "supervised",
+        plan: false,
       };
       return { ...state, threads: [...state.threads, thread], activeThreadId: thread.id, focus: "prompt", route: { name: "main" } };
     }
@@ -38,6 +39,8 @@ export function reducer(state: AppState, action: Action): AppState {
         const at = permissionModes.findIndex((m) => m.id === t.permission);
         return { ...t, permission: permissionModes[(at + 1) % permissionModes.length]!.id };
       });
+    case "plan-toggle":
+      return update(state, action.threadId, (t) => ({ ...t, plan: !t.plan }));
     case "user-message":
       return update(state, action.threadId, (t) => {
         if (!action.text.trim() || t.status === "running" || t.status === "waiting") return t;

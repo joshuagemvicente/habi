@@ -15,6 +15,7 @@ const thread = (id: string, extra: Partial<Thread> = {}): Thread => ({
   unread: false,
   turnStartedAt: null,
   permission: "supervised",
+  plan: false,
   ...extra,
 });
 
@@ -58,6 +59,12 @@ describe("navigation", () => {
     for (let i = 0; i < 4; i++) seen.push(t1((s = reducer(s, { type: "permission-cycle", threadId: "t1" }))).permission);
     expect(seen).toEqual(["auto-edits", "auto", "full", "supervised"]);
   });
+});
+
+test("plan-toggle flips plan mode for one thread", () => {
+  const s = reducer(start(), { type: "plan-toggle", threadId: "t1" });
+  expect([t1(s).plan, s.threads[1]!.plan]).toEqual([true, false]);
+  expect(t1(reducer(s, { type: "plan-toggle", threadId: "t1" })).plan).toBe(false);
 });
 
 describe("user-message", () => {

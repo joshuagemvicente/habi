@@ -28,6 +28,7 @@ export type Thread = {
   unread: boolean; // got events while it was not the active thread
   turnStartedAt: number | null; // set when a prompt is sent, cleared when the turn ends (E-02)
   permission: PermissionMode; // new threads start "supervised"
+  plan: boolean; // plan mode: the agent proposes and changes no files (Ctrl+O)
 };
 
 /** Which pane of the main screen receives the keyboard. */
@@ -54,6 +55,7 @@ export type Action =
   | { type: "project-add"; project: Project }
   | { type: "thread-create"; id: string; projectId: string; agentId: AgentId } // id made by the caller, the reducer stays pure
   | { type: "permission-cycle"; threadId: string }
+  | { type: "plan-toggle"; threadId: string }
   | { type: "user-message"; threadId: string; text: string; at: number } // also sets status "running", the title and turnStartedAt
   | { type: "approval-resolved"; threadId: string }
   | { type: "agent-events"; threadId: string; events: AgentEvent[]; at: number }; // at: when the batch arrived, for durations

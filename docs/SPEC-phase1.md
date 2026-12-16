@@ -264,6 +264,7 @@ for the current `settings.keyMode`; no component compares key names itself.
 | Main | Ctrl+↑ / Ctrl+↓ | Focus the pane above (transcript) / below (prompt) |
 | Main | Ctrl+B | Focus the sidebar |
 | Main | Ctrl+P | Next permission mode for the active thread: Supervised → Auto-accept edits → Auto → Full access (a click on the status bar label does the same) |
+| Main | Ctrl+O | Plan mode on or off for the active thread; the status bar shows "plan" while it is on (a click turns it off). Only for an agent with `planMode` |
 | Main | Ctrl+N | New thread |
 | Main | F3 | Open the diff of the latest edit in this thread (was Ctrl+D, which Vim mode now needs) |
 | Composer | Enter | Send. Ignored while the thread is running |
@@ -401,7 +402,7 @@ export function Transcript(props: { thread: Thread; projectName: string; width: 
 export function MessageView(props: { block: Block; agentId: string; width: number; folded: boolean; selected: boolean; waitingToolId: string | null; now: number; syntaxStyle: SyntaxStyle; onToggle?: () => void }): ReactNode; // ✓ block from transcriptBlocks(); short forms when width < 80
 export function Composer(props: { // ✓ the parent keys it `composer-<thread id>`, so each thread gets a fresh textarea
   initialDraft: string;
-  busy: boolean;         // thread is running: Enter keeps the text, title says "agent is working" (TODO: [phase 1] "Esc to cancel" once cancel exists)
+  busy: boolean;         // thread is running: Enter keeps the text, title says "agent is working · Esc cancel"
   focused: boolean;
   onFocus: () => void;
   onSubmit: (text: string) => boolean; // false when not sent, so the text stays
@@ -477,6 +478,7 @@ export type Thread = {
   draft: string;
   unread: boolean; // got events while it was not the active thread
   turnStartedAt: number | null; // set by user-message, cleared by done or error (E-02)
+  plan: boolean;              // plan mode, Ctrl+O; sent with each prompt
   permission: PermissionMode; // per thread, "supervised" for a new one; UI only in Phase 1 (agents/types.ts permissionModes)
 };
 
@@ -496,6 +498,7 @@ export type Action =
   | { type: "focus"; pane: FocusPane }
   | { type: "focus-cycle"; dir: 1 | -1 }
   | { type: "thread-select"; threadId: string }
+  | { type: "plan-toggle"; threadId: string }               // the store sends it only for an agent with planMode
   | { type: "permission-cycle"; threadId: string } // TODO: [phase 1] replaces cyclePermission in app.tsx (step 1)
   | { type: "project-add"; project: Project }               // a folder opened on the new-thread screen
   | { type: "thread-create"; id: string; projectId: string; agentId: AgentId; groupId: string | null } // id made by the caller, the reducer stays pure

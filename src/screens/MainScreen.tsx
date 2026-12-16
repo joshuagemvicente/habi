@@ -32,6 +32,7 @@ export function MainScreen(props: {
   onSend: (text: string) => boolean;
   onRespond: (optionId: string) => void;
   onCyclePermission: () => void;
+  onTogglePlan: () => void;
 }) {
   const thread = props.threads[props.activeIndex]!;
   const wide = props.width >= 90;
@@ -45,7 +46,7 @@ export function MainScreen(props: {
       ? "Tab pane · ^B threads · ^N new · ^P mode · ↑↓ Enter choose · F12 logs · ^C quit"
       : "Tab pane · ↑↓ Enter choose · ^C quit"
     : wide
-      ? "Tab pane · ^B threads · ^N new · ^P mode · [ ] Enter fold · F12 logs · ^C quit"
+      ? "Tab pane · ^B threads · ^N new · ^P mode · ^O plan · [ ] Enter fold · F12 logs · ^C quit"
       : "Tab pane · ^B threads · ^N new · ^C quit";
 
   return (
@@ -103,7 +104,9 @@ export function MainScreen(props: {
         waiting={props.threads.filter((t) => t.status === "waiting").length}
         width={props.width}
         permission={thread.permission}
+        plan={thread.plan}
         onCyclePermission={props.onCyclePermission}
+        onTogglePlan={props.onTogglePlan}
       />
     </box>
   );

@@ -11,7 +11,9 @@ export function StatusBar(props: {
   waiting: number;
   width: number;
   permission: PermissionMode;
+  plan: boolean;
   onCyclePermission: () => void;
+  onTogglePlan: () => void;
 }) {
   const theme = useTheme();
   const mode = permissionModes.find((m) => m.id === props.permission)!;
@@ -30,6 +32,11 @@ export function StatusBar(props: {
       <Clickable flexShrink={0} onClick={props.onCyclePermission}>
         <text fg={modeFg}>{`${glyph.permission} ${props.width >= 90 ? mode.label : mode.short}`}</text>
       </Clickable>
+      {props.plan && (
+        <Clickable flexShrink={0} onClick={props.onTogglePlan}>
+          <text fg={theme.text.accent}> · plan</text>
+        </Clickable>
+      )}
       <text flexShrink={0}>
         <span attributes={TextAttributes.DIM}> · </span>
         <span fg={props.running ? theme.text.accent : undefined} attributes={props.running ? 0 : TextAttributes.DIM}>

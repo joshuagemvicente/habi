@@ -400,3 +400,44 @@ test("live mock: a fail prompt shows the error line", async () => {
   expect(captureCharFrame()).toContain("Error: The mock agent failed on purpose.");
   renderer.destroy();
 });
+
+test("Esc in the prompt cancels a running turn; Esc in another pane goes back to the prompt", async () => {
+  const agents = [createMockAgent({ tickMs: 50 })];
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
+  await renderOnce();
+  await mockInput.typeText("hello");
+  mockInput.pressEnter();
+  await Bun.sleep(120);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Esc cancel");
+  mockInput.pressEscape();
+  await Bun.sleep(50);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("cancelled after");
+
+  mockInput.pressTab(); // prompt → threads
+  await renderOnce();
+  mockInput.pressEscape();
+  await Bun.sleep(50); // a lone Esc is held briefly in case a key sequence follows
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▸ Prompt");
+  renderer.destroy();
+});
+
+test("Ctrl+O turns plan mode on: an edit prompt gives a plan and no approval", async () => {
+  const agents = [createMockAgent({ tickMs: 1 })];
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
+  await renderOnce();
+  expect(captureCharFrame()).not.toContain("· plan");
+  mockInput.pressKey("o", { ctrl: true });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("· plan");
+  await mockInput.typeText("edit the settings");
+  mockInput.pressEnter();
+  await Bun.sleep(150);
+  await renderOnce();
+  const frame = captureCharFrame();
+  expect(frame).toContain("Add a theme setting");
+  expect(frame).not.toContain("Approval needed");
+  renderer.destroy();
+});

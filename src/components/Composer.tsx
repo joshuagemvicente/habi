@@ -33,7 +33,7 @@ export function Composer(props: {
   useEffect(() => () => save.current(draft.current), []);
 
   return (
-    <Pane title={props.busy ? "Prompt · agent is working" : "Prompt"} height={Math.min(6, Math.max(1, lines)) + 2} focused={props.focused} onFocus={props.onFocus}>
+    <Pane title={props.busy ? "Prompt · agent is working · Esc cancel" : "Prompt"} height={Math.min(6, Math.max(1, lines)) + 2} focused={props.focused} onFocus={props.onFocus}>
       <textarea
         ref={ref}
         initialValue={props.initialDraft}

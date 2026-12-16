@@ -11,6 +11,8 @@ export type Actions = {
   /** user-message, then agent.prompt through bufferEvents. false if the thread cannot take a prompt now. */
   send: (threadId: string, text: string) => boolean;
   cancel: (threadId: string) => void;
+  /** Plan mode on or off; does nothing for an agent without a plan mode (T3 Code: never fake a mode). */
+  togglePlan: (threadId: string) => void;
   /** agent.respond, then approval-resolved. */
   respond: (threadId: string, optionId: string) => void;
   /** The single exit path: flushes the buffers, stops every agent, restores the terminal. */
@@ -44,8 +46,7 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; ch
         dispatch({ type: "user-message", threadId, text, at: Date.now() });
         const buffer = bufferEvents((events) => dispatch({ type: "agent-events", threadId, events, at: Date.now() }));
         turns.current.set(threadId, buffer);
-        // TODO: [phase 1] a plan-mode toggle in the composer; until then plan is off.
-        void agent.prompt({ threadId, cwd, text, permission: thread.permission, plan: false }, buffer.push).then(() => {
+        void agent.prompt({ threadId, cwd, text, permission: thread.permission, plan: thread.plan }, buffer.push).then(() => {
           buffer.stop();
           turns.current.delete(threadId);
         });
@@ -53,6 +54,9 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; ch
       },
       cancel(threadId) {
         find(threadId).agent?.cancel(threadId);
+      },
+      togglePlan(threadId) {
+        if (find(threadId).agent?.planMode) dispatch({ type: "plan-toggle", threadId });
       },
       respond(threadId, optionId) {
         const { thread, agent } = find(threadId);

@@ -93,7 +93,7 @@ const approval: ApprovalRequest = {
   ],
 };
 
-const base = { agentId: "mock", projectId: "p1", approval: null, unread: false, turnStartedAt: null, permission: "supervised" } as const;
+const base = { agentId: "mock", projectId: "p1", approval: null, unread: false, turnStartedAt: null, permission: "supervised", plan: false } as const;
 
 export const seedThreads: Thread[] = [
   {
