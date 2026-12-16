@@ -1,7 +1,10 @@
 import { TextAttributes } from "@opentui/core";
+import { useKeyboard } from "@opentui/react";
+import { useState } from "react";
 import type { ApprovalRequest } from "../agents/types";
 import { useTheme } from "../hooks/useTheme";
 import { glyph } from "../theme";
+import { Clickable } from "./Clickable";
 import { Pane } from "./Pane";
 
 /** Shown in place of the composer while the thread waits for an approval (spec section 3). */
@@ -13,7 +16,16 @@ export function ApprovalBar(props: {
   onRespond: (optionId: string) => void;
 }) {
   const theme = useTheme();
-  const { request } = props;
+  const { request, focused, onRespond } = props;
+  const [cursor, setCursor] = useState(0);
+  useKeyboard((key) => {
+    if (!focused) return;
+    const step = key.name === "down" || key.name === "j" ? 1 : key.name === "up" || key.name === "k" ? -1 : 0;
+    if (step) return setCursor((c) => Math.min(request.options.length - 1, Math.max(0, c + step)));
+    if (key.name === "return") return onRespond(request.options[cursor]!.id);
+    const reject = request.options.find((o) => o.kind === "reject");
+    if (key.name === "escape" && reject) onRespond(reject.id);
+  });
   return (
     <Pane title={`${glyph.waiting} Approval needed`} height={request.options.length + 3} focused={props.focused} onFocus={props.onFocus}>
       <box flexDirection="row" flexShrink={0}>
@@ -23,17 +35,18 @@ export function ApprovalBar(props: {
         </text>
         <text attributes={TextAttributes.DIM}>F3 view diff · Esc reject</text>
       </box>
-      {/* FIX: select ignores clicks; make the options Clickable rows like the sidebar. */}
-      <select
-        flexGrow={1}
-        options={request.options.map((o) => ({ name: o.label, description: "" }))}
-        showDescription={false}
-        focused={props.focused}
-        onSelect={(index) => {
-          const option = request.options[index];
-          if (option) props.onRespond(option.id);
-        }}
-      />
+      {/* NOTE: own rows, not <select>: select ignores the mouse. A click chooses at once. */}
+      {request.options.map((o, i) => {
+        const on = i === cursor;
+        return (
+          <Clickable key={o.id} flexShrink={0} backgroundColor={on && focused ? theme.bg.overlay : undefined} onClick={() => onRespond(o.id)}>
+            <text fg={on ? theme.text.accent : undefined}>
+              {on ? `${glyph.cursor} ` : "  "}
+              {o.label}
+            </text>
+          </Clickable>
+        );
+      })}
     </Pane>
   );
 }

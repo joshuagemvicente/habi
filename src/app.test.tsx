@@ -277,3 +277,32 @@ test("mouse: a click on a thread row opens it; a drag over a block selects text 
   expect(captureCharFrame()).toContain("Approval needed");
   renderer.destroy();
 });
+
+test("approval options take a click; a new thread shows its folder, agent and what to do", async () => {
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
+    width: 120,
+    height: 32,
+    useMouse: true,
+    autoFocus: false,
+  });
+  await renderOnce();
+  const at = (text: string) => {
+    const lines = captureCharFrame().split("\n");
+    const row = lines.findIndex((line) => line.includes(text));
+    return [lines[row]!.indexOf(text), row] as const;
+  };
+  await mockMouse.click(...at("add dark mode"));
+  await renderOnce();
+  await mockMouse.click(...at("Reject"));
+  await renderOnce();
+  expect(captureCharFrame()).toContain("rejected");
+  expect(captureCharFrame()).not.toContain("Approval needed");
+
+  mockInput.pressKey("n", { ctrl: true });
+  await renderOnce();
+  mockInput.pressEnter(); // the path field holds ~/; open it
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Type a prompt below");
+  expect(captureCharFrame()).toContain("agent   mock");
+  renderer.destroy();
+});

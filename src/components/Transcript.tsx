@@ -1,7 +1,9 @@
 import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
+import { homedir } from "node:os";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
+import { useTheme } from "../hooks/useTheme";
 import { clock, foldedByDefault, isFoldable, transcriptBlocks } from "../state/transcript";
 import type { Thread } from "../state/types";
 import { glyph } from "../theme";
@@ -14,6 +16,7 @@ import { Pane } from "./Pane";
 export function Transcript(props: {
   thread: Thread;
   projectName: string;
+  projectPath: string;
   width: number; // inner width
   focused: boolean;
   onFocus: () => void;
@@ -63,9 +66,7 @@ export function Transcript(props: {
       onFocus={props.onFocus}
     >
       <scrollbox ref={scroll} flexGrow={1} stickyScroll stickyStart="bottom" focused={props.focused}>
-        {blocks.length === 0 && (
-          <text attributes={TextAttributes.DIM}>No messages yet. Type below and press Enter.</text>
-        )}
+        {blocks.length === 0 && <EmptyThread agentId={thread.agentId} path={props.projectPath} />}
         {blocks.map((block, i) => (
           // Blocks are one empty row apart; tool rows that follow each other stack (design section 3).
           <box key={block.index} id={`block-${block.index}`} marginTop={i > 0 && !stacks(blocks[i - 1]!, block) ? 1 : 0}>
@@ -113,3 +114,23 @@ function useNow(on: boolean): number {
   return now;
 }
 
+/** A thread with no messages: where it works, who answers, and what to do. */
+function EmptyThread(props: { agentId: string; path: string }) {
+  const theme = useTheme();
+  return (
+    <box paddingLeft={2} paddingTop={1} flexDirection="column">
+      <text fg={theme.text.accent}>New thread</text>
+      <text>
+        <span attributes={TextAttributes.DIM}>{"folder  "}</span>
+        {props.path.replace(homedir(), "~")}
+      </text>
+      <text>
+        <span attributes={TextAttributes.DIM}>{"agent   "}</span>
+        {props.agentId}
+      </text>
+      <text attributes={TextAttributes.DIM} marginTop={1}>
+        Type a prompt below and press Enter. Tab moves between panes · ^N new thread
+      </text>
+    </box>
+  );
+}

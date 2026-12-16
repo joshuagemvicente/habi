@@ -37,6 +37,7 @@ export function MainScreen(props: {
   // NOTE: under 90 columns the sidebar replaces the main column while it has focus (spec section 3).
   const showSidebar = wide || props.focus === "sidebar";
   const showMain = wide || props.focus !== "sidebar";
+  const project = props.projects.find((p) => p.id === thread.projectId);
   const approvalCall = thread.messages.find((m) => m.role === "tool" && m.call.id === thread.approval?.toolCallId);
   const hints = thread.approval
     ? wide
@@ -66,13 +67,15 @@ export function MainScreen(props: {
             <Transcript
               key={thread.id}
               thread={thread}
-              projectName={props.projects.find((p) => p.id === thread.projectId)?.name ?? "?"}
+              projectName={project?.name ?? "?"}
+              projectPath={project?.path ?? "?"}
               width={props.width - (wide ? 30 : 0) - 2}
               focused={props.focus === "transcript"}
               onFocus={() => props.onFocus("transcript")}
             />
             {thread.approval ? (
               <ApprovalBar
+                key={thread.approval.id}
                 request={thread.approval}
                 summary={approvalCall?.role === "tool" && approvalCall.call.diff ? diffStat(approvalCall.call.diff) : ""}
                 focused={props.focus === "prompt"}
