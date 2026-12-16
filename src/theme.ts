@@ -44,6 +44,7 @@ export const glyph = {
   folded: "▸",
   unfolded: "▾",
   cursor: "▶",
+  permission: "◈",
 };
 
 /**

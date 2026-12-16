@@ -1,10 +1,22 @@
 import { TextAttributes } from "@opentui/core";
+import { permissionModes, type PermissionMode } from "../agents/types";
 import { useTheme } from "../hooks/useTheme";
 import { glyph } from "../theme";
+import { Clickable } from "./Clickable";
 
-/** The last row: name, key hints, and how many threads run and wait (right-aligned, never cut). */
-export function StatusBar(props: { hints: string; running: number; waiting: number; width: number }) {
+/** The last row: name, key hints, the active thread's permission mode, and how many threads run and wait (right-aligned, never cut). */
+export function StatusBar(props: {
+  hints: string;
+  running: number;
+  waiting: number;
+  width: number;
+  permission: PermissionMode;
+  onCyclePermission: () => void;
+}) {
   const theme = useTheme();
+  const mode = permissionModes.find((m) => m.id === props.permission)!;
+  // Full access in the error colour: the one mode where nothing asks first.
+  const modeFg = props.permission === "full" ? theme.status.error : props.permission === "supervised" ? undefined : theme.status.warning;
   const counts =
     props.width >= 90
       ? `${glyph.running} ${props.running} running · ${glyph.waiting} ${props.waiting} waiting `
@@ -15,7 +27,11 @@ export function StatusBar(props: { hints: string; running: number; waiting: numb
         {" likha │ "}
         {props.hints}
       </text>
+      <Clickable flexShrink={0} onClick={props.onCyclePermission}>
+        <text fg={modeFg}>{`${glyph.permission} ${props.width >= 90 ? mode.label : mode.short}`}</text>
+      </Clickable>
       <text flexShrink={0}>
+        <span attributes={TextAttributes.DIM}> · </span>
         <span fg={props.running ? theme.text.accent : undefined} attributes={props.running ? 0 : TextAttributes.DIM}>
           {counts.split(" · ")[0]}
         </span>

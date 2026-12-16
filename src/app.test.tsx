@@ -338,3 +338,32 @@ test("composer: Ctrl+J adds a line and the box grows; Enter sends both lines; a 
   expect(captureCharFrame()).toContain("unsent");
   renderer.destroy();
 });
+
+test("the status bar shows the thread's permission mode; Ctrl+P and a click cycle it, per thread", async () => {
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
+    width: 120,
+    height: 32,
+    useMouse: true,
+    autoFocus: false,
+  });
+  await renderOnce();
+  const last = () => captureCharFrame().trimEnd().split("\n").at(-1)!;
+  expect(last()).toContain("◈ Supervised · ◐ 1 running");
+
+  mockInput.pressKey("p", { ctrl: true }); // the composer has focus: the key must still reach the app
+  await renderOnce();
+  expect(last()).toContain("◈ Auto-accept edits");
+  expect(captureCharFrame()).toContain("Ask the agent…"); // the prompt is still empty: no "p" typed
+
+  const lines = captureCharFrame().trimEnd().split("\n");
+  await mockMouse.click(lines.at(-1)!.indexOf("◈"), lines.length - 1);
+  await renderOnce();
+  expect(last()).toContain("◈ Auto ·");
+
+  mockInput.pressTab(); // prompt → threads
+  await renderOnce();
+  mockInput.pressArrow("down"); // another thread keeps its own mode
+  await renderOnce();
+  expect(last()).toContain("◈ Supervised");
+  renderer.destroy();
+});

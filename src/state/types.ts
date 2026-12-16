@@ -1,5 +1,5 @@
 // The app's data shapes. Every file imports these from here, so they are defined only once.
-import type { AgentId, AgentImage, ApprovalRequest, ToolCall } from "../agents/types";
+import type { AgentId, AgentImage, ApprovalRequest, PermissionMode, ToolCall } from "../agents/types";
 
 /** A folder on disk that agents work in. */
 export type Project = { id: string; name: string; path: string };
@@ -26,6 +26,7 @@ export type Thread = {
   approval: ApprovalRequest | null;
   unread: boolean; // got events while it was not the active thread
   turnStartedAt: number | null; // set when a prompt is sent, cleared when the turn ends (E-02)
+  permission: PermissionMode; // new threads start "supervised"
 };
 
 /** Which pane of the main screen receives the keyboard. */

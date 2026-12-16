@@ -263,6 +263,7 @@ for the current `settings.keyMode`; no component compares key names itself.
 | Main | Ctrl+← / Ctrl+→ | Focus the pane to the left (sidebar) / right (transcript) |
 | Main | Ctrl+↑ / Ctrl+↓ | Focus the pane above (transcript) / below (prompt) |
 | Main | Ctrl+B | Focus the sidebar |
+| Main | Ctrl+P | Next permission mode for the active thread: Supervised → Auto-accept edits → Auto → Full access (a click on the status bar label does the same) |
 | Main | Ctrl+N | New thread |
 | Main | F3 | Open the diff of the latest edit in this thread (was Ctrl+D, which Vim mode now needs) |
 | Composer | Enter | Send. Ignored while the thread is running |
@@ -407,7 +408,7 @@ export function Composer(props: { // ✓ the parent keys it `composer-<thread id
   onDraftChange: (text: string) => void; // called on unmount, saves the draft
 }): ReactNode;
 export function ApprovalBar(props: { request: ApprovalRequest; focused: boolean; onRespond: (optionId: string) => void }): ReactNode;
-export function StatusBar(props: { hints: KeyHint[]; running: number; waiting: number; width: number }): ReactNode;
+export function StatusBar(props: { hints: KeyHint[]; running: number; waiting: number; width: number; permission: PermissionMode; onCyclePermission: () => void }): ReactNode; // ✓
 export function MainScreen(props: { width: number }): ReactNode;
 export function NewThreadScreen(): ReactNode;
 export function DiffScreen(props: { threadId: string; toolCallId: string }): ReactNode;
@@ -426,7 +427,7 @@ export function SettingsScreen(): ReactNode;
 | MessageView | `box`, `text`, `markdown`, `diff`, `image` | The blocks of `docs/DESIGN-transcript.md` section 3. Your prompt: `box` with `border={["left"]}` heavy accent bar (verified: `border` takes sides), time dim at the right (E-01). Reply: `markdown` with `content`, `streaming`, `concealCode` and the required `syntaxStyle` (all verified), indented 2. Tool row: status glyph, kind word (`execute` shows as `run`), title shortened in the middle, summary; folded output after a dim `│`. Edit preview: `diff` with `showLineNumbers` (verified). Image: `image` with `source` and `fit` (verified; protocol `auto` falls back to block characters), at most 10 rows. Error: `✕ Error:`. Turn footer: glyph, agent, duration. |
 | Composer | `box`, `textarea` | Uncontrolled: `initialValue`, read `ref.plainText`, then `ref.clear()` (all verified). `onSubmit` takes no arguments (verified). ✓ Built: keyed `composer-<thread id>` (the Transcript sibling already uses the bare id), the draft is kept in a ref and saved on unmount, `onSubmit` returns false when the prompt was not sent so the text stays. Ctrl+J and Enter verified in tests; WARN: Shift+Enter and Alt+Enter need a terminal that reports them (the test terminal sends a plain Enter). |
 | ApprovalBar | `box`, `text`, `Clickable` rows | Options come from the request; ↑↓/j/k move, Enter chooses, Esc chooses the reject option, a click chooses at once. Keyed by request id so the cursor resets. |
-| StatusBar | `box`, `text` | |
+| StatusBar | `box`, `text`, `Clickable` | Right side: `◈ <mode>` then the counts. Mode label short under 90 columns (`auto-edits`). Supervised plain, Auto-accept edits and Auto in warning colour, Full access in error colour. |
 | NewThreadScreen | `box`, `input`, `text` rows, `select` | `listFolders` feeds the live list, `resolveFolder` checks the path; the `input` is the trust boundary. Enter uses the value `onSubmit` passes, not state, so a paste then Enter is not lost. WARN: where the text cursor lands after → sets the value is unverified. |
 | DiffScreen | `box`, `tab-select`, `scrollbox`, `diff` | `diff` takes `diff`, `view: "unified" \| "split"`, `filetype` (verified). WARN: whether `diff` scrolls by itself is unverified, hence the scrollbox. |
 | HelpScreen | `box`, `scrollbox`, `text` | |
@@ -475,6 +476,7 @@ export type Thread = {
   draft: string;
   unread: boolean; // got events while it was not the active thread
   turnStartedAt: number | null; // set by user-message, cleared by done or error (E-02)
+  permission: PermissionMode; // per thread, "supervised" for a new one; UI only in Phase 1 (agents/types.ts permissionModes)
 };
 
 export type AppState = {
@@ -493,6 +495,7 @@ export type Action =
   | { type: "focus"; pane: FocusPane }
   | { type: "focus-cycle"; dir: 1 | -1 }
   | { type: "thread-select"; threadId: string }
+  | { type: "permission-cycle"; threadId: string } // TODO: [phase 1] replaces cyclePermission in app.tsx (step 1)
   | { type: "thread-create"; id: string; projectId: string; agentId: AgentId; groupId: string | null } // id made by the caller, the reducer stays pure
   | { type: "sidebar-move"; dir: 1 | -1 }                  // cursor over visible rows; a thread row becomes active
   | { type: "group-create"; id: string; name: string }

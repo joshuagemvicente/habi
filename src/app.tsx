@@ -5,6 +5,7 @@ import {
 } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
 import { basename } from "node:path";
+import { permissionModes } from "./agents/types";
 import { MainScreen } from "./screens/MainScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
 import { seedProjects, seedThreads } from "./state/seed";
@@ -47,6 +48,7 @@ export function App() {
         approval: null,
         unread: false,
         turnStartedAt: null,
+        permission: "supervised",
       },
     ]);
     setActive(threads.length);
@@ -83,6 +85,7 @@ export function App() {
     }
     if (key.ctrl && key.name === "b") return (handled(), setFocus("sidebar"));
     if (key.ctrl && key.name === "n") return (handled(), newThread());
+    if (key.ctrl && key.name === "p") return (handled(), cyclePermission());
   });
 
   useEffect(
@@ -95,6 +98,11 @@ export function App() {
   const update = (index: number, change: (t: Thread) => Thread) =>
     setThreads((ts) => ts.map((t, i) => (i === index ? change(t) : t)));
 
+  const cyclePermission = () =>
+    update(active, (t) => {
+      const at = permissionModes.findIndex((m) => m.id === t.permission);
+      return { ...t, permission: permissionModes[(at + 1) % permissionModes.length]!.id };
+    });
   const selectThread = (index: number) => {
     setActive(index);
     update(index, (t) => ({ ...t, unread: false }));
@@ -183,6 +191,7 @@ export function App() {
       onDraftChange={(id, text) => (drafts.current[id] = text)}
       onSend={send}
       onRespond={respond}
+      onCyclePermission={cyclePermission}
     />
   );
 }
