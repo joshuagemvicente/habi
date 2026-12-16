@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createMockAgent } from "../agents/mock";
 import type { AgentEvent, ToolCall } from "../agents/types";
 import { reducer } from "./reducer";
+import { defaultSettings } from "./settings";
 import type { AppState, Thread } from "./types";
 
 const thread = (id: string, extra: Partial<Thread> = {}): Thread => ({
@@ -25,6 +26,7 @@ const start = (): AppState => ({
   activeThreadId: "t1",
   route: { name: "main" },
   focus: "prompt",
+  settings: defaultSettings,
 });
 
 /** A thread t1 with a running turn that started at 1000. */
@@ -59,6 +61,14 @@ describe("navigation", () => {
     for (let i = 0; i < 4; i++) seen.push(t1((s = reducer(s, { type: "permission-cycle", threadId: "t1" }))).permission);
     expect(seen).toEqual(["auto-edits", "auto", "full", "supervised"]);
   });
+});
+
+test("thread-create takes permission and plan mode from the settings; settings replaces them", () => {
+  const settings = { ...defaultSettings, defaultPermission: "full" as const, defaultPlan: true };
+  const s = reducer(start(), { type: "settings", settings });
+  expect(s.settings).toEqual(settings);
+  const created = reducer(s, { type: "thread-create", id: "t3", projectId: "p1", agentId: "mock" });
+  expect(created.threads.at(-1)).toMatchObject({ permission: "full", plan: true });
 });
 
 test("plan-toggle flips plan mode for one thread", () => {

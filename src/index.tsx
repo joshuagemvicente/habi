@@ -1,6 +1,7 @@
 import { ConsolePosition, createCliRenderer } from "@opentui/core";
 import { createRoot } from "@opentui/react";
 import { App } from "./app";
+import { loadSettings, settingsPath } from "./state/settings";
 
 const renderer = await createCliRenderer({
   exitOnCtrlC: false, // App owns quitting so it can stop agent processes first
@@ -9,4 +10,5 @@ const renderer = await createCliRenderer({
   useKittyKeyboard: {}, // tells Ctrl+H/J/L apart from Backspace/Enter where the terminal supports it
   consoleOptions: { position: ConsolePosition.BOTTOM, sizePercent: 30 },
 });
-createRoot(renderer).render(<App />);
+const settings = await loadSettings(settingsPath);
+createRoot(renderer).render(<App settings={settings} settingsPath={settingsPath} />);

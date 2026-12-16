@@ -464,7 +464,12 @@ export type Message =
   | { role: "error"; text: string }
   | { role: "turn-end"; reason: "end" | "cancelled" | "error"; ms: number }; // the turn footer; the running footer is drawn from turnStartedAt
 
-export type Settings = { keyMode: KeyMode }; // saved in ~/.config/likha/settings.json
+export type Settings = {           // saved in ~/.config/likha/settings.json (state/settings.ts)
+  notifyApprovals: boolean;        // alert when a background thread needs approval
+  notifyTurnEnd: boolean;          // alert when a background thread finishes or fails
+  defaultPermission: PermissionMode; // a new thread starts with it
+  defaultPlan: boolean;            // a new thread starts in plan mode
+}; // TODO: [phase 1] keyMode: KeyMode with step 5
 // No message id: messages are append-only, so the array index is a stable React key.
 
 export type ThreadStatus = "idle" | "running" | "waiting" | "error"; // waiting = approval pending
@@ -532,9 +537,13 @@ How `agent-events` changes a thread:
 - `error`: add an error message and `turn-end` `error`, status `error`, clear `approval`.
 - Folding and the block cursor are view state in `Transcript` (useState), not here.
 - Any event on a thread that is not active sets `unread`. `thread-select` clears it.
-- `approval-request` on a thread that is not active: the store calls
-  `renderer.triggerNotification("<title> needs approval", "likha")` (E-03; verified method). WARN:
-  which terminals show it is unverified; if it returns `false`, write the bell character instead.
+- A thread the user is not looking at (not active, or another screen is open): the store calls
+  `renderer.triggerNotification(message, "likha")` (E-03; verified method) for `approval-request`
+  ("<title> needs approval", if `notifyApprovals`), `done` with reason `end` ("<title> finished") and
+  `error` ("<title> failed"), both if `notifyTurnEnd`. WARN: which terminals show it is unverified.
+  No bell fallback: OpenTUI has no public method to write raw bytes, and a bell written to stdout
+  could land inside the renderer's own output.
+- `thread-create` takes `permission` and `plan` from `settings.defaultPermission` and `defaultPlan`.
 
 Group rules:
 
@@ -583,7 +592,9 @@ export function useSyntaxStyle(): SyntaxStyle;         // created once per rende
 
 Settings file (`state/settings.ts`): `index.tsx` calls `loadSettings()` before the first render and
 puts the result in the initial state. A missing, unreadable or invalid file gives the defaults
-(`keyMode: "standard"`) and is never overwritten until the user changes a setting. Writes use
+and is never overwritten until the user changes a setting (`changeSettings` in the store, which
+queues the writes so a fast second change is never overwritten by the first; `App`
+gets `settingsPath` from `index.tsx`, and tests pass none, so they never write the user's file). Writes use
 `Bun.write`. NOTE: the file is outside the project, so it is checked field by field, not trusted.
 
 E-06 copy: WARN: OSC 52 works in most modern terminals but some (and tmux without `set-clipboard on`)
@@ -773,8 +784,9 @@ No renderer:
   still counts running and waiting threads; a group with threads from two projects lists both.
 - `reducer.test.ts` (groups): deleting a group keeps its threads as ungrouped; moving a thread
   changes both groups' counts; a new thread joins the cursor's group; renaming to an empty name changes nothing.
-- `settings.test.ts`: missing file gives defaults; invalid JSON gives defaults; save then load
-  round-trips; an unknown `keyMode` value gives the default.
+- `settings.test.ts` ✓: missing file gives defaults and is not created; invalid JSON gives defaults
+  and is left as it was; save then load round-trips into a new folder; a wrong type or unknown value
+  gives the default; a switch flips and a choice wraps both ways.
 - `reducer.test.ts` (enhancements): `user-message` stamps `at` and `turnStartedAt`; `done` clears
   `turnStartedAt`; `filter` hides non-matching threads in `sidebarRows`.
 - `mock.test.ts`: plain prompt ends with `done`; `edit` waits for `respond`, then allow and reject

@@ -1,0 +1,59 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { changed, defaultSettings, loadSettings, parseSettings, saveSettings, settingDefs } from "./settings";
+
+const def = (key: string) => settingDefs.find((d) => d.key === key)!;
+
+describe("parseSettings", () => {
+  test("keeps valid fields", () => {
+    const raw = { notifyApprovals: false, notifyTurnEnd: false, defaultPermission: "full" as const, defaultPlan: true };
+    expect(parseSettings(raw)).toEqual(raw);
+  });
+
+  test("a wrong type or an unknown value gets the default; extra fields are dropped", () => {
+    const raw = { notifyApprovals: "no", defaultPermission: "root", defaultPlan: 1, extra: 5 };
+    expect(parseSettings(raw)).toEqual(defaultSettings);
+  });
+
+  test("not an object gives the defaults", () => {
+    for (const raw of [null, 3, "x", []]) expect(parseSettings(raw)).toEqual(defaultSettings);
+  });
+});
+
+describe("the settings file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "likha-settings-"));
+
+  test("a missing file gives the defaults and is not created", async () => {
+    const path = join(dir, "missing.json");
+    expect(await loadSettings(path)).toEqual(defaultSettings);
+    expect(await Bun.file(path).exists()).toBe(false);
+  });
+
+  test("invalid JSON gives the defaults and the file is left as it was", async () => {
+    const path = join(dir, "bad.json");
+    await Bun.write(path, "{ not json");
+    expect(await loadSettings(path)).toEqual(defaultSettings);
+    expect(await Bun.file(path).text()).toBe("{ not json");
+  });
+
+  test("save then load gives the same settings, in a folder that did not exist", async () => {
+    const path = join(dir, "new", "folder", "settings.json");
+    const settings = { ...defaultSettings, defaultPermission: "auto-edits" as const, defaultPlan: true };
+    await saveSettings(settings, path);
+    expect(await loadSettings(path)).toEqual(settings);
+  });
+});
+
+describe("changed", () => {
+  test("a switch flips", () => {
+    expect(changed(defaultSettings, def("defaultPlan")).defaultPlan).toBe(true);
+  });
+
+  test("a choice moves both ways and wraps", () => {
+    const perm = def("defaultPermission");
+    expect(changed(defaultSettings, perm, 1).defaultPermission).toBe("auto-edits");
+    expect(changed(defaultSettings, perm, -1).defaultPermission).toBe("full");
+  });
+});

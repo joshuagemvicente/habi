@@ -1,4 +1,5 @@
 // The app's data shapes. Every file imports these from here, so they are defined only once.
+import type { Settings } from "./settings";
 import type { AgentEvent, AgentId, AgentImage, ApprovalRequest, PermissionMode, PlanEntry, ToolCall } from "../agents/types";
 
 /** A folder on disk that agents work in. */
@@ -43,10 +44,11 @@ export type AppState = {
   activeThreadId: string | null;
   route: Route;
   focus: FocusPane;
+  settings: Settings;
 };
 
 // Every state change is one action; state/reducer.ts applies it (spec section 7).
-// TODO: [phase 1] groups, filter, settings and notice actions arrive with steps 5 and 6.
+// TODO: [phase 1] groups, filter and notice actions arrive with steps 5 and 6.
 export type Action =
   | { type: "route"; route: Route }
   | { type: "focus"; pane: FocusPane }
@@ -58,4 +60,5 @@ export type Action =
   | { type: "plan-toggle"; threadId: string }
   | { type: "user-message"; threadId: string; text: string; at: number } // also sets status "running", the title and turnStartedAt
   | { type: "approval-resolved"; threadId: string }
+  | { type: "settings"; settings: Settings } // the store also saves them to the file
   | { type: "agent-events"; threadId: string; events: AgentEvent[]; at: number }; // at: when the batch arrived, for durations

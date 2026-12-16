@@ -29,8 +29,8 @@ export function reducer(state: AppState, action: Action): AppState {
         approval: null,
         unread: false,
         turnStartedAt: null,
-        permission: "supervised",
-        plan: false,
+        permission: state.settings.defaultPermission,
+        plan: state.settings.defaultPlan,
       };
       return { ...state, threads: [...state.threads, thread], activeThreadId: thread.id, focus: "prompt", route: { name: "main" } };
     }
@@ -53,6 +53,8 @@ export function reducer(state: AppState, action: Action): AppState {
           messages: [...t.messages, { role: "user", text: action.text, at: action.at }],
         };
       });
+    case "settings":
+      return { ...state, settings: action.settings };
     case "approval-resolved":
       return update(state, action.threadId, (t) => ({ ...t, approval: null, status: t.status === "waiting" ? "running" : t.status }));
     case "agent-events": {

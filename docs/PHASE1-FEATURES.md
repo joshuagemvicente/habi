@@ -160,14 +160,14 @@ Size: **S** is less than one hour. **M** is a half day or less.
 |---|---|---|---|---|
 | E-01 | Show the time of each message. | You can see when the agent replied. Step 1 adds the time field to `Message`. Step 7 shows it. | S | 1, 7 |
 | E-02 | Show the time that the current turn has run, in the transcript title. | You can see a turn that has stopped. | S | 7 |
-| E-03 | Show a terminal notification when a thread that is not active asks for approval. If the terminal cannot show it, ring the bell. | An orchestrator runs many threads. You must know when one waits for you. | S | 8 |
+| E-03 | Show a terminal notification when a thread that is not active asks for approval, finishes or fails (each can be turned off in settings). Done; no bell fallback (see the spec, section 7). | An orchestrator runs many threads. You must know when one waits for you. | S | 8 |
 | E-04 | Show a short help text when no thread exists: "Ctrl+N starts a thread. F1 shows all keys." | A new user knows what to do first. | S | 9 |
 | E-05 | Press `/` in the sidebar to filter threads by title. | With many threads and groups, you find a thread quickly. | M | 6 |
 | E-06 | Copy the last agent reply to the clipboard. | You can paste the reply into another program. | M | 7 |
 
 WARNING: E-03 and E-06 use OpenTUI functions that exist (`triggerNotification` and
-`copyToClipboardOSC52`). Some terminals do not support them. Then likha shows a fallback: the bell
-for E-03, and the text "Copy not supported here" for E-06.
+`copyToClipboardOSC52`). Some terminals do not support them. For E-06 likha shows the text "Copy not
+supported here". E-03 has no fallback: OpenTUI cannot write a bell safely.
 
 ## 5. Start Phase 1
 

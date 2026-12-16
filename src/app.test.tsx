@@ -373,6 +373,8 @@ test("live mock: an edit prompt asks for approval; Allow once finishes the turn"
   const agents = [createMockAgent({ tickMs: 1 })];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
   await renderOnce();
+  const sent: string[] = [];
+  renderer.triggerNotification = (message: string) => (sent.push(message), true);
   await mockInput.typeText("edit the settings page");
   mockInput.pressEnter();
   await Bun.sleep(150);
@@ -386,6 +388,7 @@ test("live mock: an edit prompt asks for approval; Allow once finishes the turn"
   expect(frame).not.toContain("Approval needed");
   expect(frame).toContain("The toggle is in.");
   expect(frame).toContain("✓ mock");
+  expect(sent).toEqual([]); // the open thread never notifies
   renderer.destroy();
 });
 
@@ -439,5 +442,24 @@ test("Ctrl+O turns plan mode on: an edit prompt gives a plan and no approval", a
   const frame = captureCharFrame();
   expect(frame).toContain("Add a theme setting");
   expect(frame).not.toContain("Approval needed");
+  renderer.destroy();
+});
+
+test("a background thread that needs approval sends a notification; the open thread does not", async () => {
+  const agents = [createMockAgent({ tickMs: 30 })];
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
+  const sent: string[] = [];
+  renderer.triggerNotification = (message: string) => (sent.push(message), true);
+  await renderOnce();
+  await mockInput.typeText("edit");
+  mockInput.pressEnter();
+  await Bun.sleep(40);
+  mockInput.pressTab(); // prompt → threads
+  await renderOnce();
+  mockInput.pressArrow("down"); // another thread becomes active
+  await renderOnce();
+  expect(captureCharFrame()).toContain("─add dark mode · mock");
+  await Bun.sleep(600);
+  expect(sent).toEqual(["design demo needs approval"]);
   renderer.destroy();
 });

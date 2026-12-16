@@ -9,23 +9,32 @@ import { createMockAgent } from "./agents/mock";
 import type { Agent } from "./agents/types";
 import { MainScreen } from "./screens/MainScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
+import { defaultSettings, type Settings } from "./state/settings";
 import { seedProjects, seedThreads } from "./state/seed";
 import { AppProvider, useActions, useAppState } from "./state/store";
 import type { AppState } from "./state/types";
 
-const seedState = (): AppState => ({
+const seedState = (settings: Settings): AppState => ({
   projects: seedProjects,
   threads: seedThreads,
   activeThreadId: seedThreads[0]?.id ?? null,
   route: { name: "main" },
   focus: "prompt",
+  settings,
 });
 
-/** Tests pass a fast mock (tickMs: 1) or their own state. */
-export function App(props: { agents?: Agent[]; initialState?: AppState }) {
+/**
+ * index.tsx passes the loaded settings and the settings file. Tests pass a fast mock (tickMs: 1) or
+ * their own state, and no settingsPath, so they never write the user's file.
+ */
+export function App(props: { agents?: Agent[]; initialState?: AppState; settings?: Settings; settingsPath?: string }) {
   const agents = useRef(props.agents ?? [createMockAgent()]).current;
   return (
-    <AppProvider agents={agents} initialState={props.initialState ?? seedState()}>
+    <AppProvider
+      agents={agents}
+      initialState={props.initialState ?? seedState(props.settings ?? defaultSettings)}
+      settingsPath={props.settingsPath ?? null}
+    >
       <Screens />
     </AppProvider>
   );
