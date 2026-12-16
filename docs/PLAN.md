@@ -93,7 +93,8 @@ Each phase ends with something runnable and tested.
 
 1. **TUI foundations.** The whole UI on a mock agent: threads, groups, streaming transcript,
    approvals, cancel, diff view, help, dark and light themes. Spec: `docs/SPEC-phase1.md`.
-2. **Claude Code.** ACP client in `agents/acp.ts` behind the same `Agent` interface, spawning
+2. **Claude Code.** ACP client in `agents/acp.ts` behind the same `Agent` interface, built on the
+   official `@agentclientprotocol/sdk` (decided 2026-12-16, not hand-written JSON-RPC), spawning
    `claude-agent-acp`; a "claude" entry next to "mock" in the new-thread screen. Done when: a prompt gets a real streamed answer
    and quitting leaves no orphan process.
 3. **Real approvals and cancel, for Claude Code.** Map `session/request_permission` to the approval
