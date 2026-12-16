@@ -35,8 +35,8 @@ export type Thread = {
 /** Which pane of the main screen receives the keyboard. */
 export type FocusPane = "sidebar" | "transcript" | "prompt";
 
-// TODO: [phase 1] the other routes of spec section 4 (diff, help, group-name, move-thread, settings).
-export type Route = { name: "main" } | { name: "new-thread" };
+// TODO: [phase 1] the other routes of spec section 4 (diff, help, group-name, move-thread).
+export type Route = { name: "main" } | { name: "new-thread" } | { name: "settings" };
 
 export type AppState = {
   projects: Project[];

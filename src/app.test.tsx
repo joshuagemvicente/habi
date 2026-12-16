@@ -445,6 +445,93 @@ test("Ctrl+O turns plan mode on: an edit prompt gives a plan and no approval", a
   renderer.destroy();
 });
 
+test("F2 opens settings; Space changes a switch and saves the file; F2 closes", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "likha-settings-")), "settings.json");
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App settingsPath={path} />, { width: 120, height: 32 });
+  await renderOnce();
+  mockInput.pressKey("F2");
+  await renderOnce();
+  let frame = captureCharFrame();
+  expect(frame).toContain("Settings / General");
+  expect(frame).toContain("Approval alerts");
+  expect(frame).toContain("●━━ on");
+  expect(await Bun.file(path).exists()).toBe(false); // opening never writes
+
+  mockInput.pressTab(); // sections → options
+  await renderOnce(); // each key sees the state the key before it made
+  mockInput.pressKey(" ");
+  await Bun.sleep(50);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("━━○ off");
+  expect(await Bun.file(path).json()).toMatchObject({ notifyApprovals: false, notifyTurnEnd: true });
+
+  mockInput.pressKey("F2");
+  await renderOnce();
+  frame = captureCharFrame();
+  expect(frame).not.toContain("Settings / General");
+  expect(frame).toContain("Threads");
+  renderer.destroy();
+});
+
+test("settings: the default permission mode applies to a new thread; Esc closes settings", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 32 });
+  await renderOnce();
+  mockInput.pressKey("F2");
+  await renderOnce();
+  mockInput.pressArrow("down"); // General → Threads
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Settings / Threads");
+  mockInput.pressEnter(); // into the options; the first is Permission mode
+  await renderOnce();
+  mockInput.pressArrow("right");
+  await renderOnce();
+  expect(captureCharFrame()).toContain("‹ Auto-accept edits ›");
+
+  mockInput.pressEscape();
+  await Bun.sleep(50); // a lone Esc is held briefly in case a key sequence follows
+  await renderOnce();
+  expect(captureCharFrame()).toContain("◈ Supervised"); // the open seed thread keeps its own mode
+  mockInput.pressKey("n", { ctrl: true });
+  await renderOnce();
+  mockInput.pressTab(); // path field → projects list
+  await renderOnce();
+  mockInput.pressEnter();
+  await renderOnce();
+  expect(captureCharFrame()).toContain("◈ Auto-accept edits");
+  renderer.destroy();
+});
+
+test("settings: / searches all sections; R twice restores the defaults", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 32 });
+  await renderOnce();
+  mockInput.pressKey("F2");
+  await renderOnce();
+  mockInput.pressKey("/");
+  await renderOnce();
+  await mockInput.typeText("plan");
+  await renderOnce();
+  let frame = captureCharFrame();
+  expect(frame).toContain('Settings / Search "plan"');
+  expect(frame).toContain("Plan mode");
+  expect(frame).not.toContain("Approval alerts");
+
+  mockInput.pressEnter(); // search → options; the only match is Plan mode
+  await renderOnce();
+  mockInput.pressKey(" ");
+  await renderOnce();
+  expect(captureCharFrame()).toContain("●━━ on");
+
+  mockInput.pressKey("R");
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Press R again to restore defaults");
+  mockInput.pressKey("R");
+  await renderOnce();
+  frame = captureCharFrame();
+  expect(frame).toContain("━━○ off");
+  expect(frame).toContain("R restore defaults");
+  renderer.destroy();
+});
+
 test("a background thread that needs approval sends a notification; the open thread does not", async () => {
   const agents = [createMockAgent({ tickMs: 30 })];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
@@ -461,5 +548,23 @@ test("a background thread that needs approval sends a notification; the open thr
   expect(captureCharFrame()).toContain("─add dark mode · mock");
   await Bun.sleep(600);
   expect(sent).toEqual(["design demo needs approval"]);
+  renderer.destroy();
+});
+
+test("settings: fast changes are saved in order, so the file has the last value", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "likha-settings-")), "settings.json");
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App settingsPath={path} />, { width: 120, height: 32 });
+  await renderOnce();
+  mockInput.pressKey("F2");
+  await renderOnce();
+  mockInput.pressTab();
+  for (let i = 0; i < 5; i++) {
+    await renderOnce();
+    mockInput.pressKey(" "); // Approval alerts: off, on, off, on, off
+  }
+  await renderOnce();
+  await Bun.sleep(100);
+  expect(captureCharFrame()).toContain("━━○ off");
+  expect(await Bun.file(path).json()).toMatchObject({ notifyApprovals: false });
   renderer.destroy();
 });

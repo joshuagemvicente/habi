@@ -1,0 +1,181 @@
+import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core";
+import { useKeyboard } from "@opentui/react";
+import { useEffect, useRef, useState } from "react";
+import { Clickable } from "../components/Clickable";
+import { Pane } from "../components/Pane";
+import { useTheme } from "../hooks/useTheme";
+import { changed, defaultSettings, settingDefs, settingsSections, type SettingDef, type Settings } from "../state/settings";
+import { glyph } from "../theme";
+
+// A screen only arranges components; the settings come in and go out through props.
+//
+// ┌ Settings ─────┐┌ Settings / General ──────── R restore defaults ┐
+// │ / search      ││ Notifications                                  │
+// │▶ General      ││ ╭────────────────────────────────────────────╮ │
+// │ Agents        ││ │ Approval alerts                  ●━━ on    │ │
+// │   Threads     ││ │ Alert when a thread … needs approval.      │ │
+// └───────────────┘└────────────────────────────────────────────────┘
+
+const sections = settingsSections.flatMap((s) => s.sections);
+const DIM = TextAttributes.DIM;
+
+/** The settings that match the search text, or the section's settings when there is none. */
+function visibleDefs(section: string, search: string): SettingDef[] {
+  const q = search.trim().toLowerCase();
+  if (!q) return settingDefs.filter((d) => d.section === section);
+  return settingDefs.filter((d) => `${d.section} ${d.group} ${d.title} ${d.description}`.toLowerCase().includes(q));
+}
+
+export function SettingsScreen(props: { settings: Settings; onChange: (settings: Settings) => void }) {
+  const theme = useTheme();
+  const { settings, onChange } = props;
+  const [pane, setPane] = useState<"sections" | "options" | "search">("sections");
+  const [section, setSection] = useState(sections[0]!);
+  const [cursor, setCursor] = useState(0);
+  const [search, setSearch] = useState("");
+  const [confirmRestore, setConfirmRestore] = useState(false);
+  const scroll = useRef<ScrollBoxRenderable>(null);
+  const defs = visibleDefs(section, search);
+  const row = Math.min(cursor, Math.max(0, defs.length - 1));
+
+  useEffect(() => scroll.current?.scrollChildIntoView(`setting-${row}`), [row]);
+
+  // Restore asks first: the first R (or click) arms it, the second restores, any other key disarms it.
+  const restore = () => {
+    if (!confirmRestore) return setConfirmRestore(true);
+    setConfirmRestore(false);
+    onChange({ ...defaultSettings });
+  };
+
+  useKeyboard((key) => {
+    if (pane === "search") {
+      // The input gets the letters; these keys leave it for the list.
+      if (key.name === "tab" || key.name === "down" || key.name === "return") setPane("options");
+      return;
+    }
+    if (key.name === "r" && key.shift) return restore();
+    setConfirmRestore(false);
+    if (key.name === "/") return setPane("search");
+    if (key.name === "tab") return setPane((p) => (p === "sections" ? "options" : "sections"));
+    const step = key.name === "down" || key.name === "j" ? 1 : key.name === "up" || key.name === "k" ? -1 : 0;
+    if (pane === "sections") {
+      const next = sections.indexOf(section) + step;
+      if (step && next >= 0 && next < sections.length) {
+        setSection(sections[next]!);
+        setSearch("");
+        setCursor(0);
+      }
+      if (key.name === "return" || key.name === "right") setPane("options");
+      return;
+    }
+    if (step) return setCursor(Math.min(defs.length - 1, Math.max(0, row + step)));
+    const def = defs[row];
+    if (!def) return;
+    if (key.name === "space" || key.name === "return") return onChange(changed(settings, def));
+    if (def.kind === "choice" && (key.name === "left" || key.name === "right")) onChange(changed(settings, def, key.name === "left" ? -1 : 1));
+    else if (key.name === "left" || key.name === "h") setPane("sections");
+  });
+
+  const title = search.trim() ? `Settings / Search "${search.trim()}"` : `Settings / ${section}`;
+  const groups = [...new Set(defs.map((d) => `${search.trim() ? `${d.section} › ` : ""}${d.group}`))];
+
+  return (
+    <box flexDirection="column" flexGrow={1}>
+      <box flexDirection="row" flexGrow={1}>
+        <Pane title="Settings" width={30} focused={pane !== "options"} onFocus={() => setPane("sections")}>
+          <box flexDirection="row" flexShrink={0}>
+            <text attributes={DIM}>/ </text>
+            <input
+              flexGrow={1}
+              value={search}
+              placeholder="search"
+              focused={pane === "search"}
+              onInput={(value) => (setSearch(value), setCursor(0))}
+            />
+          </box>
+          {settingsSections.map((s) => (
+            <box key={s.header ?? "top"} flexDirection="column" flexShrink={0} marginTop={s.header ? 1 : 0}>
+              {s.header && <text attributes={DIM}>{s.header}</text>}
+              {s.sections.map((name) => {
+                const on = name === section && !search.trim();
+                return (
+                  <Clickable
+                    key={name}
+                    flexShrink={0}
+                    backgroundColor={on ? (pane === "sections" ? theme.bg.overlay : theme.bg.surface) : undefined}
+                    onClick={() => (setSection(name), setSearch(""), setCursor(0), setPane("options"))}
+                  >
+                    <text fg={on ? theme.text.accent : undefined}>{`${on ? glyph.cursor : " "} ${name}`}</text>
+                  </Clickable>
+                );
+              })}
+            </box>
+          ))}
+        </Pane>
+        <Pane title={title} flexGrow={1} focused={pane === "options"} onFocus={() => setPane("options")}>
+          <box flexDirection="row" flexShrink={0} justifyContent="flex-end">
+            <Clickable onClick={restore}>
+              <text fg={confirmRestore ? theme.status.warning : undefined} attributes={confirmRestore ? 0 : DIM}>
+                {confirmRestore ? "Press R again to restore defaults" : "R restore defaults"}
+              </text>
+            </Clickable>
+            <text attributes={DIM}> · Esc close</text>
+          </box>
+          <scrollbox ref={scroll} flexGrow={1}>
+            {defs.length === 0 && <text attributes={DIM}>No setting matches.</text>}
+            {groups.map((group) => (
+              <box key={group} flexDirection="column" flexShrink={0} marginTop={1}>
+                <text fg={theme.text.accent} attributes={TextAttributes.BOLD} paddingLeft={1}>
+                  {group}
+                </text>
+                <box border borderStyle="rounded" borderColor={theme.border.default} flexDirection="column" flexShrink={0}>
+                  {defs.map((def, i) => {
+                    if (`${search.trim() ? `${def.section} › ` : ""}${def.group}` !== group) return null;
+                    const on = i === row;
+                    return (
+                      <Clickable
+                        key={def.key}
+                        id={`setting-${i}`}
+                        flexDirection="row"
+                        flexShrink={0}
+                        paddingLeft={1}
+                        paddingRight={1}
+                        backgroundColor={on ? (pane === "options" ? theme.bg.overlay : theme.bg.surface) : undefined}
+                        onClick={() => (setCursor(i), setPane("options"), onChange(changed(settings, def)))}
+                      >
+                        <box flexDirection="column" flexGrow={1} flexShrink={1}>
+                          <text fg={on ? theme.text.accent : undefined}>{def.title}</text>
+                          <text attributes={DIM}>{def.description}</text>
+                        </box>
+                        <Control def={def} settings={settings} />
+                      </Clickable>
+                    );
+                  })}
+                </box>
+              </box>
+            ))}
+          </scrollbox>
+        </Pane>
+      </box>
+      <text attributes={DIM} flexShrink={0}>
+        {" likha │ Tab pane · ↑↓ move · ←→ change · Space toggle · / search · R restore · Esc close"}
+      </text>
+    </box>
+  );
+}
+
+/** The value on the right of a setting: a switch, or the chosen option between arrows. */
+function Control(props: { def: SettingDef; settings: Settings }) {
+  const theme = useTheme();
+  const { def, settings } = props;
+  if (def.kind === "switch") {
+    const value = settings[def.key];
+    return value ? (
+      <text flexShrink={0} fg={theme.text.accent}>{"●━━ on "}</text>
+    ) : (
+      <text flexShrink={0} attributes={DIM}>{"━━○ off"}</text>
+    );
+  }
+  const label = def.options.find((o) => o.value === settings[def.key])?.label ?? "?";
+  return <text flexShrink={0}>{`‹ ${label} ›`}</text>;
+}

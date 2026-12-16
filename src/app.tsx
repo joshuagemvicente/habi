@@ -9,6 +9,7 @@ import { createMockAgent } from "./agents/mock";
 import type { Agent } from "./agents/types";
 import { MainScreen } from "./screens/MainScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
+import { SettingsScreen } from "./screens/SettingsScreen";
 import { defaultSettings, type Settings } from "./state/settings";
 import { seedProjects, seedThreads } from "./state/seed";
 import { AppProvider, useActions, useAppState } from "./state/store";
@@ -45,7 +46,7 @@ function Screens() {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
   const state = useAppState();
-  const { dispatch, send, respond, cancel, togglePlan, quit } = useActions();
+  const { dispatch, send, respond, cancel, togglePlan, changeSettings, quit } = useActions();
   const drafts = useRef<Record<string, string>>({}); // thread id → unsent prompt; not state, so typing never re-renders
   const { route, threads, projects } = state;
   const active = Math.max(0, threads.findIndex((t) => t.id === state.activeThreadId));
@@ -70,6 +71,7 @@ function Screens() {
     const handled = () => key.preventDefault();
     if (key.ctrl && key.name === "c") return quit();
     if (key.name === "f12") return (handled(), renderer.console.toggle());
+    if (key.name === "f2") return (handled(), dispatch({ type: "route", route: { name: route.name === "settings" ? "main" : "settings" } }));
     // Every route other than main goes back to main on Esc (spec section 5.4, rule 1).
     if (route.name !== "main")
       return key.name === "escape"
@@ -104,6 +106,8 @@ function Screens() {
       />
     );
   }
+
+  if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} />;
 
   if (!thread) return <text>No threads. Press Ctrl+N to start one.</text>;
 

@@ -46,7 +46,7 @@ export function MainScreen(props: {
       ? "Tab pane · ^B threads · ^N new · ^P mode · ↑↓ Enter choose · F12 logs · ^C quit"
       : "Tab pane · ↑↓ Enter choose · ^C quit"
     : wide
-      ? "Tab pane · ^B threads · ^N new · ^P mode · ^O plan · [ ] Enter fold · F12 logs · ^C quit"
+      ? "Tab pane · ^B threads · ^N new · ^P mode · ^O plan · [ ] Enter fold · F2 settings · F12 logs · ^C quit"
       : "Tab pane · ^B threads · ^N new · ^C quit";
 
   return (

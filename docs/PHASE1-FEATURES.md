@@ -125,8 +125,8 @@ The step column shows the build step in section 11 of the specification.
 | ID | Feature | Step | Status |
 |---|---|---|---|
 | F-43 | likha has two keyboard modes: standard and Vim. Standard is the default. | 5 | To do |
-| F-44 | F2 opens the settings screen. The user selects the keyboard mode there. | 5 | To do |
-| F-45 | likha saves the settings in `~/.config/likha/settings.json`. The settings stay after a restart. | 5 | To do |
+| F-44 | F2 opens the settings screen. The user selects the keyboard mode there. | 5 | Partial (screen done; key mode with step 5) |
+| F-45 | likha saves the settings in `~/.config/likha/settings.json`. The settings stay after a restart. | 5 | Done |
 | F-46 | In Vim mode, j and k move, gg and G go to the top and bottom, h and l collapse and expand. | 5 | To do |
 | F-47 | In Vim mode, Ctrl+H, Ctrl+J, Ctrl+K and Ctrl+L move the focus to the pane in that direction. | 5 | To do |
 | F-48 | A mouse click on a pane gives the focus to that pane. | 5 | Done |

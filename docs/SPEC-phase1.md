@@ -91,7 +91,7 @@ screens/MainScreen.tsx  ✓ sidebar + transcript + composer or approval bar
 screens/NewThreadScreen.tsx pick a project, or open a folder by path
 screens/DiffScreen.tsx    full-screen diff of one tool call
 screens/HelpScreen.tsx    full keymap of the current key mode
-screens/SettingsScreen.tsx key mode: standard or vim
+screens/SettingsScreen.tsx ✓ sections on the left, options on the right (General, Threads; key mode later)
 screens/GroupNameScreen.tsx name a new group or rename one
 screens/MoveThreadScreen.tsx pick the group a thread moves to
 ```
@@ -203,7 +203,7 @@ export type Route =
   | { name: "help" }                                         // keymap
   | { name: "group-name"; groupId: string | null }           // null = create a group, else rename it
   | { name: "move-thread"; threadId: string }                // pick a group for the thread
-  | { name: "settings" };                                    // key mode
+  | { name: "settings" };                                    // ✓ General and Threads; key mode later
 ```
 
 - `main`: the screen in section 3. With no thread at all the transcript shows a short start text (E-04):
@@ -222,8 +222,17 @@ export type Route =
 - `diff`: a `tab-select` with Unified and Split above the diff. Opens for the latest tool call
   that has a diff in the active thread.
 - `help`: every row of `keys.ts` for the current key mode, grouped by scope, in a scrollbox.
-- `settings`: a `select` with "Standard keys" and "Vim keys". The change works at once and is saved
-  to the settings file. Esc or Enter goes back.
+- `settings` ✓ (after T3 Code's settings screen): a `Settings` pane on the left lists the sections
+  under headers (General; Agents › Threads), with `/ search` at the top. The right pane, titled
+  `Settings / <section>`, shows each group as a heading and a rounded box of rows: the title, the
+  description dimmed, and on the right a switch (`●━━ on` / `━━○ off`) or a choice (`‹ value ›`).
+  Every row comes from `settingDefs` in `state/settings.ts`, so a new setting is one entry.
+  Keys: Tab switches the panes; ↑↓ move; Enter or → opens a section; Space or Enter changes a row;
+  ← → change a choice; `/` searches all sections; Shift+R twice restores the defaults (the first
+  press asks); Esc or F2 closes. A click on a section opens it, a click on a row changes it. Every
+  change works at once and is saved to the settings file. Only settings likha applies are listed:
+  approval alerts, turn end alerts, and the permission mode and plan mode of a new thread. TODO:
+  [phase 1] key mode (Standard / Vim) joins with step 5.
 - `group-name`: one `input` (verified element), prefilled when renaming. Enter saves; an empty or
   whitespace-only name is ignored. Esc goes back without saving.
 - `move-thread`: a `select` of every group plus "Ungrouped"; the current group is preselected.
@@ -416,7 +425,7 @@ export function DiffScreen(props: { threadId: string; toolCallId: string }): Rea
 export function HelpScreen(): ReactNode;
 export function GroupNameScreen(props: { groupId: string | null }): ReactNode;
 export function MoveThreadScreen(props: { threadId: string }): ReactNode;
-export function SettingsScreen(): ReactNode;
+export function SettingsScreen(props: { settings: Settings; onChange: (settings: Settings) => void }): ReactNode;
 ```
 
 `KeyHint` is the row type of `keys.ts`: `{ scope: string; keys: string; label: string; hint?: boolean }`.
@@ -434,7 +443,7 @@ export function SettingsScreen(): ReactNode;
 | HelpScreen | `box`, `scrollbox`, `text` | |
 | GroupNameScreen | `box`, `input` | |
 | MoveThreadScreen | `box`, `select` | |
-| SettingsScreen | `box`, `select` | |
+| SettingsScreen | `box`, `scrollbox`, `input`, `Pane`, `Clickable` | own rows, not `select`: `select` ignores the mouse |
 | Sidebar filter | `input` at the top of the sidebar | Shown after `/`. Case-insensitive match on the title; groups with no match are hidden; Esc clears it. |
 
 `code` and `input` are not used: `markdown` renders fenced code itself, and the composer needs several lines.
