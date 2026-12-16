@@ -1,7 +1,8 @@
 // Coding agents ("harnesses") that likha runs: Codex, Claude Code, Antigravity, opencode, …
 // Phase 1 uses a fake agent; real ones are added here in Phase 2 (see docs/PLAN.md).
+// TODO: [phase 1, step 2] AgentEvent and the Agent interface (spec section 8).
 
-export type AgentId = "mock" | "agy" | "claude" | "codex" | "opencode";
+export type AgentId = "mock" | "gemini" | "agy" | "claude" | "codex" | "opencode" | "omp" | "pi";
 
 export type Model = {
   name: string;
@@ -13,3 +14,19 @@ export type Provider = {
   id: AgentId;
   models: Model[];
 };
+
+export type ToolCall = {
+  id: string;
+  title: string; // the target: a path, a command, a search pattern or a URL
+  kind: "read" | "edit" | "search" | "execute" | "fetch" | "other"; // ACP's tool kinds; delete, move, think and switch_mode show as "other"
+  status: "pending" | "running" | "done" | "failed" | "rejected";
+  summary?: string; // short result for the row, e.g. "84 lines", "6 matches", "exit 0 · 0:02"
+  output?: string; // full text output (execute, fetch, failures); the UI folds it, keeping the tail
+  diff?: string; // unified diff text, for kind "edit"
+};
+
+/** An image the agent shows. source is a file path or the image bytes (OpenTUI's ImageSource subset). */
+export type AgentImage = { name: string; source: string | Uint8Array; width?: number; height?: number };
+
+export type ApprovalOption = { id: string; label: string; kind: "allow" | "reject" };
+export type ApprovalRequest = { id: string; toolCallId: string; title: string; options: ApprovalOption[] };

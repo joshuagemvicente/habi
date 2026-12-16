@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { App } from "./app";
 
 test("typing a prompt shows it and streams a reply", async () => {
@@ -13,7 +16,7 @@ test("typing a prompt shows it and streams a reply", async () => {
   await renderOnce();
 
   const frame = captureCharFrame();
-  expect(frame).toContain("› hello agent");
+  expect(frame).toContain("┃ hello agent");
   expect(frame).toContain("will stream in here.");
   renderer.destroy();
 });
@@ -31,5 +34,220 @@ test("asks for a bigger terminal under 80x24", async () => {
   const { renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 70, height: 20 });
   await renderOnce();
   expect(captureCharFrame()).toContain("likha needs 80x24 (now 70x20)");
+  renderer.destroy();
+});
+
+test("Tab cycles focus prompt → threads → transcript, Shift+Tab goes back", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 24 });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▸ Prompt");
+  mockInput.pressTab();
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▸ Threads");
+  mockInput.pressTab();
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▸ design demo");
+  mockInput.pressTab({ shift: true });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▸ Threads");
+  renderer.destroy();
+});
+
+test("Ctrl+N, Enter on a project starts a thread there, named after its first prompt", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 24 });
+  await renderOnce();
+  mockInput.pressTab(); // focus leaves the prompt; the new thread brings it back
+  mockInput.pressKey("n", { ctrl: true });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Choose the folder");
+
+  mockInput.pressTab(); // from the path field to the projects list
+  await renderOnce();
+  mockInput.pressEnter();
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▸ Prompt");
+  expect(captureCharFrame()).toContain(`New thread · mock · ${basename(process.cwd())}`);
+
+  await mockInput.typeText("rename the login button");
+  mockInput.pressEnter();
+  await renderOnce();
+  expect(captureCharFrame()).toContain("rename the login button · mock");
+  renderer.destroy();
+});
+
+test("a typed folder path becomes a project; a missing one shows an error", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "likha-app-"));
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 24 });
+  await renderOnce();
+  mockInput.pressKey("n", { ctrl: true });
+  await renderOnce(); // keys are handled against the last rendered route
+  expect(captureCharFrame()).toContain("~/"); // the path field starts in the home folder, focused
+
+  mockInput.pressBackspace();
+  mockInput.pressBackspace();
+  await mockInput.typeText(join(dir, "missing"));
+  mockInput.pressEnter();
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Error: not a folder");
+
+  for (const _ of "/missing") mockInput.pressBackspace();
+  mockInput.pressEnter();
+  await renderOnce();
+  expect(captureCharFrame()).toContain(`New thread · mock · ${basename(dir)}`);
+  renderer.destroy();
+});
+
+test("↓ and → browse into a folder; Enter opens the highlighted one", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "likha-browse-"));
+  mkdirSync(join(dir, "alpha", "inner"), { recursive: true });
+  mkdirSync(join(dir, "beta"));
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 30 });
+  await renderOnce();
+  mockInput.pressKey("n", { ctrl: true });
+  await renderOnce();
+  mockInput.pressBackspace();
+  mockInput.pressBackspace();
+  await mockInput.typeText(`${dir}/`);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("alpha/");
+  expect(captureCharFrame()).toContain("beta/");
+
+  mockInput.pressArrow("down"); // highlight alpha
+  await renderOnce();
+  mockInput.pressArrow("right"); // go into it
+  await renderOnce();
+  expect(captureCharFrame()).toContain(`${dir}/alpha/`);
+  expect(captureCharFrame()).toContain("inner/");
+
+  mockInput.pressArrow("down"); // highlight inner
+  await renderOnce();
+  mockInput.pressEnter();
+  await renderOnce();
+  expect(captureCharFrame()).toContain("New thread · mock · inner");
+  renderer.destroy();
+});
+
+test("Esc leaves the new-thread screen without a thread", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 24 });
+  await renderOnce();
+  mockInput.pressKey("n", { ctrl: true });
+  await renderOnce();
+  mockInput.pressEscape();
+  await Bun.sleep(50); // a lone Esc byte is held briefly in case an escape sequence follows
+  await renderOnce();
+  expect(captureCharFrame()).toContain("fix login bug");
+  expect(captureCharFrame()).not.toContain("New thread · mock");
+  renderer.destroy();
+});
+
+test("clicking + New thread opens the new-thread screen", async () => {
+  const { mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
+    width: 100,
+    height: 24,
+    useMouse: true,
+    autoFocus: false,
+  });
+  await renderOnce();
+  await mockMouse.click(3, 1); // first line inside the sidebar border
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Choose the folder");
+  renderer.destroy();
+});
+
+test("under 90 columns Ctrl+B shows the threads in place of the transcript", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 80, height: 24 });
+  await renderOnce();
+  mockInput.pressKey("b", { ctrl: true });
+  await renderOnce();
+  const frame = captureCharFrame();
+  expect(frame).toContain("▸ Threads");
+  expect(frame).not.toContain("Prompt");
+  renderer.destroy();
+});
+
+test("clicking a pane focuses it", async () => {
+  const { mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
+    width: 100,
+    height: 24,
+    useMouse: true,
+    autoFocus: false,
+  });
+  await renderOnce();
+  await mockMouse.click(5, 5); // inside the 30-column sidebar
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▸ Threads");
+  renderer.destroy();
+});
+
+test("the demo thread draws every block: prompt bar, thinking, run, output, diff, error, footer", async () => {
+  const { renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 100 });
+  await renderOnce();
+  const frame = captureCharFrame();
+  for (const part of [
+    "┃ show me every block",
+    "▸ Thought for 3s",
+    "▸ ✓ search",
+    "· 5 calls",
+    "… 12 earlier lines",
+    "+3 −2",
+    "… F3 full diff",
+    "▣ image",
+    "✕ Error: the agent stopped",
+    "✕ mock · error after 0:03",
+    "✓ mock · 0:42",
+  ])
+    expect(frame).toContain(part);
+  renderer.destroy();
+});
+
+test("in the transcript ] moves the block cursor and Enter unfolds thinking and a run", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 100 });
+  await renderOnce();
+  mockInput.pressTab();
+  mockInput.pressTab(); // prompt → threads → transcript
+  await renderOnce();
+  expect(captureCharFrame()).not.toContain("A tour, then one real edit.");
+
+  mockInput.pressKey("]"); // the thought
+  await renderOnce();
+  mockInput.pressEnter();
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▶ ▾ Thought for 3s");
+  expect(captureCharFrame()).toContain("A tour, then one real edit.");
+
+  mockInput.pressKey("]"); // the run of 5 calls
+  await renderOnce();
+  mockInput.pressEnter();
+  await renderOnce();
+  expect(captureCharFrame()).toContain("src/hooks/useTheme.ts");
+  expect(captureCharFrame()).toContain('"useTheme" in src/');
+  renderer.destroy();
+});
+
+test("sidebar and status bar show thread status; the approval bar answers a waiting thread", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 32 });
+  await renderOnce();
+  let frame = captureCharFrame();
+  expect(frame).toContain("◆ add dark mode");
+  expect(frame).toContain("◐ fix login bug •");
+  expect(frame).toContain("✕ bump deps");
+  expect(frame).toContain("◐ 1 running · ◆ 1 waiting");
+
+  mockInput.pressTab(); // threads
+  await renderOnce();
+  mockInput.pressArrow("down"); // add dark mode
+  await renderOnce();
+  mockInput.pressTab({ shift: true }); // back to the prompt, now the approval bar
+  await renderOnce();
+  frame = captureCharFrame();
+  expect(frame).toContain("◆ Approval needed");
+  expect(frame).toContain("waiting for approval · 4 calls");
+
+  mockInput.pressEnter(); // Allow once
+  await renderOnce();
+  frame = captureCharFrame();
+  expect(frame).not.toContain("Approval needed");
+  expect(frame).toContain("✓ edit");
+  expect(frame).toContain("◐ 1 running · ◆ 0 waiting");
   renderer.destroy();
 });

@@ -9,12 +9,15 @@ login. likha owns threads, worktrees, the UI, approvals and diffs.
 
 Research checked 2026-12-15. Package versions and flags move fast: re-check before each phase.
 
+Words: an *agent* (PLAN.md also says *harness*) is a coding-agent CLI likha drives. In code it is the
+`Agent` interface in `src/agents/`. Phase 1 is specified in detail in `docs/SPEC-phase1.md`.
+
 ## Approach: ACP first, native adapters where ACP falls short
 
 Every harness on our list speaks ACP (Agent Client Protocol: JSON-RPC 2.0 over stdio), either
 natively or through an official adapter. One generic ACP client therefore covers all of them:
 
-| Harness | ACP command | Native protocol (phase 3, only if ACP is not enough) |
+| Agent | ACP command | Native protocol (Phase 7, only if ACP is not enough) |
 |---|---|---|
 | Gemini CLI | `gemini --acp` | — |
 | Antigravity | `agy acp` | `agy -p` (headless) |
@@ -33,51 +36,82 @@ Not doing: running harness TUIs in terminal panes (Orca's "PTY mode"). It works 
 gives a screen of text instead of events, so no approvals UI, no thread history, no diffs.
 Revisit only for harnesses with no ACP path.
 
+## Focus: Claude Code first
+
+Decided 2026-12-16: the first and, until it works well, only real agent is **Claude Code**. Other
+agents wait until Claude Code works end to end (Phase 4).
+
+How likha drives it:
+
+- **Phase 2–3: through ACP**, with the official adapter `@agentclientprotocol/claude-agent-acp`
+  (0.117.1 on 2026-12-15; it wraps the Claude Agent SDK and speaks ACP over stdio). likha spawns it
+  and talks to it with the generic ACP client in `agents/acp.ts`. This keeps the path to the other
+  agents open: adding Gemini or Codex later is a registry entry, not new client code.
+- **Phase 7: natively**, with `@anthropic-ai/claude-agent-sdk` (0.3.347 on 2026-12-15) in
+  `agents/claude.ts`, only if ACP is missing something we need. What the SDK offers directly:
+  `canUseTool` for approvals, `query.interrupt()` for cancel, `resume` and `forkSession` for threads.
+- The user runs their own installed, signed-in `claude` CLI or sets `ANTHROPIC_API_KEY`. likha
+  never shows a Claude login, stores Claude credentials or proxies a subscription. See the first risk.
+
+WARN: re-check both package versions and the adapter's ACP feature list (permissions, cancel,
+session load/resume) before Phase 2. They release often.
+
 ## Architecture
 
 ```
 src/
-  index.tsx            start renderer
-  app.tsx              layout, focus, keys, current screen
-  components/          ThreadList, ChatPane, Prompt, ApprovalPrompt, DiffView
-  theme.ts
+  index.tsx            start the renderer
+  app.tsx              state provider, route switch, global keys, size guard
+  theme.ts             dark and light AppTheme, glyphs
+  keys.ts              the keymap: status bar hints and help screen
+  hooks/               useTheme, useThemeMode
+  screens/             MainScreen, NewThreadScreen, DiffScreen, HelpScreen, group dialogs
+  components/          Pane, Sidebar, Transcript, MessageView, Composer, ApprovalBar, StatusBar
+  state/               types, seed, reducer, sidebar rows, store (React context)
   agents/
-    types.ts           Harness + HarnessEvent: the only thing the UI knows about agents
-    registry.ts        which harnesses exist, their ACP commands, "is it installed?"
-    acp.ts             generic ACP client (@agentclientprotocol/sdk) -> HarnessEvent
-  core/
-    threads.ts         thread + message store (bun:sqlite)
+    types.ts           Agent + AgentEvent: the only thing the UI knows about agents
+    buffer.ts          batches streamed text every ~30 ms
+    mock.ts            scripted fake agent (Phase 1, then tests)
+    registry.ts        which agents exist, their ACP commands, "is it installed?" (Phase 4)
+    acp.ts             generic ACP client (@agentclientprotocol/sdk) -> AgentEvent (Phase 2)
+  core/                (Phase 5)
+    db.ts              threads, groups, messages in bun:sqlite
     worktrees.ts       git worktree create/remove per thread (Bun.$)
-    processes.ts       track every spawned harness; stopAll() on quit
+    processes.ts       track every spawned agent; stopAll() on quit
 ```
 
 Rules:
-- The UI never imports a harness file directly, only `agents/types.ts` and the registry.
-- `agents/` and `core/` contain no React (`.ts` only), so they are tested without the UI.
-- Every harness maps to the same events: text delta, tool call, approval request, turn done, error.
+- The UI never imports an agent file directly, only `agents/types.ts` and the registry.
+- `agents/`, `state/` (except `store.tsx`) and `core/` contain no React (`.ts` only), so they are
+  tested without the UI.
+- Every agent maps to the same events: text delta, tool call, approval request, turn done, error.
 - Streaming text is buffered and flushed to React state every ~30 ms.
 
 ## Phases
 
 Each phase ends with something runnable and tested.
 
-1. **One real agent.** ACP client in `agents/acp.ts`, spawn `gemini --acp` (or whichever
-   harness is installed), stream replies into the existing chat pane, Ctrl+C kills the process.
-   Done when: a prompt gets a real streamed answer and quitting leaves no orphan process.
-2. **Approvals and cancel.** Map `session/request_permission` to an approval prompt in the UI;
-   Esc sends `session/cancel`. Done when: approving or denying a file edit works end to end.
-3. **Many harnesses.** `registry.ts` lists every ACP command above, detects which are installed,
-   and the user picks one per thread. Done when: two different harnesses run side by side.
-4. **Worktrees and persistence.** Each thread gets its own `git worktree` and branch; threads and
-   messages saved in SQLite and reloaded on start. Done when: restart likha and threads come back.
-5. **Diffs.** `git diff` inside the thread's worktree, rendered with `<diff>`. Done when: you can
-   review what an agent changed before merging.
-6. **Native adapters, as needed.** Codex app-server and the Claude Agent SDK first, since they are
-   the most used and have the richest native protocols.
+1. **TUI foundations.** The whole UI on a mock agent: threads, groups, streaming transcript,
+   approvals, cancel, diff view, help, dark and light themes. Spec: `docs/SPEC-phase1.md`.
+2. **Claude Code.** ACP client in `agents/acp.ts` behind the same `Agent` interface, spawning
+   `claude-agent-acp`; a "claude" entry next to "mock" in the new-thread screen. Done when: a prompt gets a real streamed answer
+   and quitting leaves no orphan process.
+3. **Real approvals and cancel, for Claude Code.** Map `session/request_permission` to the approval
+   bar and Esc to `session/cancel`. Done when: approving or denying a real Claude Code file edit
+   works end to end.
+4. **More agents.** Only after Claude Code works end to end. `registry.ts` lists every ACP command
+   above, detects which are installed, and the new-thread screen offers them. Done when: two different agents run side by side.
+5. **Worktrees and persistence.** (Opening a folder as a project is already in Phase 1.) Each thread gets its own `git worktree`
+   and branch; projects, groups, threads and messages saved in SQLite and reloaded on start.
+   Done when: restart likha and everything comes back.
+6. **Real diffs.** `git diff` inside the thread's worktree replaces the mock diff in the diff
+   screen. Done when: you can review what an agent changed before merging.
+7. **Native adapters, as needed.** The Claude Agent SDK first (our main agent), then Codex
+   app-server.
 
 ## Risks
 
-- **Claude login terms.** Anthropic does not allow third-party apps to offer Claude.ai login or
+- **Claude login terms (highest priority, since Claude Code is our first agent).** Anthropic does not allow third-party apps to offer Claude.ai login or
   route requests through subscription plans on users' behalf; the Agent SDK docs say to use API
   keys unless approved. Running the user's own unmodified, signed-in `claude` binary is a grey area.
   Do not build any Claude login flow, and do not name a feature "Claude Code". Re-read
@@ -97,7 +131,9 @@ Ideas collected from the component TODOs, not scheduled yet:
 - Composer: steer a running turn or queue the prompt; plan composer for a harness's questionnaire tool.
 - Models: pick a model per connected provider; show basic stats (context window, tokens used).
 - Transcript minimap (check whether OpenTUI can draw one).
-- Projects: create and select projects from the sidebar.
+- Split view: two threads side by side, like Orca (after Phase 4).
+- Nested groups (add `parentId` to `Group`).
+- Projects: rename and delete from the sidebar (adding by path is Phase 5).
 - Sidebar buttons: settings, usage/statistics, update available.
 - Dialogs: settings and onboarding (`type: "settings" | "onboarding"`, a header message), an options
   dialog with sections of labelled items, cards for stats.

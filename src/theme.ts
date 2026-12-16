@@ -1,4 +1,6 @@
 // All colours live here. Components get them through useTheme(), never as hex values.
+import { SyntaxStyle } from "@opentui/core";
+import type { NativeResourceOwner } from "@opentui/core";
 
 export type ThemeMode = "dark" | "light";
 
@@ -28,7 +30,49 @@ export const themes: Record<ThemeMode, AppTheme> = {
 };
 
 /** Status and focus symbols, so meaning never relies on colour alone. */
-export const glyph = { idle: "○", running: "◐", waiting: "◆", error: "✕", done: "✓", unread: "•", user: "›", focus: "▸" };
+export const glyph = {
+  idle: "○",
+  running: "◐",
+  waiting: "◆",
+  error: "✕",
+  done: "✓",
+  rejected: "⊘",
+  unread: "•",
+  user: "┃",
+  focus: "▸",
+  image: "▣",
+  folded: "▸",
+  unfolded: "▾",
+  cursor: "▶",
+};
 
-// TODO: [later] a SyntaxStyle per theme for <markdown> and <code> blocks.
-// Create it with SyntaxStyle.fromStyles(...) once per renderer, and destroy the old one when the theme changes.
+/**
+ * Colours for markdown and code blocks, made from the theme. Scope names are tree-sitter's
+ * (keyword, string, …) plus the markdown ones OpenTUI asks for (markup.*, conceal).
+ * owner: renderer.nativeScene (README example; the renderer itself is not an owner).
+ */
+export function createSyntaxStyle(theme: AppTheme, owner: NativeResourceOwner): SyntaxStyle {
+  const { text, status } = theme;
+  return SyntaxStyle.fromStyles(
+    {
+      default: { fg: text.primary },
+      keyword: { fg: text.accent, bold: true },
+      string: { fg: status.success },
+      number: { fg: status.warning },
+      comment: { fg: text.muted, italic: true },
+      function: { fg: text.primary, bold: true },
+      type: { fg: status.warning },
+      operator: { fg: text.muted },
+      punctuation: { fg: text.muted },
+      "markup.heading": { fg: text.accent, bold: true },
+      "markup.raw": { fg: text.accent },
+      "markup.list": { fg: text.muted },
+      "markup.quote": { fg: text.muted, italic: true },
+      "markup.link.label": { fg: text.accent, underline: true },
+      "markup.link.url": { fg: text.muted, underline: true },
+      "markup.strikethrough": { strikethrough: true },
+      conceal: { fg: text.muted },
+    },
+    owner,
+  );
+}

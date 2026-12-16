@@ -1,8 +1,10 @@
+import { ApprovalBar } from "../components/ApprovalBar";
 import { Composer } from "../components/Composer";
 import { Sidebar } from "../components/Sidebar";
 import { StatusBar } from "../components/StatusBar";
 import { Transcript } from "../components/Transcript";
-import type { FocusPane, Thread } from "../state/types";
+import { diffStat } from "../state/transcript";
+import type { FocusPane, Project, Thread } from "../state/types";
 
 // A screen only arranges components. It holds no state: it gets everything through props.
 //
@@ -10,7 +12,7 @@ import type { FocusPane, Thread } from "../state/types";
 // │ ┌ row ────────────────────────────────┐ │
 // │ │ Sidebar │ ┌ column ───────────────┐ │ │
 // │ │         │ │ Transcript (grows)    │ │ │
-// │ │         │ │ Composer (3 rows)     │ │ │
+// │ │         │ │ Composer or approval  │ │ │
 // │ │         │ └───────────────────────┘ │ │
 // │ └─────────────────────────────────────┘ │
 // │ StatusBar (1 row, full width)           │
@@ -18,23 +20,31 @@ import type { FocusPane, Thread } from "../state/types";
 
 export function MainScreen(props: {
   width: number;
+  projects: Project[];
   threads: Thread[];
   activeIndex: number;
   focus: FocusPane;
   draft: string;
   onSelectThread: (index: number) => void;
   onFocus: (pane: FocusPane) => void;
+  onNewThread: () => void;
   onDraftChange: (text: string) => void;
   onSend: (text: string) => void;
+  onRespond: (optionId: string) => void;
 }) {
   const thread = props.threads[props.activeIndex]!;
   const wide = props.width >= 90;
   // NOTE: under 90 columns the sidebar replaces the main column while it has focus (spec section 3).
   const showSidebar = wide || props.focus === "sidebar";
   const showMain = wide || props.focus !== "sidebar";
-  const hints = wide
-    ? "Tab pane · ^B threads · ^N/^P thread · F12 logs · ^C quit"
-    : "Tab pane · ^B threads · ^C quit";
+  const approvalCall = thread.messages.find((m) => m.role === "tool" && m.call.id === thread.approval?.toolCallId);
+  const hints = thread.approval
+    ? wide
+      ? "Tab pane · ^B threads · ^N new · ↑↓ Enter choose · F12 logs · ^C quit"
+      : "Tab pane · ↑↓ Enter choose · ^C quit"
+    : wide
+      ? "Tab pane · ^B threads · ^N new · [ ] Enter fold · F12 logs · ^C quit"
+      : "Tab pane · ^B threads · ^N new · ^C quit";
 
   return (
     <box flexDirection="column" flexGrow={1}>
@@ -42,31 +52,51 @@ export function MainScreen(props: {
         {showSidebar && (
           <Sidebar
             threads={props.threads}
+            projects={props.projects}
             activeIndex={props.activeIndex}
             width={wide ? 30 : undefined}
             focused={props.focus === "sidebar"}
             onFocus={() => props.onFocus("sidebar")}
             onSelect={props.onSelectThread}
+            onNew={props.onNewThread}
           />
         )}
         {showMain && (
           <box flexDirection="column" flexGrow={1}>
             <Transcript
+              key={thread.id}
               thread={thread}
+              projectName={props.projects.find((p) => p.id === thread.projectId)?.name ?? "?"}
+              width={props.width - (wide ? 30 : 0) - 2}
               focused={props.focus === "transcript"}
               onFocus={() => props.onFocus("transcript")}
             />
-            <Composer
-              value={props.draft}
-              focused={props.focus === "prompt"}
-              onFocus={() => props.onFocus("prompt")}
-              onChange={props.onDraftChange}
-              onSubmit={props.onSend}
-            />
+            {thread.approval ? (
+              <ApprovalBar
+                request={thread.approval}
+                summary={approvalCall?.role === "tool" && approvalCall.call.diff ? diffStat(approvalCall.call.diff) : ""}
+                focused={props.focus === "prompt"}
+                onFocus={() => props.onFocus("prompt")}
+                onRespond={props.onRespond}
+              />
+            ) : (
+              <Composer
+                value={props.draft}
+                focused={props.focus === "prompt"}
+                onFocus={() => props.onFocus("prompt")}
+                onChange={props.onDraftChange}
+                onSubmit={props.onSend}
+              />
+            )}
           </box>
         )}
       </box>
-      <StatusBar hints={hints} />
+      <StatusBar
+        hints={hints}
+        running={props.threads.filter((t) => t.status === "running").length}
+        waiting={props.threads.filter((t) => t.status === "waiting").length}
+        width={props.width}
+      />
     </box>
   );
 }

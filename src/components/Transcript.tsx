@@ -1,28 +1,115 @@
-import { TextAttributes } from "@opentui/core";
-import { useTheme } from "../hooks/useTheme";
-import { glyph } from "../theme";
+import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core";
+import { useKeyboard } from "@opentui/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
+import { clock, foldedByDefault, isFoldable, transcriptBlocks } from "../state/transcript";
 import type { Thread } from "../state/types";
+import { glyph } from "../theme";
+import { MessageView } from "./MessageView";
 import { Pane } from "./Pane";
 
-// TODO: [phase 1, docs/SPEC-phase1.md] markdown replies, tool call rows, error rows.
+// One thread's conversation as blocks (docs/DESIGN-transcript.md). Folding and the block cursor are
+// view state, kept here: the parent keys this component by thread, so they reset on a thread switch.
 
-export function Transcript(props: { thread: Thread; focused: boolean; onFocus: () => void }) {
-  const theme = useTheme();
+export function Transcript(props: {
+  thread: Thread;
+  projectName: string;
+  width: number; // inner width
+  focused: boolean;
+  onFocus: () => void;
+}) {
   const { thread } = props;
+  const syntaxStyle = useSyntaxStyle();
+  const blocks = useMemo(() => transcriptBlocks(thread.messages), [thread.messages]);
+  const foldable = blocks.filter(isFoldable);
+  const [folds, setFolds] = useState<Record<number, boolean>>({}); // block index → folded, when changed by hand
+  const [cursor, setCursor] = useState<number | null>(null); // block index of the block cursor
+  const scroll = useRef<ScrollBoxRenderable>(null);
+  const live = thread.status === "running" || thread.status === "waiting";
+  const now = useNow(live);
+
+  const isFolded = (index: number) => folds[index] ?? foldedByDefault(blocks.find((b) => b.index === index)!);
+  const toggle = (index: number) => setFolds((f) => ({ ...f, [index]: !isFolded(index) }));
+  const move = (dir: 1 | -1) => {
+    const at = foldable.findIndex((b) => b.index === cursor);
+    const next = foldable[at === -1 ? (dir === 1 ? 0 : foldable.length - 1) : Math.min(foldable.length - 1, Math.max(0, at + dir))];
+    if (!next) return;
+    setCursor(next.index);
+    // WARN: unverified that scrollChildIntoView keeps the row visible with stickyScroll on.
+    scroll.current?.scrollChildIntoView(`block-${next.index}`);
+  };
+
+  useKeyboard((key) => {
+    if (!props.focused) return;
+    if (key.name === "]" || key.sequence === "]") return move(1);
+    if (key.name === "[" || key.sequence === "[") return move(-1);
+    if ((key.name === "return" || key.name === "space") && cursor !== null) toggle(cursor);
+  });
+
+  const status =
+    thread.status === "running"
+      ? ` · ${glyph.running} running ${clock(now - (thread.turnStartedAt ?? now))}`
+      : thread.status === "waiting"
+        ? ` · ${glyph.waiting} waiting ${clock(now - (thread.turnStartedAt ?? now))}`
+        : thread.status === "error"
+          ? ` · ${glyph.error} error`
+          : "";
 
   return (
-    <Pane title={`${thread.title} · ${thread.agentId}`} flexGrow={1} focused={props.focused} onFocus={props.onFocus}>
-      <scrollbox flexGrow={1} stickyScroll stickyStart="bottom" focused={props.focused}>
-        {thread.messages.length === 0 && (
+    <Pane
+      title={`${thread.title} · ${thread.agentId} · ${props.projectName}${status}`}
+      flexGrow={1}
+      focused={props.focused}
+      onFocus={props.onFocus}
+    >
+      <scrollbox ref={scroll} flexGrow={1} stickyScroll stickyStart="bottom" focused={props.focused}>
+        {blocks.length === 0 && (
           <text attributes={TextAttributes.DIM}>No messages yet. Type below and press Enter.</text>
         )}
-        {thread.messages.map((m, i) => (
-          <text key={i} fg={m.role === "user" ? theme.text.accent : theme.text.primary}>
-            {m.role === "user" ? `${glyph.user} ` : "  "}
-            {m.text}
-          </text>
+        {blocks.map((block, i) => (
+          // Blocks are one empty row apart; tool rows that follow each other stack (design section 3).
+          <box key={block.index} id={`block-${block.index}`} marginTop={i > 0 && !stacks(blocks[i - 1]!, block) ? 1 : 0}>
+            <MessageView
+              block={block}
+              agentId={thread.agentId}
+              width={props.width}
+              folded={isFolded(block.index)}
+              selected={props.focused && cursor === block.index}
+              waitingToolId={thread.approval?.toolCallId ?? null}
+              now={now}
+              syntaxStyle={syntaxStyle}
+              onToggle={isFoldable(block) ? () => (setCursor(block.index), toggle(block.index)) : undefined}
+            />
+          </box>
         ))}
+        {live && (
+          <box marginTop={1}>
+            <text attributes={TextAttributes.DIM}>
+              {"  "}
+              {thread.status === "waiting" ? `${glyph.waiting} ${thread.agentId} · waiting for approval` : `${glyph.running} ${thread.agentId}`} ·{" "}
+              {clock(now - (thread.turnStartedAt ?? now))}
+            </text>
+          </box>
+        )}
       </scrollbox>
     </Pane>
   );
 }
+
+/** A tool row right after another tool row, or a turn footer, sits without an empty row. */
+function stacks(prev: ReturnType<typeof transcriptBlocks>[number], block: ReturnType<typeof transcriptBlocks>[number]) {
+  const isTool = (b: typeof block) => b.kind === "run" || b.message.role === "tool";
+  return isTool(prev) && isTool(block);
+}
+
+/** Date.now(), refreshed every second while on; for the turn timer (E-02). */
+function useNow(on: boolean): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!on) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [on]);
+  return now;
+}
+

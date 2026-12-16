@@ -1,0 +1,232 @@
+import { TextAttributes, type SyntaxStyle } from "@opentui/core";
+import type { ToolCall } from "../agents/types";
+import { useTheme } from "../hooks/useTheme";
+import { clock, diffPreview, diffStat, shortenMiddle, tail, timeOfDay, type Block } from "../state/transcript";
+import { glyph, type AppTheme } from "../theme";
+
+// One transcript block (docs/DESIGN-transcript.md section 3). Every block but your prompt has a
+// 2-column gutter, where the block cursor ▶ shows.
+
+const KIND: Record<ToolCall["kind"], string> = {
+  read: "read",
+  edit: "edit",
+  search: "search",
+  execute: "run",
+  fetch: "fetch",
+  other: "other",
+};
+const DIM = TextAttributes.DIM;
+
+export function MessageView(props: {
+  block: Block;
+  agentId: string;
+  width: number; // inner width of the transcript; under 80 the short forms are used
+  folded: boolean;
+  selected: boolean;
+  waitingToolId: string | null; // the tool call the thread's approval is about
+  now: number; // for the live thinking timer
+  syntaxStyle: SyntaxStyle;
+  onToggle?: () => void; // set when the block folds
+}) {
+  const theme = useTheme();
+  const { block, folded } = props;
+  const wide = props.width >= 80;
+  const row = { ...props, theme, wide };
+
+  if (block.kind === "run") {
+    const newest = block.calls.at(-1)!;
+    const failed = block.calls.filter((c) => c.status === "failed").length;
+    const count = ` · ${block.calls.length} calls${failed ? ` · ${failed} failed` : ""}`;
+    return (
+      <Gutter {...row}>
+        {folded ? (
+          <ToolRow {...row} call={newest} fold={glyph.folded} extra={count} />
+        ) : (
+          block.calls.map((call, i) => (
+            <ToolRow key={call.id} {...row} call={call} fold={i === 0 ? glyph.unfolded : ""} extra={i === 0 ? count : ""} />
+          ))
+        )}
+        <Preview {...row} call={newest} folded />
+      </Gutter>
+    );
+  }
+
+  const m = block.message;
+  switch (m.role) {
+    case "user":
+      return (
+        <box border={["left"]} borderStyle="heavy" borderColor={theme.text.accent} paddingLeft={1} paddingRight={1} flexDirection="row">
+          <text flexGrow={1} fg={theme.text.primary}>{m.text}</text>
+          <text attributes={DIM}> {timeOfDay(m.at)}</text>
+        </box>
+      );
+    case "thought": {
+      const head = m.streaming
+        ? `${glyph.running} Thinking ${clock(props.now - m.at)}`
+        : `${folded ? glyph.folded : glyph.unfolded} Thought for ${seconds(m.ms ?? 0)}`;
+      const body = m.streaming ? tail(m.text, 1).lines.join("") : folded ? null : m.text;
+      return (
+        <Gutter {...row}>
+          <text attributes={DIM}>{head}</text>
+          {body && <text attributes={DIM} paddingLeft={2}>{body}</text>}
+        </Gutter>
+      );
+    }
+    case "agent":
+      return (
+        <Gutter {...row}>
+          <markdown content={m.text} streaming={m.streaming} syntaxStyle={props.syntaxStyle} conceal />
+        </Gutter>
+      );
+    case "tool":
+      return (
+        <Gutter {...row}>
+          <ToolRow {...row} call={m.call} fold="" extra="" />
+          <Preview {...row} call={m.call} folded={folded} />
+        </Gutter>
+      );
+    case "image": {
+      const { name, width = 4, height = 3, source } = m.image;
+      const cols = Math.min(40, props.width - 8);
+      const rows = Math.min(10, Math.max(3, Math.round((cols * height) / width / 2))); // a cell is about twice as tall as wide
+      return (
+        <Gutter {...row}>
+          <text>
+            <span fg={theme.text.accent}>{glyph.image}</span> image   {name}
+            <span attributes={DIM}>{m.image.width ? ` · ${width}×${height}` : ""}</span>
+          </text>
+          <image source={source} fit="fit" width={cols} height={rows} marginLeft={4} />
+        </Gutter>
+      );
+    }
+    case "error":
+      return (
+        <Gutter {...row}>
+          <text fg={theme.status.error}>
+            {glyph.error} Error: {m.text}
+          </text>
+        </Gutter>
+      );
+    case "turn-end": {
+      const [g, word] =
+        m.reason === "end" ? [glyph.done, ""] : m.reason === "cancelled" ? [glyph.rejected, "cancelled after "] : [glyph.error, "error after "];
+      return (
+        <Gutter {...row}>
+          <text attributes={DIM}>
+            {g} {props.agentId} · {word}
+            {clock(m.ms)}
+          </text>
+        </Gutter>
+      );
+    }
+  }
+}
+
+type RowProps = {
+  theme: AppTheme;
+  wide: boolean;
+  width: number;
+  selected: boolean;
+  waitingToolId: string | null;
+  onToggle?: () => void;
+  syntaxStyle: SyntaxStyle;
+};
+
+/** The 2-column gutter with the block cursor; a click on the block's first row folds it. */
+function Gutter(props: RowProps & { children: React.ReactNode }) {
+  const { theme, selected } = props;
+  return (
+    <box flexDirection="row" onMouseDown={props.onToggle}>
+      <text fg={theme.text.accent} width={2} flexShrink={0} bg={selected ? theme.bg.overlay : undefined}>
+        {selected ? `${glyph.cursor} ` : "  "}
+      </text>
+      <box flexDirection="column" flexGrow={1} paddingRight={1}>
+        {props.children}
+      </box>
+    </box>
+  );
+}
+
+function status(call: ToolCall, waitingToolId: string | null, theme: AppTheme, wide: boolean) {
+  if (call.id === waitingToolId) return { g: glyph.waiting, fg: theme.status.warning, word: wide ? "waiting for approval" : "waiting" };
+  switch (call.status) {
+    case "pending":
+      return { g: glyph.idle, fg: theme.text.muted, word: "pending" };
+    case "running":
+      return { g: glyph.running, fg: theme.text.accent, word: "running" };
+    case "done":
+      return { g: glyph.done, fg: theme.status.success, word: "" };
+    case "failed":
+      return { g: glyph.error, fg: theme.status.error, word: "failed" };
+    case "rejected":
+      return { g: glyph.rejected, fg: theme.status.error, word: "rejected" };
+  }
+}
+
+/** One tool call: fold glyph, status glyph, kind word, target (shortened in the middle), summary. */
+function ToolRow(props: RowProps & { call: ToolCall; fold: string; extra: string }) {
+  const { call, theme, wide } = props;
+  const s = status(call, props.waitingToolId, theme, wide);
+  const stat = call.diff ? diffStat(call.diff) : "";
+  const summary = [stat, call.summary, s.word].filter(Boolean).join(" · ") + props.extra;
+  const left = 2 + 2 + 8; // fold, status, kind
+  const room = props.width - 2 - 1 - left - summary.length - 2; // gutter, right padding
+  return (
+    <box flexDirection="row">
+      <text flexShrink={0}>
+        {props.fold.padEnd(2)}
+        <span fg={s.fg}>{s.g}</span> {KIND[call.kind].padEnd(8)}
+      </text>
+      <text flexGrow={1} fg={theme.text.primary}>
+        {shortenMiddle(call.title, Math.max(8, room))}
+      </text>
+      <text flexShrink={0} attributes={DIM}>
+        {"  "}
+        {summary}
+      </text>
+    </box>
+  );
+}
+
+/** Output or diff under a tool row: folded keeps the tail or a short diff, unfolded shows it all. */
+function Preview(props: RowProps & { call: ToolCall; folded: boolean }) {
+  const { call, theme, wide, folded } = props;
+  const bar = <span attributes={DIM}>│ </span>;
+  if (call.diff) {
+    if (!folded) {
+      const rows = call.diff.split("\n").filter((l) => !l.startsWith("---") && !l.startsWith("+++")).length;
+      return (
+        <box paddingLeft={4} height={rows}>
+          <diff diff={call.diff} view="unified" showLineNumbers filetype={call.title.split(".").pop()} syntaxStyle={props.syntaxStyle} />
+        </box>
+      );
+    }
+    const { rows, hidden } = diffPreview(call.diff, wide ? 6 : 1);
+    return (
+      <box paddingLeft={4} flexDirection="column">
+        {rows.map((r, i) => (
+          <text key={i} wrapMode="none" truncate fg={r.sign === "+" ? theme.status.success : r.sign === "-" ? theme.status.error : theme.text.muted}>
+            {bar}
+            {String(r.n).padStart(3)} {r.sign} {r.text}
+          </text>
+        ))}
+        {hidden > 0 && <text attributes={DIM}>│ … F3 full diff</text>}
+      </box>
+    );
+  }
+  if (!call.output) return null;
+  const { lines, hidden } = folded ? tail(call.output, wide ? 3 : 2) : tail(call.output, Infinity);
+  return (
+    <box paddingLeft={4} flexDirection="column">
+      {hidden > 0 && <text attributes={DIM}>│ … {hidden} earlier lines</text>}
+      {lines.map((line, i) => (
+        <text key={i} wrapMode="none" truncate fg={theme.text.muted}>
+          {bar}
+          {line}
+        </text>
+      ))}
+    </box>
+  );
+}
+
+const seconds = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)}s` : clock(ms));
