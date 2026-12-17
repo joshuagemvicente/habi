@@ -21,7 +21,7 @@ One commit each. Each step is tested without a real `claude` (a fake ACP agent),
 |---|---|---|---|
 | 1 | Pinned packages, this spec, an in-memory SDK test | `initialize` works over `ndJsonStream`; `session/update` and `session/request_permission` reach the client | ✓ |
 | 2 | `scripts/probe-claude.ts`, run by the user | the WARN rows below are verified or corrected | ✓ (runs 1 and 2) |
-| 3 | Pure mapping functions in `src/agents/acp.ts` | one test per row of the tables in section 4 | To do |
+| 3 | Pure mapping functions in `src/agents/acp.ts` | one test per row of the tables in section 4 | ✓ (`acp-map.test.ts`) |
 | 4 | `createAcpAgent`: sessions and streaming | fake-agent tests for each update kind, stop reason and error | To do |
 | 5 | Approvals and Esc cancel | tests: allow, reject, two queued requests, cancel before and during a prompt | To do |
 | 6 | Process start and stop | after `dispose()` no process of the group is left; a crash gives one `error` | To do |
