@@ -20,7 +20,7 @@ One commit each. Each step is tested without a real `claude` (a fake ACP agent),
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 1 | Pinned packages, this spec, an in-memory SDK test | `initialize` works over `ndJsonStream`; `session/update` and `session/request_permission` reach the client | ✓ |
-| 2 | `scripts/probe-claude.ts`, run by the user | the WARN rows below are verified or corrected | script ✓, run: to do |
+| 2 | `scripts/probe-claude.ts`, run by the user | the WARN rows below are verified or corrected | ✓ (runs 1 and 2) |
 | 3 | Pure mapping functions in `src/agents/acp.ts` | one test per row of the tables in section 4 | To do |
 | 4 | `createAcpAgent`: sessions and streaming | fake-agent tests for each update kind, stop reason and error | To do |
 | 5 | Approvals and Esc cancel | tests: allow, reject, two queued requests, cancel before and during a prompt | To do |
@@ -79,11 +79,20 @@ answers give the expected stop reasons, and the fake exits on stdin EOF with not
 Run 1 (2026-12-17, Claude Code 2.1.351, adapter under bun):
 - Pass: protocol 1, `authMethods` empty, `startMode` `auto`, all five modes, `setModeDefault` ok,
   `prompt1` "pong", exit 0 on stdin EOF. The adapter runs under bun, so `--node` is not needed.
-- FIX: the probe asked for `echo hi`. Claude Code runs read-only commands without an approval, even in
+- The probe asked for `echo hi`. Claude Code runs read-only commands without an approval, even in
   `default`, so no `request_permission` came and `--reject`/`--cancel` tested nothing. The prompt is now
-  `touch probe.txt`. Run 2 must confirm the approval and the cancel.
+  `touch probe.txt`.
 - The `claude` child was still in the process group 500 ms after the adapter exited, and it ended
   later by itself. The probe now records `groupEmptyAfterMs`. Step 6 kills the group after the exit.
+Run 2 (same day and versions, `touch probe.txt`):
+- `request_permission` came in all three runs, with `allow-once` "Yes" and `reject` "No" only. The
+  toolCall has `kind` `execute`, `title` the command, `rawInput.command`, `locations` and the description
+  as text content.
+- allow: `end_turn`, the file was made. reject: `end_turn`, Claude says the call was denied.
+  cancel: likha sends `session/cancel` and answers `cancelled`; then `tool_call_update` `failed` and
+  `stopReason` `cancelled`.
+- No `current_mode_update` came: `set_mode default` before the first prompt took effect and stayed.
+- The process group was empty about 3000 ms after the adapter exited (the `claude` child exits late).
 - NOTE: `session/new` sends `_auth/status_update` and `auth/status_update` with the account email, and
   the adapter sends `quota/status_update` (plan usage) and `usage_update.cost`. The `.probe/` logs hold
   this data: do not share them.
@@ -152,7 +161,8 @@ Updates for a thread with no live turn are dropped.
 | cancel or dispose while open | `{ outcome: { outcome: "cancelled" } }` (`v1/acp-agent.js:7598-7609`) |
 
 Option ids (`permissions/options/shared.js:1-25`): `allow-once` "Yes", `allow-with-updates` "Yes, and
-don't ask again for …", `reject` "No"; ExitPlanMode: `exit-plan-auto`, `exit-plan-bypass`,
+don't ask again for …" (only when Claude Code suggests a rule: run 2 had none for `touch`), `reject`
+"No"; for skills `allow-skill-exact` and `allow-skill-prefix`; ExitPlanMode: `exit-plan-auto`, `exit-plan-bypass`,
 `exit-plan-accept-edits`, `exit-plan-default`, `reject` "No, keep planning". Two requests can be open at
 once (parallel tools): likha shows them one at a time, because `Thread.approval` holds one.
 
@@ -169,8 +179,11 @@ once (parallel tools): likha shows them one at a time, because `Thread.approval`
 likha sets the mode before a prompt when it differs from the session's mode, because a new session can
 start in `auto`. likha never answers an approval by itself.
 
-- WARN: unverified until the probe: `set_mode` before the first prompt takes effect; the user's
-  `permissions.defaultMode` does not come back later; an unavailable mode is rejected with `-32602`.
+Verified by the probe (run 2): `set_mode` before the first prompt takes effect, and no mode update
+follows. likha shows the options that the agent sends, so a list of two or three both work.
+
+- WARN: still unverified: an unavailable mode is rejected with `-32602` (the fake agent does this; step 4
+  tests likha against the fake).
 
 ### Errors
 
