@@ -1,18 +1,23 @@
 // A fake ACP agent on stdio, for tests and for checking scripts/probe-claude.ts without a real `claude`.
 // It answers like claude-agent-acp in shape only: a "pong" reply, and an approval before "touch probe.txt".
-import { agent, ndJsonStream, PROTOCOL_VERSION, RequestError } from "@agentclientprotocol/sdk";
+// Test prompts: "updates" (one of each update kind), "stop:<reason>", "fail:<code>", "mode?", "session?", "wait".
+import { agent, ndJsonStream, PROTOCOL_VERSION, RequestError, type SessionUpdate, type StopReason } from "@agentclientprotocol/sdk";
 import { Readable, Writable } from "node:stream";
 
 const modes = ["default", "acceptEdits", "plan", "auto"].map((id) => ({ id, name: id }));
 const cancels = new Map<string, () => void>();
-let currentModeId = "auto"; // a new claude-agent-acp session can start in auto (session-mode.js)
+const sessionModes = new Map<string, string>(); // a new claude-agent-acp session can start in auto (session-mode.js)
 
 const app = agent()
   .onRequest("initialize", () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: {}, authMethods: [] }))
-  .onRequest("session/new", () => ({ sessionId: crypto.randomUUID(), modes: { currentModeId, availableModes: modes } }))
+  .onRequest("session/new", () => {
+    const sessionId = crypto.randomUUID();
+    sessionModes.set(sessionId, "auto");
+    return { sessionId, modes: { currentModeId: "auto", availableModes: modes } };
+  })
   .onRequest("session/set_mode", ({ params }) => {
     if (!modes.some((m) => m.id === params.modeId)) throw RequestError.invalidParams(undefined, `no mode ${params.modeId}`);
-    currentModeId = params.modeId;
+    sessionModes.set(params.sessionId, params.modeId);
     return {};
   })
   .onNotification("session/cancel", ({ params }) => cancels.get(params.sessionId)?.())
@@ -22,6 +27,28 @@ const app = agent()
     const cancelled = new Promise<"cancelled">((resolve) => cancels.set(sessionId, () => resolve("cancelled")));
     const say = (t: string) =>
       client.notify("session/update", { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: t } } });
+    const update = (u: SessionUpdate) => client.notify("session/update", { sessionId, update: u });
+    if (text === "updates") {
+      await update({ sessionUpdate: "available_commands_update", availableCommands: [{ name: "review", description: "Review", input: { hint: "[pr]" } }] });
+      await update({ sessionUpdate: "usage_update", used: 1, size: 2 });
+      await update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "thinking" } });
+      await update({ sessionUpdate: "plan", entries: [{ content: "edit", priority: "high", status: "in_progress" }] });
+      await update({ sessionUpdate: "agent_message_chunk", content: { type: "image", data: Buffer.from([7]).toString("base64"), mimeType: "image/png" } });
+      await update({ sessionUpdate: "tool_call", toolCallId: "e1", title: "Edit a.ts", kind: "edit", status: "pending", content: [{ type: "diff", path: "a.ts", oldText: "a", newText: "b" }] });
+      await update({ sessionUpdate: "tool_call_update", toolCallId: "e1", status: "completed" });
+      await say("ok");
+      return { stopReason: "end_turn" };
+    }
+    if (text.startsWith("stop:")) return { stopReason: text.slice(5) as StopReason };
+    if (text.startsWith("fail:")) {
+      const code = Number(text.slice(5));
+      throw new RequestError(code, `failed with ${code}`, code === -32003 ? { errorKind: "rate_limit" } : undefined);
+    }
+    if (text === "mode?" || text === "session?") {
+      await say(text === "mode?" ? sessionModes.get(sessionId)! : sessionId);
+      return { stopReason: "end_turn" };
+    }
+    if (text === "wait") return { stopReason: await cancelled };
     if (!text.includes("touch")) {
       await say("pong");
       return { stopReason: "end_turn" };

@@ -1,0 +1,133 @@
+// Phase 2, step 4: an Agent that talks ACP to an adapter process (docs/SPEC-phase2.md, sections 4 and 5).
+// One process for all threads, one ACP session per thread. The mappings are in ./acp.
+import { client, ndJsonStream, PROTOCOL_VERSION, type ClientConnection } from "@agentclientprotocol/sdk";
+import { spawn, type ChildProcess } from "node:child_process";
+import { Readable, Writable } from "node:stream";
+import { errorEvent, mapUpdate, sessionMode, stopEvent, toCommands } from "./acp";
+import type { Agent, AgentEvent, AgentId, PermissionMode, SlashCommand, ToolCall } from "./types";
+
+export type AcpAgentOptions = {
+  id: AgentId;
+  label: string;
+  command: string[]; // the adapter, e.g. [process.execPath, ".../claude-agent-acp/dist/index.js"]
+  env?: Record<string, string>;
+  permissions: PermissionMode[];
+  planMode: boolean;
+};
+
+type Turn = { threadId: string; emit: (event: AgentEvent) => void; calls: Map<string, ToolCall>; sessionId?: string; cancelled: boolean };
+type Process = { connection: ClientConnection; child: ChildProcess; exited: Promise<unknown> };
+
+export function createAcpAgent(options: AcpAgentOptions): Agent {
+  const sessions = new Map<string, { sessionId: string; mode?: string }>(); // by thread
+  const turns = new Map<string, Turn>(); // by thread
+  const bySession = new Map<string, Turn>();
+  const stderr: string[] = [];
+  let commands: SlashCommand[] = [];
+  let started: Promise<Process> | undefined;
+  let disposed = false;
+
+  function start(): Promise<Process> {
+    const [cmd, ...args] = options.command;
+    const child = spawn(cmd!, args, {
+      detached: true, // its own process group: dispose() kills the adapter and the agent it starts
+      stdio: ["pipe", "pipe", "pipe"], // NOTE: stderr is never inherited, it would draw over the TUI
+      env: { ...process.env, ...options.env },
+    });
+    child.stderr!.on("data", (chunk: Buffer) => stderr.push(...chunk.toString().split("\n").filter(Boolean)) > 20 && stderr.splice(0, stderr.length - 20));
+    const exited = new Promise((resolve) => child.on("exit", resolve));
+    child.on("error", () => {}); // a spawn failure also closes the streams, so the pending request fails
+    exited.then(() => {
+      started = undefined; // the next prompt starts a new process
+      sessions.clear();
+    });
+
+    const connection = client()
+      .onNotification("session/update", ({ params }) => {
+        if (params.update.sessionUpdate === "available_commands_update") commands = toCommands(params.update.availableCommands);
+        const turn = bySession.get(params.sessionId);
+        if (!turn) return; // NOTE: updates for a thread with no live turn are dropped
+        const event = mapUpdate(params.update, turn.calls);
+        if (event) turn.emit(event);
+      })
+      // TODO: [phase 2] step 5: show the request in the approval bar and answer with the user's choice.
+      .onRequest("session/request_permission", () => ({ outcome: { outcome: "cancelled" } }))
+      .connect(ndJsonStream(Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout!) as unknown as ReadableStream<Uint8Array>));
+
+    return connection.agent
+      .request("initialize", { protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
+      .then(() => ({ connection, child, exited }));
+  }
+
+  async function run(turn: Turn, text: string, cwd: string, permission: PermissionMode, plan: boolean): Promise<AgentEvent> {
+    const { connection } = await (started ??= start());
+    const agent = connection.agent;
+    let session = sessions.get(turn.threadId);
+    if (!session) {
+      const created = await agent.request("session/new", { cwd, mcpServers: [] });
+      session = { sessionId: created.sessionId, mode: created.modes?.currentModeId };
+      sessions.set(turn.threadId, session);
+    }
+    // A new session can start in "auto", so the mode is set before the prompt whenever it differs.
+    const mode = sessionMode(permission, plan);
+    if (session.mode !== mode && !turn.cancelled) {
+      await agent.request("session/set_mode", { sessionId: session.sessionId, modeId: mode });
+      session.mode = mode;
+    }
+    if (turn.cancelled) return { type: "done", reason: "cancelled" }; // never prompted, so nothing to cancel
+    turn.sessionId = session.sessionId;
+    bySession.set(session.sessionId, turn);
+    const result = await agent.request("session/prompt", { sessionId: session.sessionId, prompt: [{ type: "text", text }] });
+    return stopEvent(result.stopReason);
+  }
+
+  return {
+    id: options.id,
+    label: options.label,
+    permissions: options.permissions,
+    planMode: options.planMode,
+    get commands() {
+      return commands;
+    },
+
+    async prompt(request, emit) {
+      if (turns.has(request.threadId)) return emit({ type: "error", message: "A turn is already running in this thread.", kind: "other" });
+      const turn: Turn = { threadId: request.threadId, emit, calls: new Map(), cancelled: false };
+      turns.set(request.threadId, turn);
+      let last: AgentEvent;
+      try {
+        last = await run(turn, request.text, request.cwd, request.permission, request.plan);
+      } catch (error) {
+        last = errorEvent(error);
+      } finally {
+        turns.delete(request.threadId);
+        if (turn.sessionId) bySession.delete(turn.sessionId);
+      }
+      if (!disposed) emit(last);
+    },
+
+    respond() {
+      // TODO: [phase 2] step 5
+    },
+
+    cancel(threadId) {
+      const turn = turns.get(threadId);
+      if (!turn || turn.cancelled) return;
+      turn.cancelled = true;
+      // Before the prompt is sent, run() stops by itself; after, the adapter ends the turn with "cancelled".
+      if (turn.sessionId) void started?.then(({ connection }) => connection.agent.notify("session/cancel", { sessionId: turn.sessionId! })).catch(() => {});
+    },
+
+    async dispose() {
+      disposed = true;
+      const running = await started?.catch(() => undefined);
+      if (!running) return;
+      // TODO: [phase 2] step 6: test that no process of the group is left, and the crash error.
+      running.child.stdin!.end(); // the adapter exits on stdin EOF
+      await Promise.race([running.exited, Bun.sleep(1000)]);
+      try {
+        process.kill(-running.child.pid!, "SIGTERM"); // the agent's own child can outlive the adapter (probe run 2)
+      } catch {}
+    },
+  };
+}

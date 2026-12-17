@@ -22,7 +22,7 @@ One commit each. Each step is tested without a real `claude` (a fake ACP agent),
 | 1 | Pinned packages, this spec, an in-memory SDK test | `initialize` works over `ndJsonStream`; `session/update` and `session/request_permission` reach the client | ✓ |
 | 2 | `scripts/probe-claude.ts`, run by the user | the WARN rows below are verified or corrected | ✓ (runs 1 and 2) |
 | 3 | Pure mapping functions in `src/agents/acp.ts` | one test per row of the tables in section 4 | ✓ (`acp-map.test.ts`) |
-| 4 | `createAcpAgent`: sessions and streaming | fake-agent tests for each update kind, stop reason and error | To do |
+| 4 | `createAcpAgent`: sessions and streaming | fake-agent tests for each update kind, stop reason and error | ✓ (`acp-agent.test.ts`) |
 | 5 | Approvals and Esc cancel | tests: allow, reject, two queued requests, cancel before and during a prompt | To do |
 | 6 | Process start and stop | after `dispose()` no process of the group is left; a crash gives one `error` | To do |
 | 7 | Agent choice on the new-thread screen (Claude Code first) | the app tests pass with an explicit choice | To do |
@@ -182,8 +182,8 @@ start in `auto`. likha never answers an approval by itself.
 Verified by the probe (run 2): `set_mode` before the first prompt takes effect, and no mode update
 follows. likha shows the options that the agent sends, so a list of two or three both work.
 
-- WARN: still unverified: an unavailable mode is rejected with `-32602` (the fake agent does this; step 4
-  tests likha against the fake).
+- WARN: unverified with the real adapter: an unavailable mode is rejected with `-32602`. likha does not
+  depend on the code: any `set_mode` failure ends the turn with the agent's message (step 4 test).
 
 ### Errors
 
