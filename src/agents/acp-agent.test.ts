@@ -155,3 +155,58 @@ test("Esc while an approval is open: the request is cancelled and the turn ends 
   expect(events.filter((e) => e.type === "approval-request")).toHaveLength(1);
   expect(events.at(-1)).toEqual({ type: "done", reason: "cancelled" });
 });
+
+// Phase 2, step 6: process start and stop.
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+test("a crash gives one error with the exit code and stderr; the next prompt starts a new process", async () => {
+  const agent = make();
+  const first = said(await turn(agent, "session?"));
+  const events = await turn(agent, "crash");
+  expect(events).toHaveLength(1);
+  expect(events[0]).toMatchObject({ type: "error", kind: "other" });
+  const message = (events[0] as { message: string }).message;
+  expect(message).toContain("exit code 3");
+  expect(message).toContain("fake agent: something broke");
+  const again = await turn(agent, "session?");
+  expect(again.at(-1)).toEqual({ type: "done", reason: "end" });
+  expect(said(again)).not.toBe(first); // a new session in a new process
+});
+
+test("a command that cannot start gives an error, and a later prompt tries again", async () => {
+  const agent = createAcpAgent({ id: "claude", label: "Missing", command: ["/no/such/adapter"], permissions: ["supervised"], planMode: false });
+  agents.push(agent);
+  for (let i = 0; i < 2; i++) {
+    const events = await turn(agent, "ping");
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ type: "error", kind: "other" });
+    expect((events[0] as { message: string }).message).toContain("/no/such/adapter");
+  }
+});
+
+test("dispose leaves no process of the group, also the agent's own children", async () => {
+  const agent = make();
+  const [adapter, child] = said(await turn(agent, "child")).split(" ").map(Number);
+  expect([alive(adapter!), alive(child!)]).toEqual([true, true]);
+  await agent.dispose();
+  await Bun.sleep(100);
+  expect([alive(adapter!), alive(child!)]).toEqual([false, false]);
+});
+
+test("dispose kills an adapter that ignores stdin EOF and SIGTERM, within the quit time", async () => {
+  const agent = createAcpAgent({ id: "claude", label: "Stubborn", command: [process.execPath, fake], env: { FAKE_STUBBORN: "1" }, permissions: ["supervised"], planMode: false });
+  agents.push(agent);
+  const [adapter, child] = said(await turn(agent, "child")).split(" ").map(Number);
+  const start = Date.now();
+  await agent.dispose();
+  expect(Date.now() - start).toBeLessThan(2000); // store.tsx quitTimeoutMs
+  await Bun.sleep(100);
+  expect([alive(adapter!), alive(child!)]).toEqual([false, false]);
+});

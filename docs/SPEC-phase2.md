@@ -24,7 +24,7 @@ One commit each. Each step is tested without a real `claude` (a fake ACP agent),
 | 3 | Pure mapping functions in `src/agents/acp.ts` | one test per row of the tables in section 4 | ✓ (`acp-map.test.ts`) |
 | 4 | `createAcpAgent`: sessions and streaming | fake-agent tests for each update kind, stop reason and error | ✓ (`acp-agent.test.ts`) |
 | 5 | Approvals and Esc cancel | tests: allow, reject, two queued requests, cancel before and during a prompt | ✓ (`acp-agent.test.ts`) |
-| 6 | Process start and stop | after `dispose()` no process of the group is left; a crash gives one `error` | To do |
+| 6 | Process start and stop | after `dispose()` no process of the group is left; a crash gives one `error` | ✓ (`acp-agent.test.ts`) |
 | 7 | Agent choice on the new-thread screen (Claude Code first) | the app tests pass with an explicit choice | To do |
 | 8 | A `mode` event (the agent changed its mode) | the status bar shows the mode the agent is really in | To do |
 | 9 | Live check by the user | a streamed answer, an approved and a rejected edit, Esc, quit, `pgrep` | To do |
@@ -205,6 +205,9 @@ follows. likha shows the options that the agent sends, so a list of two or three
   exits on stdin EOF (`index.js`).
 - stderr is piped and its last 20 lines kept; never inherited, because it would draw over the TUI.
 - A crash gives an `error` to each live turn; the next prompt starts a new process and session.
+- A command that cannot start gives an `error`; the next prompt tries again.
+- Stop (`dispose`): close stdin, wait up to 1 s for the exit, SIGTERM the group, wait up to 0.5 s, then
+  SIGKILL the group. This is less than the 2 s quit time (`store.tsx`).
 
 ## 6. Not in Phase 2
 

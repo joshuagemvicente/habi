@@ -1,7 +1,10 @@
 // A fake ACP agent on stdio, for tests and for checking scripts/probe-claude.ts without a real `claude`.
 // It answers like claude-agent-acp in shape only: a "pong" reply, and an approval before "touch probe.txt".
-// Test prompts: "updates" (one of each update kind), "stop:<reason>", "fail:<code>", "mode?", "session?", "wait", "two" (two approvals open at once).
+// Test prompts: "updates" (one of each update kind), "stop:<reason>", "fail:<code>", "mode?", "session?", "wait", "two" (two approvals open at once),
+// "crash" (exit 3 with a stderr line), "child" (start a `sleep` in the process group, say "<own pid> <sleep pid>").
+// FAKE_STUBBORN=1: ignore stdin EOF and SIGTERM, so only SIGKILL stops it.
 import { agent, ndJsonStream, PROTOCOL_VERSION, RequestError, type SessionUpdate, type StopReason } from "@agentclientprotocol/sdk";
+import { spawn } from "node:child_process";
 import { Readable, Writable } from "node:stream";
 
 const modes = ["default", "acceptEdits", "plan", "auto"].map((id) => ({ id, name: id }));
@@ -49,6 +52,15 @@ const app = agent()
       return { stopReason: "end_turn" };
     }
     if (text === "wait") return { stopReason: await cancelled };
+    if (text === "crash") {
+      console.error("fake agent: something broke");
+      process.exit(3);
+    }
+    if (text === "child") {
+      const child = spawn("sleep", ["30"], { stdio: "ignore" });
+      await say(`${process.pid} ${child.pid}`);
+      return { stopReason: "end_turn" };
+    }
     if (text === "two") {
       const ask = async (toolCallId: string) => {
         await update({ sessionUpdate: "tool_call", toolCallId, title: `touch ${toolCallId}`, kind: "execute", status: "pending" });
@@ -98,5 +110,7 @@ const app = agent()
 const connection = app.connect(
   ndJsonStream(Writable.toWeb(process.stdout) as WritableStream<Uint8Array>, Readable.toWeb(process.stdin) as unknown as ReadableStream<Uint8Array>) // NOTE: node:stream/web and global stream types differ,
 );
+const stubborn = process.env.FAKE_STUBBORN === "1";
+if (stubborn) process.on("SIGTERM", () => {});
 await connection.closed; // the client closed stdin
-process.exit(0);
+if (!stubborn) process.exit(0);

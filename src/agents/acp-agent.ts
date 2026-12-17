@@ -25,7 +25,8 @@ type Turn = {
   cancelled: boolean;
 };
 const cancelledOutcome: RequestPermissionResponse = { outcome: { outcome: "cancelled" } };
-type Process = { connection: ClientConnection; child: ChildProcess; exited: Promise<unknown> };
+type Exit = { code: number | null; signal: NodeJS.Signals | null; error?: Error };
+type Process = { connection: ClientConnection; child: ChildProcess; exited: Promise<Exit> };
 
 export function createAcpAgent(options: AcpAgentOptions): Agent {
   const sessions = new Map<string, { sessionId: string; mode?: string }>(); // by thread
@@ -36,6 +37,17 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   let started: Promise<Process> | undefined;
   let disposed = false;
   let nextRequest = 0;
+
+  /** If the process has stopped (or stops soon), the error names the exit and the last stderr lines. */
+  async function crashed(proc: Process, error: unknown): Promise<unknown> {
+    const exit = await Promise.race([proc.exited, Bun.sleep(500).then(() => undefined)]);
+    if (!exit) return error;
+    const command = options.command.join(" ");
+    if (exit.error) return new Error(`Could not start the agent (${command}): ${exit.error.message}`);
+    const how = exit.code !== null ? `exit code ${exit.code}` : `signal ${exit.signal}`;
+    const tail = stderr.slice(-5).join("\n");
+    return new Error(`The agent stopped (${how}).${tail ? `\n${tail}` : ""}`);
+  }
 
   /** Sets a tool call's status and shows it. */
   function setStatus(turn: Turn, toolCallId: string, status: ToolCall["status"]) {
@@ -59,9 +71,13 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       env: { ...process.env, ...options.env },
     });
     child.stderr!.on("data", (chunk: Buffer) => stderr.push(...chunk.toString().split("\n").filter(Boolean)) > 20 && stderr.splice(0, stderr.length - 20));
-    const exited = new Promise((resolve) => child.on("exit", resolve));
-    child.on("error", () => {}); // a spawn failure also closes the streams, so the pending request fails
-    exited.then(() => {
+    child.stdin!.on("error", () => {}); // EPIPE when the adapter is gone; the exit reports it
+    // A spawn failure (ENOENT) gives "error" and no "exit".
+    const exited = new Promise<Exit>((resolve) => {
+      child.on("exit", (code, signal) => resolve({ code, signal }));
+      child.on("error", (error) => resolve({ code: null, signal: null, error }));
+    });
+    void exited.then(() => {
       started = undefined; // the next prompt starts a new process
       sessions.clear();
     });
@@ -86,13 +102,30 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       })
       .connect(ndJsonStream(Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout!) as unknown as ReadableStream<Uint8Array>));
 
+    const proc = { connection, child, exited };
     return connection.agent
       .request("initialize", { protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
-      .then(() => ({ connection, child, exited }));
+      .then(() => proc)
+      .catch(async (error) => {
+        started = undefined; // the next prompt tries again
+        try {
+          process.kill(-child.pid!, "SIGKILL"); // a process that started but did not initialize
+        } catch {}
+        return Promise.reject(await crashed(proc, error));
+      });
   }
 
   async function run(turn: Turn, text: string, cwd: string, permission: PermissionMode, plan: boolean): Promise<AgentEvent> {
-    const { connection } = await (started ??= start());
+    const proc = await (started ??= start());
+    try {
+      return await prompt(proc, turn, text, cwd, permission, plan);
+    } catch (error) {
+      throw await crashed(proc, error);
+    }
+  }
+
+  async function prompt(proc: Process, turn: Turn, text: string, cwd: string, permission: PermissionMode, plan: boolean): Promise<AgentEvent> {
+    const { connection } = proc;
     const agent = connection.agent;
     let session = sessions.get(turn.threadId);
     if (!session) {
@@ -171,12 +204,21 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       for (const turn of turns.values()) dropApprovals(turn);
       const running = await started?.catch(() => undefined);
       if (!running) return;
-      // TODO: [phase 2] step 6: test that no process of the group is left, and the crash error.
+      // Stop the whole group: the agent's own child can outlive the adapter (probe run 2). Within quitTimeoutMs.
+      const group = -running.child.pid!;
+      const signal = (s: NodeJS.Signals | 0) => {
+        try {
+          process.kill(group, s);
+          return true;
+        } catch {
+          return false; // ESRCH: no process of the group is left
+        }
+      };
       running.child.stdin!.end(); // the adapter exits on stdin EOF
       await Promise.race([running.exited, Bun.sleep(1000)]);
-      try {
-        process.kill(-running.child.pid!, "SIGTERM"); // the agent's own child can outlive the adapter (probe run 2)
-      } catch {}
+      signal("SIGTERM");
+      for (let i = 0; i < 10 && signal(0); i++) await Bun.sleep(50);
+      signal("SIGKILL");
     },
   };
 }
