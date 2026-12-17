@@ -9,19 +9,20 @@ import type { Project } from "../state/types";
 import type { AgentId } from "../agents/types";
 
 // Picks the folder a new thread works in: any folder reached by path from ~/, or a known project
-// (spec section 4), and the agent it runs (the first one unless the user picks another; decision 14).
+// (spec section 4), and the agent it runs (the Default agent setting, else the first; decision 14).
 
 const ROWS = 10; // folder rows shown at once; the list scrolls with the highlight
 
 export function NewThreadScreen(props: {
   projects: Project[];
   agents: { id: AgentId; label: string }[];
+  defaultAgent: AgentId;
   onPick: (projectId: string, agentId: AgentId) => void;
   onOpenFolder: (path: string, agentId: AgentId) => void;
 }) {
   const theme = useTheme();
   const [field, setField] = useState<"path" | "list" | "agent">("path");
-  const [agentIndex, setAgentIndex] = useState(0);
+  const [agentIndex, setAgentIndex] = useState(() => Math.max(0, props.agents.findIndex((a) => a.id === props.defaultAgent)));
   const agentId = props.agents[agentIndex]?.id ?? "mock";
   // Tab goes through the fields that are shown.
   const fields = (["path", "list", "agent"] as const).filter(

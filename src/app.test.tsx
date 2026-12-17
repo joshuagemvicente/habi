@@ -1031,3 +1031,76 @@ test("the mouse wheel moves the highlight in a long folder list", async () => {
   expect(captureCharFrame()).toContain("▶ f24/");
   renderer.destroy();
 });
+
+test("F1 opens help with the real keys; F1 and Esc close it", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("F1 help");
+  for (const close of [() => mockInput.pressKey("F1"), () => mockInput.pressEscape()]) {
+    mockInput.pressKey("F1");
+    await renderOnce();
+    const frame = captureCharFrame();
+    for (const text of ["Help · keys", "Global", "Approval", "Ctrl+N", "Shift+Enter, Ctrl+J", "filter the threads", "Esc close"])
+      expect(frame).toContain(text);
+    close();
+    await Bun.sleep(50); // a lone Esc byte is held briefly in case an escape sequence follows
+    await renderOnce();
+    expect(captureCharFrame()).not.toContain("Help · keys");
+    expect(captureCharFrame()).toContain("Prompt");
+  }
+  renderer.destroy();
+});
+
+test("settings: Default agent → Mock is saved, and Ctrl+N then starts with Mock", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "likha-settings-")), "settings.json");
+  const agents = [createMockAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createMockAgent({ tickMs: 1 })];
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} settingsPath={path} />, {
+    width: 120,
+    height: 40,
+  });
+  await renderOnce();
+  mockInput.pressKey("F2");
+  await renderOnce();
+  mockInput.pressArrow("down"); // General → Providers
+  await renderOnce();
+  mockInput.pressEnter(); // into the rows
+  await renderOnce();
+  for (let i = 0; i < 4; i++) {
+    mockInput.pressArrow("down"); // to Default agent, after the 4 agent rows
+    await renderOnce();
+  }
+  mockInput.pressArrow("right");
+  await Bun.sleep(50);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("‹ Mock ›");
+  expect((await Bun.file(path).json()).defaultAgent).toBe("mock");
+
+  mockInput.pressEscape();
+  await Bun.sleep(50);
+  await renderOnce();
+  mockInput.pressTab(); // focus leaves the prompt
+  mockInput.pressKey("n", { ctrl: true });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("● Mock");
+  expect(captureCharFrame()).toContain("○ Claude Code");
+  renderer.destroy();
+});
+
+test("new thread: a saved Default agent of Mock is chosen first", async () => {
+  const agents = [createMockAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createMockAgent({ tickMs: 1 })];
+  const settings = { ...defaultSettings, defaultAgent: "mock" as const };
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} settings={settings} />, {
+    width: 120,
+    height: 40,
+  });
+  await renderOnce();
+  mockInput.pressTab();
+  mockInput.pressKey("n", { ctrl: true });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("● Mock");
+  mockInput.pressTab(); // path → projects
+  mockInput.pressEnter();
+  await renderOnce();
+  expect(captureCharFrame()).toContain("New thread · mock");
+  renderer.destroy();
+});

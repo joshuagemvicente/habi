@@ -14,7 +14,7 @@ export const agentCatalog: CatalogEntry[] = [
   {
     id: "claude",
     label: "Claude Code",
-    how: "Through ACP with @agentclientprotocol/claude-agent-acp, on your signed-in claude CLI. New threads use it first.",
+    how: "Through ACP with @agentclientprotocol/claude-agent-acp, on your signed-in claude CLI.",
     phase: 2,
   },
   { id: "codex", label: "Codex", how: "Through ACP with @agentclientprotocol/codex-acp, which runs codex app-server.", phase: 4 },

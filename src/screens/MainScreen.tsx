@@ -49,11 +49,11 @@ export function MainScreen(props: {
     ? "↑↓ move · / filter · Enter fold · a group · r rename · m move · x delete · Tab pane · ^C quit"
     : thread.approval
     ? wide
-      ? "Tab pane · ^B threads · ^N new · ^P mode · ↑↓ Enter choose · F12 logs · ^C quit"
-      : "Tab pane · ↑↓ Enter choose · ^C quit"
+      ? "Tab pane · ^B threads · ^N new · F1 help · ^P mode · ↑↓ Enter choose · ^C quit"
+      : "Tab pane · ↑↓ Enter choose · F1 help · ^C quit"
     : wide
-      ? "Tab pane · ^B threads · ^N new · ^P mode · ^O plan · [ ] Enter fold · F2 settings · F12 logs · ^C quit"
-      : "Tab pane · ^B threads · ^N new · ^C quit";
+      ? "Tab pane · ^B threads · ^N new · F1 help · ^P mode · ^O plan · [ ] Enter fold · F2 settings · ^C quit"
+      : "Tab pane · ^B threads · ^N new · F1 help · ^C quit";
 
   return (
     <box flexDirection="column" flexGrow={1}>

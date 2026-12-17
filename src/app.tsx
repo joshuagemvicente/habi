@@ -15,6 +15,7 @@ import { NameScreen } from "./screens/NameScreen";
 import { DeleteThreadScreen } from "./screens/DeleteThreadScreen";
 import { MoveThreadScreen } from "./screens/MoveThreadScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
+import { HelpScreen } from "./screens/HelpScreen";
 import { Welcome } from "./components/Welcome";
 import { shortenMiddle } from "./state/transcript";
 import { defaultSettings, type Settings } from "./state/settings";
@@ -87,6 +88,7 @@ function Screens(props: { agents: Agent[] }) {
     const handled = () => key.preventDefault();
     if (key.ctrl && key.name === "c") return void quit();
     if (key.name === "f12") return (handled(), renderer.console.toggle());
+    if (key.name === "f1") return (handled(), dispatch({ type: "route", route: { name: route.name === "help" ? "main" : "help" } }));
     if (key.name === "f2") return (handled(), dispatch({ type: "route", route: { name: route.name === "settings" ? "main" : "settings" } }));
     // Every route other than main goes back to main on Esc (spec section 5.4, rule 1).
     if (route.name !== "main")
@@ -119,6 +121,7 @@ function Screens(props: { agents: Agent[] }) {
       <NewThreadScreen
         projects={projects}
         agents={props.agents}
+        defaultAgent={state.settings.defaultAgent}
         onPick={createThread}
         onOpenFolder={openFolder}
       />
@@ -126,6 +129,7 @@ function Screens(props: { agents: Agent[] }) {
   }
 
   if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} />;
+  if (route.name === "help") return <HelpScreen width={width} />;
 
   const toMain = () => dispatch({ type: "route", route: { name: "main" } });
   if (route.name === "group-name") {

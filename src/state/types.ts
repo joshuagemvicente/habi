@@ -44,11 +44,12 @@ export type Thread = {
 /** Which pane of the main screen receives the keyboard. */
 export type FocusPane = "sidebar" | "transcript" | "prompt";
 
-// TODO: [phase 1] the other routes of spec section 4 (diff, help).
+// TODO: [phase 1] the diff route of spec section 4.
 export type Route =
   | { name: "main" }
   | { name: "new-thread" }
   | { name: "settings" }
+  | { name: "help" } // F1: every key
   | { name: "group-name"; groupId: string | null } // null = create a group, else rename it
   | { name: "move-thread"; threadId: string } // pick a group for the thread
   | { name: "thread-name"; threadId: string }

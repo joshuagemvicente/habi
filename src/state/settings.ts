@@ -3,13 +3,14 @@ import { rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { agentCatalog } from "../agents/catalog";
-import { permissionModes, type PermissionMode } from "../agents/types";
+import { permissionModes, type AgentId, type PermissionMode } from "../agents/types";
 
 export type Settings = {
   notifyApprovals: boolean; // alert when a background thread needs approval
   notifyTurnEnd: boolean; // alert when a background thread finishes or fails
   defaultPermission: PermissionMode; // for a new thread
   defaultPlan: boolean; // plan mode for a new thread
+  defaultAgent: AgentId; // the agent the new-thread screen starts with
 };
 
 export const defaultSettings: Settings = {
@@ -17,6 +18,7 @@ export const defaultSettings: Settings = {
   notifyTurnEnd: true,
   defaultPermission: "supervised",
   defaultPlan: false,
+  defaultAgent: "claude",
 };
 
 /** All of likha's files (SPEC-v1 section 3). LIKHA_HOME replaces it, for tests and a second likha. */
@@ -36,6 +38,7 @@ export type SettingDef = Base &
   (
     | { key: { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]; kind: "switch" }
     | { key: "defaultPermission"; kind: "choice"; options: { value: PermissionMode; label: string }[] }
+    | { key: "defaultAgent"; kind: "choice"; options: { value: AgentId; label: string }[] }
     | { key: string; kind: "info"; value: string } // read-only preview row: not saved, never changes
   );
 
@@ -63,7 +66,7 @@ export const settingDefs: SettingDef[] = [
     title: "Turn end alerts",
     description: "Alert when a thread you are not looking at finishes or fails.",
   },
-  // Read-only: the agents (Mock and Claude Code work, the others come in Phase 4) and the default agent.
+  // Read-only: the agents (Mock and Claude Code work, the others come in Phase 4).
   ...agentCatalog.map((a): SettingDef => ({
     section: "Providers",
     group: "Agents",
@@ -76,11 +79,15 @@ export const settingDefs: SettingDef[] = [
   {
     section: "Providers",
     group: "Selection",
-    key: "provider-default",
-    kind: "info",
+    key: "defaultAgent",
+    kind: "choice",
+    // Only the agents that work now; Claude Code first.
+    options: agentCatalog
+      .filter((a) => a.phase <= 2)
+      .reverse()
+      .map((a) => ({ value: a.id, label: a.label })),
     title: "Default agent",
-    description: "The agent a new thread starts with. Pick another one on the new-thread screen.",
-    value: "‹ Claude Code ›",
+    description: "The agent a new thread starts with. The new-thread screen can still pick another one.",
   },
   {
     section: "Threads",
@@ -117,7 +124,7 @@ export function parseSettings(raw: unknown): Settings {
   for (const def of settingDefs) {
     const value = file[def.key];
     if (def.kind === "switch" && typeof value === "boolean") settings[def.key] = value;
-    if (def.kind === "choice" && def.options.some((o) => o.value === value)) settings[def.key] = value as PermissionMode;
+    if (def.kind === "choice" && def.options.some((o) => o.value === value)) Object.assign(settings, { [def.key]: value });
   }
   return settings;
 }

@@ -8,12 +8,12 @@ const def = (key: string) => settingDefs.find((d) => d.key === key)!;
 
 describe("parseSettings", () => {
   test("keeps valid fields", () => {
-    const raw = { notifyApprovals: false, notifyTurnEnd: false, defaultPermission: "full" as const, defaultPlan: true };
+    const raw = { notifyApprovals: false, notifyTurnEnd: false, defaultPermission: "full" as const, defaultPlan: true, defaultAgent: "mock" as const };
     expect(parseSettings(raw)).toEqual(raw);
   });
 
   test("a wrong type or an unknown value gets the default; extra fields are dropped", () => {
-    const raw = { notifyApprovals: "no", defaultPermission: "root", defaultPlan: 1, extra: 5 };
+    const raw = { notifyApprovals: "no", defaultPermission: "root", defaultPlan: 1, defaultAgent: "codex", extra: 5 };
     expect(parseSettings(raw)).toEqual(defaultSettings);
   });
 
@@ -40,7 +40,7 @@ describe("the settings file", () => {
 
   test("save then load gives the same settings, in a folder that did not exist", async () => {
     const path = join(dir, "new", "folder", "settings.json");
-    const settings = { ...defaultSettings, defaultPermission: "auto-edits" as const, defaultPlan: true };
+    const settings = { ...defaultSettings, defaultPermission: "auto-edits" as const, defaultPlan: true, defaultAgent: "mock" as const };
     await saveSettings(settings, path);
     expect(await loadSettings(path)).toEqual(settings);
   });
@@ -56,18 +56,25 @@ describe("changed", () => {
     expect(changed(defaultSettings, perm, 1).defaultPermission).toBe("auto-edits");
     expect(changed(defaultSettings, perm, -1).defaultPermission).toBe("full");
   });
+
+  test("Default agent cycles Claude Code ⇄ Mock", () => {
+    const agent = def("defaultAgent");
+    expect(defaultSettings.defaultAgent).toBe("claude");
+    expect(changed(defaultSettings, agent, 1).defaultAgent).toBe("mock");
+    expect(changed(changed(defaultSettings, agent, 1), agent, 1).defaultAgent).toBe("claude");
+  });
 });
 
-describe("Providers preview", () => {
-  test("lists Claude Code, Codex and OpenCode as read-only rows", () => {
+describe("Providers", () => {
+  test("lists the agents as read-only rows, then the Default agent choice", () => {
     const rows = settingDefs.filter((d) => d.section === "Providers");
-    expect(rows.every((d) => d.kind === "info")).toBe(true);
     expect(rows.map((d) => d.title)).toEqual(["Mock", "Claude Code", "Codex", "OpenCode", "Default agent"]);
+    expect(rows.map((d) => d.kind)).toEqual(["info", "info", "info", "info", "choice"]);
   });
 
   test("a preview row never changes the settings, and the file cannot set it", () => {
     expect(changed(defaultSettings, def("provider-claude"))).toBe(defaultSettings);
-    expect(parseSettings({ "provider-claude": true, "provider-default": "codex" })).toEqual(defaultSettings);
+    expect(parseSettings({ "provider-claude": true })).toEqual(defaultSettings);
   });
 });
 

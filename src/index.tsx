@@ -19,5 +19,5 @@ const renderer = await createCliRenderer({
   useKittyKeyboard: {}, // tells Ctrl+H/J/L apart from Backspace/Enter where the terminal supports it
   consoleOptions: { position: ConsolePosition.BOTTOM, sizePercent: 30 },
 });
-const agents = [createClaudeAgent(), createMockAgent()]; // Claude Code first: new threads use it unless the user picks another
+const agents = [createClaudeAgent(), createMockAgent()]; // the order the new-thread screen shows; the first is used when the Default agent setting is not here
 createRoot(renderer).render(<App agents={agents} settings={settings} settingsPath={settingsPath} db={db} initialState={initialState} />);
