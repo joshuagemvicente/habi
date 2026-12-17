@@ -901,3 +901,14 @@ test("a new thread shows a welcome: project, path, agent, mode and keys; the fir
   expect(captureCharFrame()).not.toContain("Ctrl+O");
   renderer.destroy();
 });
+
+test("the first-start welcome shows the folder likha started in, not the oldest project", async () => {
+  const empty = sampleState();
+  const projects = [{ id: "old", name: "old", path: "/tmp/an-old-project" }, { id: "here", name: basename(process.cwd()), path: process.cwd() }];
+  const state = { ...empty, projects, threads: [], activeThreadId: null, groups: [], sidebarCursor: { kind: "group", groupId: null } as const };
+  const { renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={state} />, { width: 100, height: 24 });
+  await renderOnce();
+  expect(captureCharFrame()).toContain(basename(process.cwd()));
+  expect(captureCharFrame()).not.toContain("an-old-project");
+  renderer.destroy();
+});

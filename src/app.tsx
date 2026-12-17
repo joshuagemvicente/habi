@@ -174,7 +174,7 @@ function Screens(props: { agents: Agent[] }) {
   }
 
   if (!thread) {
-    const home = projects[0]?.path ?? process.cwd();
+    const home = projects.find((p) => p.path === process.cwd())?.path ?? process.cwd();
     return (
       <Welcome
         title="likha"

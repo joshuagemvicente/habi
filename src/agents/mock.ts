@@ -194,6 +194,8 @@ export function createMockAgent(options: { id?: AgentId; label?: string; tickMs?
       finish(threadId, { type: "done", reason: "cancelled" });
     },
 
+    forget() {},
+
     dispose() {
       // No events: the app is quitting. Resolve so nothing awaits a turn forever.
       for (const turn of turns.values()) {

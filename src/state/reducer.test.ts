@@ -325,6 +325,24 @@ describe("groups", () => {
     expect([s.activeThreadId, s.sidebarCursor]).toEqual([null, { kind: "group", groupId: "g2" }]);
   });
 
+  test("thread-rename keeps 40 characters; a renamed new thread keeps its name after the first prompt", () => {
+    let s = reducer(start(), { type: "thread-rename", threadId: "t1", title: "x".repeat(100) });
+    expect(t1(s).title).toBe("x".repeat(40));
+    s = reducer(s, { type: "thread-rename", threadId: "t1", title: "auth work" });
+    s = reducer(s, { type: "user-message", threadId: "t1", text: "please fix the login form", at: 1000 });
+    expect(t1(s).title).toBe("auth work");
+    expect(t1(running()).title).toBe("add dark mode"); // a thread not renamed still takes its first prompt
+  });
+
+  test("thread-delete when every other thread is in a collapsed group: that thread opens, with its group", () => {
+    const base = grouped();
+    const only = { ...base, threads: [thread("a", { groupId: "g1" }), thread("c", { groupId: "g2" })], activeThreadId: "a", sidebarCursor: { kind: "thread", threadId: "a" } as const };
+    const closed = { ...only, groups: only.groups.map((g) => ({ ...g, collapsed: g.id === "g2" })) };
+    const s = reducer(closed, { type: "thread-delete", threadId: "a" });
+    expect([s.activeThreadId, s.sidebarCursor]).toEqual(["c", { kind: "thread", threadId: "c" }]);
+    expect(s.groups.find((g) => g.id === "g2")!.collapsed).toBe(false);
+  });
+
   test("events for a deleted thread change nothing", () => {
     const s = reducer(grouped(), { type: "thread-delete", threadId: "b" });
     expect(events(s, [{ type: "done", reason: "cancelled" }], 2000, "b")).toEqual(s);

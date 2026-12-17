@@ -86,6 +86,8 @@ export interface Agent {
    * Safe at any time, also before the agent has registered the prompt (an early ACP cancel can strand a session).
    */
   cancel(threadId: string): void;
+  /** The thread was deleted: drop its session, so no agent process is kept for it. */
+  forget(threadId: string): void;
   /** Stops everything, without further events. Called once from quit(). */
   dispose(): void | Promise<void>;
 }

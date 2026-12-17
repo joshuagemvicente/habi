@@ -44,8 +44,12 @@ agent's memory (step 4).
 
 ## 2a. Resume (step 4)
 
-- After `session/new` the agent emits `{ type: "session", sessionId }`; the reducer keeps it as
-  `Thread.sessionId` and `threads.session_id` saves it. The store sends it in each `PromptRequest`.
+- Just before `session/prompt`, when the session's id is not the thread's saved id, the agent emits
+  `{ type: "session", sessionId }`; the reducer keeps it as `Thread.sessionId` and `threads.session_id`
+  saves it. The store sends it in each `PromptRequest`. Not earlier: Claude Code keeps a session from its
+  first prompt, so a session cancelled before it could not be resumed (review, 2026-12-18).
+- Deleting a thread calls `agent.forget(threadId)`: the agent drops the thread's session and sends
+  `session/close` when `initialize` advertised `sessionCapabilities.close`.
 - A thread with a saved session and no session in the running adapter: if `initialize` advertised
   `sessionCapabilities.resume`, likha sends `session/resume` `{ sessionId, cwd, mcpServers: [] }`. The
   answer has no new id, only `modes` (its `currentModeId` is the session's mode, as after `session/new`).

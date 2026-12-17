@@ -100,6 +100,7 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; se
         const { thread, agent } = find(threadId);
         if (!thread) return;
         if (turns.current.has(threadId) || thread.status === "running" || thread.status === "waiting") agent?.cancel(threadId);
+        agent?.forget(threadId);
         dispatch({ type: "thread-delete", threadId });
       },
       changeSettings(settings) {

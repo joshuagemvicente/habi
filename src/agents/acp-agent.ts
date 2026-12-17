@@ -26,7 +26,7 @@ type Turn = {
 };
 const cancelledOutcome: RequestPermissionResponse = { outcome: { outcome: "cancelled" } };
 type Exit = { code: number | null; signal: NodeJS.Signals | null; error?: Error };
-type Process = { connection: ClientConnection; child: ChildProcess; exited: Promise<Exit>; canResume: boolean };
+type Process = { connection: ClientConnection; child: ChildProcess; exited: Promise<Exit>; canResume: boolean; canClose: boolean };
 
 export function createAcpAgent(options: AcpAgentOptions): Agent {
   const sessions = new Map<string, { sessionId: string; mode?: string }>(); // by thread
@@ -106,10 +106,14 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       })
       .connect(ndJsonStream(Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout!) as unknown as ReadableStream<Uint8Array>));
 
-    const proc = { connection, child, exited, canResume: false };
+    const proc = { connection, child, exited, canResume: false, canClose: false };
     return connection.agent
       .request("initialize", { protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
-      .then((init) => ({ ...proc, canResume: Boolean(init.agentCapabilities?.sessionCapabilities?.resume) }))
+      .then((init) => ({
+        ...proc,
+        canResume: Boolean(init.agentCapabilities?.sessionCapabilities?.resume),
+        canClose: Boolean(init.agentCapabilities?.sessionCapabilities?.close),
+      }))
       .catch(async (error) => {
         started = undefined; // the next prompt tries again
         try {
@@ -147,10 +151,9 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       if (!session) turn.emit({ type: "notice", text: `Could not resume the earlier session (${reason}). This is a new session; the agent does not remember this thread.` });
     }
     if (!session) {
-      const created = await agent.request("session/new", { cwd, mcpServers: [] });
-      session = { sessionId: created.sessionId, mode: created.modes?.currentModeId };
+      const made = await agent.request("session/new", { cwd, mcpServers: [] });
+      session = { sessionId: made.sessionId, mode: made.modes?.currentModeId };
       sessions.set(turn.threadId, session);
-      turn.emit({ type: "session", sessionId: created.sessionId });
     }
     // A new session can start in "auto", so the mode is set before the prompt whenever it differs.
     const mode = sessionMode(permission, plan);
@@ -161,6 +164,8 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     if (turn.cancelled) return { type: "done", reason: "cancelled" }; // never prompted, so nothing to cancel
     turn.sessionId = session.sessionId;
     bySession.set(session.sessionId, turn);
+    // Only now: Claude Code keeps a session from its first prompt, so an unprompted id could not be resumed.
+    if (session.sessionId !== saved) turn.emit({ type: "session", sessionId: session.sessionId });
     const result = await agent.request("session/prompt", { sessionId: session.sessionId, prompt: [{ type: "text", text }] });
     return stopEvent(result.stopReason);
   }
@@ -216,6 +221,15 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         .then(({ connection }) => connection.agent.notify("session/cancel", { sessionId: turn.sessionId! }))
         .catch(() => {})
         .finally(() => dropApprovals(turn));
+    },
+
+    forget(threadId) {
+      const session = sessions.get(threadId);
+      sessions.delete(threadId);
+      if (!session || !started) return;
+      void started
+        .then((proc) => (proc.canClose ? proc.connection.agent.request("session/close", { sessionId: session.sessionId }) : undefined))
+        .catch(() => {}); // the thread is gone either way
     },
 
     async dispose() {

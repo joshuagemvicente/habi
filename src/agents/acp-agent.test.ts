@@ -234,6 +234,24 @@ test("a new process resumes the saved session: the same id, no new session event
   expect(events).toEqual([{ type: "text", delta: id }, { type: "done", reason: "end" }]);
 });
 
+test("no session event before the first prompt: a turn cancelled before it saves no id; the next turn does", async () => {
+  const agent = make();
+  const early = allEvents(agent, "ping");
+  agent.cancel("t1"); // before session/new returns
+  expect(await early).toEqual([{ type: "done", reason: "cancelled" }]);
+  const events = await allEvents(agent, "session?");
+  expect(events[0]).toEqual({ type: "session", sessionId: said(events) });
+});
+
+test("forget drops the thread's session: the next prompt in that thread gets a new one", async () => {
+  const agent = make();
+  const first = said(await turn(agent, "session?"));
+  agent.forget("t1");
+  const events = await allEvents(agent, "session?");
+  expect(said(events)).not.toBe(first);
+  expect(events[0]).toEqual({ type: "session", sessionId: said(events) });
+});
+
 test("a session that cannot be resumed: a notice, a new session, and the turn ends normally", async () => {
   const events = await allEvents(make(), "session?", { sessionId: "bad-1" });
   expect(events.map((e) => e.type)).toEqual(["notice", "session", "text", "done"]);
