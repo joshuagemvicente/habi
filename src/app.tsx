@@ -5,6 +5,7 @@ import {
 } from "@opentui/react";
 import type { Database } from "bun:sqlite";
 import { useRef } from "react";
+import { homedir } from "node:os";
 import { basename } from "node:path";
 import { createMockAgent } from "./agents/mock";
 import type { Agent, AgentId } from "./agents/types";
@@ -13,6 +14,8 @@ import { NewThreadScreen } from "./screens/NewThreadScreen";
 import { GroupNameScreen } from "./screens/GroupNameScreen";
 import { MoveThreadScreen } from "./screens/MoveThreadScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
+import { Welcome } from "./components/Welcome";
+import { shortenMiddle } from "./state/transcript";
 import { defaultSettings, type Settings } from "./state/settings";
 import { sidebarRows } from "./state/sidebar";
 import { ThemeProvider } from "./hooks/useTheme";
@@ -150,7 +153,21 @@ function Screens(props: { agents: Agent[] }) {
     );
   }
 
-  if (!thread) return <text>No threads. Press Ctrl+N to start one.</text>;
+  if (!thread) {
+    const home = projects[0]?.path ?? process.cwd();
+    return (
+      <Welcome
+        title="likha"
+        subtitle="Run coding agents in your terminal"
+        rows={[["folder", shortenMiddle(home.replace(homedir(), "~"), width - 16)]]}
+        tips={[
+          ["Ctrl+N", "start a thread"],
+          ["F2", "settings"],
+          ["Ctrl+C", "quit"],
+        ]}
+      />
+    );
+  }
 
   return (
     <MainScreen

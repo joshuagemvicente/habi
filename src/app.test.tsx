@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { mkdirSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { createMockAgent } from "./agents/mock";
 import { App as RealApp } from "./app";
@@ -304,8 +304,8 @@ test("approval options take a click; a new thread shows its folder, agent and wh
   await renderOnce();
   mockInput.pressEnter(); // the path field holds ~/; open it
   await renderOnce();
-  expect(captureCharFrame()).toContain("Type a prompt below");
-  expect(captureCharFrame()).toContain("agent   mock");
+  expect(captureCharFrame()).toContain("Shift+Enter");
+  expect(captureCharFrame()).toMatch(/agent +Mock/);
   renderer.destroy();
 });
 
@@ -761,7 +761,8 @@ test("new thread: with one agent there is no Agent row", async () => {
 test("a first start is empty: no sample threads, and Ctrl+N starts one", async () => {
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp />, { width: 100, height: 24 });
   await renderOnce();
-  expect(captureCharFrame()).toContain("No threads. Press Ctrl+N to start one.");
+  expect(captureCharFrame()).toContain("Run coding agents in your terminal");
+  expect(captureCharFrame()).toMatch(/Ctrl\+N +start a thread/);
   expect(captureCharFrame()).not.toContain("fix login bug");
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
@@ -793,4 +794,31 @@ test("restart: a thread made and answered with a database comes back from it", a
   expect(again.threads[0]!.messages[0]).toMatchObject({ role: "user", text: "hello" });
   expect(again.threads[0]!.messages.at(-1)).toMatchObject({ role: "turn-end", reason: "end" });
   expect(again.activeThreadId).toBe(again.threads[0]!.id);
+});
+
+test("a new thread shows a welcome: project, path, agent, mode and keys; the first prompt replaces it", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp agents={[createMockAgent({ tickMs: 1 })]} />, {
+    width: 80,
+    height: 24,
+  });
+  await renderOnce();
+  mockInput.pressKey("n", { ctrl: true });
+  await renderOnce();
+  mockInput.pressTab(); // from the path field to the projects list
+  await renderOnce();
+  mockInput.pressEnter();
+  await renderOnce();
+  const frame = captureCharFrame();
+  expect(frame).toContain(process.cwd().replace(homedir(), "~").slice(-20)); // the path, maybe shortened in the middle
+  expect(frame).toMatch(/agent +Mock/);
+  expect(frame).toMatch(/mode +Supervised/);
+  expect(frame).toMatch(/Ctrl\+O +plan mode/);
+
+  await mockInput.typeText("hello");
+  mockInput.pressEnter();
+  await Bun.sleep(100);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("┃ hello");
+  expect(captureCharFrame()).not.toContain("Ctrl+O");
+  renderer.destroy();
 });

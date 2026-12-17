@@ -3,12 +3,14 @@ import { useKeyboard } from "@opentui/react";
 import { homedir } from "node:os";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
-import { useTheme } from "../hooks/useTheme";
-import { clock, foldedByDefault, isFoldable, transcriptBlocks } from "../state/transcript";
+import { agentCatalog } from "../agents/catalog";
+import { permissionModes } from "../agents/types";
+import { clock, foldedByDefault, isFoldable, shortenMiddle, transcriptBlocks } from "../state/transcript";
 import type { Thread } from "../state/types";
 import { glyph } from "../theme";
 import { MessageView } from "./MessageView";
 import { Pane } from "./Pane";
+import { Welcome } from "./Welcome";
 
 // One thread's conversation as blocks (docs/DESIGN-transcript.md). Folding and the block cursor are
 // view state, kept here: the parent keys this component by thread, so they reset on a thread switch.
@@ -65,8 +67,25 @@ export function Transcript(props: {
       focused={props.focused}
       onFocus={props.onFocus}
     >
+      {blocks.length === 0 ? (
+        <Welcome
+          title={props.projectName}
+          subtitle={shortenMiddle(props.projectPath.replace(homedir(), "~"), Math.max(20, props.width - 4))}
+          rows={[
+            ["agent", agentCatalog.find((a) => a.id === thread.agentId)?.label ?? thread.agentId],
+            ["mode", `${permissionModes.find((m) => m.id === thread.permission)?.label ?? thread.permission}${thread.plan ? " · plan" : ""}`],
+          ]}
+          tips={[
+            ["Enter", "send"],
+            ["Shift+Enter", "new line (or Ctrl+J)"],
+            ["Ctrl+O", "plan mode"],
+            ["Ctrl+P", "permission mode"],
+            ["Ctrl+N", "new thread"],
+            ["Esc", "stop a running turn"],
+          ]}
+        />
+      ) : (
       <scrollbox ref={scroll} flexGrow={1} stickyScroll stickyStart="bottom" focused={props.focused}>
-        {blocks.length === 0 && <EmptyThread agentId={thread.agentId} path={props.projectPath} />}
         {blocks.map((block, i) => (
           // Blocks are one empty row apart; tool rows that follow each other stack (design section 3).
           <box key={block.index} id={`block-${block.index}`} marginTop={i > 0 && !stacks(blocks[i - 1]!, block) ? 1 : 0}>
@@ -93,6 +112,7 @@ export function Transcript(props: {
           </box>
         )}
       </scrollbox>
+      )}
     </Pane>
   );
 }
@@ -112,25 +132,4 @@ function useNow(on: boolean): number {
     return () => clearInterval(timer);
   }, [on]);
   return now;
-}
-
-/** A thread with no messages: where it works, who answers, and what to do. */
-function EmptyThread(props: { agentId: string; path: string }) {
-  const theme = useTheme();
-  return (
-    <box paddingLeft={2} paddingTop={1} flexDirection="column">
-      <text fg={theme.text.accent}>New thread</text>
-      <text>
-        <span attributes={TextAttributes.DIM}>{"folder  "}</span>
-        {props.path.replace(homedir(), "~")}
-      </text>
-      <text>
-        <span attributes={TextAttributes.DIM}>{"agent   "}</span>
-        {props.agentId}
-      </text>
-      <text attributes={TextAttributes.DIM} marginTop={1}>
-        Type a prompt below and press Enter. Tab moves between panes · ^N new thread
-      </text>
-    </box>
-  );
 }
