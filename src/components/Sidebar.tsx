@@ -29,12 +29,15 @@ export function Sidebar(props: {
   const { rows, focused, onAction } = props;
   const at = cursorIndex(rows, props.cursor, props.threads);
   const row = rows[at];
-  const [typing, setTyping] = useState(false);
-  const editing = focused && typing && props.filter !== null; // Esc (app.tsx) closes the filter
+  // A ref for the key handler: keys in the same input chunk as "/" arrive before React renders the state.
+  const typing = useRef(false);
+  const [typingShown, setTypingShown] = useState(false);
+  const setTyping = (on: boolean) => ((typing.current = on), setTypingShown(on));
+  const editing = focused && typingShown && props.filter !== null; // Esc (app.tsx) closes the filter
 
   useKeyboard((key) => {
     if (!focused) return;
-    if (editing) {
+    if (typing.current) {
       // The input gets the letters; Enter or ↓ goes to the first match in the list.
       if (key.name !== "return" && key.name !== "down") return;
       setTyping(false);
@@ -70,6 +73,7 @@ export function Sidebar(props: {
   });
   useEffect(() => scroll.current?.scrollChildIntoView(`row-${at}`), [at]);
   useEffect(() => void (focused || setTyping(false)), [focused]); // coming back lands in the list, not the input
+  useEffect(() => void (props.filter === null && setTyping(false)), [props.filter]); // Esc closed the filter
 
   return (
     <Pane title="Threads" width={props.width} flexGrow={props.width ? undefined : 1} focused={focused} onFocus={props.onFocus}>

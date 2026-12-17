@@ -382,6 +382,13 @@ describe("groups", () => {
     expect(s.groups.find((g) => g.id === "g2")!.collapsed).toBe(false);
   });
 
+  test("group-toggle does nothing while a filter is set: every group shows open then", () => {
+    const filtered = { ...grouped(), sidebarFilter: "a" };
+    expect(reducer(filtered, { type: "group-toggle", groupId: "g1" })).toBe(filtered);
+    const blank = { ...grouped(), sidebarFilter: " " };
+    expect(reducer(blank, { type: "group-toggle", groupId: "g1" }).groups.find((g) => g.id === "g1")!.collapsed).toBe(true);
+  });
+
   test("events for a deleted thread change nothing", () => {
     const s = reducer(grouped(), { type: "thread-delete", threadId: "b" });
     expect(events(s, [{ type: "done", reason: "cancelled" }], 2000, "b")).toEqual(s);

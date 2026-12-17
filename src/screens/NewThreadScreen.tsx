@@ -110,7 +110,10 @@ export function NewThreadScreen(props: {
         flexDirection="column"
         overflow="hidden"
         // Not a scrollbox: the window follows the highlight, so the wheel moves the highlight like ↑↓.
-        onMouseScroll={(e) => setHighlight((h) => Math.min(folders.length - 1, Math.max(0, h + (e.scroll?.direction === "up" ? -1 : 1))))}
+        onMouseScroll={(e) => {
+          const step = e.scroll?.direction === "up" ? -1 : e.scroll?.direction === "down" ? 1 : 0; // a sideways wheel does nothing
+          if (step) setHighlight((h) => Math.min(folders.length - 1, Math.max(0, h + step)));
+        }}
       >
         {folders.length === 0 && <text attributes={TextAttributes.DIM}>  no folders here</text>}
         {folders.slice(first, first + ROWS).map((name, i) => {

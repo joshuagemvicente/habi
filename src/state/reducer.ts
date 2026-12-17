@@ -49,6 +49,8 @@ export function reducer(state: AppState, action: Action): AppState {
       };
     }
     case "group-toggle": {
+      // A filter shows every group open; a fold now would show only after the filter closes.
+      if (state.sidebarFilter?.trim()) return state;
       const cursor = { kind: "group", groupId: action.groupId } as const;
       if (action.groupId === null)
         return { ...state, ungroupedCollapsed: action.collapsed ?? !state.ungroupedCollapsed, sidebarCursor: cursor };

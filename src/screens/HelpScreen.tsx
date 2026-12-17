@@ -3,7 +3,7 @@ import { Pane } from "../components/Pane";
 import { useTheme } from "../hooks/useTheme";
 import { keyHelp } from "../keys";
 
-// F1: every key, grouped by where it works. Two columns when wide; ↑↓ scroll when narrow.
+// F1: every key, grouped by where it works. Two columns when wide; ↑↓ scroll when it does not fit.
 const scopes = [...new Set(keyHelp.map((k) => k.scope))];
 const KEYS_WIDTH = 21; // the longest keys, "Shift+Enter, Ctrl+J", and a gap
 
@@ -38,7 +38,7 @@ export function HelpScreen(props: { width: number }) {
         </scrollbox>
       </Pane>
       <text attributes={TextAttributes.DIM} flexShrink={0}>
-        {` likha │ ${wide ? "" : "↑↓ scroll · "}F1 or Esc close`}
+        {" likha │ ↑↓ scroll · F1 or Esc close"}
       </text>
     </box>
   );

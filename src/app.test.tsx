@@ -1104,3 +1104,26 @@ test("new thread: a saved Default agent of Mock is chosen first", async () => {
   expect(captureCharFrame()).toContain("New thread · mock");
   renderer.destroy();
 });
+
+test("threads: letters right after / go to the filter, also before a render; no screen opens", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 32 });
+  await renderOnce();
+  mockInput.pressTab(); // prompt → threads
+  await renderOnce();
+  mockInput.pressKey("/");
+  mockInput.pressKey("r"); // no render between: the old handler must not rename
+  mockInput.pressKey("x");
+  await renderOnce();
+  expect(captureCharFrame()).not.toContain("Rename thread");
+  expect(captureCharFrame()).not.toContain('Delete "');
+  renderer.destroy();
+});
+
+test("help: the footer always says that ↑↓ scroll, also in two columns", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 112, height: 24 });
+  await renderOnce();
+  mockInput.pressKey("F1");
+  await renderOnce();
+  expect(captureCharFrame()).toContain("↑↓ scroll · F1 or Esc close");
+  renderer.destroy();
+});
