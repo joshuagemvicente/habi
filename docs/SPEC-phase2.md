@@ -1,0 +1,183 @@
+# likha Phase 2 spec: Claude Code through ACP
+
+Written 2026-12-17. Pinned: `@agentclientprotocol/sdk` 2.15.0 and `@agentclientprotocol/claude-agent-acp`
+0.118.1 (the SDK version the adapter itself pins). Decisions: `docs/PLAN.md`, Phases 2 and 3.
+
+Goal: a prompt in likha gets a real streamed answer from Claude Code; edits and commands are approved
+or rejected in the approval bar; Esc cancels; quitting leaves no process.
+
+Chain: likha → `claude-agent-acp` (child process, stdio, newline-delimited JSON-RPC) → Claude Agent SDK
+→ the user's own `claude`.
+
+Source references (`file:line`) are to the adapter's `dist/` folder in
+`node_modules/@agentclientprotocol/claude-agent-acp/`. "Verified" means read in that source; live
+behaviour is verified only by the probe (section 3), which the user runs.
+
+## 1. Steps
+
+One commit each. Each step is tested without a real `claude` (a fake ACP agent), except 2 and 9.
+
+| # | Step | Done when | Status |
+|---|---|---|---|
+| 1 | Pinned packages, this spec, an in-memory SDK test | `initialize` works over `ndJsonStream`; `session/update` and `session/request_permission` reach the client | ✓ |
+| 2 | `scripts/probe-claude.ts`, run by the user | the WARN rows below are verified or corrected | To do |
+| 3 | Pure mapping functions in `src/agents/acp.ts` | one test per row of the tables in section 4 | To do |
+| 4 | `createAcpAgent`: sessions and streaming | fake-agent tests for each update kind, stop reason and error | To do |
+| 5 | Approvals and Esc cancel | tests: allow, reject, two queued requests, cancel before and during a prompt | To do |
+| 6 | Process start and stop | after `dispose()` no process of the group is left; a crash gives one `error` | To do |
+| 7 | Agent choice on the new-thread screen (Claude Code first) | the app tests pass with an explicit choice | To do |
+| 8 | A `mode` event (the agent changed its mode) | the status bar shows the mode the agent is really in | To do |
+| 9 | Live check by the user | a streamed answer, an approved and a rejected edit, Esc, quit, `pgrep` | To do |
+
+## 2. The SDK client API (verified in the 2.15.0 `.d.ts` files)
+
+There is no `ClientSideConnection` in 2.15.0. The client is a builder from the stable entry point
+`@agentclientprotocol/sdk` (ACP v1):
+
+```ts
+import { client, ndJsonStream, PROTOCOL_VERSION } from "@agentclientprotocol/sdk";
+
+const connection = client()
+  .onNotification("session/update", ({ params }) => { /* route by params.sessionId */ })
+  .onRequest("session/request_permission", async ({ params }) => ({ outcome: { outcome: "selected", optionId } }))
+  .connect(ndJsonStream(stdinOfChild, stdoutOfChild)); // or .connect(agentApp) in tests, no transport
+
+await connection.agent.request("initialize", { protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} });
+const { sessionId, modes } = await connection.agent.request("session/new", { cwd, mcpServers: [] });
+await connection.agent.request("session/set_mode", { sessionId, modeId: "default" });
+const { stopReason } = await connection.agent.request("session/prompt", { sessionId, prompt: [{ type: "text", text }] });
+await connection.agent.notify("session/cancel", { sessionId });
+connection.close(); // rejects pending requests; connection.closed resolves
+```
+
+- `PROTOCOL_VERSION` is 1. likha sets `CLAUDE_AGENT_ACP_PROTOCOL=v1` too (`serve.js:6-17`).
+- Notifications are dispatched in order, but async handlers can overlap: the update handler must not
+  await before it applies an update.
+- Node's `Readable.toWeb()` stream type differs from the global one; a double cast is needed
+  (a double cast of `Readable.toWeb()`).
+- Tests: `src/agents/acp.test.ts`.
+
+## 3. Probe (step 2, the user runs it)
+
+```sh
+bun scripts/probe-claude.ts            # approve `echo hi`
+bun scripts/probe-claude.ts --reject   # reject it
+bun scripts/probe-claude.ts --cancel   # cancel while the approval is open
+bun scripts/probe-claude.ts --node     # the same, with the adapter under node
+```
+
+It starts the adapter as likha will (own process group, `CLAUDE_CODE_EXECUTABLE` = the `claude` on PATH,
+`CLAUDE_AGENT_ACP_PROTOCOL=v1`) in a new empty temp folder, so no project file changes. It sends
+`initialize`, `session/new`, `session/set_mode default`, the prompt "Reply with one word: pong", and the
+prompt "Run `echo hi` with the Bash tool. Do nothing else." Then it closes stdin and waits for the exit.
+It prints a summary and writes every message to `.probe/claude-<answer>-<time>.jsonl` (ignored by git).
+The two prompts are billed like any Claude Code prompt.
+
+Send back the printed summary of each run (and the log file if something failed). What to read in it:
+
+| Summary field | Expected | If not |
+|---|---|---|
+| `claudeVersion` | 2.1.327 or newer | update Claude Code |
+| `protocolVersion` | 1 | — |
+| `startMode` | `auto` when no `permissions.defaultMode` is set (`session-mode.js:47-49`) | record the real value |
+| `availableModes` | `default`, `acceptEdits`, `plan`, and `auto`, `bypassPermissions` when allowed | adjust the mode table |
+| `setModeDefault` | `ok` | WARN row 1 fails |
+| `prompt1` | `end_turn`, text "pong" | auth or start problem: read `error` and `stderrTail` |
+| `permissionRequest` | `allow-once` "Yes", maybe `allow-with-updates`, `reject` "No" | adjust the approval table |
+| `prompt2.stopReason` | `end_turn` (allow, reject), `cancelled` (cancel) | adjust step 5 |
+| `modeUpdate` | absent (no mode change asked) | record it |
+| `exitAfterStdinClose` | an exit code, not `still running` | step 6 must kill the group |
+| `leftInProcessGroup` | `none` | step 6 must kill the group |
+| runs under bun | `prompt1` works without `--node` | likha starts the adapter with `node` |
+
+## 4. Mappings
+
+### session/update → `AgentEvent`
+
+| ACP update | likha | Source |
+|---|---|---|
+| `agent_message_chunk`, text | `text` delta | `sdk-to-acp.js:195-205` |
+| `agent_message_chunk`, image (`data`, `mimeType`) | `image` with decoded bytes; skipped if only a `uri` | `sdk-to-acp.js:207-216` |
+| `agent_thought_chunk` | `thought` delta | `sdk-to-acp.js:221-231` |
+| `tool_call` | `tool-call`; kept in a map by `toolCallId` | `tool-calls/renderer.js:144-157` |
+| `tool_call_update` | merged into the kept call (updates carry only changed fields), then `tool-call` | `renderer.js:160-171` |
+| `plan` | `plan`; entry `content` → `text` | `plans.js:26-28` |
+| `available_commands_update` | kept; `agent.commands` returns it (`input.hint` → `hint`) | `slash-commands.js:36-56` |
+| `current_mode_update` | `mode` (step 8) | `session-mode.js:267-272` |
+| `usage_update`, `session_info_update`, `config_option_update`, `user_message_chunk`, others | ignored | |
+| stop reason `end_turn` | `done` / `end` | `result-end.js:57-82` |
+| stop reason `cancelled` | `done` / `cancelled` | `v1/acp-agent.js:1487` |
+| stop reason `max_tokens`, `max_turn_requests`, `refusal` | `error`, kind `other`, "The turn stopped: …" | `result-end.js` |
+
+Updates for a thread with no live turn are dropped.
+
+### Tool calls
+
+| ACP | likha `ToolCall` |
+|---|---|
+| kind `read`, `edit`, `search`, `execute`, `fetch` | the same |
+| kind `think`, `switch_mode`, `delete`, `move`, `other` | `other` |
+| status `pending`, `in_progress` | `running` (the adapter sends `in_progress` only on progress, `renderer.js:545-552`) |
+| a permission request is open for the call | `pending` |
+| the user chose a reject option | `rejected`; a later `failed` does not replace it |
+| `completed` / `failed` | `done` / `failed` |
+| `title` | `title` (Bash: the command, `reporters/bash.js:21`; Edit: `Edit <path>`) |
+| content `text` | added to `output` (Bash output comes this way: likha has no terminal capability, `renderer.js:265-300`) |
+| content `diff` (`path`, `oldText`, `newText`) | `diff`: old lines `-`, new lines `+`, one hunk (`reporters/file-edit.js:17-33`) |
+
+### session/request_permission → `ApprovalRequest`
+
+| ACP | likha |
+|---|---|
+| `toolCall.toolCallId`, `toolCall.title` | `toolCallId`, `title` |
+| `options[].optionId`, `.name` | `id`, `label` |
+| kind `allow_once`, `allow_always` / `reject_once`, `reject_always` | `allow` / `reject` |
+| `respond(optionId)` | `{ outcome: { outcome: "selected", optionId } }` |
+| cancel or dispose while open | `{ outcome: { outcome: "cancelled" } }` (`v1/acp-agent.js:7598-7609`) |
+
+Option ids (`permissions/options/shared.js:1-25`): `allow-once` "Yes", `allow-with-updates` "Yes, and
+don't ask again for …", `reject` "No"; ExitPlanMode: `exit-plan-auto`, `exit-plan-bypass`,
+`exit-plan-accept-edits`, `exit-plan-default`, `reject` "No, keep planning". Two requests can be open at
+once (parallel tools): likha shows them one at a time, because `Thread.approval` holds one.
+
+### Permission mode and plan → session mode (`session/set_mode`)
+
+| likha | Adapter mode | Source |
+|---|---|---|
+| `supervised` | `default` | verified |
+| `auto-edits` | `acceptEdits` | verified |
+| `auto` | `auto` (missing when settings turn it off; on a model without it, runs as `acceptEdits`) | `session-mode.js:197-224` |
+| `full` | `bypassPermissions` (missing as root or when settings turn it off) | `permissions/modes.js:2-3` |
+| `plan: true` | `plan`, over the permission mode | verified |
+
+likha sets the mode before a prompt when it differs from the session's mode, because a new session can
+start in `auto`. likha never answers an approval by itself.
+
+- WARN: unverified until the probe: `set_mode` before the first prompt takes effect; the user's
+  `permissions.defaultMode` does not come back later; an unavailable mode is rejected with `-32602`.
+
+### Errors
+
+| Adapter | likha |
+|---|---|
+| `-32003`, `data.errorKind: "rate_limit"`, optional `data.resetsAt` (`quota-status.js:232-242`) | `error`, kind `usage-limit`, with the reset time |
+| `-32000` auth required (`startup-failure.js:37-44`) | `error`, kind `auth`: "Not signed in. Run `claude`, then /login, and send again." |
+| `-32603` with `data.errorKind` (`overloaded`, `billing_error`, …) | `error`, kind `other`, the adapter's message |
+| process exit or closed connection | `error`, kind `other`, with the exit code and the last stderr lines |
+
+## 5. Process
+
+- Started at the first prompt: one adapter process for all threads, one session per thread.
+- `initialize` with protocol 1 and no client capabilities (no fs, terminal or elicitation; the adapter
+  then turns off AskUserQuestion, `v1/acp-agent.js:8341`).
+- Command: `[process.execPath, <adapter>/dist/index.js]` (or `node`, if the probe says bun fails).
+  Env: `CLAUDE_CODE_EXECUTABLE` = `Bun.which("claude")`, `CLAUDE_AGENT_ACP_PROTOCOL=v1`.
+- `detached: true`: the adapter leads its own process group; quit kills the group. The adapter also
+  exits on stdin EOF (`index.js`).
+- stderr is piped and its last 20 lines kept; never inherited, because it would draw over the TUI.
+- A crash gives an `error` to each live turn; the next prompt starts a new process and session.
+
+## 6. Not in Phase 2
+
+Codex and OpenCode (Phase 4), saved sessions and resume (Phase 5), AskUserQuestion forms, a terminal
+pane, nested subagent output, slash-command suggestions in the composer.
