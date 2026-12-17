@@ -23,7 +23,7 @@ One commit each. Each step is tested without a real `claude`, except 10.
 | 3 | Save and load in `~/.likha/likha.db`; settings move to `~/.likha` | restart in a test: everything comes back; open turns load as ended | ✓ (`db.test.ts`, `app.test.tsx`) |
 | 4 | Resume the agent's session after a restart (`session/resume`) | fake-agent test; then a probe run by the user | To do |
 | 5 | Welcome screen in a new, empty thread | app test | ✓ (`app.test.tsx`) |
-| 6 | Rename and delete threads; delete asks first | reducer and app tests; the database row goes | To do |
+| 6 | Rename and delete threads; delete asks first | reducer and app tests; the database row goes | ✓ (`reducer.test.ts`, `app.test.tsx`, `db.test.ts`) |
 | 7 | Thread filter: a basic search on the title (E-05) | app test | To do |
 | 8 | Mouse-wheel scroll in the transcript and the sidebar | app test with `mockMouse` | To do |
 | 9 | F1 help screen; a saved Default agent setting | app tests | To do |

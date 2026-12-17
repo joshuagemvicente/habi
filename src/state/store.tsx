@@ -14,6 +14,8 @@ export type Actions = {
   /** user-message, then agent.prompt through bufferEvents. false if the thread cannot take a prompt now. */
   send: (threadId: string, text: string) => boolean;
   cancel: (threadId: string) => void;
+  /** Cancels the thread's turn if one runs or waits, then thread-delete. Later events for it change nothing. */
+  deleteThread: (threadId: string) => void;
   /** Plan mode on or off; does nothing for an agent without a plan mode (T3 Code: never fake a mode). */
   togglePlan: (threadId: string) => void;
   /** Applies new settings and saves them to the settings file. */
@@ -93,6 +95,12 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; se
       },
       cancel(threadId) {
         find(threadId).agent?.cancel(threadId);
+      },
+      deleteThread(threadId) {
+        const { thread, agent } = find(threadId);
+        if (!thread) return;
+        if (turns.current.has(threadId) || thread.status === "running" || thread.status === "waiting") agent?.cancel(threadId);
+        dispatch({ type: "thread-delete", threadId });
       },
       changeSettings(settings) {
         dispatch({ type: "settings", settings });

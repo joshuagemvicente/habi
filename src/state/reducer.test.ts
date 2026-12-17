@@ -295,6 +295,35 @@ describe("groups", () => {
     expect(onUngrouped.threads.at(-1)!.groupId).toBe(null);
   });
 
+  test("thread-rename trims the title; a blank one changes nothing", () => {
+    const s = reducer(grouped(), { type: "thread-rename", threadId: "c", title: "  login  " });
+    expect(s.threads.find((t) => t.id === "c")!.title).toBe("login");
+    expect(reducer(grouped(), { type: "thread-rename", threadId: "c", title: "  " })).toEqual(grouped());
+  });
+
+  test("thread-delete of the active thread makes the next visible thread active, else the previous", () => {
+    const del = (s: AppState, threadId: string) => reducer(s, { type: "thread-delete", threadId });
+    let s = del(grouped(), "a");
+    expect(labels(s)).toEqual(["[ui 1 ◐0 ◆1]", "b", "[auth 2 ◐0 ◆0]", "c", "e", "[Ungrouped 1 ◐0 ◆0]", "d"]);
+    expect([s.activeThreadId, s.sidebarCursor]).toEqual(["b", { kind: "thread", threadId: "b" }]);
+    s = del(reducer(grouped(), { type: "thread-select", threadId: "d" }), "d"); // the last row: the previous one
+    expect([s.activeThreadId, s.sidebarCursor]).toEqual(["e", { kind: "thread", threadId: "e" }]);
+    s = del(grouped(), "c"); // not active: the active thread and the cursor stay
+    expect([s.activeThreadId, s.sidebarCursor]).toEqual(["a", { kind: "thread", threadId: "a" }]);
+  });
+
+  test("thread-delete of the last thread: no active thread, the cursor on its group header", () => {
+    const one = { ...grouped(), threads: [thread("c", { groupId: "g2" })], activeThreadId: "c", sidebarCursor: { kind: "thread", threadId: "c" } as const };
+    const s = reducer(one, { type: "thread-delete", threadId: "c" });
+    expect(s.threads).toEqual([]);
+    expect([s.activeThreadId, s.sidebarCursor]).toEqual([null, { kind: "group", groupId: "g2" }]);
+  });
+
+  test("events for a deleted thread change nothing", () => {
+    const s = reducer(grouped(), { type: "thread-delete", threadId: "b" });
+    expect(events(s, [{ type: "done", reason: "cancelled" }], 2000, "b")).toEqual(s);
+  });
+
   test("thread-select puts the sidebar cursor on the thread", () => {
     expect(reducer(grouped(), { type: "thread-select", threadId: "c" }).sidebarCursor).toEqual({ kind: "thread", threadId: "c" });
   });

@@ -45,6 +45,8 @@ export function Sidebar(props: {
       if (key.name === "return" || key.name === "space") return onAction({ type: "focus", pane: "prompt" });
       if (key.name === "left") return onAction({ type: "sidebar-cursor", cursor: { kind: "group", groupId: thread.groupId } });
       if (key.name === "m") return onAction({ type: "route", route: { name: "move-thread", threadId: thread.id } });
+      if (key.name === "r") return onAction({ type: "route", route: { name: "thread-name", threadId: thread.id } });
+      if (key.name === "x") return onAction({ type: "route", route: { name: "thread-delete", threadId: thread.id } });
       return;
     }
     const groupId = row.group?.id ?? null;

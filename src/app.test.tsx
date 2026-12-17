@@ -647,6 +647,85 @@ test("groups: the sidebar shows groups; Enter folds one; a adds, m moves, r rena
   renderer.destroy();
 });
 
+test("threads: r renames the thread under the cursor; x asks first, Esc keeps it, y deletes it", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  const step = async (press: () => void) => (press(), await renderOnce());
+  await renderOnce();
+  await step(() => mockInput.pressTab()); // prompt → threads, on design demo
+
+  await step(() => mockInput.pressKey("r"));
+  expect(captureCharFrame()).toContain("Rename thread");
+  for (let i = 0; i < "design demo".length; i++) await step(() => mockInput.pressBackspace());
+  await step(() => mockInput.pressEnter()); // blank: ignored, the screen stays
+  expect(captureCharFrame()).toContain("Rename thread");
+  await mockInput.typeText("intro");
+  await step(() => mockInput.pressEnter());
+  expect(captureCharFrame()).toContain("○ intro");
+  expect(captureCharFrame()).not.toContain("design demo");
+
+  await step(() => mockInput.pressKey("x"));
+  expect(captureCharFrame()).toContain('Delete "intro"');
+  expect(captureCharFrame()).toContain("Delete this thread and its messages?");
+  mockInput.pressEscape();
+  await Bun.sleep(50); // a lone Esc is held briefly in case a key sequence follows
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▾ ui (2)");
+
+  await step(() => mockInput.pressKey("x"));
+  await step(() => mockInput.pressKey("y"));
+  const frame = captureCharFrame();
+  expect(frame).toContain("▾ ui (1)");
+  expect(frame).not.toContain("intro");
+  expect(frame).toContain("add dark mode · mock"); // the next thread is now open
+  renderer.destroy();
+});
+
+test("threads: deleting a thread that waits for approval cancels its turn first", async () => {
+  const agent = createMockAgent({ tickMs: 1 });
+  const cancelled: string[] = [];
+  const cancel = agent.cancel.bind(agent);
+  agent.cancel = (threadId) => (cancelled.push(threadId), cancel(threadId));
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[agent]} />, { width: 120, height: 40 });
+  await renderOnce();
+  await mockInput.typeText("edit the settings page");
+  mockInput.pressEnter();
+  await Bun.sleep(150);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Approval needed");
+
+  mockInput.pressTab(); // prompt → threads
+  await renderOnce();
+  mockInput.pressKey("x");
+  await renderOnce();
+  mockInput.pressKey("y");
+  await Bun.sleep(50); // later events for the deleted thread change nothing
+  await renderOnce();
+  expect(cancelled).toHaveLength(1);
+  expect(captureCharFrame()).not.toContain("edit the settings page");
+  expect(captureCharFrame()).toContain("▾ ui (1)");
+  renderer.destroy();
+});
+
+test("threads: deleting the only thread shows the no-threads view", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp />, { width: 100, height: 24 });
+  await renderOnce();
+  mockInput.pressKey("n", { ctrl: true });
+  await renderOnce();
+  mockInput.pressTab(); // path → projects
+  await renderOnce();
+  mockInput.pressEnter();
+  await renderOnce();
+  mockInput.pressTab(); // prompt → threads
+  await renderOnce();
+  mockInput.pressKey("x");
+  await renderOnce();
+  mockInput.pressKey("y");
+  await renderOnce();
+  expect(captureCharFrame()).not.toContain("New thread · mock");
+  expect(captureCharFrame()).toContain("Ctrl+N");
+  renderer.destroy();
+});
+
 test("groups: a click on a header folds it; an empty group name is not saved", async () => {
   const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
     width: 120,

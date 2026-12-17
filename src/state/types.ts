@@ -48,7 +48,9 @@ export type Route =
   | { name: "new-thread" }
   | { name: "settings" }
   | { name: "group-name"; groupId: string | null } // null = create a group, else rename it
-  | { name: "move-thread"; threadId: string }; // pick a group for the thread
+  | { name: "move-thread"; threadId: string } // pick a group for the thread
+  | { name: "thread-name"; threadId: string }
+  | { name: "thread-delete"; threadId: string }; // asks first
 
 export type AppState = {
   projects: Project[];
@@ -78,6 +80,8 @@ export type Action =
   | { type: "group-delete"; groupId: string } // its threads become ungrouped, none are deleted
   | { type: "group-toggle"; groupId: string | null; collapsed?: boolean } // omit collapsed to flip; the cursor goes to the header
   | { type: "thread-move"; threadId: string; groupId: string | null } // expands the target group
+  | { type: "thread-rename"; threadId: string; title: string }
+  | { type: "thread-delete"; threadId: string } // the store cancels a running turn first; the next visible thread becomes active
   | { type: "permission-cycle"; threadId: string }
   | { type: "plan-toggle"; threadId: string }
   | { type: "user-message"; threadId: string; text: string; at: number } // also sets status "running", the title and turnStartedAt

@@ -11,7 +11,8 @@ import { createMockAgent } from "./agents/mock";
 import type { Agent, AgentId } from "./agents/types";
 import { MainScreen } from "./screens/MainScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
-import { GroupNameScreen } from "./screens/GroupNameScreen";
+import { NameScreen } from "./screens/NameScreen";
+import { DeleteThreadScreen } from "./screens/DeleteThreadScreen";
 import { MoveThreadScreen } from "./screens/MoveThreadScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { Welcome } from "./components/Welcome";
@@ -60,7 +61,7 @@ function Screens(props: { agents: Agent[] }) {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
   const state = useAppState();
-  const { dispatch, send, respond, cancel, togglePlan, changeSettings, quit } = useActions();
+  const { dispatch, send, respond, cancel, deleteThread, togglePlan, changeSettings, quit } = useActions();
   const drafts = useRef<Record<string, string>>({}); // thread id → unsent prompt; not state, so typing never re-renders
   const { route, threads, projects } = state;
   const active = Math.max(0, threads.findIndex((t) => t.id === state.activeThreadId));
@@ -129,7 +130,10 @@ function Screens(props: { agents: Agent[] }) {
     const { groupId } = route;
     const group = state.groups.find((g) => g.id === groupId);
     return (
-      <GroupNameScreen
+      <NameScreen
+        title={group ? "Rename group" : "New group"}
+        label="Group name"
+        placeholder="e.g. auth"
         initialName={group?.name ?? ""}
         onSave={(name) => {
           if (!name.trim()) return; // an empty name is ignored and the screen stays
@@ -139,15 +143,31 @@ function Screens(props: { agents: Agent[] }) {
       />
     );
   }
-  if (route.name === "move-thread") {
+  if (route.name === "move-thread" || route.name === "thread-name" || route.name === "thread-delete") {
     const { threadId } = route;
-    const moving = threads.find((t) => t.id === threadId);
-    if (!moving) return <text>The thread no longer exists. Press Esc.</text>;
+    const target = threads.find((t) => t.id === threadId);
+    if (!target) return <text>The thread no longer exists. Press Esc.</text>;
+    if (route.name === "thread-name")
+      return (
+        <NameScreen
+          title="Rename thread"
+          label="Thread name"
+          placeholder="e.g. fix login bug"
+          initialName={target.title}
+          onSave={(title) => {
+            if (!title.trim()) return; // a blank name is ignored and the screen stays
+            dispatch({ type: "thread-rename", threadId, title });
+            toMain();
+          }}
+        />
+      );
+    if (route.name === "thread-delete")
+      return <DeleteThreadScreen title={target.title} onDelete={() => (deleteThread(threadId), toMain())} onKeep={toMain} />;
     return (
       <MoveThreadScreen
-        title={moving.title}
+        title={target.title}
         groups={state.groups}
-        current={moving.groupId}
+        current={target.groupId}
         onPick={(groupId) => (dispatch({ type: "thread-move", threadId, groupId }), toMain())}
       />
     );

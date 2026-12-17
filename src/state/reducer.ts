@@ -57,6 +57,23 @@ export function reducer(state: AppState, action: Action): AppState {
       const moved = update(state, action.threadId, (t) => ({ ...t, groupId: action.groupId }));
       return expand(moved, action.groupId);
     }
+    case "thread-rename": {
+      const title = action.title.trim();
+      if (!title) return state;
+      return update(state, action.threadId, (t) => ({ ...t, title }));
+    }
+    case "thread-delete": {
+      const gone = state.threads.find((t) => t.id === action.threadId);
+      if (!gone) return state;
+      const visible = sidebarRows(state).flatMap((r) => (r.kind === "thread" ? [r.thread.id] : []));
+      const at = visible.indexOf(gone.id);
+      const neighbour = visible[at + 1] ?? (at > 0 ? visible[at - 1] : undefined) ?? null;
+      let next: AppState = { ...state, threads: state.threads.filter((t) => t !== gone) };
+      if (state.activeThreadId === gone.id) next = neighbour ? select(next, neighbour) : { ...next, activeThreadId: null };
+      const onIt = next.sidebarCursor.kind === "thread" && next.sidebarCursor.threadId === gone.id;
+      if (onIt) next = { ...next, sidebarCursor: neighbour ? { kind: "thread", threadId: neighbour } : { kind: "group", groupId: gone.groupId } };
+      return next;
+    }
     case "project-add":
       return { ...state, projects: [...state.projects, action.project] };
     case "thread-create": {
