@@ -1,5 +1,5 @@
 // A fake ACP agent on stdio, for tests and for checking scripts/probe-claude.ts without a real `claude`.
-// It answers like claude-agent-acp in shape only: a "pong" reply, and an approval before "echo hi".
+// It answers like claude-agent-acp in shape only: a "pong" reply, and an approval before "touch probe.txt".
 import { agent, ndJsonStream, PROTOCOL_VERSION, RequestError } from "@agentclientprotocol/sdk";
 import { Readable, Writable } from "node:stream";
 
@@ -22,17 +22,17 @@ const app = agent()
     const cancelled = new Promise<"cancelled">((resolve) => cancels.set(sessionId, () => resolve("cancelled")));
     const say = (t: string) =>
       client.notify("session/update", { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: t } } });
-    if (!text.includes("echo")) {
+    if (!text.includes("touch")) {
       await say("pong");
       return { stopReason: "end_turn" };
     }
     await client.notify("session/update", {
       sessionId,
-      update: { sessionUpdate: "tool_call", toolCallId: "c1", title: "echo hi", kind: "execute", status: "pending" },
+      update: { sessionUpdate: "tool_call", toolCallId: "c1", title: "touch probe.txt", kind: "execute", status: "pending" },
     });
     const answer = client.request("session/request_permission", {
       sessionId,
-      toolCall: { toolCallId: "c1", title: "echo hi", kind: "execute", status: "pending" },
+      toolCall: { toolCallId: "c1", title: "touch probe.txt", kind: "execute", status: "pending" },
       options: [
         { optionId: "allow-once", name: "Yes", kind: "allow_once" },
         { optionId: "reject", name: "No", kind: "reject_once" },

@@ -60,7 +60,7 @@ connection.close(); // rejects pending requests; connection.closed resolves
 ## 3. Probe (step 2, the user runs it)
 
 ```sh
-bun scripts/probe-claude.ts            # approve `echo hi`
+bun scripts/probe-claude.ts            # approve `touch probe.txt`
 bun scripts/probe-claude.ts --reject   # reject it
 bun scripts/probe-claude.ts --cancel   # cancel while the approval is open
 bun scripts/probe-claude.ts --node     # the same, with the adapter under node
@@ -69,12 +69,24 @@ bun scripts/probe-claude.ts --node     # the same, with the adapter under node
 It starts the adapter as likha will (own process group, `CLAUDE_CODE_EXECUTABLE` = the `claude` on PATH,
 `CLAUDE_AGENT_ACP_PROTOCOL=v1`) in a new empty temp folder, so no project file changes. It sends
 `initialize`, `session/new`, `session/set_mode default`, the prompt "Reply with one word: pong", and the
-prompt "Run `echo hi` with the Bash tool. Do nothing else." Then it closes stdin and waits for the exit.
+prompt "Run `touch probe.txt` with the Bash tool. Do nothing else." Then it closes stdin and waits for the exit.
 It prints a summary and writes every message to `.probe/claude-<answer>-<time>.jsonl` (ignored by git).
 The two prompts are billed like any Claude Code prompt.
 
 Checked against the fake agent (`--adapter "bun src/agents/fixtures/fake-acp-agent.ts"`): all three
 answers give the expected stop reasons, and the fake exits on stdin EOF with nothing left in its group.
+
+Run 1 (2026-12-17, Claude Code 2.1.351, adapter under bun):
+- Pass: protocol 1, `authMethods` empty, `startMode` `auto`, all five modes, `setModeDefault` ok,
+  `prompt1` "pong", exit 0 on stdin EOF. The adapter runs under bun, so `--node` is not needed.
+- FIX: the probe asked for `echo hi`. Claude Code runs read-only commands without an approval, even in
+  `default`, so no `request_permission` came and `--reject`/`--cancel` tested nothing. The prompt is now
+  `touch probe.txt`. Run 2 must confirm the approval and the cancel.
+- The `claude` child was still in the process group 500 ms after the adapter exited, and it ended
+  later by itself. The probe now records `groupEmptyAfterMs`. Step 6 kills the group after the exit.
+- NOTE: `session/new` sends `_auth/status_update` and `auth/status_update` with the account email, and
+  the adapter sends `quota/status_update` (plan usage) and `usage_update.cost`. The `.probe/` logs hold
+  this data: do not share them.
 
 Send back the printed summary of each run (and the log file if something failed). What to read in it:
 
@@ -91,6 +103,7 @@ Send back the printed summary of each run (and the log file if something failed)
 | `modeUpdate` | absent (no mode change asked) | record it |
 | `exitAfterStdinClose` | an exit code, not `still running` | step 6 must kill the group |
 | `leftInProcessGroup` | `none` | step 6 must kill the group |
+| `groupEmptyAfterMs` | a number (ms until the group is empty) | step 6 must kill the group |
 | runs under bun | `prompt1` works without `--node` | likha starts the adapter with `node` |
 
 ## 4. Mappings

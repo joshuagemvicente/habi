@@ -2,7 +2,7 @@
 // The user runs this, not Claude (docs/SPEC-phase2.md, section 3). It sends two small prompts in a new
 // empty folder, so it changes none of your files. Claude Code bills these prompts like any other.
 //
-//   bun scripts/probe-claude.ts            approve the `echo hi` command
+//   bun scripts/probe-claude.ts            approve the `touch probe.txt` command
 //   bun scripts/probe-claude.ts --reject   reject it
 //   bun scripts/probe-claude.ts --cancel   cancel the turn while the approval is open
 //   bun scripts/probe-claude.ts --node     run the adapter with node, not bun
@@ -103,7 +103,8 @@ try {
   const echo = await within(
     agent.request("session/prompt", {
       sessionId,
-      prompt: [{ type: "text", text: "Run `echo hi` with the Bash tool. Do nothing else." }],
+      // NOTE: not `echo`: Claude Code runs read-only commands without an approval, even in default mode.
+      prompt: [{ type: "text", text: "Run `touch probe.txt` with the Bash tool. Do nothing else." }],
     }),
     180,
     "prompt 2",
@@ -124,8 +125,12 @@ try {
     } catch {}
     summary.exitAfterKill = await Promise.race([exited, Bun.sleep(5000).then(() => "still running")]);
   }
-  await Bun.sleep(500);
-  summary.leftInProcessGroup = (await Bun.$`pgrep -l -g ${child.pid!}`.nothrow().text()).trim() || "none";
+  // The claude child can outlive the adapter for a short time: record how long until the group is empty.
+  const groupStart = Date.now();
+  let left = "";
+  while ((left = (await Bun.$`pgrep -l -g ${child.pid!}`.nothrow().text()).trim()) && Date.now() - groupStart < 5000) await Bun.sleep(100);
+  summary.leftInProcessGroup = left || "none";
+  summary.groupEmptyAfterMs = left ? "still running after 5000" : Date.now() - groupStart;
   summary.stderrTail = stderr.slice(-20);
   log({ summary });
   console.log(JSON.stringify(summary, null, 2));
