@@ -912,3 +912,71 @@ test("the first-start welcome shows the folder likha started in, not the oldest 
   expect(captureCharFrame()).not.toContain("an-old-project");
   renderer.destroy();
 });
+
+test("the mouse wheel scrolls the transcript without taking focus; it follows the bottom again at the end", async () => {
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createMockAgent({ tickMs: 20 })]} />, {
+    width: 120,
+    height: 24,
+    useMouse: true,
+    autoFocus: false,
+  });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▸ Prompt");
+  const transcript = captureCharFrame().split("\n").slice(1, 19).map((l) => l.slice(30)).join("\n");
+  for (let i = 0; i < 10; i++) await mockMouse.scroll(70, 8, "up");
+  await renderOnce();
+  expect(captureCharFrame().split("\n").slice(1, 19).map((l) => l.slice(30)).join("\n")).not.toBe(transcript);
+  expect(captureCharFrame()).toContain("▸ Prompt"); // the wheel does not move focus
+
+  // Scrolled up, a streaming reply does not pull the view down.
+  await mockInput.typeText("hello agent");
+  mockInput.pressEnter();
+  await Bun.sleep(300);
+  await renderOnce();
+  expect(captureCharFrame()).not.toContain("┃ hello agent");
+  // Back at the bottom, the view follows the reply to its end.
+  for (let i = 0; i < 60; i++) await mockMouse.scroll(70, 8, "down");
+  await Bun.sleep(1500);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("✓ mock · 0:0");
+  renderer.destroy();
+});
+
+test("the mouse wheel scrolls a long thread list in the sidebar", async () => {
+  const state = sampleState();
+  const extra = Array.from({ length: 20 }, (_, i) => ({ ...state.threads[3]!, id: `x${i}`, title: `extra ${i}` }));
+  const { mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={{ ...state, threads: [...state.threads, ...extra] }} />, {
+    width: 120,
+    height: 24,
+    useMouse: true,
+    autoFocus: false,
+  });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▾ ui (2)");
+  expect(captureCharFrame()).not.toContain("extra 19");
+  for (let i = 0; i < 80; i++) await mockMouse.scroll(5, 8, "down");
+  await renderOnce();
+  expect(captureCharFrame()).not.toContain("▾ ui (2)");
+  expect(captureCharFrame()).toContain("extra 19");
+  expect(captureCharFrame()).toContain("▸ Prompt");
+  renderer.destroy();
+});
+
+test("the mouse wheel moves the highlight in a long folder list", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "likha-wheel-"));
+  for (let i = 10; i < 25; i++) mkdirSync(join(dir, `f${i}`));
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 30, useMouse: true, autoFocus: false });
+  await renderOnce();
+  mockInput.pressKey("n", { ctrl: true });
+  await renderOnce();
+  mockInput.pressBackspace();
+  mockInput.pressBackspace();
+  await mockInput.typeText(`${dir}/`);
+  await renderOnce();
+  expect(captureCharFrame()).not.toContain("f24/");
+  const row = captureCharFrame().split("\n").findIndex((l) => l.includes("f10/"));
+  for (let i = 0; i < 15; i++) await mockMouse.scroll(10, row, "down");
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▶ f24/");
+  renderer.destroy();
+});

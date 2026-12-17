@@ -104,7 +104,13 @@ export function NewThreadScreen(props: {
           onSubmit={(value) => open(highlight >= 0 ? `${base}${folders[highlight]}` : value)}
         />
       </box>
-      <box flexGrow={1} flexDirection="column" overflow="hidden">
+      <box
+        flexGrow={1}
+        flexDirection="column"
+        overflow="hidden"
+        // Not a scrollbox: the window follows the highlight, so the wheel moves the highlight like ↑↓.
+        onMouseScroll={(e) => setHighlight((h) => Math.min(folders.length - 1, Math.max(0, h + (e.scroll?.direction === "up" ? -1 : 1))))}
+      >
         {folders.length === 0 && <text attributes={TextAttributes.DIM}>  no folders here</text>}
         {folders.slice(first, first + ROWS).map((name, i) => {
           const index = first + i;

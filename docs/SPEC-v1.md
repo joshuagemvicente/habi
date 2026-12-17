@@ -25,7 +25,7 @@ One commit each. Each step is tested without a real `claude`, except 10.
 | 5 | Welcome screen in a new, empty thread | app test | ✓ (`app.test.tsx`) |
 | 6 | Rename and delete threads; delete asks first | reducer and app tests; the database row goes | ✓ (`reducer.test.ts`, `app.test.tsx`, `db.test.ts`) |
 | 7 | Thread filter: a basic search on the title (E-05) | app test | To do |
-| 8 | Mouse-wheel scroll in the transcript and the sidebar | app test with `mockMouse` | To do |
+| 8 | Mouse-wheel scroll in the transcript and the sidebar | app test with `mockMouse` | ✓ (`app.test.tsx`) |
 | 9 | F1 help screen; a saved Default agent setting | app tests | To do |
 | 10 | Live check by the user | restart likha: threads come back and Claude remembers them | To do |
 | 11 | Right-click menu on sidebar rows (queued, after the live check) | app tests with `mockMouse` right-click | To do |
