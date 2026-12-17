@@ -97,9 +97,18 @@ Each phase ends with something runnable and tested.
    official `@agentclientprotocol/sdk` (decided 2026-12-16, not hand-written JSON-RPC), spawning
    `claude-agent-acp`; a "claude" entry next to "mock" in the new-thread screen. Done when: a prompt gets a real streamed answer
    and quitting leaves no orphan process.
-3. **Real approvals and cancel, for Claude Code.** Map `session/request_permission` to the approval
-   bar and Esc to `session/cancel`. Done when: approving or denying a real Claude Code file edit
-   works end to end.
+   Decided 2026-12-17 (plan: 9 steps, to go into `docs/SPEC-phase2.md` in step 1):
+   - `@agentclientprotocol/claude-agent-acp@0.118.1` and `@agentclientprotocol/sdk@2.15.0` are pinned
+     dependencies, not a global install.
+   - The adapter runs the user's own `claude`: likha sets `CLAUDE_CODE_EXECUTABLE` to `Bun.which("claude")`
+     (needs Claude Code 2.1.327 or newer); without it the adapter runs the Agent SDK's bundled binary.
+   - Approvals (`session/request_permission`) and Esc (`session/cancel`) move into Phase 2: in default
+     mode a turn waits forever for an answer. likha sets the session mode before the first prompt,
+     because a new session can start in `auto` (`session-mode.js`).
+   - `CLAUDE_AGENT_ACP_PROTOCOL=v1` pins the protocol (the old note's `..._EXPERIMENTAL_V2` does not exist).
+3. **Live sign-off and mode sync, for Claude Code.** Approving or denying a real Claude Code file edit
+   and Esc during a real turn, checked by the user; the plan-mode exit approval and a "mode changed"
+   event, so the status bar shows the mode the agent is really in.
 4. **More agents.** Only after Claude Code works end to end. `registry.ts` lists every ACP command
    above, detects which are installed, and the new-thread screen offers them. Done when: two different agents run side by side.
 5. **Worktrees and persistence.** (Opening a folder as a project is already in Phase 1.) Each thread gets its own `git worktree`
