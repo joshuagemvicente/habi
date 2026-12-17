@@ -13,22 +13,22 @@ import { GroupNameScreen } from "./screens/GroupNameScreen";
 import { MoveThreadScreen } from "./screens/MoveThreadScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { defaultSettings, type Settings } from "./state/settings";
-import { seedGroups, seedProjects, seedThreads } from "./state/seed";
 import { sidebarRows } from "./state/sidebar";
 import { ThemeProvider } from "./hooks/useTheme";
 import { AppProvider, useActions, useAppState } from "./state/store";
 import type { AppState } from "./state/types";
 
-const seedState = (settings: Settings): AppState => ({
-  projects: seedProjects,
-  threads: seedThreads,
-  activeThreadId: seedThreads[0]?.id ?? null,
+/** A first start: no threads; the folder likha was started in is the first project (spec decision 2). */
+export const emptyState = (settings: Settings): AppState => ({
+  projects: [{ id: crypto.randomUUID(), name: basename(process.cwd()), path: process.cwd() }],
+  threads: [],
+  activeThreadId: null,
   route: { name: "main" },
   focus: "prompt",
   settings,
-  groups: seedGroups,
+  groups: [],
   ungroupedCollapsed: false,
-  sidebarCursor: { kind: "thread", threadId: seedThreads[0]?.id ?? "" },
+  sidebarCursor: { kind: "group", groupId: null },
 });
 
 /**
@@ -40,7 +40,7 @@ export function App(props: { agents?: Agent[]; initialState?: AppState; settings
   return (
     <AppProvider
       agents={agents}
-      initialState={props.initialState ?? seedState(props.settings ?? defaultSettings)}
+      initialState={props.initialState ?? emptyState(props.settings ?? defaultSettings)}
       settingsPath={props.settingsPath ?? null}
     >
       <ThemeProvider>

@@ -96,15 +96,6 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; se
         const { thread, agent } = find(threadId);
         const request = thread?.approval;
         if (!thread || !request) return;
-        if (!turns.current.has(threadId)) {
-          // HACK: the seed threads wait on an approval with no live turn behind it. Finish them here;
-          // remove when the seed data goes (threads are saved from Phase 5).
-          const allowed = request.options.find((o) => o.id === optionId)?.kind === "allow";
-          const tool = thread.messages.find((m) => m.role === "tool" && m.call.id === request.toolCallId);
-          const events: AgentEvent[] = [{ type: "done", reason: "end" }];
-          if (tool?.role === "tool") events.unshift({ type: "tool-call", call: { ...tool.call, status: allowed ? "done" : "rejected" } });
-          return dispatch({ type: "agent-events", threadId, events, at: Date.now() });
-        }
         agent?.respond(threadId, request.id, optionId);
         dispatch({ type: "approval-resolved", threadId });
       },

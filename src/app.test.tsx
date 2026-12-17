@@ -4,7 +4,11 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { createMockAgent } from "./agents/mock";
-import { App } from "./app";
+import { App as RealApp } from "./app";
+import { sampleState } from "./state/fixtures/sample";
+
+// Most tests start from the sample threads; likha itself starts empty (see the empty-start test).
+const App = (props: Parameters<typeof RealApp>[0]) => <RealApp initialState={sampleState(props.settings)} {...props} />;
 
 test("typing a prompt shows it and streams a reply", async () => {
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 24 });
@@ -225,7 +229,7 @@ test("in the transcript ] moves the block cursor and Enter unfolds thinking and 
   renderer.destroy();
 });
 
-test("sidebar and status bar show thread status; the approval bar answers a waiting thread", async () => {
+test("sidebar and status bar show thread status; a waiting thread shows the approval bar", async () => {
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 32 });
   await renderOnce();
   let frame = captureCharFrame();
@@ -243,14 +247,7 @@ test("sidebar and status bar show thread status; the approval bar answers a wait
   frame = captureCharFrame();
   expect(frame).toContain("◆ Approval needed");
   expect(frame).toContain("waiting for approval · 4 calls");
-
-  mockInput.pressEnter(); // "Yes" (allow once)
-  await renderOnce();
-  frame = captureCharFrame();
-  expect(frame).not.toContain("Approval needed");
-  expect(frame).toContain("✓ edit");
-  expect(frame).toContain("◐ 1 running · ◆ 0 waiting");
-  renderer.destroy();
+  renderer.destroy(); // answering a live approval: the "live mock" tests
 });
 
 test("mouse: a click on a thread row opens it; a drag over a block selects text without folding it", async () => {
@@ -280,24 +277,23 @@ test("mouse: a click on a thread row opens it; a drag over a block selects text 
 });
 
 test("approval options take a click; a new thread shows its folder, agent and what to do", async () => {
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createMockAgent({ tickMs: 1 })]} />, {
     width: 120,
-    height: 32,
+    height: 40,
     useMouse: true,
     autoFocus: false,
   });
   await renderOnce();
-  const at = (text: string) => {
-    const lines = captureCharFrame().split("\n");
-    const row = lines.findIndex((line) => line.includes(text));
-    return [lines[row]!.indexOf(text), row] as const;
-  };
-  await mockMouse.click(...at("add dark mode"));
+  await mockInput.typeText("edit the settings page");
+  mockInput.pressEnter();
+  await Bun.sleep(150);
   await renderOnce();
+  expect(captureCharFrame()).toContain("Approval needed");
   // "No" is also part of other words, so find the approval row whose only text is "No".
   const lines = captureCharFrame().split("\n");
-  const row = lines.findIndex((line) => /│ {1,3}No +│/.test(line));
+  const row = lines.findIndex((line) => /[│┃] {1,3}No +[│┃]/.test(line));
   await mockMouse.click(lines[row]!.lastIndexOf("No"), row);
+  await Bun.sleep(150);
   await renderOnce();
   expect(captureCharFrame()).toContain("rejected");
   expect(captureCharFrame()).not.toContain("Approval needed");
@@ -495,7 +491,7 @@ test("settings: the default permission mode applies to a new thread; Esc closes 
   mockInput.pressEscape();
   await Bun.sleep(50); // a lone Esc is held briefly in case a key sequence follows
   await renderOnce();
-  expect(captureCharFrame()).toContain("◈ Supervised"); // the open seed thread keeps its own mode
+  expect(captureCharFrame()).toContain("◈ Supervised"); // the open sample thread keeps its own mode
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
   mockInput.pressTab(); // path field → projects list
@@ -757,5 +753,16 @@ test("new thread: with one agent there is no Agent row", async () => {
   await renderOnce();
   expect(captureCharFrame()).toContain("Choose the folder");
   expect(captureCharFrame()).not.toContain("● Mock");
+  renderer.destroy();
+});
+
+test("a first start is empty: no sample threads, and Ctrl+N starts one", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp />, { width: 100, height: 24 });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("No threads. Press Ctrl+N to start one.");
+  expect(captureCharFrame()).not.toContain("fix login bug");
+  mockInput.pressKey("n", { ctrl: true });
+  await renderOnce();
+  expect(captureCharFrame()).toContain(basename(process.cwd())); // the folder likha started in is a project
   renderer.destroy();
 });

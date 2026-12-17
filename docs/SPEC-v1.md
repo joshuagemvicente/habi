@@ -18,7 +18,7 @@ One commit each. Each step is tested without a real `claude`, except 10.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 1 | This spec | — | ✓ |
-| 2 | Remove the seed data and its HACK; a first start is empty | the sample data is a test fixture only; a test for the empty start | To do |
+| 2 | Remove the seed data and its HACK; a first start is empty | the sample data is a test fixture only; a test for the empty start | ✓ (`app.test.tsx`) |
 | 3 | Save and load in `~/.likha/likha.db`; settings move to `~/.likha` | restart in a test: everything comes back; open turns load as ended | To do |
 | 4 | Resume the agent's session after a restart (`session/resume`) | fake-agent test; then a probe run by the user | To do |
 | 5 | Welcome screen in a new, empty thread | app test | To do |

@@ -1,12 +1,11 @@
 import { basename } from "node:path";
-import type { ApprovalRequest, ToolCall } from "../agents/types";
-import type { Group, Message, Project, Thread } from "./types";
+import type { ApprovalRequest, ToolCall } from "../../agents/types";
+import { defaultSettings, type Settings } from "../settings";
+import type { AppState, Group, Message, Project, Thread } from "../types";
 
-// Sample data shown on start, until threads are saved (Phase 5). The threads cover every transcript
-// block and every thread status, so the finished look shows without an agent (DESIGN-transcript.md).
-// TODO: [phase 1] the mock agent now makes these blocks live (prompt "demo"); cut the seed to one demo thread.
+// Sample data for tests only: likha starts empty (SPEC-v1 step 2). The threads cover every transcript
+// block and every thread status (DESIGN-transcript.md).
 
-/** The folder likha was started in is the first project (spec decision 2). */
 export const seedProjects: Project[] = [{ id: "p1", name: basename(process.cwd()), path: process.cwd() }];
 
 const now = Date.now();
@@ -177,3 +176,16 @@ export const seedThreads: Thread[] = [
     ],
   },
 ];
+
+/** A whole app state with the sample data, for tests. */
+export const sampleState = (settings: Settings = defaultSettings): AppState => ({
+  projects: seedProjects,
+  threads: seedThreads,
+  activeThreadId: seedThreads[0]?.id ?? null,
+  route: { name: "main" },
+  focus: "prompt",
+  settings,
+  groups: seedGroups,
+  ungroupedCollapsed: false,
+  sidebarCursor: { kind: "thread", threadId: seedThreads[0]?.id ?? "" },
+});
