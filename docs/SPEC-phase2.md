@@ -27,7 +27,7 @@ One commit each. Each step is tested without a real `claude` (a fake ACP agent),
 | 6 | Process start and stop | after `dispose()` no process of the group is left; a crash gives one `error` | ✓ (`acp-agent.test.ts`) |
 | 7 | Agent choice on the new-thread screen (Claude Code first) | the app tests pass with an explicit choice | ✓ (`app.test.tsx`) |
 | 8 | A `mode` event (the agent changed its mode) | the status bar shows the mode the agent is really in | ✓ (`acp-agent.test.ts`, `reducer.test.ts`) |
-| 9 | Live check by the user | a streamed answer, an approved and a rejected edit, Esc, quit, `pgrep` | To do |
+| 9 | Live check by the user | a streamed answer, an approved and a rejected edit, Esc, quit, `pgrep` | ✓ (by the user, 2026-12-18) |
 
 ## 2. The SDK client API (verified in the 2.15.0 `.d.ts` files)
 
@@ -183,8 +183,12 @@ When the agent changes its own mode (for example, it leaves plan mode after an `
 `mode` event sets the thread's permission and plan, so the status bar shows the real mode. likha also keeps
 the session's mode, so the next prompt sets the mode again when the thread's mode differs.
 
-- WARN: unverified with the real adapter: which mode follows each `exit-plan-*` option. likha takes the mode
-  from `current_mode_update` and does not depend on the option.
+Verified by the user's live check (step 9, 2026-12-18), in the app with real Claude Code:
+
+- A streamed answer, an approved and a rejected edit, and Esc during an approval all work.
+- After quit, `pgrep -fl claude-agent-acp` shows nothing.
+- In plan mode, an edit gives the leave-plan approval. "Yes, auto-accept edits" gives auto-edits, "Yes, ask
+  each edit" gives supervised, and "No, keep planning" keeps plan. The next prompt keeps that mode.
 
 Verified by the probe (run 2): `set_mode` before the first prompt takes effect, and no mode update
 follows. likha shows the options that the agent sends, so a list of two or three both work.
