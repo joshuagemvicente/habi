@@ -64,6 +64,7 @@ bun scripts/probe-claude.ts            # approve `touch probe.txt`
 bun scripts/probe-claude.ts --reject   # reject it
 bun scripts/probe-claude.ts --cancel   # cancel while the approval is open
 bun scripts/probe-claude.ts --node     # the same, with the adapter under node
+bun scripts/probe-claude.ts --resume   # SPEC-v1 step 4: session/resume in a second process
 ```
 
 It starts the adapter as likha will (own process group, `CLAUDE_CODE_EXECUTABLE` = the `claude` on PATH,
@@ -204,6 +205,8 @@ follows. likha shows the options that the agent sends, so a list of two or three
 | `-32000` auth required (`startup-failure.js:37-44`) | `error`, kind `auth`: "Not signed in. Run `claude`, then /login, and send again." |
 | `-32603` with `data.errorKind` (`overloaded`, `billing_error`, …) | `error`, kind `other`, the adapter's message |
 | process exit or closed connection | `error`, kind `other`, with the exit code and the last stderr lines |
+| `session/new` answered (not a stream update) | `session` with the new `sessionId`; the thread saves it (SPEC-v1 step 4) | |
+| `session/resume` failed or not advertised | `notice` "Could not resume the earlier session (…)", then `session/new` and `session` | SPEC-v1 step 4 |
 
 ## 5. Process
 

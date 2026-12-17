@@ -72,6 +72,7 @@ export function loadState(db: Database, settings: Settings, cwd: string): AppSta
     turnStartedAt: null,
     permission: r.permission as Thread["permission"],
     plan: r.plan === 1,
+    sessionId: (r.session_id as string | null) ?? undefined,
   }));
   const meta = Object.fromEntries((db.query("SELECT key, value FROM meta").all() as { key: string; value: string }[]).map((m) => [m.key, m.value]));
   const active = threads.find((t) => t.id === meta.active_thread_id) ?? threads[0];
@@ -128,10 +129,10 @@ export function saveState(db: Database, prev: AppState | null, next: AppState, a
 
 function writeThread(db: Database, t: Thread): void {
   db.query(
-    `INSERT INTO threads (id, project_id, group_id, title, agent_id, status, permission, plan, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO threads (id, project_id, group_id, title, agent_id, status, permission, plan, session_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, group_id = excluded.group_id, title = excluded.title, agent_id = excluded.agent_id,
-       status = excluded.status, permission = excluded.permission, plan = excluded.plan, updated_at = excluded.updated_at`,
-  ).run(t.id, t.projectId, t.groupId, t.title, t.agentId, t.status, t.permission, t.plan ? 1 : 0, Date.now());
+       status = excluded.status, permission = excluded.permission, plan = excluded.plan, session_id = excluded.session_id, updated_at = excluded.updated_at`,
+  ).run(t.id, t.projectId, t.groupId, t.title, t.agentId, t.status, t.permission, t.plan ? 1 : 0, t.sessionId ?? null, Date.now());
   // shortcut: rewrites all messages of the thread, change to append-only if long threads get slow.
   db.query("DELETE FROM messages WHERE thread_id = ?").run(t.id);
   const insert = db.query("INSERT INTO messages (thread_id, seq, json) VALUES (?, ?, ?)");

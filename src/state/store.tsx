@@ -87,7 +87,7 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; se
           dispatch({ type: "agent-events", threadId, events, at: Date.now() });
         });
         turns.current.set(threadId, buffer);
-        void agent.prompt({ threadId, cwd, text, permission: thread.permission, plan: thread.plan }, buffer.push).then(() => {
+        void agent.prompt({ threadId, cwd, text, permission: thread.permission, plan: thread.plan, sessionId: thread.sessionId }, buffer.push).then(() => {
           buffer.stop();
           turns.current.delete(threadId);
         });

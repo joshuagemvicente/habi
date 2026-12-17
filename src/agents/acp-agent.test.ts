@@ -15,11 +15,15 @@ function make() {
   return agent;
 }
 
-async function turn(agent: Agent, text: string, opts: { threadId?: string; permission?: PermissionMode; plan?: boolean } = {}) {
+type TurnOptions = { threadId?: string; permission?: PermissionMode; plan?: boolean; sessionId?: string };
+async function allEvents(agent: Agent, text: string, opts: TurnOptions = {}) {
   const events: AgentEvent[] = [];
-  await agent.prompt({ threadId: opts.threadId ?? "t1", cwd: process.cwd(), text, permission: opts.permission ?? "supervised", plan: opts.plan ?? false }, (e) => events.push(e));
+  const { threadId = "t1", permission = "supervised", plan = false, sessionId } = opts;
+  await agent.prompt({ threadId, cwd: process.cwd(), text, permission, plan, sessionId }, (e) => events.push(e));
   return events;
 }
+// Without the session event, which has its own tests.
+const turn = async (agent: Agent, text: string, opts: TurnOptions = {}) => (await allEvents(agent, text, opts)).filter((e) => e.type !== "session");
 
 const said = (events: AgentEvent[]) => events.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join("");
 
@@ -215,4 +219,25 @@ test("dispose kills an adapter that ignores stdin EOF and SIGTERM, within the qu
   expect(Date.now() - start).toBeLessThan(2000); // store.tsx quitTimeoutMs
   await Bun.sleep(100);
   expect([alive(adapter!), alive(child!)]).toEqual([false, false]);
+});
+
+test("a new session emits a session event with its id", async () => {
+  const events = await allEvents(make(), "session?");
+  expect(events[0]).toEqual({ type: "session", sessionId: said(events) });
+  expect(events.at(-1)).toEqual({ type: "done", reason: "end" });
+});
+
+test("a new process resumes the saved session: the same id, no new session event", async () => {
+  const first = await allEvents(make(), "session?");
+  const id = said(first);
+  const events = await allEvents(make(), "session?", { sessionId: id });
+  expect(events).toEqual([{ type: "text", delta: id }, { type: "done", reason: "end" }]);
+});
+
+test("a session that cannot be resumed: a notice, a new session, and the turn ends normally", async () => {
+  const events = await allEvents(make(), "session?", { sessionId: "bad-1" });
+  expect(events.map((e) => e.type)).toEqual(["notice", "session", "text", "done"]);
+  expect(events[0]).toMatchObject({ type: "notice", text: expect.stringContaining("Could not resume the earlier session") });
+  expect(events[1]).toEqual({ type: "session", sessionId: said(events) });
+  expect(said(events)).not.toBe("bad-1");
 });

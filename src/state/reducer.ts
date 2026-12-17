@@ -167,6 +167,10 @@ function applyEvent(t: Thread, event: AgentEvent, at: number): Thread {
     }
     case "mode":
       return { ...t, permission: event.permission ?? t.permission, plan: event.plan };
+    case "session":
+      return { ...t, sessionId: event.sessionId };
+    case "notice":
+      return add(t, at, { role: "notice", text: event.text });
     case "approval-request":
       return { ...t, messages: endStreaming(t.messages, at), approval: event.request, status: "waiting" };
     case "done":

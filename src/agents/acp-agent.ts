@@ -4,7 +4,7 @@ import { client, ndJsonStream, PROTOCOL_VERSION, type ClientConnection, type Req
 import { spawn, type ChildProcess } from "node:child_process";
 import { Readable, Writable } from "node:stream";
 import { errorEvent, mapUpdate, sessionMode, stopEvent, toApprovalRequest, toCommands } from "./acp";
-import type { Agent, AgentEvent, AgentId, ApprovalRequest, PermissionMode, SlashCommand, ToolCall } from "./types";
+import type { Agent, AgentEvent, AgentId, ApprovalRequest, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "./types";
 
 export type AcpAgentOptions = {
   id: AgentId;
@@ -26,7 +26,7 @@ type Turn = {
 };
 const cancelledOutcome: RequestPermissionResponse = { outcome: { outcome: "cancelled" } };
 type Exit = { code: number | null; signal: NodeJS.Signals | null; error?: Error };
-type Process = { connection: ClientConnection; child: ChildProcess; exited: Promise<Exit> };
+type Process = { connection: ClientConnection; child: ChildProcess; exited: Promise<Exit>; canResume: boolean };
 
 export function createAcpAgent(options: AcpAgentOptions): Agent {
   const sessions = new Map<string, { sessionId: string; mode?: string }>(); // by thread
@@ -106,10 +106,10 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       })
       .connect(ndJsonStream(Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout!) as unknown as ReadableStream<Uint8Array>));
 
-    const proc = { connection, child, exited };
+    const proc = { connection, child, exited, canResume: false };
     return connection.agent
       .request("initialize", { protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
-      .then(() => proc)
+      .then((init) => ({ ...proc, canResume: Boolean(init.agentCapabilities?.sessionCapabilities?.resume) }))
       .catch(async (error) => {
         started = undefined; // the next prompt tries again
         try {
@@ -119,23 +119,38 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       });
   }
 
-  async function run(turn: Turn, text: string, cwd: string, permission: PermissionMode, plan: boolean): Promise<AgentEvent> {
+  async function run(turn: Turn, request: PromptRequest): Promise<AgentEvent> {
     const proc = await (started ??= start());
     try {
-      return await prompt(proc, turn, text, cwd, permission, plan);
+      return await prompt(proc, turn, request);
     } catch (error) {
       throw await crashed(proc, error);
     }
   }
 
-  async function prompt(proc: Process, turn: Turn, text: string, cwd: string, permission: PermissionMode, plan: boolean): Promise<AgentEvent> {
+  async function prompt(proc: Process, turn: Turn, { text, cwd, permission, plan, sessionId: saved }: PromptRequest): Promise<AgentEvent> {
     const { connection } = proc;
     const agent = connection.agent;
     let session = sessions.get(turn.threadId);
+    // After a restart the thread has a saved session but this process does not know it yet.
+    if (!session && saved) {
+      let reason = "the agent cannot resume sessions";
+      if (proc.canResume) {
+        try {
+          const resumed = await agent.request("session/resume", { sessionId: saved, cwd, mcpServers: [] });
+          session = { sessionId: saved, mode: resumed.modes?.currentModeId };
+          sessions.set(turn.threadId, session);
+        } catch (error) {
+          reason = error instanceof Error ? error.message : String(error);
+        }
+      }
+      if (!session) turn.emit({ type: "notice", text: `Could not resume the earlier session (${reason}). This is a new session; the agent does not remember this thread.` });
+    }
     if (!session) {
       const created = await agent.request("session/new", { cwd, mcpServers: [] });
       session = { sessionId: created.sessionId, mode: created.modes?.currentModeId };
       sessions.set(turn.threadId, session);
+      turn.emit({ type: "session", sessionId: created.sessionId });
     }
     // A new session can start in "auto", so the mode is set before the prompt whenever it differs.
     const mode = sessionMode(permission, plan);
@@ -165,7 +180,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       turns.set(request.threadId, turn);
       let last: AgentEvent;
       try {
-        last = await run(turn, request.text, request.cwd, request.permission, request.plan);
+        last = await run(turn, request);
       } catch (error) {
         last = errorEvent(error);
       } finally {

@@ -54,6 +54,8 @@ export type AgentEvent =
   | { type: "plan"; entries: PlanEntry[] } // the whole plan, sent again when a step changes
   | { type: "approval-request"; request: ApprovalRequest }
   | { type: "mode"; permission?: PermissionMode; plan: boolean } // the agent changed its own mode; no permission means keep the thread's
+  | { type: "session"; sessionId: string } // the thread has a new agent session; saved, so a restart can resume it
+  | { type: "notice"; text: string } // a line in the transcript; does not end the turn
   // NOTE: on "done" and "error" the UI marks tool calls still pending or running as failed, so no spinner outlives the turn.
   | { type: "done"; reason: "end" | "cancelled" }
   | { type: "error"; message: string; kind: "usage-limit" | "auth" | "other" }; // ends the turn; no "done" follows
@@ -64,6 +66,7 @@ export type PromptRequest = {
   text: string;
   permission: PermissionMode;
   plan: boolean; // plan mode: the agent proposes a plan and changes no files
+  sessionId?: string; // the thread's saved agent session, resumed when the agent has none in memory
 };
 
 export interface Agent {

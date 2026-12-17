@@ -43,6 +43,13 @@ describe("likha.db", () => {
     }
   });
 
+  test("the agent's session id is saved and comes back", () => {
+    const s = sampleState();
+    const t1 = { ...s.threads[0]!, sessionId: "s-1" };
+    const after = loadState(saved({ ...s, threads: [t1] }), defaultSettings, cwd);
+    expect(after.threads[0]!.sessionId).toBe("s-1");
+  });
+
   test("image bytes come back as bytes", () => {
     const s = sampleState();
     const bytes = Uint8Array.from([1, 2, 255]);

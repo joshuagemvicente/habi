@@ -21,7 +21,7 @@ One commit each. Each step is tested without a real `claude`, except 10.
 | 1 | This spec | — | ✓ |
 | 2 | Remove the seed data and its HACK; a first start is empty | the sample data is a test fixture only; a test for the empty start | ✓ (`app.test.tsx`) |
 | 3 | Save and load in `~/.likha/likha.db`; settings move to `~/.likha` | restart in a test: everything comes back; open turns load as ended | ✓ (`db.test.ts`, `app.test.tsx`) |
-| 4 | Resume the agent's session after a restart (`session/resume`) | fake-agent test; then a probe run by the user | To do |
+| 4 | Resume the agent's session after a restart (`session/resume`) | fake-agent test; then a probe run by the user | ✓ (tests); probe: to run by the user |
 | 5 | Welcome screen in a new, empty thread | app test | ✓ (`app.test.tsx`) |
 | 6 | Rename and delete threads; delete asks first | reducer and app tests; the database row goes | ✓ (`reducer.test.ts`, `app.test.tsx`, `db.test.ts`) |
 | 7 | Thread filter: a basic search on the title (E-05) | app test | To do |
@@ -41,6 +41,21 @@ One commit each. Each step is tested without a real `claude`, except 10.
 
 likha does the same: its own database shows the transcript, and the agent's session id resumes the
 agent's memory (step 4).
+
+## 2a. Resume (step 4)
+
+- After `session/new` the agent emits `{ type: "session", sessionId }`; the reducer keeps it as
+  `Thread.sessionId` and `threads.session_id` saves it. The store sends it in each `PromptRequest`.
+- A thread with a saved session and no session in the running adapter: if `initialize` advertised
+  `sessionCapabilities.resume`, likha sends `session/resume` `{ sessionId, cwd, mcpServers: [] }`. The
+  answer has no new id, only `modes` (its `currentModeId` is the session's mode, as after `session/new`).
+- If resume fails or is not advertised, the agent emits `{ type: "notice", text }` ("Could not resume the
+  earlier session (…). This is a new session; the agent does not remember this thread."), then makes a new
+  session and emits `session`. A notice is a muted transcript line (`Message` role `notice`); it does not
+  end the turn.
+- WARN: resume with the real adapter is unverified until the user runs
+  `bun scripts/probe-claude.ts --resume` (a word in one process, `session/resume` in a second process,
+  then it asks for the word; see `resumed` and `remembered` in the summary).
 
 ## 3. Files
 

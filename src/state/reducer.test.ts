@@ -168,6 +168,12 @@ describe("agent-events", () => {
     expect(t.messages[1]).toMatchObject({ role: "agent", streaming: false });
   });
 
+  test("a session event stores the session id; a notice is a line that does not end the turn", () => {
+    const t = t1(events(running(), [{ type: "notice", text: "new session" }, { type: "session", sessionId: "s1" }]));
+    expect(t).toMatchObject({ sessionId: "s1", status: "running" });
+    expect(t.messages.at(-1)).toEqual({ role: "notice", text: "new session" });
+  });
+
   test("events on a thread that is not active mark it unread", () => {
     const s = events(start(), [{ type: "text", delta: "x" }], 1, "t2");
     expect(s.threads[1]!.unread).toBe(true);

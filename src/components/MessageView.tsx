@@ -119,6 +119,12 @@ export function MessageView(props: {
           </text>
         </Gutter>
       );
+    case "notice":
+      return (
+        <Gutter {...row}>
+          <text attributes={DIM}>{m.text}</text>
+        </Gutter>
+      );
     case "turn-end": {
       const [g, word] =
         m.reason === "end" ? [glyph.done, ""] : m.reason === "cancelled" ? [glyph.rejected, "cancelled after "] : [glyph.error, "error after "];

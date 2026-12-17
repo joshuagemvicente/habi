@@ -20,6 +20,7 @@ export type Message =
   | { role: "image"; image: AgentImage }
   | { role: "plan"; entries: PlanEntry[] } // the agent's latest plan in this turn
   | { role: "error"; text: string }
+  | { role: "notice"; text: string } // e.g. the agent's session could not be resumed
   | { role: "turn-end"; reason: "end" | "cancelled" | "error"; ms: number }; // the turn footer
 
 export type ThreadStatus = "idle" | "running" | "waiting" | "error"; // waiting = approval pending
@@ -37,6 +38,7 @@ export type Thread = {
   turnStartedAt: number | null; // set when a prompt is sent, cleared when the turn ends (E-02)
   permission: PermissionMode; // new threads start "supervised"
   plan: boolean; // plan mode: the agent proposes and changes no files (Ctrl+O)
+  sessionId?: string; // the agent's session for this thread (SPEC-v1 step 4)
 };
 
 /** Which pane of the main screen receives the keyboard. */
