@@ -726,6 +726,57 @@ test("threads: deleting the only thread shows the no-threads view", async () => 
   renderer.destroy();
 });
 
+test("threads: / filters the sidebar by title; Enter goes to the first match; Esc clears", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 32 });
+  const step = async (press: () => void) => (press(), await renderOnce());
+  const sidebar = () => captureCharFrame().split("\n").map((l) => l.slice(0, 30)).join("\n"); // the transcript title repeats a thread's name
+  await renderOnce();
+  await step(() => mockInput.pressTab()); // prompt → threads
+  await step(() => mockInput.pressKey("/"));
+  await mockInput.typeText("DARK");
+  await renderOnce();
+  let frame = sidebar();
+  expect(frame).toContain("/ DARK");
+  expect(frame).toContain("▾ ui (1)");
+  expect(frame).toContain("◆ add dark mode");
+  for (const gone of ["design demo", "fix login bug", "bump deps", "auth", "Ungrouped"]) expect(frame).not.toContain(gone);
+
+  await step(() => mockInput.pressEnter()); // to the first match, which opens
+  await step(() => mockInput.pressTab({ shift: true })); // back to the prompt: the match's approval bar
+  expect(captureCharFrame()).toContain("◆ Approval needed");
+
+  await step(() => mockInput.pressTab()); // threads again; the filter stays
+  await step(() => mockInput.pressKey("/"));
+  for (let i = 0; i < 4; i++) await step(() => mockInput.pressBackspace());
+  await mockInput.typeText("zzz");
+  await renderOnce();
+  expect(captureCharFrame()).toContain("No threads match");
+
+  mockInput.pressEscape();
+  await Bun.sleep(50); // a lone Esc is held briefly in case a key sequence follows
+  await renderOnce();
+  frame = sidebar();
+  expect(frame).toContain("+ New thread");
+  expect(frame).toContain("▸ Threads"); // the first Esc only clears the filter
+  for (const back of ["design demo", "fix login bug", "bump deps"]) expect(frame).toContain(back);
+  renderer.destroy();
+});
+
+test("threads: under 90 columns / filters too", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 80, height: 24 });
+  await renderOnce();
+  mockInput.pressKey("b", { ctrl: true });
+  await renderOnce();
+  mockInput.pressKey("/");
+  await renderOnce();
+  await mockInput.typeText("bump");
+  await renderOnce();
+  const frame = captureCharFrame(); // under 90 columns the sidebar is the whole screen
+  expect(frame).toContain("bump deps");
+  expect(frame).not.toContain("design demo");
+  renderer.destroy();
+});
+
 test("groups: a click on a header folds it; an empty group name is not saved", async () => {
   const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
     width: 120,

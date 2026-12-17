@@ -26,6 +26,8 @@ export function reducer(state: AppState, action: Action): AppState {
     }
     case "sidebar-cursor":
       return { ...state, sidebarCursor: action.cursor };
+    case "filter":
+      return { ...state, sidebarFilter: action.text };
     case "group-create": {
       const name = action.name.trim();
       if (!name) return state;
@@ -94,7 +96,7 @@ export function reducer(state: AppState, action: Action): AppState {
         plan: state.settings.defaultPlan,
         groupId: cursorGroup(state),
       };
-      const next: AppState = { ...state, threads: [...state.threads, thread], focus: "prompt", route: { name: "main" } };
+      const next: AppState = { ...state, threads: [...state.threads, thread], focus: "prompt", route: { name: "main" }, sidebarFilter: null }; // a filter could hide it
       return select(expand(next, thread.groupId), thread.id);
     }
     case "permission-cycle":

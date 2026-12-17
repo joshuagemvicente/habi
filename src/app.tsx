@@ -34,6 +34,7 @@ export const emptyState = (settings: Settings): AppState => ({
   groups: [],
   ungroupedCollapsed: false,
   sidebarCursor: { kind: "group", groupId: null },
+  sidebarFilter: null,
 });
 
 /**
@@ -94,6 +95,7 @@ function Screens(props: { agents: Agent[] }) {
         : undefined;
     // Esc rules 4 and 5 of spec section 5.4; rule 3 (reject an approval) is in ApprovalBar.
     if (key.name === "escape" && thread) {
+      if (state.focus === "sidebar" && state.sidebarFilter !== null) return (handled(), dispatch({ type: "filter", text: null }));
       if (state.focus !== "prompt") return (handled(), dispatch({ type: "focus", pane: "prompt" }));
       if (thread.status === "running") return (handled(), cancel(thread.id));
     }
@@ -199,6 +201,7 @@ function Screens(props: { agents: Agent[] }) {
       drafts={drafts.current}
       sidebarRows={sidebarRows(state)}
       sidebarCursor={state.sidebarCursor}
+      sidebarFilter={state.sidebarFilter}
       onSidebarAction={dispatch}
       onFocus={(pane) => dispatch({ type: "focus", pane })}
       onNewThread={newThread}

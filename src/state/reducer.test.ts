@@ -32,6 +32,7 @@ const start = (): AppState => ({
   groups: [],
   ungroupedCollapsed: false,
   sidebarCursor: { kind: "thread", threadId: "t1" },
+  sidebarFilter: null,
 });
 
 /** A thread t1 with a running turn that started at 1000. */
@@ -253,6 +254,44 @@ describe("groups", () => {
     expect(move(grouped(), -1).sidebarCursor).toEqual({ kind: "group", groupId: "g1" });
     expect(move(grouped(), -99).sidebarCursor).toEqual({ kind: "group", groupId: "g1" });
     expect(move(grouped(), 99).activeThreadId).toBe("d");
+  });
+
+  describe("filter (E-05)", () => {
+    const titled = (): AppState => {
+      const titles: Record<string, string> = { a: "Fix Login", b: "dark mode", c: "login api", d: "bump deps", e: "docs" };
+      const s = grouped();
+      return { ...s, threads: s.threads.map((t) => ({ ...t, title: titles[t.id]! })), groups: s.groups.map((g) => ({ ...g, collapsed: g.id === "g2" })) };
+    };
+    const filter = (text: string | null, s = titled()) => reducer(s, { type: "filter", text });
+
+    test("matches the title, case-insensitive; empty groups hide; collapsed groups open; counts are matches", () => {
+      expect(labels(filter("LOGIN"))).toEqual(["[ui 1 ◐1 ◆0]", "a", "[auth 1 ◐0 ◆0]", "c"]);
+    });
+
+    test("matches the project name", () => {
+      expect(labels(filter("api"))).toEqual(["[auth 1 ◐0 ◆0]", "c"]);
+    });
+
+    test("no match gives no rows; empty text or null shows every row as before", () => {
+      expect(sidebarRows(filter("zzz"))).toEqual([]);
+      expect(labels(filter(""))).toEqual(labels(titled()));
+      expect(labels(filter(null, filter("login")))).toEqual(labels(titled()));
+      expect(filter(null, filter("login")).sidebarFilter).toBeNull();
+    });
+
+    test("sidebar-move goes over the filtered rows only", () => {
+      let s = filter("login");
+      s = move(s, 1); // a → the auth header (b is hidden)
+      expect(s.sidebarCursor).toEqual({ kind: "group", groupId: "g2" });
+      s = move(s, 1);
+      expect(s.activeThreadId).toBe("c");
+      expect(move(s, 99).activeThreadId).toBe("c");
+    });
+
+    test("a new thread clears the filter, so it is not hidden", () => {
+      const s = reducer(filter("login"), { type: "thread-create", id: "n", projectId: "p1", agentId: "mock" });
+      expect(s.sidebarFilter).toBeNull();
+    });
   });
 
   test("sidebar-move from a thread hidden in a collapsed group starts at its header", () => {

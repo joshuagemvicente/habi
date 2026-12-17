@@ -583,7 +583,7 @@ export type SidebarRow =
   | { kind: "thread"; thread: Thread };
 
 /** Groups in order, then Ungrouped; a collapsed group yields only its header row. No React.
- * TODO: [phase 1] the filter (E-05) hides threads whose title does not match and groups left empty by it. */
+ * The filter (E-05, done in SPEC-v1 step 7) hides threads whose title or project does not match, and groups left empty by it. */
 export function sidebarRows(state: AppState): SidebarRow[];
 export function cursorIndex(rows: SidebarRow[], cursor: SidebarCursor, threads: Thread[]): number;
 export function cursorGroup(state: AppState): string | null; // the group a new thread joins
@@ -868,7 +868,7 @@ time, and one feature at a time inside a step.
    both keymaps in `keys.ts`, directional focus keys, F12 for logs and F3 for diff, kitty keyboard
    on, `useMouse: true` and `autoFocus: false`, `Pane` `onFocus` click. Key mode and mouse tests.
    Test Ctrl+H/J/L and Ctrl+arrows in your own terminal (WARNs in 5.1 and 5.3).
-6. ✓ **Groups.** (all but the sidebar filter `/`, E-05, which waits) Group actions in the reducer and `state/sidebar.ts`, with tests first. Then the
+6. ✓ **Groups.** (the sidebar filter `/`, E-05, came in SPEC-v1 step 7) Group actions in the reducer and `state/sidebar.ts`, with tests first. Then the
    hand-built `Sidebar` with group headers and its keys, then `GroupNameScreen` and
    `MoveThreadScreen`. Seed data gets two groups and one ungrouped thread. Sidebar filter `/`
    (E-05), mouse on rows and headers.

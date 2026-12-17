@@ -1,6 +1,6 @@
 import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTheme } from "../hooks/useTheme";
 import { cursorIndex, type SidebarRow } from "../state/sidebar";
 import type { Action, Project, SidebarCursor, Thread, ThreadStatus } from "../state/types";
@@ -17,6 +17,7 @@ export function Sidebar(props: {
   activeThreadId: string | null;
   threads: Thread[]; // to find the cursor's row when its thread is in a collapsed group
   projects: Project[]; // for the "project · agent" second line
+  filter: string | null; // null = the filter row is closed (E-05)
   focused: boolean;
   onFocus: () => void;
   width?: number;
@@ -28,9 +29,19 @@ export function Sidebar(props: {
   const { rows, focused, onAction } = props;
   const at = cursorIndex(rows, props.cursor, props.threads);
   const row = rows[at];
+  const [typing, setTyping] = useState(false);
+  const editing = focused && typing && props.filter !== null; // Esc (app.tsx) closes the filter
 
   useKeyboard((key) => {
     if (!focused) return;
+    if (editing) {
+      // The input gets the letters; Enter or ↓ goes to the first match in the list.
+      if (key.name !== "return" && key.name !== "down") return;
+      setTyping(false);
+      const first = rows.find((r) => r.kind === "thread");
+      return first?.kind === "thread" ? onAction({ type: "thread-select", threadId: first.thread.id }) : undefined;
+    }
+    if (key.name === "/") return (setTyping(true), onAction({ type: "filter", text: props.filter ?? "" }));
     const step =
       key.name === "down" || key.name === "j" ? 1
       : key.name === "up" || key.name === "k" ? -1
@@ -58,16 +69,25 @@ export function Sidebar(props: {
     if (groupId && key.name === "x") return onAction({ type: "group-delete", groupId });
   });
   useEffect(() => scroll.current?.scrollChildIntoView(`row-${at}`), [at]);
+  useEffect(() => void (focused || setTyping(false)), [focused]); // coming back lands in the list, not the input
 
   return (
     <Pane title="Threads" width={props.width} flexGrow={props.width ? undefined : 1} focused={focused} onFocus={props.onFocus}>
-      {/* NOTE: a mouse target, not a cursor row, so the thread list keys stay simple (spec decision 13). */}
-      <Clickable flexDirection="row" flexShrink={0} onClick={props.onNew}>
-        <text fg={theme.text.accent} flexGrow={1}>+ New thread</text>
-        <text attributes={TextAttributes.DIM}>^N </text>
-      </Clickable>
+      {props.filter !== null ? (
+        <box flexDirection="row" flexShrink={0}>
+          <text attributes={TextAttributes.DIM}>/ </text>
+          <input flexGrow={1} value={props.filter} placeholder="filter threads" focused={editing} onInput={(text) => onAction({ type: "filter", text })} />
+        </box>
+      ) : (
+        // NOTE: a mouse target, not a cursor row, so the thread list keys stay simple (spec decision 13).
+        <Clickable flexDirection="row" flexShrink={0} onClick={props.onNew}>
+          <text fg={theme.text.accent} flexGrow={1}>+ New thread</text>
+          <text attributes={TextAttributes.DIM}>^N </text>
+        </Clickable>
+      )}
       {/* NOTE: own rows, not <select>: select ignores the mouse and cannot draw group headers. */}
       <scrollbox ref={scroll} flexGrow={1}>
+        {rows.length === 0 && <text attributes={TextAttributes.DIM}>No threads match</text>}
         {rows.map((r, i) => {
           const bg = i === at ? (focused ? theme.bg.overlay : theme.bg.surface) : undefined;
           if (r.kind === "group") {

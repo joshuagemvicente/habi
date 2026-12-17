@@ -24,7 +24,7 @@ One commit each. Each step is tested without a real `claude`, except 10.
 | 4 | Resume the agent's session after a restart (`session/resume`) | fake-agent test; then a probe run by the user | ✓ (tests); probe: to run by the user |
 | 5 | Welcome screen in a new, empty thread | app test | ✓ (`app.test.tsx`) |
 | 6 | Rename and delete threads; delete asks first | reducer and app tests; the database row goes | ✓ (`reducer.test.ts`, `app.test.tsx`, `db.test.ts`) |
-| 7 | Thread filter: a basic search on the title (E-05) | app test | To do |
+| 7 | Thread filter: a basic search on the title (E-05) | app test | ✓ (`reducer.test.ts`, `app.test.tsx`) |
 | 8 | Mouse-wheel scroll in the transcript and the sidebar | app test with `mockMouse` | ✓ (`app.test.tsx`) |
 | 9 | F1 help screen; a saved Default agent setting | app tests | To do |
 | 10 | Live check by the user | restart likha: threads come back and Claude remembers them | To do |

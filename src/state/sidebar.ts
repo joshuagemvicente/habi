@@ -6,11 +6,18 @@ export type SidebarRow =
   | { kind: "thread"; thread: Thread };
 
 /** Groups in order, then Ungrouped (always shown). A collapsed group gives only its header row,
- * which still counts its running and waiting threads, so an approval is never hidden. */
+ * which still counts its running and waiting threads, so an approval is never hidden.
+ * With filter text (E-05), only threads whose title or project name contains it show, every group is
+ * open, and groups with no match are hidden. */
 export function sidebarRows(state: AppState): SidebarRow[] {
   const rows: SidebarRow[] = [];
+  const q = state.sidebarFilter?.trim().toLowerCase();
+  const project = (t: Thread) => state.projects.find((p) => p.id === t.projectId)?.name ?? "";
+  const matches = (t: Thread) => !q || `${t.title}\n${project(t)}`.toLowerCase().includes(q);
   const add = (group: Group | null, collapsed: boolean) => {
-    const threads = state.threads.filter((t) => t.groupId === (group?.id ?? null));
+    const threads = state.threads.filter((t) => t.groupId === (group?.id ?? null) && matches(t));
+    if (q && !threads.length) return;
+    if (q) collapsed = false;
     const count = (status: Thread["status"]) => threads.filter((t) => t.status === status).length;
     rows.push({ kind: "group", group, count: threads.length, running: count("running"), waiting: count("waiting"), collapsed });
     if (!collapsed) for (const thread of threads) rows.push({ kind: "thread", thread });

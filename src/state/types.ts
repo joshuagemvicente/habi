@@ -64,10 +64,11 @@ export type AppState = {
   groups: Group[]; // array order = sidebar order; Ungrouped is implicit and always last
   ungroupedCollapsed: boolean;
   sidebarCursor: SidebarCursor;
+  sidebarFilter: string | null; // null = closed; not saved (E-05)
 };
 
 // Every state change is one action; state/reducer.ts applies it (spec section 7).
-// TODO: [phase 1] filter (E-05) and notice actions.
+// TODO: [phase 1] notice actions.
 export type Action =
   | { type: "route"; route: Route }
   | { type: "focus"; pane: FocusPane }
@@ -77,6 +78,7 @@ export type Action =
   | { type: "thread-create"; id: string; projectId: string; agentId: AgentId } // id made by the caller, the reducer stays pure; joins the cursor's group
   | { type: "sidebar-move"; dir: number } // cursor over the visible rows, clamped (Home/End pass ±rows); a thread row becomes active
   | { type: "sidebar-cursor"; cursor: SidebarCursor }
+  | { type: "filter"; text: string | null } // null closes the filter
   | { type: "group-create"; id: string; name: string }
   | { type: "group-rename"; groupId: string; name: string }
   | { type: "group-delete"; groupId: string } // its threads become ungrouped, none are deleted

@@ -26,6 +26,7 @@ export function MainScreen(props: {
   activeIndex: number;
   sidebarRows: SidebarRow[];
   sidebarCursor: SidebarCursor;
+  sidebarFilter: string | null;
   focus: FocusPane;
   drafts: Record<string, string>; // thread id → unsent prompt
   onSidebarAction: (action: Action) => void;
@@ -45,7 +46,7 @@ export function MainScreen(props: {
   const project = props.projects.find((p) => p.id === thread.projectId);
   const approvalCall = thread.messages.find((m) => m.role === "tool" && m.call.id === thread.approval?.toolCallId);
   const hints = props.focus === "sidebar"
-    ? "↑↓ move · Enter fold · a group · r rename · m move · x delete · Tab pane · ^C quit"
+    ? "↑↓ move · / filter · Enter fold · a group · r rename · m move · x delete · Tab pane · ^C quit"
     : thread.approval
     ? wide
       ? "Tab pane · ^B threads · ^N new · ^P mode · ↑↓ Enter choose · F12 logs · ^C quit"
@@ -61,6 +62,7 @@ export function MainScreen(props: {
           <Sidebar
             rows={props.sidebarRows}
             cursor={props.sidebarCursor}
+            filter={props.sidebarFilter}
             activeThreadId={thread.id}
             threads={props.threads}
             projects={props.projects}
