@@ -1,8 +1,10 @@
 // The app's state lives here: one useReducer, shared through two contexts (spec section 7).
 import { useRenderer } from "@opentui/react";
-import { createContext, useContext, useMemo, useReducer, useRef, type ReactNode } from "react";
+import type { Database } from "bun:sqlite";
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import { bufferEvents } from "../agents/buffer";
 import type { Agent, AgentEvent } from "../agents/types";
+import { saveState } from "./db";
 import { reducer } from "./reducer";
 import { saveSettings, type Settings } from "./settings";
 import type { Action, AppState } from "./types";
@@ -25,16 +27,27 @@ export type Actions = {
 const StateContext = createContext<AppState | null>(null);
 const ActionsContext = createContext<Actions | null>(null);
 
-/** settingsPath null: settings are not saved (tests). */
 /** How long quit waits for agents to stop before it closes the screen anyway. */
 const quitTimeoutMs = 2000;
 
-export function AppProvider(props: { agents: Agent[]; initialState: AppState; settingsPath: string | null; children: ReactNode }) {
+/** settingsPath and db null: nothing is saved (tests). */
+export function AppProvider(props: { agents: Agent[]; initialState: AppState; settingsPath: string | null; db: Database | null; children: ReactNode }) {
   const renderer = useRenderer();
   const [state, dispatch] = useReducer(reducer, props.initialState);
   // NOTE: actions read the latest state through a ref, so their identity never changes.
   const latest = useRef(state);
   latest.current = state;
+  // Each new state writes what changed since the last one (SPEC-v1 section 5).
+  const saved = useRef(state);
+  useEffect(() => {
+    if (!props.db || saved.current === state) return;
+    try {
+      saveState(props.db, saved.current, state);
+      saved.current = state;
+    } catch (error) {
+      console.error("likha: could not save the threads", error);
+    }
+  }, [state, props.db]);
   // One buffer per running turn. It also marks the turn as live before the reducer has rendered "running".
   const turns = useRef(new Map<string, ReturnType<typeof bufferEvents>>());
   // Settings writes run one after another, so a fast second change can never be overwritten by the first.
@@ -101,13 +114,18 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; se
       },
       async quit() {
         for (const buffer of turns.current.values()) buffer.stop();
+        try {
+          if (props.db) saveState(props.db, null, latest.current, true); // also the running threads; they load as ended
+        } catch (error) {
+          console.error("likha: could not save the threads", error);
+        }
         // Wait until every agent has stopped its processes (Phase 2: no orphan process), but not forever.
         const stopped = Promise.allSettled(props.agents.map((agent) => agent.dispose()));
         await Promise.race([stopped, Bun.sleep(quitTimeoutMs)]);
         renderer.destroy();
       },
     };
-  }, [props.agents, props.settingsPath, renderer]);
+  }, [props.agents, props.settingsPath, props.db, renderer]);
 
   return (
     <ActionsContext.Provider value={actions}>

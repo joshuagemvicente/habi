@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { changed, defaultSettings, loadSettings, parseSettings, saveSettings, settingDefs } from "./settings";
+import { changed, defaultSettings, loadSettings, moveOldSettings, parseSettings, saveSettings, settingDefs } from "./settings";
 
 const def = (key: string) => settingDefs.find((d) => d.key === key)!;
 
@@ -68,5 +68,20 @@ describe("Providers preview", () => {
   test("a preview row never changes the settings, and the file cannot set it", () => {
     expect(changed(defaultSettings, def("provider-claude"))).toBe(defaultSettings);
     expect(parseSettings({ "provider-claude": true, "provider-default": "codex" })).toEqual(defaultSettings);
+  });
+});
+
+describe("moveOldSettings", () => {
+  test("moves the old file once; an existing new file is never overwritten", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "likha-move-"));
+    const from = join(dir, "old", "settings.json");
+    const to = join(dir, "new", "settings.json");
+    await Bun.write(from, '{"defaultPlan":true}');
+    await moveOldSettings(from, to);
+    expect(await Bun.file(to).text()).toBe('{"defaultPlan":true}');
+    expect(await Bun.file(from).exists()).toBe(false);
+    await Bun.write(from, '{"defaultPlan":false}');
+    await moveOldSettings(from, to);
+    expect(await Bun.file(to).text()).toBe('{"defaultPlan":true}');
   });
 });

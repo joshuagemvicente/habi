@@ -1,0 +1,139 @@
+// Saves projects, groups, threads and messages in ~/.likha/likha.db, and loads them on start (SPEC-v1 sections 4–6).
+import { Database } from "bun:sqlite";
+import { mkdirSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { likhaHome, type Settings } from "./settings";
+import { reducer } from "./reducer";
+import type { AppState, Group, Message, Project, Thread } from "./types";
+
+export const dbPath = join(likhaHome, "likha.db");
+const version = 1;
+
+export function openDb(path = dbPath): Database {
+  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
+  const db = new Database(path, { create: true });
+  db.run("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;");
+  const found = (db.query("PRAGMA user_version").get() as { user_version: number }).user_version;
+  if (found > version) throw new Error(`${path} is from a newer likha (schema ${found}, this likha knows ${version}).`);
+  db.run(`
+    CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE);
+    CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, collapsed INTEGER NOT NULL, position INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS threads (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL REFERENCES projects(id),
+      group_id TEXT REFERENCES groups(id) ON DELETE SET NULL,
+      title TEXT NOT NULL, agent_id TEXT NOT NULL, status TEXT NOT NULL,
+      permission TEXT NOT NULL, plan INTEGER NOT NULL, session_id TEXT, updated_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS messages (
+      thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      seq INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY (thread_id, seq));
+    CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+    PRAGMA user_version = ${version};
+  `);
+  return db;
+}
+
+// Image bytes cannot go into JSON as they are, so they are saved as base64.
+const toJson = (m: Message) =>
+  JSON.stringify(m.role === "image" && m.image.source instanceof Uint8Array
+    ? { ...m, image: { ...m.image, source: { base64: Buffer.from(m.image.source).toString("base64") } } }
+    : m);
+function fromJson(json: string): Message {
+  const m = JSON.parse(json);
+  if (m.role === "image" && typeof m.image.source === "object") m.image.source = Uint8Array.from(Buffer.from(m.image.source.base64, "base64"));
+  return m;
+}
+
+/**
+ * Loads the saved state. The folder likha starts in becomes a project (and is saved) if it is not one.
+ * A thread that was running or waiting loads as ended (cancelled), so no turn seems to run without an agent.
+ */
+export function loadState(db: Database, settings: Settings, cwd: string): AppState {
+  const projects = db.query("SELECT id, name, path FROM projects ORDER BY rowid").all() as Project[];
+  if (!projects.some((p) => p.path === cwd)) {
+    const project = { id: crypto.randomUUID(), name: basename(cwd), path: cwd };
+    db.query("INSERT INTO projects (id, name, path) VALUES (?, ?, ?)").run(project.id, project.name, project.path);
+    projects.push(project);
+  }
+  const groups = (db.query("SELECT id, name, collapsed FROM groups ORDER BY position").all() as { id: string; name: string; collapsed: number }[])
+    .map((g): Group => ({ ...g, collapsed: g.collapsed === 1 }));
+  const message = db.query("SELECT json FROM messages WHERE thread_id = ? ORDER BY seq");
+  const rows = db.query("SELECT * FROM threads ORDER BY rowid").all() as Record<string, string | number | null>[];
+  const threads = rows.map((r): Thread => ({
+    id: r.id as string,
+    title: r.title as string,
+    agentId: r.agent_id as Thread["agentId"],
+    projectId: r.project_id as string,
+    groupId: r.group_id as string | null,
+    status: r.status as Thread["status"],
+    messages: (message.all(r.id as string) as { json: string }[]).map((m) => fromJson(m.json)),
+    approval: null,
+    unread: false,
+    turnStartedAt: null,
+    permission: r.permission as Thread["permission"],
+    plan: r.plan === 1,
+  }));
+  const meta = Object.fromEntries((db.query("SELECT key, value FROM meta").all() as { key: string; value: string }[]).map((m) => [m.key, m.value]));
+  const active = threads.find((t) => t.id === meta.active_thread_id) ?? threads[0];
+  let state: AppState = {
+    projects,
+    threads,
+    activeThreadId: active?.id ?? null,
+    route: { name: "main" },
+    focus: "prompt",
+    settings,
+    groups,
+    ungroupedCollapsed: meta.ungrouped_collapsed === "1",
+    sidebarCursor: active ? { kind: "thread", threadId: active.id } : { kind: "group", groupId: null },
+  };
+  for (const t of threads.filter((t) => t.status === "running" || t.status === "waiting")) {
+    state = reducer(state, { type: "agent-events", threadId: t.id, events: [{ type: "done", reason: "cancelled" }], at: Date.now() });
+  }
+  return { ...state, threads: state.threads.map((t) => ({ ...t, unread: false })) };
+}
+
+/**
+ * Writes what changed from prev to next, in one transaction. A running thread is written when its turn
+ * ends, so a streamed reply is not written for each piece of text; all: true writes every thread (quit).
+ */
+export function saveState(db: Database, prev: AppState | null, next: AppState, all = false): void {
+  db.transaction(() => {
+    if (prev?.projects !== next.projects) {
+      const upsert = db.query("INSERT INTO projects (id, name, path) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, path = excluded.path");
+      for (const p of next.projects) upsert.run(p.id, p.name, p.path);
+    }
+    if (prev?.groups !== next.groups) {
+      const upsert = db.query("INSERT INTO groups (id, name, collapsed, position) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, collapsed = excluded.collapsed, position = excluded.position");
+      next.groups.forEach((g, i) => upsert.run(g.id, g.name, g.collapsed ? 1 : 0, i));
+      const kept = new Set(next.groups.map((g) => g.id));
+      for (const g of prev?.groups ?? []) if (!kept.has(g.id)) db.query("DELETE FROM groups WHERE id = ?").run(g.id);
+    }
+    if (prev?.threads !== next.threads) {
+      const before = new Map(prev?.threads.map((t) => [t.id, t]));
+      for (const t of next.threads) {
+        if (before.get(t.id) === t && !all) continue;
+        if ((t.status === "running" || t.status === "waiting") && !all) continue;
+        writeThread(db, t);
+      }
+      const kept = new Set(next.threads.map((t) => t.id));
+      for (const id of before.keys()) if (!kept.has(id)) db.query("DELETE FROM threads WHERE id = ?").run(id);
+    }
+    if (prev?.activeThreadId !== next.activeThreadId || prev?.ungroupedCollapsed !== next.ungroupedCollapsed) {
+      const set = db.query("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value");
+      set.run("active_thread_id", next.activeThreadId);
+      set.run("ungrouped_collapsed", next.ungroupedCollapsed ? "1" : "0");
+    }
+  })();
+}
+
+function writeThread(db: Database, t: Thread): void {
+  db.query(
+    `INSERT INTO threads (id, project_id, group_id, title, agent_id, status, permission, plan, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, group_id = excluded.group_id, title = excluded.title, agent_id = excluded.agent_id,
+       status = excluded.status, permission = excluded.permission, plan = excluded.plan, updated_at = excluded.updated_at`,
+  ).run(t.id, t.projectId, t.groupId, t.title, t.agentId, t.status, t.permission, t.plan ? 1 : 0, Date.now());
+  // shortcut: rewrites all messages of the thread, change to append-only if long threads get slow.
+  db.query("DELETE FROM messages WHERE thread_id = ?").run(t.id);
+  const insert = db.query("INSERT INTO messages (thread_id, seq, json) VALUES (?, ?, ?)");
+  t.messages.forEach((m, i) => insert.run(t.id, i, toJson(m)));
+}

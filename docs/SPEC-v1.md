@@ -4,7 +4,8 @@ Written 2026-12-18. Decisions by the user, 2026-12-18:
 
 - Remove the demo (seed) data. Mock stays as the second agent, to compare expectation and reality.
 - Save projects, groups, threads and messages in SQLite (`bun:sqlite`) in `~/.likha/`.
-- Settings move to `~/.likha/settings.json`. likha moves the old `~/.config/likha/settings.json` once.
+- Settings move to `~/.likha/settings.json`. likha copies the old `~/.config/likha/settings.json` once,
+  and renames the old file to `settings.json.moved`. An existing new file is never overwritten.
 - Rename and delete threads (not projects).
 - Polish: a welcome screen in a new thread, the thread filter, mouse-wheel scroll, F1 help and a real
   Default agent setting.
@@ -19,7 +20,7 @@ One commit each. Each step is tested without a real `claude`, except 10.
 |---|---|---|---|
 | 1 | This spec | — | ✓ |
 | 2 | Remove the seed data and its HACK; a first start is empty | the sample data is a test fixture only; a test for the empty start | ✓ (`app.test.tsx`) |
-| 3 | Save and load in `~/.likha/likha.db`; settings move to `~/.likha` | restart in a test: everything comes back; open turns load as ended | To do |
+| 3 | Save and load in `~/.likha/likha.db`; settings move to `~/.likha` | restart in a test: everything comes back; open turns load as ended | ✓ (`db.test.ts`, `app.test.tsx`) |
 | 4 | Resume the agent's session after a restart (`session/resume`) | fake-agent test; then a probe run by the user | To do |
 | 5 | Welcome screen in a new, empty thread | app test | To do |
 | 6 | Rename and delete threads; delete asks first | reducer and app tests; the database row goes | To do |
@@ -59,7 +60,7 @@ with an error, so an old likha never damages a newer database.
 |---|---|
 | `projects` | `id` PK, `name`, `path` UNIQUE |
 | `groups` | `id` PK, `name`, `collapsed`, `position` |
-| `threads` | `id` PK, `project_id` → projects, `group_id` → groups (ON DELETE SET NULL), `title`, `agent_id`, `permission`, `plan`, `session_id` (the agent's, step 4), `updated_at` |
+| `threads` (in insertion order, `rowid`) | `id` PK, `project_id` → projects, `group_id` → groups (ON DELETE SET NULL), `title`, `agent_id`, `status`, `permission`, `plan`, `session_id` (the agent's, step 4), `updated_at` |
 | `messages` | `thread_id` → threads (ON DELETE CASCADE), `seq`, `json`; PK (`thread_id`, `seq`) |
 | `meta` | `key` PK, `value`: `active_thread_id`, `ungrouped_collapsed` |
 

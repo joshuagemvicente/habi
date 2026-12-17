@@ -1,4 +1,5 @@
 // User settings: their shapes, the list the settings screen draws from, and the file (spec F-45).
+import { rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { agentCatalog } from "../agents/catalog";
@@ -18,7 +19,17 @@ export const defaultSettings: Settings = {
   defaultPlan: false,
 };
 
-export const settingsPath = join(homedir(), ".config", "likha", "settings.json");
+/** All of likha's files (SPEC-v1 section 3). LIKHA_HOME replaces it, for tests and a second likha. */
+export const likhaHome = process.env.LIKHA_HOME || join(homedir(), ".likha");
+export const settingsPath = join(likhaHome, "settings.json");
+const oldSettingsPath = join(homedir(), ".config", "likha", "settings.json");
+
+/** Moves the settings file from where likha kept it before V1, once: only if the new one does not exist. */
+export async function moveOldSettings(from = oldSettingsPath, to = settingsPath): Promise<void> {
+  if ((await Bun.file(to).exists()) || !(await Bun.file(from).exists())) return;
+  await Bun.write(to, Bun.file(from)); // makes the folder; a copy, then the old file goes
+  await rename(from, `${from}.moved`).catch(() => {});
+}
 
 type Base = { section: string; group: string; title: string; description: string };
 export type SettingDef = Base &

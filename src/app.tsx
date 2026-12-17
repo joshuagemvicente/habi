@@ -3,6 +3,7 @@ import {
   useRenderer,
   useTerminalDimensions,
 } from "@opentui/react";
+import type { Database } from "bun:sqlite";
 import { useRef } from "react";
 import { basename } from "node:path";
 import { createMockAgent } from "./agents/mock";
@@ -33,15 +34,16 @@ export const emptyState = (settings: Settings): AppState => ({
 
 /**
  * index.tsx passes the loaded settings and the settings file. Tests pass a fast mock (tickMs: 1) or
- * their own state, and no settingsPath, so they never write the user's file.
+ * their own state, and no settingsPath or db, so they never write the user's files.
  */
-export function App(props: { agents?: Agent[]; initialState?: AppState; settings?: Settings; settingsPath?: string }) {
+export function App(props: { agents?: Agent[]; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database }) {
   const agents = useRef(props.agents ?? [createMockAgent()]).current;
   return (
     <AppProvider
       agents={agents}
       initialState={props.initialState ?? emptyState(props.settings ?? defaultSettings)}
       settingsPath={props.settingsPath ?? null}
+      db={props.db ?? null}
     >
       <ThemeProvider>
         <Screens agents={agents} />

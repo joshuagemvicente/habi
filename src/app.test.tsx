@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { createMockAgent } from "./agents/mock";
 import { App as RealApp } from "./app";
+import { loadState, openDb } from "./state/db";
 import { sampleState } from "./state/fixtures/sample";
+import { defaultSettings } from "./state/settings";
 
 // Most tests start from the sample threads; likha itself starts empty (see the empty-start test).
 const App = (props: Parameters<typeof RealApp>[0]) => <RealApp initialState={sampleState(props.settings)} {...props} />;
@@ -765,4 +767,30 @@ test("a first start is empty: no sample threads, and Ctrl+N starts one", async (
   await renderOnce();
   expect(captureCharFrame()).toContain(basename(process.cwd())); // the folder likha started in is a project
   renderer.destroy();
+});
+
+test("restart: a thread made and answered with a database comes back from it", async () => {
+  const db = openDb(":memory:");
+  const start = loadState(db, defaultSettings, process.cwd());
+  const agents = [createMockAgent({ tickMs: 1 })];
+  const { mockInput, renderOnce, renderer } = await testRender(<RealApp agents={agents} db={db} initialState={start} />, { width: 100, height: 24 });
+  await renderOnce();
+  mockInput.pressKey("n", { ctrl: true });
+  await renderOnce();
+  mockInput.pressTab(); // the projects list: the start folder
+  await renderOnce();
+  mockInput.pressEnter();
+  await renderOnce();
+  await mockInput.typeText("hello");
+  mockInput.pressEnter();
+  await Bun.sleep(300);
+  await renderOnce();
+  renderer.destroy();
+
+  const again = loadState(db, defaultSettings, process.cwd());
+  expect(again.threads).toHaveLength(1);
+  expect(again.threads[0]).toMatchObject({ title: "hello", status: "idle", agentId: "mock" });
+  expect(again.threads[0]!.messages[0]).toMatchObject({ role: "user", text: "hello" });
+  expect(again.threads[0]!.messages.at(-1)).toMatchObject({ role: "turn-end", reason: "end" });
+  expect(again.activeThreadId).toBe(again.threads[0]!.id);
 });

@@ -3,7 +3,14 @@ import { createRoot } from "@opentui/react";
 import { createClaudeAgent } from "./agents/claude";
 import { createMockAgent } from "./agents/mock";
 import { App } from "./app";
-import { loadSettings, settingsPath } from "./state/settings";
+import { loadState, openDb } from "./state/db";
+import { loadSettings, moveOldSettings, settingsPath } from "./state/settings";
+
+// Before the screen opens, so an error (such as a database from a newer likha) shows in the terminal.
+await moveOldSettings();
+const settings = await loadSettings(settingsPath);
+const db = openDb();
+const initialState = loadState(db, settings, process.cwd());
 
 const renderer = await createCliRenderer({
   exitOnCtrlC: false, // App owns quitting so it can stop agent processes first
@@ -12,6 +19,5 @@ const renderer = await createCliRenderer({
   useKittyKeyboard: {}, // tells Ctrl+H/J/L apart from Backspace/Enter where the terminal supports it
   consoleOptions: { position: ConsolePosition.BOTTOM, sizePercent: 30 },
 });
-const settings = await loadSettings(settingsPath);
 const agents = [createClaudeAgent(), createMockAgent()]; // Claude Code first: new threads use it unless the user picks another
-createRoot(renderer).render(<App agents={agents} settings={settings} settingsPath={settingsPath} />);
+createRoot(renderer).render(<App agents={agents} settings={settings} settingsPath={settingsPath} db={db} initialState={initialState} />);
