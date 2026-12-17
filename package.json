@@ -3,6 +3,7 @@
   "module": "src/index.tsx",
   "type": "module",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "dev": "bun run --watch src/index.tsx",
     "typecheck": "bun check"
