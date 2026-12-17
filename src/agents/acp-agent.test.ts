@@ -97,3 +97,61 @@ test("dispose during a turn resolves the prompt without more events", async () =
   await agent.dispose();
   expect(await waiting).toEqual([]);
 });
+
+// Phase 2, step 5: approvals and cancel.
+/** Starts a turn and answers each approval request with answer(request); returns the events. */
+function answering(agent: Agent, text: string, answer: (r: Extract<AgentEvent, { type: "approval-request" }>["request"]) => string | undefined) {
+  const events: AgentEvent[] = [];
+  const done = agent
+    .prompt({ threadId: "t1", cwd: process.cwd(), text, permission: "supervised", plan: false }, (e) => {
+      events.push(e);
+      if (e.type !== "approval-request") return;
+      const optionId = answer(e.request);
+      // Like the store: respond, and only then does the next request arrive.
+      if (optionId) agent.respond("t1", e.request.id, optionId);
+    })
+    .then(() => events);
+  return done;
+}
+const statuses = (events: AgentEvent[], id: string) => events.flatMap((e) => (e.type === "tool-call" && e.call.id === id ? [e.call.status] : []));
+
+test("allow: the call waits as pending, then runs, and the agent goes on", async () => {
+  const events = await answering(make(), "touch probe.txt", () => "allow-once");
+  expect(events.find((e) => e.type === "approval-request")).toMatchObject({
+    request: { toolCallId: "c1", title: "touch probe.txt", options: [{ id: "allow-once", label: "Yes", kind: "allow" }, { id: "reject", label: "No", kind: "reject" }] },
+  });
+  expect(statuses(events, "c1")).toEqual(["running", "pending", "running", "done"]);
+  expect(said(events)).toBe("hi");
+  expect(events.at(-1)).toEqual({ type: "done", reason: "end" });
+});
+
+test("reject: the call stays rejected after the adapter says failed", async () => {
+  const events = await answering(make(), "touch probe.txt", () => "reject");
+  expect(statuses(events, "c1")).toEqual(["running", "pending", "rejected", "rejected"]);
+  expect(said(events)).toBe("I did not run it.");
+});
+
+test("two open requests are shown one at a time, each answered by its own id", async () => {
+  const shown: string[] = [];
+  const events = await answering(make(), "two", (r) => (shown.push(r.toolCallId), r.toolCallId === "a" ? "allow-once" : "reject"));
+  expect(shown).toEqual(["a", "b"]);
+  expect(said(events)).toBe("a:allow-once b:reject");
+});
+
+test("an answer to a request that is not shown, or with an unknown option, is ignored", async () => {
+  const agent = make();
+  const events = await answering(agent, "touch probe.txt", (r) => {
+    agent.respond("t1", "approval-0", "allow-once");
+    agent.respond("t1", r.id, "no-such-option");
+    setTimeout(() => agent.respond("t1", r.id, "reject"), 50);
+    return undefined;
+  });
+  expect(said(events)).toBe("I did not run it.");
+});
+
+test("Esc while an approval is open: the request is cancelled and the turn ends cancelled", async () => {
+  const agent = make();
+  const events = await answering(agent, "two", () => (setTimeout(() => agent.cancel("t1"), 20), undefined));
+  expect(events.filter((e) => e.type === "approval-request")).toHaveLength(1);
+  expect(events.at(-1)).toEqual({ type: "done", reason: "cancelled" });
+});

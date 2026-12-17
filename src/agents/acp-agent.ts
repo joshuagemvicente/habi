@@ -1,10 +1,10 @@
 // Phase 2, step 4: an Agent that talks ACP to an adapter process (docs/SPEC-phase2.md, sections 4 and 5).
 // One process for all threads, one ACP session per thread. The mappings are in ./acp.
-import { client, ndJsonStream, PROTOCOL_VERSION, type ClientConnection } from "@agentclientprotocol/sdk";
+import { client, ndJsonStream, PROTOCOL_VERSION, type ClientConnection, type RequestPermissionResponse } from "@agentclientprotocol/sdk";
 import { spawn, type ChildProcess } from "node:child_process";
 import { Readable, Writable } from "node:stream";
-import { errorEvent, mapUpdate, sessionMode, stopEvent, toCommands } from "./acp";
-import type { Agent, AgentEvent, AgentId, PermissionMode, SlashCommand, ToolCall } from "./types";
+import { errorEvent, mapUpdate, sessionMode, stopEvent, toApprovalRequest, toCommands } from "./acp";
+import type { Agent, AgentEvent, AgentId, ApprovalRequest, PermissionMode, SlashCommand, ToolCall } from "./types";
 
 export type AcpAgentOptions = {
   id: AgentId;
@@ -15,7 +15,16 @@ export type AcpAgentOptions = {
   planMode: boolean;
 };
 
-type Turn = { threadId: string; emit: (event: AgentEvent) => void; calls: Map<string, ToolCall>; sessionId?: string; cancelled: boolean };
+type Approval = { request: ApprovalRequest; answer: (response: RequestPermissionResponse) => void };
+type Turn = {
+  threadId: string;
+  emit: (event: AgentEvent) => void;
+  calls: Map<string, ToolCall>;
+  approvals: Approval[]; // open requests; the first one is shown (Thread.approval holds one)
+  sessionId?: string;
+  cancelled: boolean;
+};
+const cancelledOutcome: RequestPermissionResponse = { outcome: { outcome: "cancelled" } };
 type Process = { connection: ClientConnection; child: ChildProcess; exited: Promise<unknown> };
 
 export function createAcpAgent(options: AcpAgentOptions): Agent {
@@ -26,6 +35,21 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   let commands: SlashCommand[] = [];
   let started: Promise<Process> | undefined;
   let disposed = false;
+  let nextRequest = 0;
+
+  /** Sets a tool call's status and shows it. */
+  function setStatus(turn: Turn, toolCallId: string, status: ToolCall["status"]) {
+    const call = turn.calls.get(toolCallId);
+    if (!call) return;
+    const changed = { ...call, status };
+    turn.calls.set(toolCallId, changed);
+    turn.emit({ type: "tool-call", call: changed });
+  }
+
+  /** Answers every open request with "cancelled": on cancel, at the end of a turn, on dispose. */
+  function dropApprovals(turn: Turn) {
+    for (const approval of turn.approvals.splice(0)) approval.answer(cancelledOutcome);
+  }
 
   function start(): Promise<Process> {
     const [cmd, ...args] = options.command;
@@ -50,8 +74,16 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         const event = mapUpdate(params.update, turn.calls);
         if (event) turn.emit(event);
       })
-      // TODO: [phase 2] step 5: show the request in the approval bar and answer with the user's choice.
-      .onRequest("session/request_permission", () => ({ outcome: { outcome: "cancelled" } }))
+      .onRequest("session/request_permission", ({ params }) => {
+        const turn = bySession.get(params.sessionId);
+        if (!turn || turn.cancelled) return cancelledOutcome; // NOTE: likha never answers yes by itself
+        const request = toApprovalRequest(params, `approval-${++nextRequest}`);
+        return new Promise<RequestPermissionResponse>((answer) => {
+          turn.approvals.push({ request, answer });
+          setStatus(turn, request.toolCallId, "pending");
+          if (turn.approvals.length === 1) turn.emit({ type: "approval-request", request });
+        });
+      })
       .connect(ndJsonStream(Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout!) as unknown as ReadableStream<Uint8Array>));
 
     return connection.agent
@@ -92,7 +124,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
 
     async prompt(request, emit) {
       if (turns.has(request.threadId)) return emit({ type: "error", message: "A turn is already running in this thread.", kind: "other" });
-      const turn: Turn = { threadId: request.threadId, emit, calls: new Map(), cancelled: false };
+      const turn: Turn = { threadId: request.threadId, emit, calls: new Map(), approvals: [], cancelled: false };
       turns.set(request.threadId, turn);
       let last: AgentEvent;
       try {
@@ -100,14 +132,25 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       } catch (error) {
         last = errorEvent(error);
       } finally {
+        dropApprovals(turn);
         turns.delete(request.threadId);
         if (turn.sessionId) bySession.delete(turn.sessionId);
       }
       if (!disposed) emit(last);
     },
 
-    respond() {
-      // TODO: [phase 2] step 5
+    respond(threadId, requestId, optionId) {
+      const turn = turns.get(threadId);
+      const approval = turn?.approvals[0];
+      if (!turn || approval?.request.id !== requestId) return;
+      const option = approval.request.options.find((o) => o.id === optionId);
+      if (!option) return;
+      turn.approvals.shift();
+      approval.answer({ outcome: { outcome: "selected", optionId } });
+      setStatus(turn, approval.request.toolCallId, option.kind === "reject" ? "rejected" : "running");
+      // NOTE: a microtask, because the store clears Thread.approval right after respond() returns.
+      const next = turn.approvals[0];
+      if (next) queueMicrotask(() => turn.approvals[0] === next && turn.emit({ type: "approval-request", request: next.request }));
     },
 
     cancel(threadId) {
@@ -115,11 +158,17 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       if (!turn || turn.cancelled) return;
       turn.cancelled = true;
       // Before the prompt is sent, run() stops by itself; after, the adapter ends the turn with "cancelled".
-      if (turn.sessionId) void started?.then(({ connection }) => connection.agent.notify("session/cancel", { sessionId: turn.sessionId! })).catch(() => {});
+      // Then open requests are answered "cancelled", in the order probe run 2 verified (v1/acp-agent.js:7598-7609).
+      if (!turn.sessionId || !started) return dropApprovals(turn);
+      void started
+        .then(({ connection }) => connection.agent.notify("session/cancel", { sessionId: turn.sessionId! }))
+        .catch(() => {})
+        .finally(() => dropApprovals(turn));
     },
 
     async dispose() {
       disposed = true;
+      for (const turn of turns.values()) dropApprovals(turn);
       const running = await started?.catch(() => undefined);
       if (!running) return;
       // TODO: [phase 2] step 6: test that no process of the group is left, and the crash error.

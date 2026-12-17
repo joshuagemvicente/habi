@@ -1,6 +1,6 @@
 // A fake ACP agent on stdio, for tests and for checking scripts/probe-claude.ts without a real `claude`.
 // It answers like claude-agent-acp in shape only: a "pong" reply, and an approval before "touch probe.txt".
-// Test prompts: "updates" (one of each update kind), "stop:<reason>", "fail:<code>", "mode?", "session?", "wait".
+// Test prompts: "updates" (one of each update kind), "stop:<reason>", "fail:<code>", "mode?", "session?", "wait", "two" (two approvals open at once).
 import { agent, ndJsonStream, PROTOCOL_VERSION, RequestError, type SessionUpdate, type StopReason } from "@agentclientprotocol/sdk";
 import { Readable, Writable } from "node:stream";
 
@@ -49,6 +49,25 @@ const app = agent()
       return { stopReason: "end_turn" };
     }
     if (text === "wait") return { stopReason: await cancelled };
+    if (text === "two") {
+      const ask = async (toolCallId: string) => {
+        await update({ sessionUpdate: "tool_call", toolCallId, title: `touch ${toolCallId}`, kind: "execute", status: "pending" });
+        const r = await client.request("session/request_permission", {
+          sessionId,
+          toolCall: { toolCallId, title: `touch ${toolCallId}` },
+          options: [
+            { optionId: "allow-once", name: "Yes", kind: "allow_once" },
+            { optionId: "reject", name: "No", kind: "reject_once" },
+          ],
+        });
+        return `${toolCallId}:${r.outcome.outcome === "selected" ? r.outcome.optionId : "cancelled"}`;
+      };
+      const answers = Promise.all([ask("a"), ask("b")]);
+      const outcome = await Promise.race([answers, cancelled]);
+      if (outcome === "cancelled") return { stopReason: "cancelled" };
+      await say(outcome.join(" "));
+      return { stopReason: "end_turn" };
+    }
     if (!text.includes("touch")) {
       await say("pong");
       return { stopReason: "end_turn" };
