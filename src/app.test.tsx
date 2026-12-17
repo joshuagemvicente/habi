@@ -584,7 +584,7 @@ test("settings: Providers previews the agents; its rows do not change or save an
   await renderOnce();
   const frame = captureCharFrame();
   expect(frame).toContain("Settings / Providers");
-  for (const text of ["Claude Code", "Codex", "OpenCode", "● active", "Phase 2", "Phase 4", "Default agent", "‹ Mock ›"])
+  for (const text of ["Claude Code", "Codex", "OpenCode", "● active", "Phase 4", "Default agent", "‹ Claude Code ›"])
     expect(frame).toContain(text);
 
   mockInput.pressEnter(); // into the rows
@@ -596,7 +596,7 @@ test("settings: Providers previews the agents; its rows do not change or save an
   await renderOnce();
   const after = captureCharFrame();
   expect(after).toContain("● active");
-  expect(after).toContain("‹ Mock ›");
+  expect(after).toContain("‹ Claude Code ›");
   expect(await Bun.file(path).exists()).toBe(false); // nothing was saved
   renderer.destroy();
 });
@@ -714,4 +714,48 @@ test("Ctrl+C during a running turn stops every agent before the screen closes", 
   stop();
   await Bun.sleep(20);
   expect(renderer.isDestroyed).toBe(true);
+});
+
+test("new thread: the first agent is the default; Tab to Agent and → picks another", async () => {
+  const agents = [createMockAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createMockAgent({ tickMs: 1 })];
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
+  await renderOnce();
+  const start = async (pick: boolean) => {
+    mockInput.pressTab(); // focus leaves the prompt
+    mockInput.pressKey("n", { ctrl: true });
+    await renderOnce();
+    expect(captureCharFrame()).toContain("● Claude Code");
+    expect(captureCharFrame()).toContain("○ Mock");
+    if (pick) {
+      mockInput.pressTab(); // path → projects
+      mockInput.pressTab(); // projects → agent
+      await renderOnce();
+      mockInput.pressArrow("right");
+      await renderOnce();
+      expect(captureCharFrame()).toContain("● Mock");
+      expect(captureCharFrame()).toContain("←→ agent");
+      mockInput.pressTab(); // agent → path
+    }
+    mockInput.pressTab(); // path → projects
+    await renderOnce();
+    mockInput.pressEnter();
+    await renderOnce();
+  };
+
+  await start(false);
+  expect(captureCharFrame()).toContain(`New thread · claude · ${basename(process.cwd())}`);
+  await start(true);
+  expect(captureCharFrame()).toContain(`New thread · mock · ${basename(process.cwd())}`);
+  renderer.destroy();
+});
+
+test("new thread: with one agent there is no Agent row", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  await renderOnce();
+  mockInput.pressTab();
+  mockInput.pressKey("n", { ctrl: true });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Choose the folder");
+  expect(captureCharFrame()).not.toContain("● Mock");
+  renderer.destroy();
 });

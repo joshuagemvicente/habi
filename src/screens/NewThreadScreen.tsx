@@ -6,20 +6,27 @@ import { Pane } from "../components/Pane";
 import { useTheme } from "../hooks/useTheme";
 import { listFolders, resolveFolder } from "../state/projects";
 import type { Project } from "../state/types";
+import type { AgentId } from "../agents/types";
 
 // Picks the folder a new thread works in: any folder reached by path from ~/, or a known project
-// (spec section 4).
-// TODO: [phase 2] an agent list next to the projects (spec decision 14).
+// (spec section 4), and the agent it runs (the first one unless the user picks another; decision 14).
 
 const ROWS = 10; // folder rows shown at once; the list scrolls with the highlight
 
 export function NewThreadScreen(props: {
   projects: Project[];
-  onPick: (projectId: string) => void;
-  onOpenFolder: (path: string) => void;
+  agents: { id: AgentId; label: string }[];
+  onPick: (projectId: string, agentId: AgentId) => void;
+  onOpenFolder: (path: string, agentId: AgentId) => void;
 }) {
   const theme = useTheme();
-  const [field, setField] = useState<"path" | "list">("path");
+  const [field, setField] = useState<"path" | "list" | "agent">("path");
+  const [agentIndex, setAgentIndex] = useState(0);
+  const agentId = props.agents[agentIndex]?.id ?? "mock";
+  // Tab goes through the fields that are shown.
+  const fields = (["path", "list", "agent"] as const).filter(
+    (f) => f === "path" || (f === "list" ? props.projects.length > 0 : props.agents.length > 1),
+  );
   const [text, setText] = useState("~/");
   const [highlight, setHighlight] = useState(-1); // -1 = none: Enter opens the typed path itself
   const [error, setError] = useState<string | null>(null);
@@ -36,13 +43,18 @@ export function NewThreadScreen(props: {
   const open = (value: string) => {
     const result = resolveFolder(value);
     if ("error" in result) return setError(result.error);
-    props.onOpenFolder(result.path);
+    props.onOpenFolder(result.path, agentId);
   };
 
   useKeyboard((key) => {
     if (key.name === "tab") {
       key.preventDefault();
-      return setField((f) => (f === "list" ? "path" : "list"));
+      return setField((f) => fields[(fields.indexOf(f) + 1) % fields.length]!);
+    }
+    if (field === "agent" && (key.name === "left" || key.name === "right")) {
+      key.preventDefault();
+      const step = key.name === "right" ? 1 : props.agents.length - 1;
+      return setAgentIndex((i) => (i + step) % props.agents.length);
     }
     if (field !== "path") return;
     if (key.name === "down") {
@@ -63,6 +75,19 @@ export function NewThreadScreen(props: {
   return (
     <Pane title="New thread" flexGrow={1} focused>
       <text attributes={TextAttributes.DIM}>Choose the folder this thread works in.</text>
+      {props.agents.length > 1 && (
+        <box flexDirection="row" flexShrink={0} gap={2}>
+          <text fg={field === "agent" ? theme.text.accent : theme.text.muted}>Agent</text>
+          {props.agents.map((a, i) => (
+            <Clickable key={a.id} onClick={() => (setField("agent"), setAgentIndex(i))}>
+              <text attributes={i === agentIndex ? TextAttributes.BOLD : TextAttributes.DIM}>
+                {i === agentIndex ? "● " : "○ "}
+                {a.label}
+              </text>
+            </Clickable>
+          ))}
+        </box>
+      )}
       <text fg={field === "path" ? theme.text.accent : theme.text.muted}>Open folder</text>
       <box
         border
@@ -110,14 +135,14 @@ export function NewThreadScreen(props: {
             focused={field === "list"}
             onSelect={(index) => {
               const project = props.projects[index];
-              if (project) props.onPick(project.id);
+              if (project) props.onPick(project.id, agentId);
             }}
             onMouseDown={() => setField("list")}
           />
         </>
       )}
       {error && <text fg={theme.status.error}>Error: {error}</text>}
-      <text attributes={TextAttributes.DIM}>↑↓ folder · → go in · Enter open · Tab projects · Esc back</text>
+      <text attributes={TextAttributes.DIM}>{field === "agent" ? "←→ agent · Tab next · Esc back" : "↑↓ folder · → go in · Enter open · Tab next · Esc back"}</text>
     </Pane>
   );
 }

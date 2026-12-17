@@ -6,7 +6,7 @@ import {
 import { useRef } from "react";
 import { basename } from "node:path";
 import { createMockAgent } from "./agents/mock";
-import type { Agent } from "./agents/types";
+import type { Agent, AgentId } from "./agents/types";
 import { MainScreen } from "./screens/MainScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
 import { GroupNameScreen } from "./screens/GroupNameScreen";
@@ -44,14 +44,14 @@ export function App(props: { agents?: Agent[]; initialState?: AppState; settings
       settingsPath={props.settingsPath ?? null}
     >
       <ThemeProvider>
-        <Screens />
+        <Screens agents={agents} />
       </ThemeProvider>
     </AppProvider>
   );
 }
 
 // Screens owns the global keys and picks the screen. Screens and components only display.
-function Screens() {
+function Screens(props: { agents: Agent[] }) {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
   const state = useAppState();
@@ -62,15 +62,15 @@ function Screens() {
   const thread = threads[active];
 
   const newThread = () => dispatch({ type: "route", route: { name: "new-thread" } });
-  const createThread = (projectId: string) =>
-    dispatch({ type: "thread-create", id: crypto.randomUUID(), projectId, agentId: "mock" });
+  const createThread = (projectId: string, agentId: AgentId) =>
+    dispatch({ type: "thread-create", id: crypto.randomUUID(), projectId, agentId });
   // A folder already known reuses its project; a new one becomes a project named after its last path part.
-  const openFolder = (path: string) => {
+  const openFolder = (path: string, agentId: AgentId) => {
     const known = projects.find((p) => p.path === path);
-    if (known) return createThread(known.id);
+    if (known) return createThread(known.id, agentId);
     const project = { id: crypto.randomUUID(), name: basename(path), path };
     dispatch({ type: "project-add", project });
-    createThread(project.id);
+    createThread(project.id, agentId);
   };
   const cyclePermission = () => thread && dispatch({ type: "permission-cycle", threadId: thread.id });
 
@@ -110,6 +110,7 @@ function Screens() {
     return (
       <NewThreadScreen
         projects={projects}
+        agents={props.agents}
         onPick={createThread}
         onOpenFolder={openFolder}
       />

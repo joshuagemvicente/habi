@@ -25,7 +25,7 @@ One commit each. Each step is tested without a real `claude` (a fake ACP agent),
 | 4 | `createAcpAgent`: sessions and streaming | fake-agent tests for each update kind, stop reason and error | ✓ (`acp-agent.test.ts`) |
 | 5 | Approvals and Esc cancel | tests: allow, reject, two queued requests, cancel before and during a prompt | ✓ (`acp-agent.test.ts`) |
 | 6 | Process start and stop | after `dispose()` no process of the group is left; a crash gives one `error` | ✓ (`acp-agent.test.ts`) |
-| 7 | Agent choice on the new-thread screen (Claude Code first) | the app tests pass with an explicit choice | To do |
+| 7 | Agent choice on the new-thread screen (Claude Code first) | the app tests pass with an explicit choice | ✓ (`app.test.tsx`) |
 | 8 | A `mode` event (the agent changed its mode) | the status bar shows the mode the agent is really in | To do |
 | 9 | Live check by the user | a streamed answer, an approved and a rejected edit, Esc, quit, `pgrep` | To do |
 

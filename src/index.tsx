@@ -1,5 +1,7 @@
 import { ConsolePosition, createCliRenderer } from "@opentui/core";
 import { createRoot } from "@opentui/react";
+import { createClaudeAgent } from "./agents/claude";
+import { createMockAgent } from "./agents/mock";
 import { App } from "./app";
 import { loadSettings, settingsPath } from "./state/settings";
 
@@ -11,4 +13,5 @@ const renderer = await createCliRenderer({
   consoleOptions: { position: ConsolePosition.BOTTOM, sizePercent: 30 },
 });
 const settings = await loadSettings(settingsPath);
-createRoot(renderer).render(<App settings={settings} settingsPath={settingsPath} />);
+const agents = [createClaudeAgent(), createMockAgent()]; // Claude Code first: new threads use it unless the user picks another
+createRoot(renderer).render(<App agents={agents} settings={settings} settingsPath={settingsPath} />);

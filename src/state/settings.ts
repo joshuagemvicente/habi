@@ -52,7 +52,7 @@ export const settingDefs: SettingDef[] = [
     title: "Turn end alerts",
     description: "Alert when a thread you are not looking at finishes or fails.",
   },
-  // Preview only (Phase 2 and 4): the planned agents and the default-agent choice, read-only.
+  // Read-only: the agents (Mock and Claude Code work, the others come in Phase 4) and the default agent.
   ...agentCatalog.map((a): SettingDef => ({
     section: "Providers",
     group: "Agents",
@@ -60,7 +60,7 @@ export const settingDefs: SettingDef[] = [
     kind: "info",
     title: a.label,
     description: a.how,
-    value: a.phase === 1 ? "● active" : `Phase ${a.phase}`,
+    value: a.phase <= 2 ? "● active" : `Phase ${a.phase}`, // NOTE: 2 = the phase likha is in
   })),
   {
     section: "Providers",
@@ -68,8 +68,8 @@ export const settingDefs: SettingDef[] = [
     key: "provider-default",
     kind: "info",
     title: "Default agent",
-    description: `The agent a new thread starts with: ${agentCatalog.map((a) => a.label).join(", ")}. Preview: only Mock works now.`,
-    value: "‹ Mock ›",
+    description: "The agent a new thread starts with. Pick another one on the new-thread screen.",
+    value: "‹ Claude Code ›",
   },
   {
     section: "Threads",

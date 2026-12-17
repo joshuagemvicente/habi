@@ -216,8 +216,9 @@ export type Route =
   and goes to `main` with the composer focused. The path field accepts `~`, relative
   paths (from the folder likha started in) and absolute ones; a new folder becomes a project named
   after its last path part, an already known folder reuses its project. A path that is not a folder
-  shows `Error: not a folder: <path>` and stays on the screen. There is no agent list: the thread
-  gets the mock agent until Phase 2 adds Claude Code (decision 14). The title is "New thread" until the first
+  shows `Error: not a folder: <path>` and stays on the screen. With more than one agent, an Agent
+  row comes after the projects in the Tab order, and ←→ picks the agent; the first one (Claude Code) is the
+  default (decision 14, Phase 2 step 7). The title is "New thread" until the first
   prompt, then the first 40 characters of that prompt.
 - `diff`: a `tab-select` with Unified and Split above the diff. Opens for the latest tool call
   that has a diff in the active thread.

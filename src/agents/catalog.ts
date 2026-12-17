@@ -1,5 +1,5 @@
 // The agents likha plans to run, and how each one connects (docs/PLAN.md). Shown in Settings ›
-// Providers as a preview; Phase 2 and 4 turn entries into real agents (agents/acp.ts, registry).
+// Providers; Phase 2 made Claude Code real (agents/claude.ts), Phase 4 adds the others.
 import type { AgentId } from "./types";
 
 export type CatalogEntry = {
@@ -10,11 +10,11 @@ export type CatalogEntry = {
 };
 
 export const agentCatalog: CatalogEntry[] = [
-  { id: "mock", label: "Mock", how: "The scripted agent of Phase 1. Every new thread uses it now.", phase: 1 },
+  { id: "mock", label: "Mock", how: "The scripted agent of Phase 1, for trying the UI at no cost. Pick it on the new-thread screen.", phase: 1 },
   {
     id: "claude",
     label: "Claude Code",
-    how: "Through ACP with @agentclientprotocol/claude-agent-acp, on your signed-in claude CLI.",
+    how: "Through ACP with @agentclientprotocol/claude-agent-acp, on your signed-in claude CLI. New threads use it first.",
     phase: 2,
   },
   { id: "codex", label: "Codex", how: "Through ACP with @agentclientprotocol/codex-acp, which runs codex app-server.", phase: 4 },
