@@ -56,6 +56,12 @@ test("the mode is set before the prompt and follows plan and permission", async 
   expect(said(await turn(agent, "mode?", { permission: "auto-edits" }))).toBe("acceptEdits");
 });
 
+test("the agent leaves plan mode: a mode event, and the next plan prompt sets plan again", async () => {
+  const agent = make();
+  expect(await turn(agent, "leave:acceptEdits", { plan: true })).toEqual([{ type: "mode", permission: "auto-edits", plan: false }, { type: "done", reason: "end" }]);
+  expect(said(await turn(agent, "mode?", { plan: true }))).toBe("plan");
+});
+
 test("an unavailable mode fails the turn with the agent's -32602 message", async () => {
   const events = await turn(make(), "ping", { permission: "full" }); // the fake has no bypassPermissions
   expect(events).toEqual([{ type: "error", kind: "other", message: "Invalid params: no mode bypassPermissions" }]);

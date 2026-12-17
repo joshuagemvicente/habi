@@ -135,6 +135,8 @@ export function mapUpdate(
                 : "pending",
         })),
       };
+    case "current_mode_update":
+      return modeEvent(update.currentModeId);
     default:
       return undefined;
   }
@@ -185,6 +187,13 @@ const modes: Record<PermissionMode, string> = {
 /** The adapter's session mode for a likha permission mode; plan mode wins over the permission mode. */
 export function sessionMode(permission: PermissionMode, plan: boolean): string {
   return plan ? "plan" : modes[permission];
+}
+
+/** The reverse of sessionMode, for a mode the agent changed by itself (current_mode_update). An unknown mode gives no event. */
+export function modeEvent(modeId: string): AgentEvent | undefined {
+  if (modeId === "plan") return { type: "mode", plan: true };
+  const permission = (Object.keys(modes) as PermissionMode[]).find((p) => modes[p] === modeId);
+  return permission && { type: "mode", permission, plan: false };
 }
 
 /** Maps a rejected ACP request (a RequestError or any thrown value) to the turn's error event. */

@@ -148,6 +148,8 @@ function applyEvent(t: Thread, event: AgentEvent, at: number): Thread {
       if (i > turnStart) return { ...t, messages: t.messages.with(i, { role: "plan", entries: event.entries }) };
       return add(t, at, { role: "plan", entries: event.entries });
     }
+    case "mode":
+      return { ...t, permission: event.permission ?? t.permission, plan: event.plan };
     case "approval-request":
       return { ...t, messages: endStreaming(t.messages, at), approval: event.request, status: "waiting" };
     case "done":

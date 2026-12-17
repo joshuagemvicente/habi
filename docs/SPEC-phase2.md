@@ -26,7 +26,7 @@ One commit each. Each step is tested without a real `claude` (a fake ACP agent),
 | 5 | Approvals and Esc cancel | tests: allow, reject, two queued requests, cancel before and during a prompt | ✓ (`acp-agent.test.ts`) |
 | 6 | Process start and stop | after `dispose()` no process of the group is left; a crash gives one `error` | ✓ (`acp-agent.test.ts`) |
 | 7 | Agent choice on the new-thread screen (Claude Code first) | the app tests pass with an explicit choice | ✓ (`app.test.tsx`) |
-| 8 | A `mode` event (the agent changed its mode) | the status bar shows the mode the agent is really in | To do |
+| 8 | A `mode` event (the agent changed its mode) | the status bar shows the mode the agent is really in | ✓ (`acp-agent.test.ts`, `reducer.test.ts`) |
 | 9 | Live check by the user | a streamed answer, an approved and a rejected edit, Esc, quit, `pgrep` | To do |
 
 ## 2. The SDK client API (verified in the 2.15.0 `.d.ts` files)
@@ -128,7 +128,7 @@ Send back the printed summary of each run (and the log file if something failed)
 | `tool_call_update` | merged into the kept call (updates carry only changed fields), then `tool-call` | `renderer.js:160-171` |
 | `plan` | `plan`; entry `content` → `text` | `plans.js:26-28` |
 | `available_commands_update` | kept; `agent.commands` returns it (`input.hint` → `hint`) | `slash-commands.js:36-56` |
-| `current_mode_update` | `mode` (step 8) | `session-mode.js:267-272` |
+| `current_mode_update` | `mode`: the reverse of the mode table; `plan` sets plan and keeps the permission; an unknown mode is ignored | `session-mode.js:267-272` |
 | `usage_update`, `session_info_update`, `config_option_update`, `user_message_chunk`, others | ignored | |
 | stop reason `end_turn` | `done` / `end` | `result-end.js:57-82` |
 | stop reason `cancelled` | `done` / `cancelled` | `v1/acp-agent.js:1487` |
@@ -178,6 +178,13 @@ once (parallel tools): likha shows them one at a time, because `Thread.approval`
 
 likha sets the mode before a prompt when it differs from the session's mode, because a new session can
 start in `auto`. likha never answers an approval by itself.
+
+When the agent changes its own mode (for example, it leaves plan mode after an `exit-plan-*` answer), the
+`mode` event sets the thread's permission and plan, so the status bar shows the real mode. likha also keeps
+the session's mode, so the next prompt sets the mode again when the thread's mode differs.
+
+- WARN: unverified with the real adapter: which mode follows each `exit-plan-*` option. likha takes the mode
+  from `current_mode_update` and does not depend on the option.
 
 Verified by the probe (run 2): `set_mode` before the first prompt takes effect, and no mode update
 follows. likha shows the options that the agent sends, so a list of two or three both work.

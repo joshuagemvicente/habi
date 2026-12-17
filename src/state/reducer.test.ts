@@ -139,6 +139,13 @@ describe("agent-events", () => {
     expect(t1(s).messages.filter((m) => m.role === "plan")).toHaveLength(2);
   });
 
+  test("a mode event sets the thread's permission and plan; plan alone keeps the permission", () => {
+    let s = events(running(), [{ type: "mode", permission: "auto-edits", plan: false }]);
+    expect(t1(s)).toMatchObject({ permission: "auto-edits", plan: false });
+    s = events(s, [{ type: "mode", plan: true }]);
+    expect(t1(s)).toMatchObject({ permission: "auto-edits", plan: true });
+  });
+
   test("approval-request sets waiting; approval-resolved goes back to running", () => {
     const request = { id: "a1", toolCallId: "c1", title: "Edit", options: [] };
     const s = events(running(), [{ type: "approval-request", request }]);

@@ -85,6 +85,10 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     const connection = client()
       .onNotification("session/update", ({ params }) => {
         if (params.update.sessionUpdate === "available_commands_update") commands = toCommands(params.update.availableCommands);
+        if (params.update.sessionUpdate === "current_mode_update") {
+          // Keep the session's mode true, so the next prompt sets the mode again when the thread's mode differs.
+          for (const s of sessions.values()) if (s.sessionId === params.sessionId) s.mode = params.update.currentModeId;
+        }
         const turn = bySession.get(params.sessionId);
         if (!turn) return; // NOTE: updates for a thread with no live turn are dropped
         const event = mapUpdate(params.update, turn.calls);

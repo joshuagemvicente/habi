@@ -62,7 +62,6 @@ describe("session/update", () => {
   test("updates likha does not show give no event", () => {
     const ignored: SessionUpdate[] = [
       { sessionUpdate: "available_commands_update", availableCommands: [] },
-      { sessionUpdate: "current_mode_update", currentModeId: "default" },
       { sessionUpdate: "usage_update", used: 1, size: 2 },
       { sessionUpdate: "session_info_update", title: "Ping pong" },
       { sessionUpdate: "user_message_chunk", content: { type: "text", text: "hi" } },
@@ -142,6 +141,13 @@ describe("permission mode → session mode", () => {
     expect(sessionMode("auto", false)).toBe("auto");
     expect(sessionMode("full", false)).toBe("bypassPermissions");
     expect(sessionMode("full", true)).toBe("plan");
+  });
+
+  test("current_mode_update gives a mode event; plan keeps the permission; an unknown mode gives none", () => {
+    expect(map({ sessionUpdate: "current_mode_update", currentModeId: "acceptEdits" })).toEqual({ type: "mode", permission: "auto-edits", plan: false });
+    expect(map({ sessionUpdate: "current_mode_update", currentModeId: "default" })).toEqual({ type: "mode", permission: "supervised", plan: false });
+    expect(map({ sessionUpdate: "current_mode_update", currentModeId: "plan" })).toEqual({ type: "mode", plan: true });
+    expect(map({ sessionUpdate: "current_mode_update", currentModeId: "dontAsk" })).toBeUndefined();
   });
 });
 

@@ -53,6 +53,7 @@ export type AgentEvent =
   | { type: "tool-call"; call: ToolCall } // sent again with the same call.id when its status changes
   | { type: "plan"; entries: PlanEntry[] } // the whole plan, sent again when a step changes
   | { type: "approval-request"; request: ApprovalRequest }
+  | { type: "mode"; permission?: PermissionMode; plan: boolean } // the agent changed its own mode; no permission means keep the thread's
   // NOTE: on "done" and "error" the UI marks tool calls still pending or running as failed, so no spinner outlives the turn.
   | { type: "done"; reason: "end" | "cancelled" }
   | { type: "error"; message: string; kind: "usage-limit" | "auth" | "other" }; // ends the turn; no "done" follows

@@ -1,6 +1,6 @@
 // A fake ACP agent on stdio, for tests and for checking scripts/probe-claude.ts without a real `claude`.
 // It answers like claude-agent-acp in shape only: a "pong" reply, and an approval before "touch probe.txt".
-// Test prompts: "updates" (one of each update kind), "stop:<reason>", "fail:<code>", "mode?", "session?", "wait", "two" (two approvals open at once),
+// Test prompts: "updates" (one of each update kind), "stop:<reason>", "fail:<code>", "mode?", "session?", "leave:<mode>" (change its own mode), "wait", "two" (two approvals open at once),
 // "crash" (exit 3 with a stderr line), "child" (start a `sleep` in the process group, say "<own pid> <sleep pid>").
 // FAKE_STUBBORN=1: ignore stdin EOF and SIGTERM, so only SIGKILL stops it.
 import { agent, ndJsonStream, PROTOCOL_VERSION, RequestError, type SessionUpdate, type StopReason } from "@agentclientprotocol/sdk";
@@ -49,6 +49,11 @@ const app = agent()
     }
     if (text === "mode?" || text === "session?") {
       await say(text === "mode?" ? sessionModes.get(sessionId)! : sessionId);
+      return { stopReason: "end_turn" };
+    }
+    if (text.startsWith("leave:")) {
+      sessionModes.set(sessionId, text.slice(6));
+      await update({ sessionUpdate: "current_mode_update", currentModeId: text.slice(6) });
       return { stopReason: "end_turn" };
     }
     if (text === "wait") return { stopReason: await cancelled };
