@@ -1,0 +1,83 @@
+# likha V1 spec: a polished likha that people can use every day
+
+Written 2026-12-18. Decisions by the user, 2026-12-18:
+
+- Remove the demo (seed) data. Mock stays as the second agent, to compare expectation and reality.
+- Save projects, groups, threads and messages in SQLite (`bun:sqlite`) in `~/.likha/`.
+- Settings move to `~/.likha/settings.json`. likha moves the old `~/.config/likha/settings.json` once.
+- Rename and delete threads (not projects).
+- Polish: a welcome screen in a new thread, the thread filter, mouse-wheel scroll, F1 help and a real
+  Default agent setting.
+
+Not in V1: git worktrees for each thread, project rename and delete, more agents (PLAN.md Phase 4).
+
+## 1. Steps
+
+One commit each. Each step is tested without a real `claude`, except 10.
+
+| # | Step | Done when | Status |
+|---|---|---|---|
+| 1 | This spec | — | ✓ |
+| 2 | Remove the seed data and its HACK; a first start is empty | the sample data is a test fixture only; a test for the empty start | To do |
+| 3 | Save and load in `~/.likha/likha.db`; settings move to `~/.likha` | restart in a test: everything comes back; open turns load as ended | To do |
+| 4 | Resume the agent's session after a restart (`session/resume`) | fake-agent test; then a probe run by the user | To do |
+| 5 | Welcome screen in a new, empty thread | app test | To do |
+| 6 | Rename and delete threads; delete asks first | reducer and app tests; the database row goes | To do |
+| 7 | Thread filter: a basic search on the title (E-05) | app test | To do |
+| 8 | Mouse-wheel scroll in the transcript and the sidebar | app test with `mockMouse` | To do |
+| 9 | F1 help screen; a saved Default agent setting | app tests | To do |
+| 10 | Live check by the user | restart likha: threads come back and Claude remembers them | To do |
+
+## 2. How T3 Code saves threads (checked 2026-12-18, DeepWiki on `pingdotgg/t3code`)
+
+- One SQLite database in its home folder, WAL journal, `synchronous=NORMAL`, foreign keys on.
+- Event-sourced, with projection tables written in the same transaction. likha does not need events:
+  it saves the state that the reducer already has.
+- A thread keeps: id, project, title, agent and model, runtime and interaction mode, branch and
+  worktree, and the agent's own thread or session reference.
+- After a restart, Claude continues with the SDK's `resume` option and the saved session id; Codex uses
+  `thread/resume`. The transcript that T3 Code shows comes from its own database, not from the agent.
+
+likha does the same: its own database shows the transcript, and the agent's session id resumes the
+agent's memory (step 4).
+
+## 3. Files
+
+| Path | What |
+|---|---|
+| `~/.likha/likha.db` | projects, groups, threads, messages |
+| `~/.likha/settings.json` | the settings (the same JSON as before) |
+
+`LIKHA_HOME` replaces `~/.likha`, for tests and for a second, separate likha.
+
+## 4. Tables (step 3)
+
+`PRAGMA user_version` is the schema version (1). A higher version than likha knows stops the start
+with an error, so an old likha never damages a newer database.
+
+| Table | Columns |
+|---|---|
+| `projects` | `id` PK, `name`, `path` UNIQUE |
+| `groups` | `id` PK, `name`, `collapsed`, `position` |
+| `threads` | `id` PK, `project_id` → projects, `group_id` → groups (ON DELETE SET NULL), `title`, `agent_id`, `permission`, `plan`, `session_id` (the agent's, step 4), `updated_at` |
+| `messages` | `thread_id` → threads (ON DELETE CASCADE), `seq`, `json`; PK (`thread_id`, `seq`) |
+| `meta` | `key` PK, `value`: `active_thread_id`, `ungrouped_collapsed` |
+
+A message is saved as JSON, because `Message` is a union of eight shapes. Image bytes are saved as
+base64.
+
+## 5. When likha saves
+
+- A thread is saved when it changes and it is not running. A running turn is saved when it ends, so a
+  streamed reply is not written for each piece of text.
+- A thread's messages are written again in one transaction (delete, then insert).
+  `shortcut: rewrites all messages of the thread, change to append-only if long threads get slow.`
+- Projects, groups and the meta rows are saved when they change.
+- On quit, likha saves every thread, also the running ones.
+
+## 6. Loading
+
+- A thread that was running or waiting loads as ended: open tool calls become failed, streaming
+  messages end, the approval goes, and a `turn-end` footer with reason `cancelled` is added.
+- The folder likha starts in becomes a project if it is not one already (Phase 1, decision 2).
+- No threads: the main screen shows the empty state, and Ctrl+N opens the new-thread screen.
