@@ -244,7 +244,7 @@ test("sidebar and status bar show thread status; the approval bar answers a wait
   expect(frame).toContain("◆ Approval needed");
   expect(frame).toContain("waiting for approval · 4 calls");
 
-  mockInput.pressEnter(); // Allow once
+  mockInput.pressEnter(); // "Yes" (allow once)
   await renderOnce();
   frame = captureCharFrame();
   expect(frame).not.toContain("Approval needed");
@@ -294,7 +294,10 @@ test("approval options take a click; a new thread shows its folder, agent and wh
   };
   await mockMouse.click(...at("add dark mode"));
   await renderOnce();
-  await mockMouse.click(...at("Reject"));
+  // "No" is also part of other words, so find the approval row whose only text is "No".
+  const lines = captureCharFrame().split("\n");
+  const row = lines.findIndex((line) => /│ {1,3}No +│/.test(line));
+  await mockMouse.click(lines[row]!.lastIndexOf("No"), row);
   await renderOnce();
   expect(captureCharFrame()).toContain("rejected");
   expect(captureCharFrame()).not.toContain("Approval needed");
@@ -369,7 +372,7 @@ test("the status bar shows the thread's permission mode; Ctrl+P and a click cycl
   renderer.destroy();
 });
 
-test("live mock: an edit prompt asks for approval; Allow once finishes the turn", async () => {
+test("live mock: an edit prompt asks for approval; Yes finishes the turn", async () => {
   const agents = [createMockAgent({ tickMs: 1 })];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
   await renderOnce();
@@ -381,7 +384,7 @@ test("live mock: an edit prompt asks for approval; Allow once finishes the turn"
   await renderOnce();
   expect(captureCharFrame()).toContain("Approval needed");
 
-  mockInput.pressEnter(); // Allow once
+  mockInput.pressEnter(); // "Yes" (allow once)
   await Bun.sleep(150);
   await renderOnce();
   const frame = captureCharFrame();

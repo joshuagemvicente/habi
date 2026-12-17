@@ -1,5 +1,5 @@
 // A scripted fake agent for Phase 1. The prompt text picks the script, so manual runs and tests repeat (spec section 8).
-import type { Agent, AgentEvent, AgentId, ApprovalRequest, PermissionMode, PromptRequest, ToolCall } from "./types";
+import type { Agent, AgentEvent, AgentId, ApprovalOption, ApprovalRequest, PermissionMode, PromptRequest, ToolCall } from "./types";
 
 /** An approval pause: the turn waits for respond(), then runs `allow` or `reject`. */
 type Ask = { type: "ask"; request: ApprovalRequest; allow: Step[]; reject: Step[] };
@@ -18,6 +18,14 @@ const permissions: PermissionMode[] = ["supervised", "auto-edits", "auto", "full
 const words = (text: string): AgentEvent[] => (text.match(/\s*\S+/g) ?? []).map((delta) => ({ type: "text", delta }));
 const thought = (text: string): AgentEvent => ({ type: "thought", delta: text });
 const tool = (call: ToolCall): AgentEvent => ({ type: "tool-call", call });
+
+/** The options claude-agent-acp 0.118.1 sends (permissions/options/shared.js): "Yes", a "don't ask
+ * again" option when Claude Code suggests one, and "No". The ids are the adapter's optionIds. */
+const claudeOptions = (always: string): ApprovalOption[] => [
+  { id: "allow-once", label: "Yes", kind: "allow" },
+  { id: "allow-with-updates", label: always, kind: "allow" },
+  { id: "reject", label: "No", kind: "reject" },
+];
 
 const reply = `## Dark mode
 
@@ -53,8 +61,17 @@ function script(request: PromptRequest, id: (name: string) => string): Step[] {
   }
 
   if (text.includes("run")) {
-    const call: ToolCall = { id: id("run"), title: "bun test", kind: "execute", status: "running" };
-    return [tool(call), tool({ ...call, status: "done", summary: "exit 0 · 0:02", output }), ...words("All 15 tests pass.")];
+    const call: ToolCall = { id: id("run"), title: "bun test", kind: "execute", status: "pending" };
+    const ran: Step[] = [tool({ ...call, status: "running" }), tool({ ...call, status: "done", summary: "exit 0 · 0:02", output }), ...words("All 15 tests pass.")];
+    // Claude Code asks before a command in default and acceptEdits mode: accepting edits is not running commands.
+    if (request.permission === "auto" || request.permission === "full") return ran;
+    const ask: Ask = {
+      type: "ask",
+      request: { id: id("approval"), toolCallId: call.id, title: "Run bun test", options: claudeOptions("Yes, and don't ask again for bun test commands") },
+      allow: ran,
+      reject: [tool({ ...call, status: "rejected" }), ...words("OK, I did not run it.")],
+    };
+    return [tool(call), ask];
   }
 
   if (text.includes("edit")) {
@@ -65,6 +82,9 @@ function script(request: PromptRequest, id: (name: string) => string): Step[] {
           { text: "Add a theme setting", status: "pending" },
           { text: "Add the toggle to src/settings.tsx", status: "pending" },
         ] },
+        // TODO: [phase 2] Claude Code ends plan mode with an approval ("Yes, and use auto mode", "Yes, manually
+        // approve edits", "No, keep planning"; claude-agent-acp permissions/options/tools.js) that changes the
+        // session mode. likha has no "mode changed" event yet, so the mock tells the user to press Ctrl+O.
         ...words("This is the plan. Switch off plan mode to apply it."),
       ];
     const search: ToolCall = { id: id("search"), title: "theme", kind: "search", status: "done", summary: "6 matches" };
@@ -80,11 +100,7 @@ function script(request: PromptRequest, id: (name: string) => string): Step[] {
         id: id("approval"),
         toolCallId: edit.id,
         title: "Edit src/settings.tsx",
-        options: [
-          { id: "allow-once", label: "Allow once", kind: "allow" },
-          { id: "allow-always", label: "Always allow", kind: "allow" },
-          { id: "reject", label: "Reject", kind: "reject" },
-        ],
+        options: claudeOptions("Yes, allow all edits during this session"),
       },
       allow: applied,
       reject: [tool({ ...edit, status: "rejected" }), ...words("OK, I left the file as it was.")],

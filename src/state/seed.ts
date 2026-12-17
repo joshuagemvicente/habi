@@ -87,9 +87,9 @@ const approval: ApprovalRequest = {
   toolCallId: "e1",
   title: "edit src/settings/page.tsx",
   options: [
-    { id: "allow-once", label: "Allow once", kind: "allow" },
-    { id: "allow-always", label: "Always allow", kind: "allow" },
-    { id: "reject", label: "Reject", kind: "reject" },
+    { id: "allow-once", label: "Yes", kind: "allow" },
+    { id: "allow-with-updates", label: "Yes, allow all edits during this session", kind: "allow" },
+    { id: "reject", label: "No", kind: "reject" },
   ],
 };
 

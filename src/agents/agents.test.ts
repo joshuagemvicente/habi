@@ -68,7 +68,12 @@ describe("mock agent", () => {
   test("edit asks for approval; allow applies the edit", async () => {
     const events = await run("edit the settings", {}, "allow-once");
     const approval = events.find((e) => e.type === "approval-request") as { request: ApprovalRequest };
-    expect(approval.request.options.map((o) => o.label)).toEqual(["Allow once", "Always allow", "Reject"]);
+    // F-32: the ids and labels of claude-agent-acp 0.118.1 for a file edit.
+    expect(approval.request.options.map((o) => [o.id, o.label])).toEqual([
+      ["allow-once", "Yes"],
+      ["allow-with-updates", "Yes, allow all edits during this session"],
+      ["reject", "No"],
+    ]);
     expect(calls(events).filter((c) => c.kind === "edit").map((c) => c.status)).toEqual(["pending", "done"]);
     expect(events.at(-1)).toEqual({ type: "done", reason: "end" });
   });
@@ -91,10 +96,20 @@ describe("mock agent", () => {
     expect(calls(events).some((c) => c.kind === "edit")).toBe(false);
   });
 
-  test("run shows an execute call with 15 output lines", async () => {
-    const call = calls(await run("run the tests")).at(-1)!;
+  test("run asks before the command, then shows an execute call with 15 output lines", async () => {
+    const events = await run("run the tests", {}, "allow-once");
+    const approval = events.find((e) => e.type === "approval-request") as { request: ApprovalRequest };
+    expect(approval.request.options.map((o) => o.label)).toEqual(["Yes", "Yes, and don't ask again for bun test commands", "No"]);
+    const call = calls(events).at(-1)!;
     expect(call).toMatchObject({ kind: "execute", status: "done", summary: "exit 0 · 0:02" });
     expect(call.output?.split("\n")).toHaveLength(15);
+  });
+
+  test("auto-edits still asks before a command; auto and full do not", async () => {
+    const asks = async (permission: PermissionMode) =>
+      (await run("run", { permission }, "reject")).some((e) => e.type === "approval-request");
+    expect([await asks("auto-edits"), await asks("auto"), await asks("full")]).toEqual([true, false, false]);
+    expect(calls(await run("run", {}, "reject")).at(-1)?.status).toBe("rejected");
   });
 
   test("image sends the sample image", async () => {

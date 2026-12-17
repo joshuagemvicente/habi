@@ -67,7 +67,7 @@ The step column shows the build step in section 11 of the specification.
 | F-12 | The sidebar shows all threads. Each thread shows its status symbol, title, project and agent. | 1–4 | Done |
 | F-13 | The sidebar shows "+ New thread" at the top. A click on it starts a new thread. | 4 | Done |
 | F-14 | Ctrl+N opens the new-thread screen. The path starts at `~/` and a list shows the folders in it. The user goes into folders with the arrow keys, types a path, or selects a known project. The new thread works in that folder. | 9 | Done |
-| F-15 | The first prompt gives the title of a new thread (the first 40 characters). | 1 | To do |
+| F-15 | The first prompt gives the title of a new thread (the first 40 characters). | 1 | Done |
 | F-16 | A thread that gets new events in the background shows the symbol `•` (unread). Selecting it clears the symbol. | 1 | Done |
 
 ### 3.4 Groups
@@ -101,7 +101,7 @@ The step column shows the build step in section 11 of the specification.
 | F-29 | The mock agent uses the same `Agent` interface as the real agents in Phase 2. | 2 | Done |
 | F-30 | A prompt with the word `edit` gives tool calls and an approval request. | 2 | Done |
 | F-31 | A prompt with the word `fail` gives an error. Other prompts give a markdown reply. | 2 | Done |
-| F-32 | The events and approval options of the mock agent are the same as those of Claude Code. | 2 | To do |
+| F-32 | The events and approval options of the mock agent are the same as those of Claude Code. | 2 | Done (approval ids and labels of claude-agent-acp 0.118.1; commands ask in Supervised and Auto-accept edits; the plan-mode exit approval waits for Phase 2) |
 
 ### 3.7 Approvals and cancel
 
