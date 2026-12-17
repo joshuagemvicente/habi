@@ -20,7 +20,7 @@ One commit each. Each step is tested without a real `claude` (a fake ACP agent),
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 1 | Pinned packages, this spec, an in-memory SDK test | `initialize` works over `ndJsonStream`; `session/update` and `session/request_permission` reach the client | ✓ |
-| 2 | `scripts/probe-claude.ts`, run by the user | the WARN rows below are verified or corrected | To do |
+| 2 | `scripts/probe-claude.ts`, run by the user | the WARN rows below are verified or corrected | script ✓, run: to do |
 | 3 | Pure mapping functions in `src/agents/acp.ts` | one test per row of the tables in section 4 | To do |
 | 4 | `createAcpAgent`: sessions and streaming | fake-agent tests for each update kind, stop reason and error | To do |
 | 5 | Approvals and Esc cancel | tests: allow, reject, two queued requests, cancel before and during a prompt | To do |
@@ -54,8 +54,8 @@ connection.close(); // rejects pending requests; connection.closed resolves
 - Notifications are dispatched in order, but async handlers can overlap: the update handler must not
   await before it applies an update.
 - Node's `Readable.toWeb()` stream type differs from the global one; a double cast is needed
-  (a double cast of `Readable.toWeb()`).
-- Tests: `src/agents/acp.test.ts`.
+  (see `scripts/probe-claude.ts`).
+- Tests: `src/agents/acp.test.ts`. Fake agent on stdio: `src/agents/fixtures/fake-acp-agent.ts`.
 
 ## 3. Probe (step 2, the user runs it)
 
@@ -72,6 +72,9 @@ It starts the adapter as likha will (own process group, `CLAUDE_CODE_EXECUTABLE`
 prompt "Run `echo hi` with the Bash tool. Do nothing else." Then it closes stdin and waits for the exit.
 It prints a summary and writes every message to `.probe/claude-<answer>-<time>.jsonl` (ignored by git).
 The two prompts are billed like any Claude Code prompt.
+
+Checked against the fake agent (`--adapter "bun src/agents/fixtures/fake-acp-agent.ts"`): all three
+answers give the expected stop reasons, and the fake exits on stdin EOF with nothing left in its group.
 
 Send back the printed summary of each run (and the log file if something failed). What to read in it:
 
