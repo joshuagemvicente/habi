@@ -19,13 +19,16 @@ export type Actions = {
   /** agent.respond, then approval-resolved. */
   respond: (threadId: string, optionId: string) => void;
   /** The single exit path: flushes the buffers, stops every agent, restores the terminal. */
-  quit: () => void;
+  quit: () => Promise<void>; // stops the agents, then closes the screen
 };
 
 const StateContext = createContext<AppState | null>(null);
 const ActionsContext = createContext<Actions | null>(null);
 
 /** settingsPath null: settings are not saved (tests). */
+/** How long quit waits for agents to stop before it closes the screen anyway. */
+const quitTimeoutMs = 2000;
+
 export function AppProvider(props: { agents: Agent[]; initialState: AppState; settingsPath: string | null; children: ReactNode }) {
   const renderer = useRenderer();
   const [state, dispatch] = useReducer(reducer, props.initialState);
@@ -105,9 +108,11 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; se
         agent?.respond(threadId, request.id, optionId);
         dispatch({ type: "approval-resolved", threadId });
       },
-      quit() {
+      async quit() {
         for (const buffer of turns.current.values()) buffer.stop();
-        for (const agent of props.agents) void agent.dispose();
+        // Wait until every agent has stopped its processes (Phase 2: no orphan process), but not forever.
+        const stopped = Promise.allSettled(props.agents.map((agent) => agent.dispose()));
+        await Promise.race([stopped, Bun.sleep(quitTimeoutMs)]);
         renderer.destroy();
       },
     };

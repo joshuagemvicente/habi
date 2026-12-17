@@ -78,7 +78,7 @@ function Screens() {
   // HACK: keys inline until keys.ts (spec step 4) holds both keymaps.
   useKeyboard((key) => {
     const handled = () => key.preventDefault();
-    if (key.ctrl && key.name === "c") return quit();
+    if (key.ctrl && key.name === "c") return void quit();
     if (key.name === "f12") return (handled(), renderer.console.toggle());
     if (key.name === "f2") return (handled(), dispatch({ type: "route", route: { name: route.name === "settings" ? "main" : "settings" } }));
     // Every route other than main goes back to main on Esc (spec section 5.4, rule 1).

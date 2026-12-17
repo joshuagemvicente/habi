@@ -880,7 +880,7 @@ time, and one feature at a time inside a step.
    (E-03). Approval and cancel tests.
 9. **Routes.** `NewThreadScreen` (✓ built early), `HelpScreen`, `DiffScreen`, F1, F3, start text when there
    are no threads (E-04). Route tests.
-10. **Responsive and finish.** Narrow sidebar rule, size guard, status bar shortening, quit test, then
+10. **Responsive and finish.** Narrow sidebar rule, size guard, status bar shortening, quit test (✓: quit waits up to 2 s for every `dispose()`, then closes the screen), then
    walk the checklist below at 80x24 and 120x32.
 
 ## 12. Acceptance

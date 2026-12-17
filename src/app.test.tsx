@@ -690,3 +690,28 @@ test("one theme_mode listener for the whole app (no MaxListenersExceeded warning
   expect(renderer.listenerCount("theme_mode")).toBe(1);
   renderer.destroy();
 });
+
+test("Ctrl+C during a running turn stops every agent before the screen closes", async () => {
+  const agent = createMockAgent({ tickMs: 50 });
+  let stop = () => {};
+  const disposed = new Promise<void>((resolve) => (stop = resolve));
+  let disposeCalls = 0;
+  const dispose = agent.dispose.bind(agent);
+  agent.dispose = async () => (disposeCalls++, await dispose(), await disposed); // like a child process that takes time to exit
+  const { mockInput, renderOnce, renderer } = await testRender(<App agents={[agent]} />, {
+    width: 120,
+    height: 32,
+    exitOnCtrlC: false, // as in src/index.tsx: the app quits, not the renderer
+  });
+  await renderOnce();
+  await mockInput.typeText("hello");
+  mockInput.pressEnter();
+  await renderOnce();
+  mockInput.pressKey("c", { ctrl: true });
+  await Bun.sleep(20);
+  expect(disposeCalls).toBe(1);
+  expect(renderer.isDestroyed).toBe(false); // still waiting for the agent
+  stop();
+  await Bun.sleep(20);
+  expect(renderer.isDestroyed).toBe(true);
+});
