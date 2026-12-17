@@ -64,7 +64,7 @@ src/
   app.tsx              state provider, route switch, global keys, size guard
   theme.ts             dark and light AppTheme, glyphs
   keys.ts              the keymap: status bar hints and help screen
-  hooks/               useTheme, useThemeMode
+  hooks/               useTheme, ThemeProvider
   screens/             MainScreen, NewThreadScreen, DiffScreen, HelpScreen, group dialogs
   components/          Pane, Sidebar, Transcript, MessageView, Composer, ApprovalBar, StatusBar
   state/               types, seed, reducer, sidebar rows, store (React context)

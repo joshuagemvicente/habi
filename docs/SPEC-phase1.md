@@ -58,7 +58,7 @@ index.tsx               ✓ start the renderer, create the mock agent, render <A
 app.tsx                 ✓ <AppProvider>, route switch, the one global key handler, size guard
 app.test.tsx            ✓ UI tests through testRender (section 10)
 theme.ts                ✓ dark and light AppTheme, glyphs, createSyntaxStyle()
-hooks/useTheme.ts       ✓ useThemeMode() and useTheme(): colours for the terminal's dark or light mode
+hooks/useTheme.ts       ✓ ThemeProvider and useTheme(): colours for the terminal's dark or light mode
 hooks/useSyntaxStyle.ts ✓ useSyntaxStyle(): syntax colours per theme (moves into store.tsx in step 3)
 keys.ts                   both keymaps (standard, vim) as data: one source for key handling, status bar hints and help
 state/types.ts          ✓ Project, Thread, Message, Route, FocusPane, AppState, Action
@@ -766,8 +766,8 @@ export function createSyntaxStyle(theme: AppTheme, owner: NativeResourceOwner): 
 ```
 
 ```ts#src/hooks/useTheme.ts
-export function useThemeMode(): ThemeMode; // ✓ follows the renderer's "theme_mode" event, dark if unknown
-export function useTheme(): AppTheme;      // ✓ themes[useThemeMode()]
+export function ThemeProvider(props: { children: ReactNode }): ReactNode; // ✓ the one "theme_mode" listener, dark if unknown
+export function useTheme(): AppTheme;      // ✓ reads ThemeProvider's context; one listener per component passed Node's limit of 10
 ```
 
 The look: warm amber on the terminal's own background, thin borders, one heavy amber frame on the

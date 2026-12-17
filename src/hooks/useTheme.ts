@@ -1,12 +1,16 @@
 import type { ThemeMode as TerminalThemeMode } from "@opentui/core";
 import { useRenderer } from "@opentui/react";
-import { useEffect, useState } from "react";
-import { themes, type AppTheme, type ThemeMode } from "../theme";
+import { createContext, createElement, useContext, useEffect, useState, type ReactNode } from "react";
+import { themes, type AppTheme } from "../theme";
 
-/** "dark" or "light", following the terminal. Falls back to dark when the terminal doesn't say. */
-export function useThemeMode(): ThemeMode {
+const ThemeContext = createContext<AppTheme>(themes.dark);
+
+/** Follows the terminal's dark or light mode. Falls back to dark when the terminal doesn't say.
+ * NOTE: one theme_mode listener for the whole app; one per component passed Node's limit of 10
+ * and printed a MaxListenersExceeded warning over the screen. */
+export function ThemeProvider(props: { children: ReactNode }) {
   const renderer = useRenderer();
-  const [mode, setMode] = useState<ThemeMode>(renderer.themeMode ?? "dark");
+  const [mode, setMode] = useState(renderer.themeMode ?? "dark");
 
   useEffect(() => {
     const onChange = (next: TerminalThemeMode) => {
@@ -18,10 +22,10 @@ export function useThemeMode(): ThemeMode {
     };
   }, [renderer]);
 
-  return mode;
+  return createElement(ThemeContext.Provider, { value: themes[mode] }, props.children);
 }
 
 /** The colours for the current terminal theme. */
 export function useTheme(): AppTheme {
-  return themes[useThemeMode()];
+  return useContext(ThemeContext);
 }

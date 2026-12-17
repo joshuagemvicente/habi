@@ -680,3 +680,10 @@ test("groups: a click on a header folds it; an empty group name is not saved", a
   expect(captureCharFrame()).not.toContain("New group");
   renderer.destroy();
 });
+
+test("one theme_mode listener for the whole app (no MaxListenersExceeded warning over the screen)", async () => {
+  const { renderOnce, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  await renderOnce();
+  expect(renderer.listenerCount("theme_mode")).toBe(1);
+  renderer.destroy();
+});

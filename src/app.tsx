@@ -15,6 +15,7 @@ import { SettingsScreen } from "./screens/SettingsScreen";
 import { defaultSettings, type Settings } from "./state/settings";
 import { seedGroups, seedProjects, seedThreads } from "./state/seed";
 import { sidebarRows } from "./state/sidebar";
+import { ThemeProvider } from "./hooks/useTheme";
 import { AppProvider, useActions, useAppState } from "./state/store";
 import type { AppState } from "./state/types";
 
@@ -42,7 +43,9 @@ export function App(props: { agents?: Agent[]; initialState?: AppState; settings
       initialState={props.initialState ?? seedState(props.settings ?? defaultSettings)}
       settingsPath={props.settingsPath ?? null}
     >
-      <Screens />
+      <ThemeProvider>
+        <Screens />
+      </ThemeProvider>
     </AppProvider>
   );
 }
