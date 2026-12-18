@@ -230,7 +230,9 @@ built in SPEC-v1 steps 3 and 4. AskUserQuestion forms and slash commands moved t
 
 ## 7. Phase 2 enhancements (planned 2026-12-18, not started)
 
-Requested by the user on 2026-12-18. One commit each, as in section 1. Adapter facts are read in
+Requested by the user on 2026-12-18. Steps 15 to 23 are ideas from T3 Code, Paseo, Orca and Warp (checked
+on the web on 2026-12-18; the T3 Code items come from a third-party cheat sheet, flaviocopes.com/t3-code-cheat-sheet,
+because its own guide page returned 410). One commit each, as in section 1. Adapter facts are read in
 claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by the user.
 
 | # | Step | Done when | Status |
@@ -240,6 +242,15 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 12 | Image pasting: a pasted image goes in the prompt as an ACP `image` block | fake-agent test: the block reaches the agent; probe: Claude describes the image | |
 | 13 | Saved sessions: open an earlier Claude Code session in a new thread (`session/list`, then load it) | fake-agent test; probe: the old messages show | |
 | 14 | The harness's questionnaire tool (Claude's AskUserQuestion): show its questions as a form, send the answers back | fake-agent test with a form elicitation; probe: Claude asks, the answer reaches it | |
+| 15 | Notify when a turn ends or an approval waits, in a thread that is not shown | app test: the notifier gets one call each; live check by the user | |
+| 16 | Context and usage: the context window, tokens used and the limit reset time | fake-agent and reducer tests; probe: Claude's usage shows | |
+| 17 | `@` file mentions: typing `@` in the composer lists the project's files | app test with a fixture folder | |
+| 18 | Model and effort picker for each thread (pulled forward from SPEC-v2 step 3) | fake-agent and app tests; probe: Claude lists its models | |
+| 19 | A large paste (32 KiB or more) becomes an attachment, not composer text | app test | |
+| 20 | Quit guard: while a turn runs, quit needs a second press | app test | |
+| 21 | Undo a sidebar action (delete, move) for 5 seconds | reducer and app tests | |
+| 22 | Pin threads to the top of the sidebar; saved | reducer, `db.test.ts` and app tests | |
+| 23 | Command palette: one key opens a filtered list of every action in `keyHelp` | app test | |
 
 Step 10, UI/UX items (found while the user tested steps 12 and 13 of SPEC-v1; the user can add more):
 - A steer that waits to be read shows above the composer, next to the queue rows; when the agent reads
@@ -272,3 +283,26 @@ Step 14, the questionnaire tool:
   (`acp-agent.ts`), so today the question comes as a normal approval and its options are lost.
 - likha must send that capability, answer `createElicitation` with a form (single or multi select, and
   a free-text answer), and treat Esc as a withdrawn form.
+
+Steps 15 to 23 (the source of each idea, then what likha must find out):
+- 15, notifications (Orca, Warp): the terminal bell, or an OSC 9 / OSC 777 desktop notification.
+  WARN: which terminals show OSC notifications is unverified (Ghostty is the user's terminal).
+- 16, usage (T3 Code thread details and Usage page, Orca usage and reset times): `mapUpdate` drops usage
+  updates today (`acp.ts`). WARN: which usage, context and limit fields claude-agent-acp 0.118.1 sends is
+  unverified. Show them in the status bar; the backlog's "basic stats" item is this step.
+- 17, `@` mentions (T3 Code `@thread`, `@project`): the same popup as step 11. The file list comes from
+  `git ls-files` in the project folder, or a directory walk when it is not a git repo. Send the file as
+  an ACP resource link. WARN: how the adapter reads a resource link is unverified.
+- 18, model and effort (T3 Code model and reasoning-effort pickers): SPEC-v2 step 3 is the same work;
+  when it is done here, that step is done. WARN: the ACP method (session config options or models) that
+  claude-agent-acp 0.118.1 uses is unverified.
+- 19, large paste (T3 Code: pastes of 32 KiB or more become file attachments): shares the attachment row
+  of step 12.
+- 20, quit guard (T3 Code holds or double-presses Cmd+Q): Ctrl+C or q while any thread runs shows
+  "Press again to quit; N agents are running".
+- 21, undo (T3 Code undoes a sidebar action within 5 s): the delete confirmation stays for a thread with
+  messages; undo is for the cases without one. Keep the deleted thread in memory for 5 s before the
+  database row goes.
+- 22, pin (T3 Code): `Thread.pinned`, a new column in the threads table.
+- 23, command palette (T3 Code `mod+K`): built from `keyHelp` in `src/keys.ts`, so a new key shows in F1
+  and in the palette. WARN: Ctrl+K may be taken by the composer (kill line); pick the key after a check.

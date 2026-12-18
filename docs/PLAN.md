@@ -107,7 +107,9 @@ Each phase ends with something runnable and tested.
      because a new session can start in `auto` (`session-mode.js`).
    - `CLAUDE_AGENT_ACP_PROTOCOL=v1` pins the protocol (the old note's `..._EXPERIMENTAL_V2` does not exist).
    - Enhancements, planned 2026-12-18 (`docs/SPEC-phase2.md` section 7): UI/UX items, `/` commands,
-     image pasting, saved sessions from outside likha, and the harness's questionnaire tool.
+     image pasting, saved sessions from outside likha, the harness's questionnaire tool, then ideas from
+     T3 Code, Paseo, Orca and Warp: notifications, usage, `@` mentions, model and effort, large pastes,
+     quit guard, undo, pinned threads and a command palette.
 3. **Live sign-off and mode sync, for Claude Code.** Approving or denying a real Claude Code file edit
    and Esc during a real turn, checked by the user; the plan-mode exit approval and a "mode changed"
    event, so the status bar shows the mode the agent is really in.
