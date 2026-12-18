@@ -12,7 +12,8 @@ const version = 1;
 export function openDb(path = dbPath): Database {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path, { create: true });
-  db.run("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;");
+  // busy_timeout: a write that meets a second likha's lock waits up to 2 s, not fails at once (feedback.md E1).
+  db.run("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 2000;");
   const found = (db.query("PRAGMA user_version").get() as { user_version: number }).user_version;
   if (found > version) throw new Error(`${path} is from a newer likha (schema ${found}, this likha knows ${version}).`);
   db.run(`

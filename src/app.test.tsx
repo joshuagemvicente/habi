@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { MouseButtons } from "@opentui/core/testing";
 import { testRender } from "@opentui/react/test-utils";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { createMockAgent } from "./agents/mock";
@@ -1360,4 +1360,18 @@ test("queue keys: ↑ from an empty prompt picks the last queued row; x deletes,
   expect(f).toContain("queued 1  one");
   expect(f).toContain("agent is working"); // Esc left the pick, it did not cancel the turn
   renderer.destroy();
+});
+
+// NOTE: macOS's SQLite keeps an empty likha.db-wal after a clean close; the log is moved into likha.db all the same.
+test("E1: quit closes the database, so likha.db-wal is gone or empty", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "likha-")), "likha.db");
+  const db = openDb(path);
+  const start = loadState(db, defaultSettings, process.cwd());
+  const { mockInput, renderOnce } = await testRender(<RealApp agents={[createMockAgent({ tickMs: 1 })]} db={db} initialState={start} />, { width: 100, height: 24 });
+  await renderOnce();
+  expect(Bun.file(`${path}-wal`).size).toBeGreaterThan(0);
+  const log = () => (existsSync(`${path}-wal`) ? Bun.file(`${path}-wal`).size : 0);
+  mockInput.pressKey("c", { ctrl: true });
+  for (let i = 0; i < 100 && log() > 0; i++) await Bun.sleep(10);
+  expect(log()).toBe(0);
 });

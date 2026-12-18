@@ -6,7 +6,7 @@ reading their code. Each item: what we saw, what likha does now, the plan, libra
 
 | # | Item | Size | Status |
 |---|---|---|---|
-| E1 | SQLite write-ahead log (WAL): finish the setup | small | To do |
+| E1 | SQLite write-ahead log (WAL): finish the setup | small | ✓ |
 | E2 | Save the queue, so it survives a restart | small | To do |
 | E3 | Save only new messages (append), not the whole thread | medium | Later, only if saves get slow |
 
@@ -32,7 +32,10 @@ likha now: WAL is already on. `openDb` (`src/state/db.ts:15`) sets `journal_mode
 Library or scratch: scratch. Two lines in likha; WAL and busy timeout are SQLite settings.
 
 Tests (`db.test.ts`): `PRAGMA journal_mode` returns `wal` and `PRAGMA busy_timeout` returns 2000 on a
-temporary file database; after quit, `likha.db-wal` is gone.
+temporary file database; after quit, `likha.db-wal` is gone (`app.test.tsx`).
+
+Done 2026-12-18. NOTE: on macOS, SQLite keeps an empty `likha.db-wal` (0 bytes) after a clean close.
+The log is still moved into `likha.db`, so the test checks "gone or empty".
 
 ## E2. Save the queue
 

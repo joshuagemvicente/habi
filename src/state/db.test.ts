@@ -96,3 +96,10 @@ describe("likha.db", () => {
     expect(() => openDb(path)).toThrow("newer likha");
   });
 });
+
+test("E1: a file database uses WAL and waits 2 s for a lock", () => {
+  const db = openDb(join(mkdtempSync(join(tmpdir(), "likha-")), "likha.db"));
+  expect(db.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
+  expect(db.query("PRAGMA busy_timeout").get()).toEqual({ timeout: 2000 });
+  db.close();
+});

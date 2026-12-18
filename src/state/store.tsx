@@ -183,6 +183,8 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; se
         // Wait until every agent has stopped its processes (Phase 2: no orphan process), but not forever.
         const stopped = Promise.allSettled(props.agents.map((agent) => agent.dispose()));
         await Promise.race([stopped, Bun.sleep(quitTimeoutMs)]);
+        // A clean close moves the write-ahead log into likha.db and deletes likha.db-wal (feedback.md E1).
+        props.db?.close();
         renderer.destroy();
       },
     };
