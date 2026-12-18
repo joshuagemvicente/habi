@@ -1,6 +1,6 @@
 # likha V2 spec: several agents in one thread
 
-Written 2026-12-18. Proposed, not yet decided by the user: each `Decided` line below waits for a yes.
+Written 2026-12-18. The user accepted the section 3 decisions on 2026-12-19.
 
 Goal: in one thread, the user asks the thread's agent to work with another agent, for example:
 
@@ -74,17 +74,17 @@ connection (section 5), so likha needs no HTTP port and no token; and depth is 1
 
 ## 3. Decisions
 
-- Decided (proposed): the thread's own agent leads. likha does not split the prompt itself; the parent
+- Decided: the thread's own agent leads. likha does not split the prompt itself; the parent
   agent reads "use GPT-6 Sol and Opus together" and calls `delegate_task`. No new key or screen is needed
   to start it.
-- Decided (proposed): a child gets only the task text the parent writes, and the folder. It gets no
+- Decided: a child gets only the task text the parent writes, and the folder. It gets no
   copy of the parent's transcript, so its answer is independent (a real second opinion).
-- Decided (proposed): a child is a normal likha thread with `parentId`. It is saved, it resumes after a
+- Decided: a child is a normal likha thread with `parentId`. It is saved, it resumes after a
   restart like any thread, and the user can open it and read it. The user sends messages to the parent,
   not the child (as T3 Code).
-- Decided (proposed): no thread switches its agent. Delegation replaces switching, so the T3 Code token
+- Decided: no thread switches its agent. Delegation replaces switching, so the T3 Code token
   bug (section 2) cannot happen: each session's MCP server is bound to that session and never moves.
-- Decided (proposed): a child may not delegate again in V2 (depth 1). The tools are not offered in a
+- Decided: a child may not delegate again in V2 (depth 1). The tools are not offered in a
   child's session.
 
 ## 4. The likha MCP server
