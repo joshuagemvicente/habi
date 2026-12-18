@@ -1186,3 +1186,52 @@ test("queue: Enter during a turn queues; the queue runs in order; Delete, Send n
   expect(f).toContain("fifth");
   renderer.destroy();
 });
+
+test("steer: Steer on a queued row puts it into the running turn; with the setting, Enter steers", async () => {
+  const settings = { ...defaultSettings, steerOnEnter: false };
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(
+    <App agents={[createMockAgent({ tickMs: 20 })]} settings={settings} />,
+    { width: 120, height: 40, useMouse: true, autoFocus: false },
+  );
+  const frame = async () => (await renderOnce(), captureCharFrame());
+  const until = async (ok: (f: string) => boolean) => {
+    for (let i = 0; i < 200 && !ok(await frame()); i++) await Bun.sleep(10);
+    return frame();
+  };
+  await renderOnce();
+  await mockInput.typeText("first");
+  mockInput.pressEnter();
+  await renderOnce();
+  await mockInput.typeText("second");
+  mockInput.pressEnter();
+  const lines = (await frame()).split("\n");
+  const y = lines.findIndex((l) => l.includes("queued 1  second"));
+  await mockMouse.click(lines[y]!.indexOf("Steer") + 1, y);
+  let f = await until((f) => f.includes("Noted: second."));
+  expect(f).toContain("┃ second");
+  expect(f).not.toContain("queued 1");
+  expect(f).toContain("Enter queues"); // the same turn goes on
+  renderer.destroy();
+
+  // The setting on: Enter steers, and nothing is queued.
+  const on = await testRender(<App agents={[createMockAgent({ tickMs: 20 })]} settings={{ ...settings, steerOnEnter: true }} />, {
+    width: 120,
+    height: 40,
+    autoFocus: false,
+  });
+  await on.renderOnce();
+  await on.mockInput.typeText("first");
+  on.mockInput.pressEnter();
+  await on.renderOnce();
+  expect(on.captureCharFrame()).toContain("Enter steers");
+  await on.mockInput.typeText("third");
+  on.mockInput.pressEnter();
+  for (let i = 0; i < 200 && !on.captureCharFrame().includes("Noted: third."); i++) {
+    await Bun.sleep(10);
+    await on.renderOnce();
+  }
+  f = on.captureCharFrame();
+  expect(f).toContain("Noted: third.");
+  expect(f).not.toContain("queued 1");
+  on.renderer.destroy();
+});

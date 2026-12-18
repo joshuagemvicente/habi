@@ -17,7 +17,7 @@ const KEYS: KeyBinding[] = [
  */
 export function Composer(props: {
   initialDraft: string;
-  busy: boolean; // the thread is running: Enter queues the text (the parent's onSubmit decides)
+  busy: "queues" | "steers" | null; // what Enter does while the thread runs, for the title (the parent's onSubmit decides)
   inputRef?: RefObject<TextareaRenderable | null>; // lets the parent put text in, e.g. a queued prompt to edit
   focused: boolean;
   onFocus: () => void;
@@ -35,7 +35,7 @@ export function Composer(props: {
   useEffect(() => () => save.current(draft.current), []);
 
   return (
-    <Pane title={props.busy ? "Prompt · agent is working · Enter queues · Esc cancel" : "Prompt"} height={Math.min(6, Math.max(1, lines)) + 2} focused={props.focused} onFocus={props.onFocus}>
+    <Pane title={props.busy ? `Prompt · agent is working · Enter ${props.busy} · Esc cancel` : "Prompt"} height={Math.min(6, Math.max(1, lines)) + 2} focused={props.focused} onFocus={props.onFocus}>
       <textarea
         ref={ref}
         initialValue={props.initialDraft}

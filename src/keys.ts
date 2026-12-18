@@ -12,7 +12,7 @@ export const keyHelp: KeyHint[] = [
   { scope: "Global", keys: "F2", label: "settings" },
   { scope: "Global", keys: "F12", label: "logs" },
   { scope: "Global", keys: "Ctrl+C", label: "quit" },
-  { scope: "Prompt", keys: "Enter", label: "send; queue it while the agent works" },
+  { scope: "Prompt", keys: "Enter", label: "send; while the agent works, queue it (or steer: F2 › Threads)" },
   { scope: "Prompt", keys: "Shift+Enter, Ctrl+J", label: "new line" },
   { scope: "Prompt", keys: "Ctrl+P", label: "permission mode" },
   { scope: "Prompt", keys: "Ctrl+O", label: "plan mode" },

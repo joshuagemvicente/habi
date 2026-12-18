@@ -30,7 +30,7 @@ One commit each. Each step is tested without a real `claude`, except 10.
 | 10 | Live check by the user | restart likha: threads come back and Claude remembers them | To do |
 | 11 | Right-click menu on sidebar rows (queued, after the live check) | app tests with `mockMouse` right-click | To do |
 | 12 | Queue follow-ups while a turn runs; Send now interrupts (section 7) | reducer and app tests with the mock agent | ✓ (`reducer.test.ts`, `app.test.tsx`) |
-| 13 | Steer a running turn, only for agents that can (section 7) | probe by the user first; then fake-agent and app tests | To do (blocked by the probe) |
+| 13 | Steer a running turn, only for agents that can (section 7) | fake-agent, reducer and app tests; `probe-claude.ts --steer` by the user | ✓ (real Claude unverified) |
 
 TODO: [phase 1] step 11, the right-click menu (researched 2026-12-18 in the OpenTUI 0.9.17 docs and types):
 - OpenTUI reports right-click as `event.button === MouseButton.RIGHT` (2); it has no click event, no context
@@ -148,13 +148,22 @@ Step 12, queue and Send now:
 - Tests: queue two prompts with the mock agent and see them run in order; Send now cancels and sends;
   Esc keeps the queue; Edit and Delete; each thread has its own queue.
 
-Step 13, steer:
-- `Agent` gets `canSteer: boolean`. On agents with it, a second key sends the prompt into the running
-  turn; on the others, that key queues. The default key (queue or steer) is a setting in
-  `settings.json`, like T3 Code's Enter / Mod+Enter.
-- WARN: whether the Claude Code ACP adapter accepts a second `session/prompt` during a turn is
-  unverified. Zed, also an ACP client, steers only its own agent, not ACP agents. Probe this first
-  (run by the user); if it does not work, `canSteer` is false for Claude and step 13 waits.
-- WARN: Ctrl+Enter and Cmd+Enter reach a terminal app only with the kitty keyboard protocol; choose the
-  steer key after a live check in Ghostty.
+Step 13, steer (built 2026-12-18):
+- claude-agent-acp 0.118.1 has a steering extension (its `v1/steering.js` and `v1/acp-agent.js:1966-2110`):
+  `initialize` answers `_meta.steering.supported: true`, and the request `_session/steering`
+  `{ sessionId, prompt, _meta: { steering: { idleBehavior: "promptRequired" } } }` answers
+  `{ outcome: "injected" }` when a turn runs, else `{ outcome: "promptRequired" }` and starts nothing.
+  Claude Code takes the message at its next tool boundary (`priority: "next"`), or after an open
+  approval (`"later"`). The running `session/prompt` ends only after the steered work; its reply
+  streams in the same turn.
+- `Agent` has `canSteer` (the ACP agent knows it after `initialize`; Mock: true) and
+  `steer(threadId, text): Promise<boolean>`. Not taken: the store queues the prompt, or sends it if the
+  turn ended meanwhile. Taken: the reducer's `user-steer` adds the prompt to the transcript; the turn goes on.
+- UI: a `Steer` button on each queue row while the turn runs, for agents that can steer. The setting
+  F2 › Threads › "Enter steers" (`steerOnEnter`, off by default) makes Enter steer; the composer title
+  says `Enter steers`. No second key: Ctrl+Enter and Cmd+Enter need the kitty keyboard protocol.
+- WARN: unverified with real Claude. The user runs `bun scripts/probe-claude.ts --steer` (billed);
+  `steered: true` means it works.
+- NOTE: the prompt shows in the transcript when the agent takes it, but Claude Code reads it only at the
+  next tool boundary, so some text of the earlier reply can come after it.
 

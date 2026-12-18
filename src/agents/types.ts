@@ -77,8 +77,15 @@ export interface Agent {
   /** Whether the agent has a plan mode. The UI hides the plan toggle otherwise. */
   readonly planMode: boolean;
   readonly commands: SlashCommand[];
+  /** Whether steer() can put a prompt into a running turn (SPEC-v1 step 13). Known once the agent has started. */
+  readonly canSteer: boolean;
   /** Runs one turn. Emits events, the last one is "done" or "error", then the promise resolves. Never rejects. */
   prompt(request: PromptRequest, emit: (event: AgentEvent) => void): Promise<void>;
+  /**
+   * Puts a prompt into the thread's running turn, without a cancel; its reply streams in that turn.
+   * Resolves false when the agent did not take it (no running turn, or it cannot steer); never rejects.
+   */
+  steer(threadId: string, text: string): Promise<boolean>;
   /** Answers the pending approval request of a thread. Ignored if requestId is not the pending one. */
   respond(threadId: string, requestId: string, optionId: string): void;
   /**

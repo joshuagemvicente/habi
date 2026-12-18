@@ -164,6 +164,7 @@ export function createMockAgent(options: { id?: AgentId; label?: string; tickMs?
     label,
     permissions,
     planMode: true,
+    canSteer: true,
     commands: [
       { name: "compact", description: "Summarise the conversation to free context" },
       { name: "review", description: "Review the changes on this branch", hint: "[branch]" },
@@ -178,6 +179,14 @@ export function createMockAgent(options: { id?: AgentId; label?: string; tickMs?
         const queue = script(request, (name) => `${name}-${++next}`);
         turns.set(request.threadId, { queue, emit, resolve, timer: setTimeout(tick, tickMs, request.threadId) });
       });
+    },
+
+    steer(threadId, text) {
+      const turn = turns.get(threadId);
+      if (!turn) return Promise.resolve(false);
+      // Answers at once; a real agent takes it at its next tool boundary.
+      turn.queue.unshift(...words(`Noted: ${text.split("\n")[0]}.`));
+      return Promise.resolve(true);
     },
 
     respond(threadId, requestId, optionId) {

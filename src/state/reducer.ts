@@ -121,6 +121,10 @@ export function reducer(state: AppState, action: Action): AppState {
           messages: [...t.messages, { role: "user", text: action.text, at: action.at }],
         };
       });
+    case "user-steer":
+      return update(state, action.threadId, (t) =>
+        t.status === "running" || t.status === "waiting" ? add(t, action.at, { role: "user", text: action.text, at: action.at }) : t,
+      );
     case "settings":
       return { ...state, settings: action.settings };
     case "approval-resolved":

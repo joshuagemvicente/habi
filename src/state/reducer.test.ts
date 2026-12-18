@@ -411,3 +411,15 @@ test("queue: add keeps the order, a blank prompt is ignored, remove takes one, d
   s = reducer(s, { type: "thread-delete", threadId: "t2" });
   expect(s.queues).toEqual({ t1: ["b"] });
 });
+
+test("user-steer: adds the prompt to a running turn and ends the streaming reply; ignored when idle", () => {
+  let s = events(running(), [{ type: "text", delta: "Working" }]);
+  s = reducer(s, { type: "user-steer", threadId: "t1", text: "use tabs", at: 3000 });
+  expect(t1(s).status).toBe("running");
+  expect(t1(s).turnStartedAt).toBe(1000);
+  expect(t1(s).messages.slice(-2)).toEqual([
+    { role: "agent", text: "Working", streaming: false, at: 2000 },
+    { role: "user", text: "use tabs", at: 3000 },
+  ]);
+  expect(reducer(start(), { type: "user-steer", threadId: "t1", text: "x", at: 1 })).toEqual(start());
+});

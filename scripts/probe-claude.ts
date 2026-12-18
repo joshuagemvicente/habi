@@ -7,6 +7,7 @@
 //   bun scripts/probe-claude.ts --cancel   cancel the turn while the approval is open
 //   bun scripts/probe-claude.ts --node     run the adapter with node, not bun
 //   bun scripts/probe-claude.ts --resume   SPEC-v1 step 4: a word in one process, session/resume in a second, ask for the word
+//   bun scripts/probe-claude.ts --steer    SPEC-v1 step 13: _session/steering during a turn; the reply must have "kiwi"
 //   bun scripts/probe-claude.ts --adapter "bun src/agents/fixtures/fake-acp-agent.ts"   a fake agent, no claude
 import { client, ndJsonStream, PROTOCOL_VERSION, type AnyMessage, type Stream } from "@agentclientprotocol/sdk";
 import { spawn } from "node:child_process";
@@ -18,7 +19,8 @@ import { Readable, Writable } from "node:stream";
 
 const args = process.argv.slice(2);
 const resume = args.includes("--resume");
-const answer = resume ? "resume" : args.includes("--reject") ? "reject" : args.includes("--cancel") ? "cancel" : "allow";
+const steer = args.includes("--steer");
+const answer = resume ? "resume" : steer ? "steer" : args.includes("--reject") ? "reject" : args.includes("--cancel") ? "cancel" : "allow";
 // File paths in --adapter are made absolute: the adapter runs in a new empty folder.
 const fakeAdapter = args.includes("--adapter")
   ? args[args.indexOf("--adapter") + 1]!.split(" ").map((part) => (existsSync(part) ? resolve(part) : part))
@@ -118,6 +120,7 @@ try {
   summary.protocolVersion = init.protocolVersion;
   summary.authMethods = init.authMethods?.map((m) => m.id);
   summary.canResume = Boolean(init.agentCapabilities?.sessionCapabilities?.resume);
+  summary.canSteer = (init._meta?.steering as { supported?: boolean } | undefined)?.supported === true;
 
   const session = await within(adapter.agent.request("session/new", { cwd, mcpServers: [] }), 60, "session/new");
   sessionId = session.sessionId;
@@ -149,6 +152,24 @@ try {
     const word = text.splice(0).join("");
     summary.prompt2 = { stopReason: recall.stopReason, text: word };
     summary.remembered = /kiwi/i.test(word);
+  } else if (steer) {
+    // A tool call gives Claude Code a boundary to take the steered message at.
+    const turn = adapter.agent.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "Run `sleep 8` with the Bash tool, then reply with one word: done" }] });
+    await Bun.sleep(4000);
+    const steered = await within(
+      adapter.agent.request<{ outcome?: string }>("_session/steering", {
+        sessionId,
+        prompt: [{ type: "text", text: "Also put the word kiwi in your reply." }],
+        _meta: { steering: { idleBehavior: "promptRequired" } },
+      }),
+      30,
+      "_session/steering",
+    );
+    summary.steer = steered;
+    const end = await within(turn, 180, "prompt 1");
+    const said = text.splice(0).join("");
+    summary.prompt1 = { stopReason: end.stopReason, text: said };
+    summary.steered = steered.outcome === "injected" && /kiwi/i.test(said);
   } else {
     const pong = await within(adapter.agent.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "Reply with one word: pong" }] }), 180, "prompt 1");
     summary.prompt1 = { stopReason: pong.stopReason, text: text.splice(0).join("") };

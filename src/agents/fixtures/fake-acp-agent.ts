@@ -2,6 +2,7 @@
 // It answers like claude-agent-acp in shape only: a "pong" reply, and an approval before "touch probe.txt".
 // Test prompts: "updates" (one of each update kind), "stop:<reason>", "fail:<code>", "mode?", "session?", "leave:<mode>" (change its own mode), "wait", "two" (two approvals open at once),
 // "crash" (exit 3 with a stderr line), "child" (start a `sleep` in the process group, say "<own pid> <sleep pid>").
+// _session/steering (claude-agent-acp's extension): steers a "wait" turn, which says "steered: <text>" and ends; else promptRequired.
 // session/resume: an id that starts with "bad" fails; any other id becomes a known session (then "session?" says it).
 // FAKE_STUBBORN=1: ignore stdin EOF and SIGTERM, so only SIGKILL stops it.
 import { agent, ndJsonStream, PROTOCOL_VERSION, RequestError, type SessionUpdate, type StopReason } from "@agentclientprotocol/sdk";
@@ -10,10 +11,23 @@ import { Readable, Writable } from "node:stream";
 
 const modes = ["default", "acceptEdits", "plan", "auto"].map((id) => ({ id, name: id }));
 const cancels = new Map<string, () => void>();
+const steers = new Map<string, (text: string) => Promise<void>>(); // a "wait" turn that a steer can end
 const sessionModes = new Map<string, string>(); // a new claude-agent-acp session can start in auto (session-mode.js)
 
 const app = agent()
-  .onRequest("initialize", () => ({ protocolVersion: PROTOCOL_VERSION, agentCapabilities: { sessionCapabilities: { resume: {} } }, authMethods: [] }))
+  .onRequest("initialize", () => ({
+    protocolVersion: PROTOCOL_VERSION,
+    agentCapabilities: { sessionCapabilities: { resume: {} } },
+    authMethods: [],
+    _meta: { steering: { supported: true } },
+  }))
+  .onRequest("_session/steering", (p: unknown) => p as { sessionId: string; prompt: { text?: string }[] }, async ({ params }) => {
+    const steer = steers.get(params.sessionId);
+    if (!steer) return { outcome: "promptRequired", reason: "noRunningTurn" };
+    steers.delete(params.sessionId);
+    await steer(params.prompt.map((b) => b.text ?? "").join(""));
+    return { outcome: "injected" };
+  })
   .onRequest("session/new", () => {
     const sessionId = crypto.randomUUID();
     sessionModes.set(sessionId, "auto");
@@ -62,7 +76,12 @@ const app = agent()
       await update({ sessionUpdate: "current_mode_update", currentModeId: text.slice(6) });
       return { stopReason: "end_turn" };
     }
-    if (text === "wait") return { stopReason: await cancelled };
+    if (text === "wait") {
+      const steered = new Promise<"end_turn">((resolve) => steers.set(sessionId, (t) => say(`steered: ${t}`).then(() => resolve("end_turn"))));
+      const stopReason = await Promise.race([cancelled, steered]);
+      steers.delete(sessionId);
+      return { stopReason };
+    }
     if (text === "crash") {
       console.error("fake agent: something broke");
       process.exit(3);

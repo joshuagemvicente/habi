@@ -26,7 +26,7 @@ type Turn = {
 };
 const cancelledOutcome: RequestPermissionResponse = { outcome: { outcome: "cancelled" } };
 type Exit = { code: number | null; signal: NodeJS.Signals | null; error?: Error };
-type Process = { connection: ClientConnection; child: ChildProcess; exited: Promise<Exit>; canResume: boolean; canClose: boolean };
+type Process = { connection: ClientConnection; child: ChildProcess; exited: Promise<Exit>; canResume: boolean; canClose: boolean; canSteer: boolean };
 
 export function createAcpAgent(options: AcpAgentOptions): Agent {
   const sessions = new Map<string, { sessionId: string; mode?: string }>(); // by thread
@@ -37,6 +37,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   let started: Promise<Process> | undefined;
   let disposed = false;
   let nextRequest = 0;
+  let canSteer = false;
 
   /** If the process has stopped (or stops soon), the error names the exit and the last stderr lines. */
   async function crashed(proc: Process, error: unknown): Promise<unknown> {
@@ -106,14 +107,19 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       })
       .connect(ndJsonStream(Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout!) as unknown as ReadableStream<Uint8Array>));
 
-    const proc = { connection, child, exited, canResume: false, canClose: false };
+    const proc = { connection, child, exited, canResume: false, canClose: false, canSteer: false };
     return connection.agent
       .request("initialize", { protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
-      .then((init) => ({
-        ...proc,
-        canResume: Boolean(init.agentCapabilities?.sessionCapabilities?.resume),
-        canClose: Boolean(init.agentCapabilities?.sessionCapabilities?.close),
-      }))
+      .then((init) => {
+        // claude-agent-acp's steering extension: initialize's top-level _meta (v1/acp-agent.js:608-628).
+        canSteer = (init._meta?.steering as { supported?: boolean } | undefined)?.supported === true;
+        return {
+          ...proc,
+          canResume: Boolean(init.agentCapabilities?.sessionCapabilities?.resume),
+          canClose: Boolean(init.agentCapabilities?.sessionCapabilities?.close),
+          canSteer,
+        };
+      })
       .catch(async (error) => {
         started = undefined; // the next prompt tries again
         try {
@@ -178,6 +184,9 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     get commands() {
       return commands;
     },
+    get canSteer() {
+      return canSteer;
+    },
 
     async prompt(request, emit) {
       if (turns.has(request.threadId)) return emit({ type: "error", message: "A turn is already running in this thread.", kind: "other" });
@@ -194,6 +203,24 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         if (turn.sessionId) bySession.delete(turn.sessionId);
       }
       if (!disposed) emit(last);
+    },
+
+    async steer(threadId, text) {
+      const turn = turns.get(threadId);
+      if (!turn?.sessionId || turn.cancelled || !started) return false;
+      try {
+        const proc = await started;
+        if (!proc.canSteer) return false;
+        // promptRequired: with no running turn the adapter starts nothing and says so (v1/acp-agent.js:1966-2052).
+        const result = await proc.connection.agent.request<{ outcome?: string }>("_session/steering", {
+          sessionId: turn.sessionId,
+          prompt: [{ type: "text", text }],
+          _meta: { steering: { idleBehavior: "promptRequired" } },
+        });
+        return result.outcome === "injected";
+      } catch {
+        return false; // the caller queues the prompt instead
+      }
     },
 
     respond(threadId, requestId, optionId) {

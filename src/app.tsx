@@ -64,7 +64,7 @@ function Screens(props: { agents: Agent[] }) {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
   const state = useAppState();
-  const { dispatch, send, queue, sendNow, respond, cancel, deleteThread, togglePlan, changeSettings, quit } = useActions();
+  const { dispatch, send, queue, steer, sendNow, respond, cancel, deleteThread, togglePlan, changeSettings, quit } = useActions();
   const drafts = useRef<Record<string, string>>({}); // thread id → unsent prompt; not state, so typing never re-renders
   const { route, threads, projects } = state;
   const active = Math.max(0, threads.findIndex((t) => t.id === state.activeThreadId));
@@ -214,6 +214,15 @@ function Screens(props: { agents: Agent[] }) {
       onDraftChange={(id, text) => (drafts.current[id] = text)}
       onSend={(text) => send(thread.id, text)}
       onQueue={(text) => queue(thread.id, text)}
+      canSteer={props.agents.find((a) => a.id === thread.agentId)?.canSteer ?? false}
+      steerOnEnter={state.settings.steerOnEnter}
+      onSteer={(text) => steer(thread.id, text)}
+      onSteerQueued={(index) => {
+        const text = state.queues[thread.id]?.[index];
+        if (text === undefined) return;
+        dispatch({ type: "queue-remove", threadId: thread.id, index });
+        steer(thread.id, text); // not taken: it goes back to the end of the queue
+      }}
       onSendNow={(index) => sendNow(thread.id, index)}
       onDeleteQueued={(index) => dispatch({ type: "queue-remove", threadId: thread.id, index })}
       onRespond={(optionId) => respond(thread.id, optionId)}

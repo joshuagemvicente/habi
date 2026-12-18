@@ -11,6 +11,7 @@ export type Settings = {
   defaultPermission: PermissionMode; // for a new thread
   defaultPlan: boolean; // plan mode for a new thread
   defaultAgent: AgentId; // the agent the new-thread screen starts with
+  steerOnEnter: boolean; // while a turn runs, Enter steers (agents that can) instead of queueing (SPEC-v1 step 13)
 };
 
 export const defaultSettings: Settings = {
@@ -19,6 +20,7 @@ export const defaultSettings: Settings = {
   defaultPermission: "supervised",
   defaultPlan: false,
   defaultAgent: "claude",
+  steerOnEnter: false,
 };
 
 /** All of likha's files (SPEC-v1 section 3). LIKHA_HOME replaces it, for tests and a second likha. */
@@ -105,6 +107,14 @@ export const settingDefs: SettingDef[] = [
     kind: "switch",
     title: "Plan mode",
     description: "Start new threads in plan mode: the agent proposes and changes no files. Ctrl+O changes it per thread.",
+  },
+  {
+    section: "Threads",
+    group: "While a turn runs",
+    key: "steerOnEnter",
+    kind: "switch",
+    title: "Enter steers",
+    description: "Enter sends the prompt into the running turn, for agents that can steer. Off: Enter queues it for after the turn.",
   },
 ];
 

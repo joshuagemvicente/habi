@@ -16,6 +16,8 @@ export type Actions = {
   cancel: (threadId: string) => void;
   /** Adds the prompt to the thread's queue; it is sent when a turn ends with "end" (SPEC-v1 step 12). */
   queue: (threadId: string, text: string) => void;
+  /** Puts the prompt into the running turn (SPEC-v1 step 13). If the agent does not take it: queued while a turn runs, else sent. */
+  steer: (threadId: string, text: string) => void;
   /** Takes a queued prompt out and sends it: at once when idle, else it cancels the turn and sends it after. */
   sendNow: (threadId: string, index: number) => void;
   /** Cancels the thread's turn if one runs or waits, then thread-delete. Later events for it change nothing. */
@@ -121,6 +123,19 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; se
       },
       queue(threadId, text) {
         dispatch({ type: "queue-add", threadId, text });
+      },
+      steer(threadId, text) {
+        const { agent } = find(threadId);
+        if (!text.trim()) return;
+        if (!agent?.canSteer) return dispatch({ type: "queue-add", threadId, text });
+        void agent.steer(threadId, text).then((taken) => {
+          if (taken) {
+            turns.current.get(threadId)?.stop(); // flushes the events so far, so the prompt shows after them
+            return dispatch({ type: "user-steer", threadId, text, at: Date.now() });
+          }
+          if (turns.current.has(threadId)) dispatch({ type: "queue-add", threadId, text });
+          else start(threadId, text); // the turn ended meanwhile
+        });
       },
       sendNow(threadId, index) {
         const text = latest.current.queues[threadId]?.[index];

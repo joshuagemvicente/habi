@@ -91,6 +91,7 @@ export type Action =
   | { type: "permission-cycle"; threadId: string }
   | { type: "plan-toggle"; threadId: string }
   | { type: "user-message"; threadId: string; text: string; at: number } // also sets status "running", the title and turnStartedAt
+  | { type: "user-steer"; threadId: string; text: string; at: number } // a prompt the agent took into the running turn; the turn goes on
   | { type: "approval-resolved"; threadId: string }
   | { type: "queue-add"; threadId: string; text: string }
   | { type: "queue-remove"; threadId: string; index: number }

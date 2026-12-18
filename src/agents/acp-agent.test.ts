@@ -100,6 +100,23 @@ test("a second prompt in a running thread is refused", async () => {
   await waiting;
 });
 
+// SPEC-v1 step 13: claude-agent-acp's _session/steering extension.
+test("steer puts a prompt into the running turn; with no turn it is not taken", async () => {
+  const agent = make();
+  expect(agent.canSteer).toBe(false); // not known before the process starts
+  expect(await agent.steer("t1", "too early")).toBe(false);
+  const waiting = turn(agent, "wait");
+  await Bun.sleep(300);
+  expect(agent.canSteer).toBe(true);
+  expect(await agent.steer("t1", "use tabs")).toBe(true);
+  expect(await waiting).toEqual([{ type: "text", delta: "steered: use tabs" }, { type: "done", reason: "end" }]);
+  expect(await agent.steer("t1", "after the turn")).toBe(false);
+  // A running turn that the agent does not steer: the adapter answers promptRequired.
+  const other = turn(agent, "updates", { threadId: "t2" });
+  expect(await agent.steer("t2", "x")).toBe(false);
+  await other;
+});
+
 test("dispose during a turn resolves the prompt without more events", async () => {
   const agent = make();
   const waiting = turn(agent, "wait");
