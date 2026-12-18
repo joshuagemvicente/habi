@@ -27,10 +27,10 @@ One commit each. Each step is tested without a real `claude`, except 10.
 | 7 | Thread filter: a basic search on the title and the project name (E-05) | app test | ✓ (`reducer.test.ts`, `app.test.tsx`) |
 | 8 | Mouse-wheel scroll in the transcript and the sidebar | app test with `mockMouse` | ✓ (`app.test.tsx`) |
 | 9 | F1 help screen; a saved Default agent setting | app tests | ✓ (`app.test.tsx`, `settings.test.ts`) |
-| 10 | Live check by the user | restart likha: threads come back and Claude remembers them | To do |
-| 11 | Right-click menu on sidebar rows (queued, after the live check) | app tests with `mockMouse` right-click | To do |
+| 10 | Live check by the user | restart likha: threads come back and Claude remembers them | ✓ (user, 2026-12-18) |
+| 11 | Right-click menu on sidebar rows | app tests with `mockMouse` right-click | To do |
 | 12 | Queue follow-ups while a turn runs; Send now interrupts (section 7) | reducer and app tests with the mock agent | ✓ (`reducer.test.ts`, `app.test.tsx`) |
-| 13 | Steer a running turn, only for agents that can (section 7) | fake-agent, reducer and app tests; `probe-claude.ts --steer` by the user | ✓ (real Claude unverified) |
+| 13 | Steer a running turn, only for agents that can (section 7) | fake-agent, reducer and app tests; `probe-claude.ts --steer` by the user | ✓ (real Claude checked by the user, 2026-12-18) |
 
 TODO: [phase 1] step 11, the right-click menu (researched 2026-12-18 in the OpenTUI 0.9.17 docs and types):
 - OpenTUI reports right-click as `event.button === MouseButton.RIGHT` (2); it has no click event, no context
@@ -73,9 +73,8 @@ agent's memory (step 4).
   earlier session (…). This is a new session; the agent does not remember this thread."), then makes a new
   session and emits `session`. A notice is a muted transcript line (`Message` role `notice`); it does not
   end the turn.
-- WARN: resume with the real adapter is unverified until the user runs
-  `bun scripts/probe-claude.ts --resume` (a word in one process, `session/resume` in a second process,
-  then it asks for the word; see `resumed` and `remembered` in the summary).
+- Resume with the real adapter: checked by the user in the step 10 live check (2026-12-18).
+  `bun scripts/probe-claude.ts --resume` checks it again (see `resumed` and `remembered` in the summary).
 
 ## 3. Files
 
@@ -174,8 +173,8 @@ Step 13, steer (built 2026-12-18):
   - WARN: T3 Code gets "read" from its provider (`steer.updated`); claude-agent-acp sends the client
     nothing when Claude Code reads a steer. likha guesses: read at the next finished tool call (Claude Code
     reads steers at tool boundaries) or when the turn ends well (`SteerStatus` in `state/types.ts`).
-- WARN: unverified with real Claude. The user runs `bun scripts/probe-claude.ts --steer` (billed);
-  `steered: true` means it works.
+- Checked with real Claude by the user (2026-12-18). `bun scripts/probe-claude.ts --steer` (billed)
+  checks it again; `steered: true` means it works.
 - NOTE: the prompt shows in the transcript when the agent takes it, but Claude Code reads it only at the
   next tool boundary, so some text of the earlier reply can come after it.
 
