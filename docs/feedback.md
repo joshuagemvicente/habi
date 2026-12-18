@@ -7,7 +7,7 @@ reading their code. Each item: what we saw, what likha does now, the plan, libra
 | # | Item | Size | Status |
 |---|---|---|---|
 | E1 | SQLite write-ahead log (WAL): finish the setup | small | ✓ |
-| E2 | Save the queue, so it survives a restart | small | To do |
+| E2 | Save the queue, so it survives a restart | small | ✓ |
 | E3 | Save only new messages (append), not the whole thread | medium | Later, only if saves get slow |
 
 Order: E1, then E2. One commit each. E3 waits for a real slow case.
@@ -65,6 +65,10 @@ Library or scratch: scratch. One table and about 15 lines in `db.ts`; `bun:sqlit
 Tests (`db.test.ts`): save two queued prompts, open the database again, both come back in order;
 delete one, it stays deleted after a reopen; delete the thread, its rows go. App test: a restart
 shows `queued 1` and `queued 2` and sends nothing until Send now.
+
+Done 2026-12-18. The insert has `WHERE EXISTS` on the thread row: a queue of a thread that is not
+written yet (a running thread in a test fixture) is skipped and does not stop the rest of the save.
+A version 1 database gets the table at the next start (tested).
 
 ## E3. Save only new messages (later)
 

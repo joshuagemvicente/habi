@@ -7,7 +7,7 @@ import { reducer } from "./reducer";
 import type { AppState, Group, Message, Project, Thread } from "./types";
 
 export const dbPath = join(likhaHome, "likha.db");
-const version = 1;
+const version = 2; // 2: the queue table (feedback.md E2)
 
 export function openDb(path = dbPath): Database {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -29,6 +29,9 @@ export function openDb(path = dbPath): Database {
       thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
       seq INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY (thread_id, seq));
     CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE IF NOT EXISTS queue (
+      thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+      seq INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (thread_id, seq));
     PRAGMA user_version = ${version};
   `);
   return db;
@@ -75,6 +78,9 @@ export function loadState(db: Database, settings: Settings, cwd: string): AppSta
     plan: r.plan === 1,
     sessionId: (r.session_id as string | null) ?? undefined,
   }));
+  const queues: AppState["queues"] = {};
+  for (const q of db.query("SELECT thread_id, text FROM queue ORDER BY thread_id, seq").all() as { thread_id: string; text: string }[])
+    (queues[q.thread_id] ??= []).push(q.text);
   const meta = Object.fromEntries((db.query("SELECT key, value FROM meta").all() as { key: string; value: string }[]).map((m) => [m.key, m.value]));
   const active = threads.find((t) => t.id === meta.active_thread_id) ?? threads[0];
   let state: AppState = {
@@ -90,7 +96,7 @@ export function loadState(db: Database, settings: Settings, cwd: string): AppSta
     sidebarFilter: null,
     sidebarMenu: null,
     queuePick: null,
-    queues: {},
+    queues, // never sent by itself: a loaded thread is idle, so Send now sends a queued prompt
   };
   for (const t of threads.filter((t) => t.status === "running" || t.status === "waiting")) {
     state = reducer(state, { type: "agent-events", threadId: t.id, events: [{ type: "done", reason: "cancelled" }], at: Date.now() });
@@ -123,6 +129,15 @@ export function saveState(db: Database, prev: AppState | null, next: AppState, a
       }
       const kept = new Set(next.threads.map((t) => t.id));
       for (const id of before.keys()) if (!kept.has(id)) db.query("DELETE FROM threads WHERE id = ?").run(id);
+    }
+    if (prev?.queues !== next.queues) {
+      // Rewrites the queue of each thread whose list changed. WHERE EXISTS: a thread not written yet gets no rows (foreign key).
+      const insert = db.query("INSERT INTO queue (thread_id, seq, text) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM threads WHERE id = ?1)");
+      for (const id of new Set([...Object.keys(prev?.queues ?? {}), ...Object.keys(next.queues)])) {
+        if (prev?.queues[id] === next.queues[id]) continue;
+        db.query("DELETE FROM queue WHERE thread_id = ?").run(id);
+        next.queues[id]?.forEach((text, i) => insert.run(id, i, text));
+      }
     }
     if (prev?.activeThreadId !== next.activeThreadId || prev?.ungroupedCollapsed !== next.ungroupedCollapsed) {
       const set = db.query("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value");

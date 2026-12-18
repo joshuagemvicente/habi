@@ -140,7 +140,8 @@ Step 12, queue and Send now:
 - A turn that the user cancels with Esc, or that fails, does not send the queue. The rows stay, and the
   user sends one with Send now.
 - One queue for each thread, kept in memory like the drafts.
-  NOTE: a restart loses the queue. Save it in SQLite only if users ask.
+  The queue is saved in the `queue` table and comes back after a restart; it is not sent by itself
+  (feedback.md E2, 2026-12-18).
 - The composer title says `Prompt · agent is working · Enter queues · Esc cancel`.
 - Built 2026-12-18 in `QueueList.tsx`, `store.tsx` (`queue`, `sendNow`) and the reducer (`queue-add`,
   `queue-remove`). The queue shows only with the composer, not while an approval waits.

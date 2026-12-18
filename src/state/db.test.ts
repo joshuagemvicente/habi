@@ -103,3 +103,52 @@ test("E1: a file database uses WAL and waits 2 s for a lock", () => {
   expect(db.query("PRAGMA busy_timeout").get()).toEqual({ timeout: 2000 });
   db.close();
 });
+
+describe("E2: the queue is saved", () => {
+  const add = (s: AppState, threadId: string, text: string) => reducer(s, { type: "queue-add", threadId, text });
+
+  test("two queued prompts come back in order; a removed one stays removed; a deleted thread takes its rows", () => {
+    const s0 = sampleState();
+    const db = saved(s0);
+    const s1 = add(add(s0, "t1", "one"), "t1", "two");
+    saveState(db, s0, s1);
+    expect(loadState(db, defaultSettings, cwd).queues).toEqual({ t1: ["one", "two"] });
+    const s2 = reducer(s1, { type: "queue-remove", threadId: "t1", index: 0 });
+    saveState(db, s1, s2);
+    expect(loadState(db, defaultSettings, cwd).queues).toEqual({ t1: ["two"] });
+    const s3 = reducer(s2, { type: "thread-delete", threadId: "t1" });
+    saveState(db, s2, s3);
+    expect(db.query("SELECT count(*) AS n FROM queue").get()).toEqual({ n: 0 });
+  });
+
+  test("a new thread that never had a turn keeps its queue", () => {
+    const s0 = sampleState();
+    const db = saved(s0);
+    const s1 = reducer(s0, { type: "thread-create", id: "new", projectId: s0.projects[0]!.id, agentId: "mock" });
+    saveState(db, s0, s1);
+    const s2 = add(s1, "new", "later");
+    saveState(db, s1, s2);
+    expect(loadState(db, defaultSettings, cwd).queues).toEqual({ new: ["later"] });
+  });
+
+  test("a queue of a thread not written yet does not stop the save (foreign key)", () => {
+    const s0 = sampleState(); // t3 runs, so it has no row yet
+    const db = saved(s0);
+    const s1 = reducer(add(add(s0, "t3", "x"), "t1", "kept"), { type: "group-delete", groupId: "g2" });
+    saveState(db, s0, s1);
+    const after = loadState(db, defaultSettings, cwd);
+    expect(after.queues).toEqual({ t1: ["kept"] });
+    expect(after.groups.map((g) => g.id)).toEqual(["g1"]); // the rest of the save went through
+  });
+
+  test("a version 1 database gets the queue table", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "likha-db-")), "likha.db");
+    const old = new Database(path);
+    old.run("PRAGMA user_version = 1");
+    old.close();
+    const db = openDb(path);
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 2 });
+    expect(db.query("SELECT count(*) AS n FROM queue").get()).toEqual({ n: 0 });
+    db.close();
+  });
+});

@@ -6,7 +6,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { createMockAgent } from "./agents/mock";
 import { App as RealApp } from "./app";
-import { loadState, openDb } from "./state/db";
+import { loadState, openDb, saveState } from "./state/db";
 import { sampleState } from "./state/fixtures/sample";
 import { defaultSettings } from "./state/settings";
 
@@ -1374,4 +1374,33 @@ test("E1: quit closes the database, so likha.db-wal is gone or empty", async () 
   mockInput.pressKey("c", { ctrl: true });
   for (let i = 0; i < 100 && log() > 0; i++) await Bun.sleep(10);
   expect(log()).toBe(0);
+});
+
+test("E2: after a restart the queue shows and sends nothing by itself; ↑ Enter sends it", async () => {
+  const db = openDb(":memory:");
+  const s0 = sampleState();
+  saveState(db, null, s0);
+  saveState(db, s0, { ...s0, queues: { t1: ["one", "two"] } });
+  const start = loadState(db, defaultSettings, s0.projects[0]!.path);
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
+    <RealApp agents={[createMockAgent({ tickMs: 1 })]} db={db} initialState={start} />,
+    { width: 120, height: 40 },
+  );
+  const frame = async () => (await renderOnce(), captureCharFrame());
+  await renderOnce();
+  await Bun.sleep(100);
+  let f = await frame();
+  expect(f).toContain("queued 1  one");
+  expect(f).toContain("queued 2  two");
+  expect(f).not.toContain("agent is working");
+  mockInput.pressArrow("up");
+  await renderOnce();
+  mockInput.pressArrow("up");
+  await renderOnce();
+  mockInput.pressEnter(); // Send now on "one"
+  for (let i = 0; i < 100 && !(f = await frame()).includes("┃ one"); i++) await Bun.sleep(10);
+  expect(f).toContain("┃ one");
+  expect(f).toContain("queued 1  two"); // "one" left the queue
+  expect(f).not.toContain("queued 2");
+  renderer.destroy();
 });

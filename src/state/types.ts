@@ -76,7 +76,7 @@ export type AppState = {
   sidebarFilter: string | null; // null = closed; not saved (E-05)
   sidebarMenu: { x: number; y: number } | null; // right-click menu of the cursor row, at a screen cell; not saved (SPEC-v1 step 11)
   queuePick: number | null; // the active thread's queued prompt picked with ↑ from an empty prompt; not saved
-  queues: Record<string, string[]>; // thread id → prompts that wait for the turn to end; not saved (SPEC-v1 step 12)
+  queues: Record<string, string[]>; // thread id → prompts that wait for the turn to end (SPEC-v1 step 12); saved in the queue table (feedback.md E2)
 };
 
 // Every state change is one action; state/reducer.ts applies it (spec section 7).
