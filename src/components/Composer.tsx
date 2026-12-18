@@ -1,4 +1,5 @@
 import type { KeyBinding, TextareaRenderable } from "@opentui/core";
+import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useTheme } from "../hooks/useTheme";
 import { Pane } from "./Pane";
@@ -17,11 +18,11 @@ const KEYS: KeyBinding[] = [
  */
 export function Composer(props: {
   initialDraft: string;
-  busy: "queues" | "steers" | null; // what Enter does while the thread runs, for the title (the parent's onSubmit decides)
+  busy: string | null; // while the thread runs: what Enter and Cmd/Ctrl+Enter do, for the title (the parent's onSubmit decides)
   inputRef?: RefObject<TextareaRenderable | null>; // lets the parent put text in, e.g. a queued prompt to edit
   focused: boolean;
   onFocus: () => void;
-  onSubmit: (text: string) => boolean; // false when the prompt was not sent
+  onSubmit: (text: string, other: boolean) => boolean; // other: Cmd+Enter or Ctrl+Enter; false when the prompt was not sent
   onDraftChange: (text: string) => void; // called on unmount, saves the draft
 }) {
   const theme = useTheme();
@@ -34,8 +35,22 @@ export function Composer(props: {
   // NOTE: the renderable may be gone by cleanup time, so the latest text is kept in a ref.
   useEffect(() => () => save.current(draft.current), []);
 
+  const submit = (other: boolean) => {
+    const text = ref.current?.plainText ?? "";
+    if (!text.trim() || !props.onSubmit(text, other)) return;
+    ref.current?.clear();
+    draft.current = "";
+    setLines(1);
+  };
+  // Cmd+Enter (super) or Ctrl+Enter: only with the kitty keyboard protocol; other terminals send a plain Enter.
+  useKeyboard((key) => {
+    if (!props.focused || key.name !== "return" || !(key.super || key.ctrl)) return;
+    key.preventDefault();
+    submit(true);
+  });
+
   return (
-    <Pane title={props.busy ? `Prompt · agent is working · Enter ${props.busy} · Esc cancel` : "Prompt"} height={Math.min(6, Math.max(1, lines)) + 2} focused={props.focused} onFocus={props.onFocus}>
+    <Pane title={props.busy ? `Prompt · agent is working · ${props.busy} · Esc cancel` : "Prompt"} height={Math.min(6, Math.max(1, lines)) + 2} focused={props.focused} onFocus={props.onFocus}>
       <textarea
         ref={ref}
         initialValue={props.initialDraft}
@@ -48,13 +63,7 @@ export function Composer(props: {
           draft.current = ref.current?.plainText ?? "";
           setLines(rows(draft.current, ref.current?.width ?? 80));
         }}
-        onSubmit={() => {
-          const text = ref.current?.plainText ?? "";
-          if (!text.trim() || !props.onSubmit(text)) return;
-          ref.current?.clear();
-          draft.current = "";
-          setLines(1);
-        }}
+        onSubmit={() => submit(false)}
       />
     </Pane>
   );

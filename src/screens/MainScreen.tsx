@@ -1,3 +1,4 @@
+import type { FollowUp } from "../state/settings";
 import { ApprovalBar } from "../components/ApprovalBar";
 import type { TextareaRenderable } from "@opentui/core";
 import { useRef } from "react";
@@ -40,7 +41,7 @@ export function MainScreen(props: {
   onSend: (text: string) => boolean;
   onQueue: (text: string) => void;
   canSteer: boolean; // the thread's agent can steer a running turn (SPEC-v1 step 13)
-  steerOnEnter: boolean; // the setting: Enter steers instead of queueing
+  followUp: FollowUp; // the setting: what Enter does while a turn runs
   onSteer: (text: string) => void;
   onSteerQueued: (index: number) => void;
   onSendNow: (index: number) => void;
@@ -56,7 +57,8 @@ export function MainScreen(props: {
   const showSidebar = wide || props.focus === "sidebar";
   const showMain = wide || props.focus !== "sidebar";
   const project = props.projects.find((p) => p.id === thread.projectId);
-  const enterSteers = props.canSteer && props.steerOnEnter;
+  // Enter does the setting's follow-up, Cmd/Ctrl+Enter the other; an agent that cannot steer always queues.
+  const steers = (other: boolean) => props.canSteer && (props.followUp === "steer") !== other;
   const approvalCall = thread.messages.find((m) => m.role === "tool" && m.call.id === thread.approval?.toolCallId);
   const hints = props.focus === "sidebar"
     ? "↑↓ move · / filter · Enter fold · a group · r rename · m move · x delete · F1 help · Tab pane · ^C quit"
@@ -123,12 +125,12 @@ export function MainScreen(props: {
               <Composer
                 key={`composer-${thread.id}`} // not thread.id: the Transcript sibling uses that key
                 initialDraft={props.drafts[thread.id] ?? ""}
-                busy={thread.status !== "running" ? null : enterSteers ? "steers" : "queues"}
+                busy={thread.status !== "running" ? null : !props.canSteer ? "Enter queues" : steers(false) ? "Enter steers · ⌘/^Enter queues" : "Enter queues · ⌘/^Enter steers"}
                 focused={props.focus === "prompt"}
                 onFocus={() => props.onFocus("prompt")}
                 onDraftChange={(text) => props.onDraftChange(thread.id, text)}
                 inputRef={input}
-                onSubmit={(text) => (thread.status === "running" ? ((enterSteers ? props.onSteer : props.onQueue)(text), true) : props.onSend(text))}
+                onSubmit={(text, other) => (thread.status === "running" ? ((steers(other) ? props.onSteer : props.onQueue)(text), true) : props.onSend(text))}
               />
               </>
             )}

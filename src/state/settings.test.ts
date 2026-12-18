@@ -8,7 +8,7 @@ const def = (key: string) => settingDefs.find((d) => d.key === key)!;
 
 describe("parseSettings", () => {
   test("keeps valid fields", () => {
-    const raw = { notifyApprovals: false, notifyTurnEnd: false, defaultPermission: "full" as const, defaultPlan: true, defaultAgent: "mock" as const, steerOnEnter: true };
+    const raw = { notifyApprovals: false, notifyTurnEnd: false, defaultPermission: "full" as const, defaultPlan: true, defaultAgent: "mock" as const, followUp: "queue" as const };
     expect(parseSettings(raw)).toEqual(raw);
   });
 
@@ -40,7 +40,7 @@ describe("the settings file", () => {
 
   test("save then load gives the same settings, in a folder that did not exist", async () => {
     const path = join(dir, "new", "folder", "settings.json");
-    const settings = { ...defaultSettings, defaultPermission: "auto-edits" as const, defaultPlan: true, defaultAgent: "mock" as const, steerOnEnter: true };
+    const settings = { ...defaultSettings, defaultPermission: "auto-edits" as const, defaultPlan: true, defaultAgent: "mock" as const, followUp: "queue" as const };
     await saveSettings(settings, path);
     expect(await loadSettings(path)).toEqual(settings);
   });

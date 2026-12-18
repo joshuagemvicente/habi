@@ -184,8 +184,9 @@ export function createMockAgent(options: { id?: AgentId; label?: string; tickMs?
     steer(threadId, text) {
       const turn = turns.get(threadId);
       if (!turn) return Promise.resolve(false);
-      // Answers at once; a real agent takes it at its next tool boundary.
-      turn.queue.unshift(...words(`Noted: ${text.split("\n")[0]}.`));
+      // As Claude Code: it reads the steer at the next finished tool call, else after the reply.
+      const at = turn.queue.findIndex((s) => s.type === "tool-call" && (s.call.status === "done" || s.call.status === "failed"));
+      turn.queue.splice(at === -1 ? turn.queue.length : at + 1, 0, ...words(`\n\nNoted: ${text.split("\n")[0]}.`));
       return Promise.resolve(true);
     },
 

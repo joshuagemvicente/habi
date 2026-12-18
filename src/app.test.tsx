@@ -1129,7 +1129,8 @@ test("help: the footer always says that ↑↓ scroll, also in two columns", asy
 });
 
 test("queue: Enter during a turn queues; the queue runs in order; Delete, Send now, Esc and Edit", async () => {
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createMockAgent({ tickMs: 5 })]} />, {
+  const settings = { ...defaultSettings, followUp: "queue" as const };
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createMockAgent({ tickMs: 5 })]} settings={settings} />, {
     width: 120,
     height: 40,
     useMouse: true,
@@ -1187,51 +1188,69 @@ test("queue: Enter during a turn queues; the queue runs in order; Delete, Send n
   renderer.destroy();
 });
 
-test("steer: Steer on a queued row puts it into the running turn; with the setting, Enter steers", async () => {
-  const settings = { ...defaultSettings, steerOnEnter: false };
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(
-    <App agents={[createMockAgent({ tickMs: 20 })]} settings={settings} />,
-    { width: 120, height: 40, useMouse: true, autoFocus: false },
-  );
+test("steer: Enter steers by default; the badge waits to be read, then says Steer; Ctrl+Enter and Cmd+Enter queue", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createMockAgent({ tickMs: 20 })]} />, {
+    width: 120,
+    height: 40,
+    autoFocus: false,
+    kittyKeyboard: true,
+  });
   const frame = async () => (await renderOnce(), captureCharFrame());
   const until = async (ok: (f: string) => boolean) => {
-    for (let i = 0; i < 200 && !ok(await frame()); i++) await Bun.sleep(10);
+    for (let i = 0; i < 300 && !ok(await frame()); i++) await Bun.sleep(10);
     return frame();
   };
   await renderOnce();
   await mockInput.typeText("first");
   mockInput.pressEnter();
+  expect(await frame()).toContain("Enter steers · ⌘/^Enter queues");
+  await mockInput.typeText("use tabs");
+  mockInput.pressEnter();
+  // The plain reply has no tool call, so the mock reads the steer after it.
+  let f = await until((f) => f.includes("┃ use tabs"));
+  expect(f).toContain("Steer · waiting to be read");
+  expect(f).not.toContain("queued 1");
+  f = await until((f) => f.includes("Noted: use tabs.") && !f.includes("agent is working"));
+  expect(f).not.toContain("waiting to be read");
+  expect(f).toContain("┃ Steer");
+
+  await mockInput.typeText("second");
+  mockInput.pressEnter();
   await renderOnce();
+  await mockInput.typeText("later");
+  mockInput.pressEnter({ ctrl: true });
+  await mockInput.typeText("later too");
+  mockInput.pressEnter({ super: true });
+  f = await frame();
+  expect(f).toContain("queued 1  later");
+  expect(f).toContain("queued 2  later too");
+  renderer.destroy();
+});
+
+test("steer: with Follow-up set to Queue, Cmd+Enter steers and the Steer button steers a queued prompt", async () => {
+  const settings = { ...defaultSettings, followUp: "queue" as const };
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(
+    <App agents={[createMockAgent({ tickMs: 20 })]} settings={settings} />,
+    { width: 120, height: 40, useMouse: true, autoFocus: false, kittyKeyboard: true },
+  );
+  const frame = async () => (await renderOnce(), captureCharFrame());
+  const until = async (ok: (f: string) => boolean) => {
+    for (let i = 0; i < 300 && !ok(await frame()); i++) await Bun.sleep(10);
+    return frame();
+  };
+  await renderOnce();
+  await mockInput.typeText("first");
+  mockInput.pressEnter();
+  expect(await frame()).toContain("Enter queues · ⌘/^Enter steers");
+  await mockInput.typeText("now");
+  mockInput.pressEnter({ super: true });
   await mockInput.typeText("second");
   mockInput.pressEnter();
   const lines = (await frame()).split("\n");
   const y = lines.findIndex((l) => l.includes("queued 1  second"));
   await mockMouse.click(lines[y]!.indexOf("Steer") + 1, y);
-  let f = await until((f) => f.includes("Noted: second."));
-  expect(f).toContain("┃ second");
+  const f = await until((f) => f.includes("Noted: now.") && f.includes("Noted: second.") && !f.includes("agent is working"));
   expect(f).not.toContain("queued 1");
-  expect(f).toContain("Enter queues"); // the same turn goes on
+  expect(f).not.toContain("waiting to be read");
   renderer.destroy();
-
-  // The setting on: Enter steers, and nothing is queued.
-  const on = await testRender(<App agents={[createMockAgent({ tickMs: 20 })]} settings={{ ...settings, steerOnEnter: true }} />, {
-    width: 120,
-    height: 40,
-    autoFocus: false,
-  });
-  await on.renderOnce();
-  await on.mockInput.typeText("first");
-  on.mockInput.pressEnter();
-  await on.renderOnce();
-  expect(on.captureCharFrame()).toContain("Enter steers");
-  await on.mockInput.typeText("third");
-  on.mockInput.pressEnter();
-  for (let i = 0; i < 200 && !on.captureCharFrame().includes("Noted: third."); i++) {
-    await Bun.sleep(10);
-    await on.renderOnce();
-  }
-  f = on.captureCharFrame();
-  expect(f).toContain("Noted: third.");
-  expect(f).not.toContain("queued 1");
-  on.renderer.destroy();
 });

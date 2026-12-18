@@ -18,6 +18,9 @@ const KIND: Record<ToolCall["kind"], string> = {
 };
 const DIM = TextAttributes.DIM;
 
+// As T3 Code's steer badge; "waiting to be read" ends at the agent's next step (the guess in SteerStatus).
+const steerLabel = { pending: "Steer · waiting to be read", read: "Steer", unread: "Steer · not read" } as const;
+
 export function MessageView(props: {
   block: Block;
   agentId: string;
@@ -57,7 +60,10 @@ export function MessageView(props: {
     case "user":
       return (
         <box border={["left"]} borderStyle="heavy" borderColor={theme.text.accent} paddingLeft={1} paddingRight={1} flexDirection="row">
-          <text flexGrow={1} fg={theme.text.primary}>{m.text}</text>
+          <box flexGrow={1} flexDirection="column">
+            {m.steer && <text attributes={DIM}>{steerLabel[m.steer]}</text>}
+            <text fg={theme.text.primary}>{m.text}</text>
+          </box>
           <text attributes={DIM}> {timeOfDay(m.at)}</text>
         </box>
       );

@@ -215,7 +215,7 @@ function Screens(props: { agents: Agent[] }) {
       onSend={(text) => send(thread.id, text)}
       onQueue={(text) => queue(thread.id, text)}
       canSteer={props.agents.find((a) => a.id === thread.agentId)?.canSteer ?? false}
-      steerOnEnter={state.settings.steerOnEnter}
+      followUp={state.settings.followUp}
       onSteer={(text) => steer(thread.id, text)}
       onSteerQueued={(index) => {
         const text = state.queues[thread.id]?.[index];

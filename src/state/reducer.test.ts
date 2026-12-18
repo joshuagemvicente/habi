@@ -419,7 +419,17 @@ test("user-steer: adds the prompt to a running turn and ends the streaming reply
   expect(t1(s).turnStartedAt).toBe(1000);
   expect(t1(s).messages.slice(-2)).toEqual([
     { role: "agent", text: "Working", streaming: false, at: 2000 },
-    { role: "user", text: "use tabs", at: 3000 },
+    { role: "user", text: "use tabs", at: 3000, steer: "pending" },
   ]);
   expect(reducer(start(), { type: "user-steer", threadId: "t1", text: "x", at: 1 })).toEqual(start());
+});
+
+test("steer status: read at the next finished tool call or a turn that ends well; unread when cancelled", () => {
+  const steered = (s: AppState) => t1(s).messages.find((m) => m.role === "user" && m.steer)!;
+  const s = reducer(running(), { type: "user-steer", threadId: "t1", text: "use tabs", at: 3000 });
+  expect(steered(events(s, [{ type: "tool-call", call: call("running") }]))).toMatchObject({ steer: "pending" });
+  expect(steered(events(s, [{ type: "tool-call", call: call("done") }]))).toMatchObject({ steer: "read" });
+  expect(steered(events(s, [{ type: "done", reason: "end" }]))).toMatchObject({ steer: "read" });
+  expect(steered(events(s, [{ type: "done", reason: "cancelled" }]))).toMatchObject({ steer: "unread" });
+  expect(steered(events(s, [{ type: "error", message: "x", kind: "other" }]))).toMatchObject({ steer: "unread" });
 });

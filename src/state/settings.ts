@@ -11,8 +11,11 @@ export type Settings = {
   defaultPermission: PermissionMode; // for a new thread
   defaultPlan: boolean; // plan mode for a new thread
   defaultAgent: AgentId; // the agent the new-thread screen starts with
-  steerOnEnter: boolean; // while a turn runs, Enter steers (agents that can) instead of queueing (SPEC-v1 step 13)
+  followUp: FollowUp; // what Enter does while a turn runs; Cmd/Ctrl+Enter does the other (SPEC-v1 step 13)
 };
+
+/** A prompt sent while a turn runs: steer it into the turn (agents that can), or queue it for after (T3 Code's names). */
+export type FollowUp = "steer" | "queue";
 
 export const defaultSettings: Settings = {
   notifyApprovals: true,
@@ -20,7 +23,7 @@ export const defaultSettings: Settings = {
   defaultPermission: "supervised",
   defaultPlan: false,
   defaultAgent: "claude",
-  steerOnEnter: false,
+  followUp: "steer", // as T3 Code
 };
 
 /** All of likha's files (SPEC-v1 section 3). LIKHA_HOME replaces it, for tests and a second likha. */
@@ -41,6 +44,7 @@ export type SettingDef = Base &
     | { key: { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]; kind: "switch" }
     | { key: "defaultPermission"; kind: "choice"; options: { value: PermissionMode; label: string }[] }
     | { key: "defaultAgent"; kind: "choice"; options: { value: AgentId; label: string }[] }
+    | { key: "followUp"; kind: "choice"; options: { value: FollowUp; label: string }[] }
     | { key: string; kind: "info"; value: string } // read-only preview row: not saved, never changes
   );
 
@@ -111,10 +115,15 @@ export const settingDefs: SettingDef[] = [
   {
     section: "Threads",
     group: "While a turn runs",
-    key: "steerOnEnter",
-    kind: "switch",
-    title: "Enter steers",
-    description: "Enter sends the prompt into the running turn, for agents that can steer. Off: Enter queues it for after the turn.",
+    key: "followUp",
+    kind: "choice",
+    options: [
+      { value: "steer", label: "Steer" },
+      { value: "queue", label: "Queue" },
+    ],
+    title: "Follow-up",
+    description:
+      "What Enter does while the agent works. Steer: the agent reads the prompt at its next step (agents that can steer; others queue). Queue: it waits for the turn to end. Cmd+Enter or Ctrl+Enter does the other one.",
   },
 ];
 

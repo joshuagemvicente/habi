@@ -13,7 +13,7 @@ export type SidebarCursor = { kind: "group"; groupId: string | null } | { kind: 
 
 // No message id: messages are append-only, so the array index is a stable React key.
 export type Message =
-  | { role: "user"; text: string; at: number } // at: Date.now() when added (E-01)
+  | { role: "user"; text: string; at: number; steer?: SteerStatus } // at: Date.now() when added (E-01); steer: sent into a running turn
   | { role: "thought"; text: string; streaming: boolean; at: number; ms: number | null } // ms: thinking time, null while streaming
   | { role: "agent"; text: string; streaming: boolean; at: number }
   | { role: "tool"; call: ToolCall }
@@ -22,6 +22,13 @@ export type Message =
   | { role: "error"; text: string }
   | { role: "notice"; text: string } // e.g. the agent's session could not be resumed
   | { role: "turn-end"; reason: "end" | "cancelled" | "error"; ms: number }; // the turn footer
+
+/**
+ * A steered prompt (SPEC-v1 step 13). claude-agent-acp tells the client nothing when Claude Code reads it, so likha
+ * guesses: "read" at the next finished tool call (Claude Code reads steers at tool boundaries) or when the turn ends
+ * well; "unread" when the turn is cancelled or fails first.
+ */
+export type SteerStatus = "pending" | "read" | "unread";
 
 export type ThreadStatus = "idle" | "running" | "waiting" | "error"; // waiting = approval pending
 
