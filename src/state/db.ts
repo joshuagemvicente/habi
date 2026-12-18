@@ -87,6 +87,7 @@ export function loadState(db: Database, settings: Settings, cwd: string): AppSta
     ungroupedCollapsed: meta.ungrouped_collapsed === "1",
     sidebarCursor: active ? { kind: "thread", threadId: active.id } : { kind: "group", groupId: null },
     sidebarFilter: null,
+    queues: {},
   };
   for (const t of threads.filter((t) => t.status === "running" || t.status === "waiting")) {
     state = reducer(state, { type: "agent-events", threadId: t.id, events: [{ type: "done", reason: "cancelled" }], at: Date.now() });

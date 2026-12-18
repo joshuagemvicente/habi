@@ -1,5 +1,8 @@
 import { ApprovalBar } from "../components/ApprovalBar";
+import type { TextareaRenderable } from "@opentui/core";
+import { useRef } from "react";
 import { Composer } from "../components/Composer";
+import { QueueList } from "../components/QueueList";
 import { Sidebar } from "../components/Sidebar";
 import { StatusBar } from "../components/StatusBar";
 import { Transcript } from "../components/Transcript";
@@ -29,16 +32,21 @@ export function MainScreen(props: {
   sidebarFilter: string | null;
   focus: FocusPane;
   drafts: Record<string, string>; // thread id → unsent prompt
+  queue: string[]; // the active thread's queued prompts
   onSidebarAction: (action: Action) => void;
   onFocus: (pane: FocusPane) => void;
   onNewThread: () => void;
   onDraftChange: (threadId: string, text: string) => void;
   onSend: (text: string) => boolean;
+  onQueue: (text: string) => void;
+  onSendNow: (index: number) => void;
+  onDeleteQueued: (index: number) => void;
   onRespond: (optionId: string) => void;
   onCyclePermission: () => void;
   onTogglePlan: () => void;
 }) {
   const thread = props.threads[props.activeIndex]!;
+  const input = useRef<TextareaRenderable>(null);
   const wide = props.width >= 90;
   // NOTE: under 90 columns the sidebar replaces the main column while it has focus (spec section 3).
   const showSidebar = wide || props.focus === "sidebar";
@@ -94,6 +102,18 @@ export function MainScreen(props: {
                 onRespond={props.onRespond}
               />
             ) : (
+              <>
+              <QueueList
+                items={props.queue}
+                width={props.width - (wide ? 30 : 0)}
+                onSendNow={props.onSendNow}
+                onEdit={(i) => {
+                  input.current?.insertText(props.queue[i]!);
+                  props.onDeleteQueued(i);
+                  props.onFocus("prompt");
+                }}
+                onDelete={props.onDeleteQueued}
+              />
               <Composer
                 key={`composer-${thread.id}`} // not thread.id: the Transcript sibling uses that key
                 initialDraft={props.drafts[thread.id] ?? ""}
@@ -101,8 +121,10 @@ export function MainScreen(props: {
                 focused={props.focus === "prompt"}
                 onFocus={() => props.onFocus("prompt")}
                 onDraftChange={(text) => props.onDraftChange(thread.id, text)}
-                onSubmit={props.onSend}
+                inputRef={input}
+                onSubmit={(text) => (thread.status === "running" ? (props.onQueue(text), true) : props.onSend(text))}
               />
+              </>
             )}
           </box>
         )}

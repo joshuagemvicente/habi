@@ -36,6 +36,7 @@ export const emptyState = (settings: Settings): AppState => ({
   ungroupedCollapsed: false,
   sidebarCursor: { kind: "group", groupId: null },
   sidebarFilter: null,
+  queues: {},
 });
 
 /**
@@ -63,7 +64,7 @@ function Screens(props: { agents: Agent[] }) {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
   const state = useAppState();
-  const { dispatch, send, respond, cancel, deleteThread, togglePlan, changeSettings, quit } = useActions();
+  const { dispatch, send, queue, sendNow, respond, cancel, deleteThread, togglePlan, changeSettings, quit } = useActions();
   const drafts = useRef<Record<string, string>>({}); // thread id → unsent prompt; not state, so typing never re-renders
   const { route, threads, projects } = state;
   const active = Math.max(0, threads.findIndex((t) => t.id === state.activeThreadId));
@@ -203,6 +204,7 @@ function Screens(props: { agents: Agent[] }) {
       activeIndex={active}
       focus={state.focus}
       drafts={drafts.current}
+      queue={state.queues[thread.id] ?? []}
       sidebarRows={sidebarRows(state)}
       sidebarCursor={state.sidebarCursor}
       sidebarFilter={state.sidebarFilter}
@@ -211,6 +213,9 @@ function Screens(props: { agents: Agent[] }) {
       onNewThread={newThread}
       onDraftChange={(id, text) => (drafts.current[id] = text)}
       onSend={(text) => send(thread.id, text)}
+      onQueue={(text) => queue(thread.id, text)}
+      onSendNow={(index) => sendNow(thread.id, index)}
+      onDeleteQueued={(index) => dispatch({ type: "queue-remove", threadId: thread.id, index })}
       onRespond={(optionId) => respond(thread.id, optionId)}
       onCyclePermission={cyclePermission}
       onTogglePlan={() => togglePlan(thread.id)}

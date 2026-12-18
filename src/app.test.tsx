@@ -1127,3 +1127,62 @@ test("help: the footer always says that ↑↓ scroll, also in two columns", asy
   expect(captureCharFrame()).toContain("↑↓ scroll · F1 or Esc close");
   renderer.destroy();
 });
+
+test("queue: Enter during a turn queues; the queue runs in order; Delete, Send now, Esc and Edit", async () => {
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createMockAgent({ tickMs: 5 })]} />, {
+    width: 120,
+    height: 40,
+    useMouse: true,
+    autoFocus: false,
+  });
+  const frame = async () => (await renderOnce(), captureCharFrame());
+  const until = async (ok: (f: string) => boolean) => {
+    for (let i = 0; i < 200 && !ok(await frame()); i++) await Bun.sleep(10);
+    return frame();
+  };
+  const click = async (row: string, label: string) => {
+    const lines = (await frame()).split("\n");
+    const y = lines.findIndex((l) => l.includes(row));
+    await mockMouse.click(lines[y]!.indexOf(label, lines[y]!.indexOf(row)) + 1, y);
+  };
+  await renderOnce();
+  for (const text of ["first", "second", "third"]) {
+    await mockInput.typeText(text);
+    mockInput.pressEnter();
+    await renderOnce();
+  }
+  let f = await frame();
+  expect(f).toContain("queued 1  second");
+  expect(f).toContain("queued 2  third");
+  expect(f).toContain("Enter queues");
+
+  await click("queued 2  third", "Delete");
+  expect(await frame()).not.toContain("third");
+
+  // The first turn ends, so "second" goes out by itself.
+  f = await until((f) => f.includes("┃ second"));
+  expect(f).not.toContain("queued 1");
+
+  // Send now cancels "second" and sends "fourth".
+  await mockInput.typeText("fourth");
+  mockInput.pressEnter();
+  await click("queued 1  fourth", "Send now");
+  f = await until((f) => f.includes("┃ fourth"));
+  expect(f).toContain("cancelled after");
+  expect(f).not.toContain("queued 1");
+
+  // Esc stops the turn and keeps the queue; Edit puts the prompt back in the composer.
+  await mockInput.typeText("fifth");
+  mockInput.pressEnter();
+  await renderOnce();
+  mockInput.pressEscape();
+  await Bun.sleep(100);
+  f = await frame();
+  expect(f).toContain("queued 1  fifth");
+  expect(f).not.toContain("┃ fifth");
+  await click("queued 1  fifth", "Edit");
+  f = await frame();
+  expect(f).not.toContain("queued 1");
+  expect(f).toContain("fifth");
+  renderer.destroy();
+});

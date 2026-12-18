@@ -29,7 +29,7 @@ One commit each. Each step is tested without a real `claude`, except 10.
 | 9 | F1 help screen; a saved Default agent setting | app tests | ✓ (`app.test.tsx`, `settings.test.ts`) |
 | 10 | Live check by the user | restart likha: threads come back and Claude remembers them | To do |
 | 11 | Right-click menu on sidebar rows (queued, after the live check) | app tests with `mockMouse` right-click | To do |
-| 12 | Queue follow-ups while a turn runs; Send now interrupts (section 7) | reducer and app tests with the mock agent | To do |
+| 12 | Queue follow-ups while a turn runs; Send now interrupts (section 7) | reducer and app tests with the mock agent | ✓ (`reducer.test.ts`, `app.test.tsx`) |
 | 13 | Steer a running turn, only for agents that can (section 7) | probe by the user first; then fake-agent and app tests | To do (blocked by the probe) |
 
 TODO: [phase 1] step 11, the right-click menu (researched 2026-12-18 in the OpenTUI 0.9.17 docs and types):
@@ -142,6 +142,9 @@ Step 12, queue and Send now:
 - One queue for each thread, kept in memory like the drafts.
   NOTE: a restart loses the queue. Save it in SQLite only if users ask.
 - The composer title says `Prompt · agent is working · Enter queues · Esc cancel`.
+- Built 2026-12-18 in `QueueList.tsx`, `store.tsx` (`queue`, `sendNow`) and the reducer (`queue-add`,
+  `queue-remove`). The queue shows only with the composer, not while an approval waits.
+- TODO: [phase 1] the queue rows take clicks only; add keys for them.
 - Tests: queue two prompts with the mock agent and see them run in order; Send now cancels and sends;
   Esc keeps the queue; Edit and Delete; each thread has its own queue.
 

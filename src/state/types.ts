@@ -66,6 +66,7 @@ export type AppState = {
   ungroupedCollapsed: boolean;
   sidebarCursor: SidebarCursor;
   sidebarFilter: string | null; // null = closed; not saved (E-05)
+  queues: Record<string, string[]>; // thread id → prompts that wait for the turn to end; not saved (SPEC-v1 step 12)
 };
 
 // Every state change is one action; state/reducer.ts applies it (spec section 7).
@@ -91,5 +92,7 @@ export type Action =
   | { type: "plan-toggle"; threadId: string }
   | { type: "user-message"; threadId: string; text: string; at: number } // also sets status "running", the title and turnStartedAt
   | { type: "approval-resolved"; threadId: string }
+  | { type: "queue-add"; threadId: string; text: string }
+  | { type: "queue-remove"; threadId: string; index: number }
   | { type: "settings"; settings: Settings } // the store also saves them to the file
   | { type: "agent-events"; threadId: string; events: AgentEvent[]; at: number }; // at: when the batch arrived, for durations

@@ -71,7 +71,8 @@ export function reducer(state: AppState, action: Action): AppState {
       if (!gone) return state;
       const visible = sidebarRows(state).flatMap((r) => (r.kind === "thread" ? [r.thread.id] : []));
       const at = visible.indexOf(gone.id);
-      let next: AppState = { ...state, threads: state.threads.filter((t) => t !== gone) };
+      const { [gone.id]: _, ...queues } = state.queues;
+      let next: AppState = { ...state, threads: state.threads.filter((t) => t !== gone), queues };
       // A thread in a collapsed group is not visible, but it is still better than no active thread.
       const fallback = next.threads[0];
       const neighbour = visible[at + 1] ?? (at > 0 ? visible[at - 1] : undefined) ?? fallback?.id ?? null;
@@ -124,6 +125,11 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, settings: action.settings };
     case "approval-resolved":
       return update(state, action.threadId, (t) => ({ ...t, approval: null, status: t.status === "waiting" ? "running" : t.status }));
+    case "queue-add":
+      if (!action.text.trim()) return state;
+      return { ...state, queues: { ...state.queues, [action.threadId]: [...(state.queues[action.threadId] ?? []), action.text] } };
+    case "queue-remove":
+      return { ...state, queues: { ...state.queues, [action.threadId]: (state.queues[action.threadId] ?? []).filter((_, i) => i !== action.index) } };
     case "agent-events": {
       const next = update(state, action.threadId, (t) => action.events.reduce((t, e) => applyEvent(t, e, action.at), t));
       if (action.threadId === state.activeThreadId) return next;

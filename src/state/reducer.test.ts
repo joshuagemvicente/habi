@@ -33,6 +33,7 @@ const start = (): AppState => ({
   ungroupedCollapsed: false,
   sidebarCursor: { kind: "thread", threadId: "t1" },
   sidebarFilter: null,
+  queues: {},
 });
 
 /** A thread t1 with a running turn that started at 1000. */
@@ -397,4 +398,16 @@ describe("groups", () => {
   test("thread-select puts the sidebar cursor on the thread", () => {
     expect(reducer(grouped(), { type: "thread-select", threadId: "c" }).sidebarCursor).toEqual({ kind: "thread", threadId: "c" });
   });
+});
+
+test("queue: add keeps the order, a blank prompt is ignored, remove takes one, delete drops the thread's queue", () => {
+  let s = reducer(start(), { type: "queue-add", threadId: "t1", text: "a" });
+  s = reducer(s, { type: "queue-add", threadId: "t1", text: "  " });
+  s = reducer(s, { type: "queue-add", threadId: "t1", text: "b" });
+  s = reducer(s, { type: "queue-add", threadId: "t2", text: "c" });
+  expect(s.queues).toEqual({ t1: ["a", "b"], t2: ["c"] });
+  s = reducer(s, { type: "queue-remove", threadId: "t1", index: 0 });
+  expect(s.queues.t1).toEqual(["b"]);
+  s = reducer(s, { type: "thread-delete", threadId: "t2" });
+  expect(s.queues).toEqual({ t1: ["b"] });
 });

@@ -1,5 +1,5 @@
 import type { KeyBinding, TextareaRenderable } from "@opentui/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useTheme } from "../hooks/useTheme";
 import { Pane } from "./Pane";
 
@@ -17,14 +17,16 @@ const KEYS: KeyBinding[] = [
  */
 export function Composer(props: {
   initialDraft: string;
-  busy: boolean; // the thread is running: Enter keeps the text
+  busy: boolean; // the thread is running: Enter queues the text (the parent's onSubmit decides)
+  inputRef?: RefObject<TextareaRenderable | null>; // lets the parent put text in, e.g. a queued prompt to edit
   focused: boolean;
   onFocus: () => void;
   onSubmit: (text: string) => boolean; // false when the prompt was not sent
   onDraftChange: (text: string) => void; // called on unmount, saves the draft
 }) {
   const theme = useTheme();
-  const ref = useRef<TextareaRenderable>(null);
+  const own = useRef<TextareaRenderable>(null);
+  const ref = props.inputRef ?? own;
   const draft = useRef(props.initialDraft);
   const [lines, setLines] = useState(rows(props.initialDraft, 80)); // wrapped lines, so the box grows with the text
   const save = useRef(props.onDraftChange);
@@ -33,7 +35,7 @@ export function Composer(props: {
   useEffect(() => () => save.current(draft.current), []);
 
   return (
-    <Pane title={props.busy ? "Prompt · agent is working · Esc cancel" : "Prompt"} height={Math.min(6, Math.max(1, lines)) + 2} focused={props.focused} onFocus={props.onFocus}>
+    <Pane title={props.busy ? "Prompt · agent is working · Enter queues · Esc cancel" : "Prompt"} height={Math.min(6, Math.max(1, lines)) + 2} focused={props.focused} onFocus={props.onFocus}>
       <textarea
         ref={ref}
         initialValue={props.initialDraft}
@@ -48,7 +50,7 @@ export function Composer(props: {
         }}
         onSubmit={() => {
           const text = ref.current?.plainText ?? "";
-          if (props.busy || !text.trim() || !props.onSubmit(text)) return;
+          if (!text.trim() || !props.onSubmit(text)) return;
           ref.current?.clear();
           draft.current = "";
           setLines(1);
