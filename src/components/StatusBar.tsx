@@ -4,7 +4,7 @@ import { useTheme } from "../hooks/useTheme";
 import { glyph } from "../theme";
 import { Clickable } from "./Clickable";
 
-/** The last row: name, key hints, the active thread's permission mode, and how many threads run and wait (right-aligned, never cut). */
+/** The last row: name, key hints, the active thread's model and permission mode, and how many threads run and wait (right-aligned, never cut). */
 export function StatusBar(props: {
   hints: string;
   running: number;
@@ -14,6 +14,8 @@ export function StatusBar(props: {
   plan: boolean;
   onCyclePermission: () => void;
   onTogglePlan: () => void;
+  model: string;
+  onPickModel: () => void;
 }) {
   const theme = useTheme();
   const mode = permissionModes.find((m) => m.id === props.permission)!;
@@ -29,6 +31,9 @@ export function StatusBar(props: {
         {" likha │ "}
         {props.hints}
       </text>
+      <Clickable flexShrink={0} onClick={props.onPickModel}>
+        <text>{`${props.model} · `}</text>
+      </Clickable>
       <Clickable flexShrink={0} onClick={props.onCyclePermission}>
         <text fg={modeFg}>{`${glyph.permission} ${props.width >= 90 ? mode.label : mode.short}`}</text>
       </Clickable>

@@ -178,6 +178,11 @@ describe("agent-events", () => {
     expect(t.messages.at(-1)).toEqual({ role: "notice", text: "new session" });
   });
 
+  test("SPEC-v2 step 3: a model event and the user's pick set the thread's model", () => {
+    expect(t1(events(running(), [{ type: "model", model: "m1" }])).model).toBe("m1");
+    expect(t1(reducer(start(), { type: "thread-model", threadId: "t1", model: "m2" })).model).toBe("m2");
+  });
+
   test("events on a thread that is not active mark it unread", () => {
     const s = events(start(), [{ type: "text", delta: "x" }], 1, "t2");
     expect(s.threads[1]!.unread).toBe(true);

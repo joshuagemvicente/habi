@@ -371,6 +371,46 @@ test("the status bar shows the thread's permission mode; Ctrl+P and a click cycl
   renderer.destroy();
 });
 
+test("SPEC-v2 step 3: Ctrl+L lists the agent's models; the pick shows in the status bar and goes with the next prompt", async () => {
+  const mock = createMockAgent({ tickMs: 1 });
+  const sent: (string | undefined)[] = [];
+  const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push(r.model), mock.prompt(r, e)) }];
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
+  await renderOnce();
+  const last = () => captureCharFrame().trimEnd().split("\n").at(-1)!;
+  expect(last()).toContain("default model · ◈ Supervised");
+
+  mockInput.pressKey("l", { ctrl: true });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("↑↓ choose · Enter pick · Esc back");
+  expect(captureCharFrame()).toContain("Mock Deep");
+  mockInput.pressArrow("down");
+  await renderOnce();
+  mockInput.pressEnter();
+  await renderOnce();
+  expect(last()).toContain("Mock Deep · ◈ Supervised");
+
+  await mockInput.typeText("hello");
+  mockInput.pressEnter();
+  await Bun.sleep(100);
+  expect(sent).toEqual(["mock-deep"]);
+  renderer.destroy();
+});
+
+test("SPEC-v2 step 3: Ctrl+L before the agent lists models says so; Esc goes back", async () => {
+  const agents = [{ ...createMockAgent({ tickMs: 1 }), models: [] }];
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
+  await renderOnce();
+  mockInput.pressKey("l", { ctrl: true });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("The agent lists its models after the thread's first turn. Press Esc.");
+  mockInput.pressEscape();
+  await Bun.sleep(50);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("default model");
+  renderer.destroy();
+});
+
 test("live mock: an edit prompt asks for approval; Yes finishes the turn", async () => {
   const agents = [createMockAgent({ tickMs: 1 })];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });

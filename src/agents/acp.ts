@@ -3,6 +3,7 @@
 import type {
   AvailableCommand,
   RequestPermissionRequest,
+  SessionConfigOption,
   SessionUpdate,
   StopReason,
   ToolCall as AcpToolCall,
@@ -11,6 +12,7 @@ import type {
 import type {
   AgentEvent,
   ApprovalRequest,
+  Model,
   PermissionMode,
   PlanEntry,
   SlashCommand,
@@ -141,6 +143,14 @@ export function mapUpdate(
     default:
       return undefined;
   }
+}
+
+/** The session's model choice: ACP's select option of category "model" (both adapters use id "model"). Groups are flattened. */
+export function modelOption(options: SessionConfigOption[] | null | undefined): { configId: string; current: string; models: Model[] } | undefined {
+  const option = options?.find((o) => o.category === "model" && o.type === "select");
+  if (!option || option.type !== "select") return undefined;
+  const values = option.options.flatMap((o) => ("group" in o ? o.options : [o]));
+  return { configId: option.id, current: option.currentValue, models: values.map((v) => ({ id: v.value, name: v.name })) };
 }
 
 export function toCommands(commands: AvailableCommand[]): SlashCommand[] {

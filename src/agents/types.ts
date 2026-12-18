@@ -3,16 +3,8 @@
 
 export type AgentId = "mock" | "gemini" | "agy" | "claude" | "codex" | "opencode" | "omp" | "pi";
 
-export type Model = {
-  name: string;
-  contextWindow: string;
-  tokens: string;
-};
-
-export type Provider = {
-  id: AgentId;
-  models: Model[];
-};
+/** A model the agent offers (ACP's "model" config option): id is what likha sends back, name is shown. */
+export type Model = { id: string; name: string };
 
 export type ToolCall = {
   id: string;
@@ -55,6 +47,7 @@ export type AgentEvent =
   | { type: "approval-request"; request: ApprovalRequest }
   | { type: "mode"; permission?: PermissionMode; plan: boolean } // the agent changed its own mode; no permission means keep the thread's
   | { type: "session"; sessionId: string } // the thread has a new agent session; saved, so a restart can resume it
+  | { type: "model"; model: string } // the session's model, when it is not the one the request asked for
   | { type: "notice"; text: string } // a line in the transcript; does not end the turn
   // NOTE: on "done" and "error" the UI marks tool calls still pending or running as failed, so no spinner outlives the turn.
   | { type: "done"; reason: "end" | "cancelled" }
@@ -67,6 +60,7 @@ export type PromptRequest = {
   permission: PermissionMode;
   plan: boolean; // plan mode: the agent proposes a plan and changes no files
   sessionId?: string; // the thread's saved agent session, resumed when the agent has none in memory
+  model?: string; // the thread's model id; none = the agent's default (SPEC-v2 step 3)
 };
 
 export interface Agent {
@@ -77,6 +71,8 @@ export interface Agent {
   /** Whether the agent has a plan mode. The UI hides the plan toggle otherwise. */
   readonly planMode: boolean;
   readonly commands: SlashCommand[];
+  /** The models the agent offers; empty until a session has listed them (after the first turn). */
+  readonly models: Model[];
   /** Whether steer() can put a prompt into a running turn (SPEC-v1 step 13). Known once the agent has started. */
   readonly canSteer: boolean;
   /** Runs one turn. Emits events, the last one is "done" or "error", then the promise resolves. Never rejects. */

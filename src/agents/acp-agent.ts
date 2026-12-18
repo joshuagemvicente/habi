@@ -3,8 +3,9 @@
 import { client, ndJsonStream, PROTOCOL_VERSION, type ClientConnection, type RequestPermissionResponse } from "@agentclientprotocol/sdk";
 import { spawn, type ChildProcess } from "node:child_process";
 import { Readable, Writable } from "node:stream";
-import { errorEvent, mapUpdate, sessionMode, stopEvent, toApprovalRequest, toCommands, type ModeIds } from "./acp";
-import type { Agent, AgentEvent, AgentId, ApprovalRequest, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "./types";
+import { errorEvent, mapUpdate, modelOption, sessionMode, stopEvent, toApprovalRequest, toCommands, type ModeIds } from "./acp";
+import type { SessionConfigOption } from "@agentclientprotocol/sdk";
+import type { Agent, AgentEvent, AgentId, ApprovalRequest, Model, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "./types";
 
 export type AcpAgentOptions = {
   id: AgentId;
@@ -32,11 +33,22 @@ type Exit = { code: number | null; signal: NodeJS.Signals | null; error?: Error 
 type Process = { connection: ClientConnection; child: ChildProcess; exited: Promise<Exit>; canResume: boolean; canClose: boolean; canSteer: boolean };
 
 export function createAcpAgent(options: AcpAgentOptions): Agent {
-  const sessions = new Map<string, { sessionId: string; mode?: string }>(); // by thread
+  type Session = { sessionId: string; mode?: string; model?: string; modelConfig?: string };
+  const sessions = new Map<string, Session>(); // by thread
   const turns = new Map<string, Turn>(); // by thread
   const bySession = new Map<string, Turn>();
   const stderr: string[] = [];
   let commands: SlashCommand[] = [];
+  let models: Model[] = []; // the last list a session gave
+
+  /** Keeps the session's model and the agent's model list from a configOptions answer or update. */
+  function noteModels(session: Session, options: SessionConfigOption[] | null | undefined) {
+    const option = modelOption(options);
+    if (!option) return;
+    models = option.models;
+    session.model = option.current;
+    session.modelConfig = option.configId;
+  }
   let started: Promise<Process> | undefined;
   let disposed = false;
   let nextRequest = 0;
@@ -93,6 +105,14 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
           // Keep the session's mode true, so the next prompt sets the mode again when the thread's mode differs.
           for (const s of sessions.values()) if (s.sessionId === params.sessionId) s.mode = params.update.currentModeId;
         }
+        if (params.update.sessionUpdate === "config_option_update") {
+          for (const s of sessions.values()) {
+            if (s.sessionId !== params.sessionId) continue;
+            const before = s.model;
+            noteModels(s, params.update.configOptions);
+            if (s.model && s.model !== before) bySession.get(params.sessionId)?.emit({ type: "model", model: s.model });
+          }
+        }
         const turn = bySession.get(params.sessionId);
         if (!turn) return; // NOTE: updates for a thread with no live turn are dropped
         const event = mapUpdate(params.update, turn.calls, options.modes);
@@ -141,7 +161,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     }
   }
 
-  async function prompt(proc: Process, turn: Turn, { text, cwd, permission, plan, sessionId: saved }: PromptRequest): Promise<AgentEvent> {
+  async function prompt(proc: Process, turn: Turn, { text, cwd, permission, plan, sessionId: saved, model }: PromptRequest): Promise<AgentEvent> {
     const { connection } = proc;
     const agent = connection.agent;
     let session = sessions.get(turn.threadId);
@@ -152,6 +172,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         try {
           const resumed = await agent.request("session/resume", { sessionId: saved, cwd, mcpServers: [] });
           session = { sessionId: saved, mode: resumed.modes?.currentModeId };
+          noteModels(session, resumed.configOptions);
           sessions.set(turn.threadId, session);
         } catch (error) {
           reason = error instanceof Error ? error.message : String(error);
@@ -162,6 +183,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     if (!session) {
       const made = await agent.request("session/new", { cwd, mcpServers: [] });
       session = { sessionId: made.sessionId, mode: made.modes?.currentModeId };
+      noteModels(session, made.configOptions);
       sessions.set(turn.threadId, session);
     }
     // A new session can start in "auto", so the mode is set before the prompt whenever it differs.
@@ -170,6 +192,15 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       await agent.request("session/set_mode", { sessionId: session.sessionId, modeId: mode });
       session.mode = mode;
     }
+    // The thread's model, as for the mode: set before the prompt whenever it differs (SPEC-v2 step 3).
+    if (model && session.modelConfig && session.model !== model && !turn.cancelled) {
+      if (models.some((m) => m.id === model)) {
+        const set = await agent.request("session/set_config_option", { sessionId: session.sessionId, configId: session.modelConfig, value: model });
+        session.model = model;
+        noteModels(session, set.configOptions);
+      } else turn.emit({ type: "notice", text: `The agent does not offer the model ${model}; this turn uses ${session.model}.` });
+    }
+    if (session.model && session.model !== model) turn.emit({ type: "model", model: session.model });
     if (turn.cancelled) return { type: "done", reason: "cancelled" }; // never prompted, so nothing to cancel
     turn.sessionId = session.sessionId;
     bySession.set(session.sessionId, turn);
@@ -203,6 +234,9 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     planMode: options.planMode,
     get commands() {
       return commands;
+    },
+    get models() {
+      return models;
     },
     get canSteer() {
       return canSteer !== false; // before initialize: try, and queue if the agent cannot

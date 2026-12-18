@@ -13,6 +13,14 @@ import { Readable, Writable } from "node:stream";
 const modes = (process.env.FAKE_MODES?.split(",") ?? ["default", "acceptEdits", "plan", "auto"]).map((id) => ({ id, name: id }));
 const cancels = new Map<string, () => void>();
 const steers = new Map<string, (text: string) => Promise<void>>(); // a "wait" turn that a steer can end
+const sessionModels = new Map<string, string>(); // as both adapters: a "model" select config option
+const modelConfig = (sessionId: string) => [
+  {
+    id: "model", name: "Model", category: "model", type: "select" as const,
+    currentValue: sessionModels.get(sessionId)!,
+    options: [{ group: "main", name: "Main", options: [{ value: "fake-a", name: "Fake A" }, { value: "fake-b", name: "Fake B" }] }],
+  },
+];
 const sessionModes = new Map<string, string>(); // a new claude-agent-acp session can start in auto (session-mode.js)
 
 const app = agent()
@@ -32,17 +40,24 @@ const app = agent()
   .onRequest("session/new", () => {
     const sessionId = crypto.randomUUID();
     sessionModes.set(sessionId, "auto");
-    return { sessionId, modes: { currentModeId: "auto", availableModes: modes } };
+    sessionModels.set(sessionId, "fake-a");
+    return { sessionId, modes: { currentModeId: "auto", availableModes: modes }, configOptions: modelConfig(sessionId) };
   })
   .onRequest("session/resume", ({ params }) => {
     if (params.sessionId.startsWith("bad")) throw RequestError.resourceNotFound(params.sessionId);
     sessionModes.set(params.sessionId, "auto");
-    return { modes: { currentModeId: "auto", availableModes: modes } };
+    sessionModels.set(params.sessionId, "fake-a");
+    return { modes: { currentModeId: "auto", availableModes: modes }, configOptions: modelConfig(params.sessionId) };
   })
   .onRequest("session/set_mode", ({ params }) => {
     if (!modes.some((m) => m.id === params.modeId)) throw RequestError.invalidParams(undefined, `no mode ${params.modeId}`);
     sessionModes.set(params.sessionId, params.modeId);
     return {};
+  })
+  .onRequest("session/set_config_option", ({ params }) => {
+    if (params.configId !== "model" || typeof params.value !== "string") throw RequestError.invalidParams(undefined, `no option ${params.configId}`);
+    sessionModels.set(params.sessionId, params.value);
+    return { configOptions: modelConfig(params.sessionId) };
   })
   .onNotification("session/cancel", ({ params }) => cancels.get(params.sessionId)?.())
   .onRequest("session/prompt", async ({ params, client }) => {
@@ -68,8 +83,14 @@ const app = agent()
       const code = Number(text.slice(5));
       throw new RequestError(code, `failed with ${code}`, code === -32003 ? { errorKind: "rate_limit" } : undefined);
     }
-    if (text === "mode?" || text === "session?") {
-      await say(text === "mode?" ? sessionModes.get(sessionId)! : sessionId);
+    if (text === "mode?" || text === "session?" || text === "model?") {
+      await say(text === "mode?" ? sessionModes.get(sessionId)! : text === "model?" ? sessionModels.get(sessionId)! : sessionId);
+      return { stopReason: "end_turn" };
+    }
+    if (text.startsWith("switch:")) {
+      // The agent changes its own model, as after a fallback.
+      sessionModels.set(sessionId, text.slice(7));
+      await update({ sessionUpdate: "config_option_update", configOptions: modelConfig(sessionId) });
       return { stopReason: "end_turn" };
     }
     if (text.startsWith("leave:")) {

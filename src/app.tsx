@@ -13,7 +13,7 @@ import { MainScreen } from "./screens/MainScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
 import { NameScreen } from "./screens/NameScreen";
 import { DeleteThreadScreen } from "./screens/DeleteThreadScreen";
-import { MoveThreadScreen } from "./screens/MoveThreadScreen";
+import { PickScreen } from "./screens/PickScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { HelpScreen } from "./screens/HelpScreen";
 import { Welcome } from "./components/Welcome";
@@ -84,6 +84,7 @@ function Screens(props: { agents: Agent[] }) {
     createThread(project.id, agentId);
   };
   const cyclePermission = () => thread && dispatch({ type: "permission-cycle", threadId: thread.id });
+  const pickModel = () => thread && dispatch({ type: "route", route: { name: "model-pick", threadId: thread.id } });
 
   // NOTE: OpenTUI has no automatic Tab order: the app decides what is focused.
   // HACK: keys inline until keys.ts (spec step 4) holds both keymaps.
@@ -111,6 +112,7 @@ function Screens(props: { agents: Agent[] }) {
     if (key.ctrl && key.name === "n") return (handled(), newThread());
     if (key.ctrl && key.name === "p") return (handled(), cyclePermission());
     if (key.ctrl && key.name === "o" && thread) return (handled(), togglePlan(thread.id));
+    if (key.ctrl && key.name === "l" && thread) return (handled(), pickModel());
   });
 
   if (width < 80 || height < 24) {
@@ -154,7 +156,7 @@ function Screens(props: { agents: Agent[] }) {
       />
     );
   }
-  if (route.name === "move-thread" || route.name === "thread-name" || route.name === "thread-delete") {
+  if (route.name === "move-thread" || route.name === "thread-name" || route.name === "thread-delete" || route.name === "model-pick") {
     const { threadId } = route;
     const target = threads.find((t) => t.id === threadId);
     if (!target) return <text>The thread no longer exists. Press Esc.</text>;
@@ -174,10 +176,24 @@ function Screens(props: { agents: Agent[] }) {
       );
     if (route.name === "thread-delete")
       return <DeleteThreadScreen title={target.title} onDelete={() => (deleteThread(threadId), toMain())} onKeep={toMain} />;
+    if (route.name === "model-pick") {
+      const models = props.agents.find((a) => a.id === target.agentId)?.models ?? [];
+      if (!models.length) return <text>The agent lists its models after the thread's first turn. Press Esc.</text>;
+      return (
+        <PickScreen
+          title={`Model for "${target.title}"`}
+          verb="pick"
+          choices={models}
+          current={target.model ?? null}
+          onPick={(model) => (model && dispatch({ type: "thread-model", threadId, model }), toMain())}
+        />
+      );
+    }
     return (
-      <MoveThreadScreen
-        title={target.title}
-        groups={state.groups}
+      <PickScreen
+        title={`Move "${target.title}" to`}
+        verb="move"
+        choices={[...state.groups.map((g) => ({ id: g.id as string | null, name: g.name })), { id: null, name: "Ungrouped" }]}
         current={target.groupId}
         onPick={(groupId) => (dispatch({ type: "thread-move", threadId, groupId }), toMain())}
       />
@@ -234,6 +250,11 @@ function Screens(props: { agents: Agent[] }) {
       onRespond={(optionId) => respond(thread.id, optionId)}
       onCyclePermission={cyclePermission}
       onTogglePlan={() => togglePlan(thread.id)}
+      model={(() => {
+        const models = props.agents.find((a) => a.id === thread.agentId)?.models ?? [];
+        return thread.model ? (models.find((m) => m.id === thread.model)?.name ?? thread.model) : "default model";
+      })()}
+      onPickModel={pickModel}
     />
   );
 }

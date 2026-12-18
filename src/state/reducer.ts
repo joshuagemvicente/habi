@@ -204,6 +204,8 @@ function apply(state: AppState, action: Action): AppState {
       });
     case "plan-toggle":
       return update(state, action.threadId, (t) => ({ ...t, plan: !t.plan }));
+    case "thread-model":
+      return update(state, action.threadId, (t) => ({ ...t, model: action.model }));
     case "user-message":
       return update(state, action.threadId, (t) => {
         if (
@@ -381,6 +383,8 @@ function applyEvent(t: Thread, event: AgentEvent, at: number): Thread {
       };
     case "session":
       return { ...t, sessionId: event.sessionId };
+    case "model":
+      return { ...t, model: event.model };
     case "notice":
       return add(t, at, { role: "notice", text: event.text });
     case "approval-request":

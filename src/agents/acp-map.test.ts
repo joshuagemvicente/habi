@@ -1,7 +1,7 @@
 // Phase 2, step 3: one test per row of docs/SPEC-phase2.md, section 4.
 import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
 import { describe, expect, test } from "bun:test";
-import { codexModes, errorEvent, mapUpdate, modeEvent, sessionMode, stopEvent, toApprovalRequest, toCommands, unifiedDiff } from "./acp";
+import { codexModes, errorEvent, mapUpdate, modelOption, modeEvent, sessionMode, stopEvent, toApprovalRequest, toCommands, unifiedDiff } from "./acp";
 import type { ToolCall } from "./types";
 
 const map = (update: SessionUpdate, calls = new Map<string, ToolCall>()) => mapUpdate(update, calls);
@@ -175,5 +175,17 @@ describe("errors", () => {
     expect(errorEvent(new RequestError(-32603, "Overloaded", { errorKind: "overloaded" }))).toEqual({ type: "error", kind: "other", message: "Overloaded" });
     expect(errorEvent(new Error("connection closed"))).toEqual({ type: "error", kind: "other", message: "connection closed" });
     expect(errorEvent("boom")).toEqual({ type: "error", kind: "other", message: "boom" });
+  });
+});
+
+describe("modelOption", () => {
+  test("finds the select of category model, flattens groups; none gives undefined", () => {
+    const option = { id: "model", name: "Model", category: "model", type: "select" as const, currentValue: "b",
+      options: [{ value: "a", name: "A" }, { value: "b", name: "B" }] };
+    expect(modelOption([{ id: "effort", name: "Effort", category: "thought_level", type: "select", currentValue: "x", options: [] }, option]))
+      .toEqual({ configId: "model", current: "b", models: [{ id: "a", name: "A" }, { id: "b", name: "B" }] });
+    expect(modelOption([{ ...option, options: [{ group: "g", name: "G", options: [{ value: "a", name: "A" }] }] }])?.models).toEqual([{ id: "a", name: "A" }]);
+    expect(modelOption(undefined)).toBeUndefined();
+    expect(modelOption([{ id: "fast", name: "Fast", category: "model", type: "boolean", currentValue: true }])).toBeUndefined();
   });
 });

@@ -100,7 +100,7 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; se
         if (event.type === "error") ended = "error";
         buffer.push(event);
       };
-      void agent.prompt({ threadId, cwd, text, permission: thread.permission, plan: thread.plan, sessionId: thread.sessionId }, emit).then(() => {
+      void agent.prompt({ threadId, cwd, text, permission: thread.permission, plan: thread.plan, sessionId: thread.sessionId, model: thread.model }, emit).then(() => {
         buffer.stop();
         turns.current.delete(threadId);
         // Send now's prompt goes first; else a turn that ended well sends the queue's first. Esc or an error keeps the queue.

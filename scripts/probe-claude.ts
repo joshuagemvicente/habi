@@ -17,6 +17,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { Readable, Writable } from "node:stream";
+import { modelOption } from "../src/agents/acp";
 
 const args = process.argv.slice(2);
 const codex = args.includes("--codex");
@@ -134,6 +135,7 @@ try {
   sessionId = session.sessionId;
   summary.startMode = session.modes?.currentModeId;
   summary.availableModes = session.modes?.availableModes.map((m) => m.id);
+  summary.models = modelOption(session.configOptions); // SPEC-v2 step 3: the list likha shows on Ctrl+L
 
   await within(adapter.agent.request("session/set_mode", { sessionId, modeId: askMode }), 30, "session/set_mode");
   summary.setMode = askMode;

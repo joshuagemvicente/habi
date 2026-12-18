@@ -16,15 +16,17 @@ function make() {
   return agent;
 }
 
-type TurnOptions = { threadId?: string; permission?: PermissionMode; plan?: boolean; sessionId?: string };
+type TurnOptions = { threadId?: string; permission?: PermissionMode; plan?: boolean; sessionId?: string; model?: string };
 async function allEvents(agent: Agent, text: string, opts: TurnOptions = {}) {
   const events: AgentEvent[] = [];
-  const { threadId = "t1", permission = "supervised", plan = false, sessionId } = opts;
-  await agent.prompt({ threadId, cwd: process.cwd(), text, permission, plan, sessionId }, (e) => events.push(e));
+  const { threadId = "t1", permission = "supervised", plan = false, sessionId, model } = opts;
+  await agent.prompt({ threadId, cwd: process.cwd(), text, permission, plan, sessionId, model }, (e) => events.push(e));
   return events;
 }
-// Without the session event, which has its own tests.
-const turn = async (agent: Agent, text: string, opts: TurnOptions = {}) => (await allEvents(agent, text, opts)).filter((e) => e.type !== "session");
+// Without the model event, for the session tests.
+const withSession = async (agent: Agent, text: string, opts: TurnOptions = {}) => (await allEvents(agent, text, opts)).filter((e) => e.type !== "model");
+// Without the session and model events, which have their own tests.
+const turn = async (agent: Agent, text: string, opts: TurnOptions = {}) => (await allEvents(agent, text, opts)).filter((e) => e.type !== "session" && e.type !== "model");
 
 const said = (events: AgentEvent[]) => events.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join("");
 
@@ -52,6 +54,37 @@ test("errors from the agent: usage limit, auth, other", async () => {
   expect(await turn(agent, "fail:-32003")).toEqual([{ type: "error", kind: "usage-limit", message: "Usage limit reached." }]);
   expect(await turn(agent, "fail:-32000")).toMatchObject([{ type: "error", kind: "auth" }]);
   expect(await turn(agent, "fail:-32603")).toEqual([{ type: "error", kind: "other", message: "failed with -32603" }]);
+});
+
+test("models: listed after the first session; a thread with no model learns the session's", async () => {
+  const agent = make();
+  expect(agent.models).toEqual([]);
+  const events = await allEvents(agent, "model?");
+  expect(events).toContainEqual({ type: "model", model: "fake-a" });
+  expect(said(events)).toBe("fake-a");
+  expect(agent.models).toEqual([{ id: "fake-a", name: "Fake A" }, { id: "fake-b", name: "Fake B" }]); // groups flattened
+});
+
+test("the thread's model is set before the prompt; the same model sends no event", async () => {
+  const agent = make();
+  await turn(agent, "ping"); // the list comes with the first session
+  const events = await allEvents(agent, "model?", { model: "fake-b" });
+  expect(said(events)).toBe("fake-b");
+  expect(events.some((e) => e.type === "model")).toBe(false);
+  expect(said(await turn(agent, "model?", { model: "fake-b" }))).toBe("fake-b");
+});
+
+test("a model the agent does not offer: a notice, and the session's model comes back", async () => {
+  const agent = make();
+  await turn(agent, "ping");
+  const events = await allEvents(agent, "model?", { model: "gone" });
+  expect(events).toContainEqual({ type: "notice", text: "The agent does not offer the model gone; this turn uses fake-a." });
+  expect(events).toContainEqual({ type: "model", model: "fake-a" });
+});
+
+test("the agent changes its own model: a model event in the turn", async () => {
+  const agent = make();
+  expect(await allEvents(agent, "switch:fake-b", { model: "fake-a" })).toContainEqual({ type: "model", model: "fake-b" });
 });
 
 test("an agent with its own mode ids (codex) gets them in session/set_mode", async () => {
@@ -264,24 +297,24 @@ test("dispose kills an adapter that ignores stdin EOF and SIGTERM, within the qu
 });
 
 test("a new session emits a session event with its id", async () => {
-  const events = await allEvents(make(), "session?");
+  const events = await withSession(make(), "session?");
   expect(events[0]).toEqual({ type: "session", sessionId: said(events) });
   expect(events.at(-1)).toEqual({ type: "done", reason: "end" });
 });
 
 test("a new process resumes the saved session: the same id, no new session event", async () => {
-  const first = await allEvents(make(), "session?");
+  const first = await withSession(make(), "session?");
   const id = said(first);
-  const events = await allEvents(make(), "session?", { sessionId: id });
+  const events = await withSession(make(), "session?", { sessionId: id });
   expect(events).toEqual([{ type: "text", delta: id }, { type: "done", reason: "end" }]);
 });
 
 test("no session event before the first prompt: a turn cancelled before it saves no id; the next turn does", async () => {
   const agent = make();
-  const early = allEvents(agent, "ping");
+  const early = withSession(agent, "ping");
   agent.cancel("t1"); // before session/new returns
   expect(await early).toEqual([{ type: "done", reason: "cancelled" }]);
-  const events = await allEvents(agent, "session?");
+  const events = await withSession(agent, "session?");
   expect(events[0]).toEqual({ type: "session", sessionId: said(events) });
 });
 
@@ -289,13 +322,13 @@ test("forget drops the thread's session: the next prompt in that thread gets a n
   const agent = make();
   const first = said(await turn(agent, "session?"));
   agent.forget("t1");
-  const events = await allEvents(agent, "session?");
+  const events = await withSession(agent, "session?");
   expect(said(events)).not.toBe(first);
   expect(events[0]).toEqual({ type: "session", sessionId: said(events) });
 });
 
 test("a session that cannot be resumed: a notice, a new session, and the turn ends normally", async () => {
-  const events = await allEvents(make(), "session?", { sessionId: "bad-1" });
+  const events = await withSession(make(), "session?", { sessionId: "bad-1" });
   expect(events.map((e) => e.type)).toEqual(["notice", "session", "text", "done"]);
   expect(events[0]).toMatchObject({ type: "notice", text: expect.stringContaining("Could not resume the earlier session") });
   expect(events[1]).toEqual({ type: "session", sessionId: said(events) });

@@ -4,21 +4,19 @@ import { useState } from "react";
 import { Clickable } from "../components/Clickable";
 import { Pane } from "../components/Pane";
 import { useTheme } from "../hooks/useTheme";
-import type { Group } from "../state/types";
 import { glyph } from "../theme";
 
-export function MoveThreadScreen(props: {
+/** A list to pick one row from: the group of a thread (m), the model of a thread (Ctrl+L). */
+export function PickScreen(props: {
   title: string;
-  groups: Group[];
+  verb: string; // the hint's "Enter <verb>"
+  choices: { id: string | null; name: string }[];
   current: string | null;
-  onPick: (groupId: string | null) => void;
+  onPick: (id: string | null) => void;
 }) {
   const theme = useTheme();
   // NOTE: own rows, not <select>: select ignores the mouse.
-  const choices = [
-    ...props.groups.map((g) => ({ id: g.id as string | null, name: g.name })),
-    { id: null, name: "Ungrouped" },
-  ];
+  const { choices } = props;
 
   const [cursor, setCursor] = useState(
     Math.max(
@@ -42,16 +40,16 @@ export function MoveThreadScreen(props: {
   });
 
   return (
-    <Pane title={`Move "${props.title}" to`} flexGrow={1} focused>
+    <Pane title={props.title} flexGrow={1} focused>
       <text attributes={TextAttributes.DIM}>
-        ↑↓ choose · Enter move · Esc back
+        {`↑↓ choose · Enter ${props.verb} · Esc back`}
       </text>
       <box flexDirection="column" flexShrink={0} marginTop={1}>
         {choices.map((c, i) => {
           const on = i === cursor;
           return (
             <Clickable
-              key={c.id ?? "ungrouped"}
+              key={c.id ?? "none"}
               flexShrink={0}
               backgroundColor={on ? theme.bg.overlay : undefined}
               onClick={() => props.onPick(c.id)}

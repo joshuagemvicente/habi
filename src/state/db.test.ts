@@ -147,8 +147,36 @@ describe("E2: the queue is saved", () => {
     old.run("PRAGMA user_version = 1");
     old.close();
     const db = openDb(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 2 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 3 });
     expect(db.query("SELECT count(*) AS n FROM queue").get()).toEqual({ n: 0 });
+    db.close();
+  });
+});
+
+describe("SPEC-v2 step 3: the thread's model", () => {
+  test("is saved and comes back; none stays none", () => {
+    const s = sampleState();
+    const after = loadState(saved({ ...s, threads: [{ ...s.threads[0]!, model: "fake-b" }, s.threads[3]!] }), defaultSettings, cwd);
+    expect(after.threads.map((t) => t.model)).toEqual(["fake-b", undefined]);
+  });
+
+  test("a version 2 database gets the model column, and its threads load", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "likha-db-")), "likha.db");
+    const old = new Database(path);
+    old.run(`CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE);
+      CREATE TABLE threads (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), group_id TEXT,
+        title TEXT NOT NULL, agent_id TEXT NOT NULL, status TEXT NOT NULL,
+        permission TEXT NOT NULL, plan INTEGER NOT NULL, session_id TEXT, updated_at INTEGER NOT NULL);
+      INSERT INTO projects VALUES ('p1', 'likha', '${cwd}');
+      INSERT INTO threads VALUES ('old', 'p1', NULL, 'Old', 'claude', 'idle', 'supervised', 0, NULL, 1);
+      PRAGMA user_version = 2;`);
+    old.close();
+    const db = openDb(path);
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 3 });
+    const loaded = loadState(db, defaultSettings, cwd);
+    expect(thread(loaded, "old")).toMatchObject({ title: "Old", model: undefined });
+    saveState(db, loaded, reducer(loaded, { type: "thread-model", threadId: "old", model: "m1" }));
+    expect(thread(loadState(db, defaultSettings, cwd), "old").model).toBe("m1");
     db.close();
   });
 });

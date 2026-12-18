@@ -165,6 +165,10 @@ export function createMockAgent(options: { id?: AgentId; label?: string; tickMs?
     permissions,
     planMode: true,
     canSteer: true,
+    models: [
+      { id: "mock-fast", name: "Mock Fast" },
+      { id: "mock-deep", name: "Mock Deep" },
+    ],
     commands: [
       { name: "compact", description: "Summarise the conversation to free context" },
       { name: "review", description: "Review the changes on this branch", hint: "[branch]" },

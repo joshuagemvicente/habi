@@ -52,6 +52,8 @@ export function MainScreen(props: {
   onRespond: (optionId: string) => void;
   onCyclePermission: () => void;
   onTogglePlan: () => void;
+  model: string; // the thread's model name, shown in the status bar
+  onPickModel: () => void;
 }) {
   const thread = props.threads[props.activeIndex]!;
   const input = useRef<TextareaRenderable>(null);
@@ -171,6 +173,8 @@ export function MainScreen(props: {
         plan={thread.plan}
         onCyclePermission={props.onCyclePermission}
         onTogglePlan={props.onTogglePlan}
+        model={props.model}
+        onPickModel={props.onPickModel}
       />
     </box>
   );

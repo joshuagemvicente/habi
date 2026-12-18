@@ -46,6 +46,7 @@ export type Thread = {
   permission: PermissionMode; // new threads start "supervised"
   plan: boolean; // plan mode: the agent proposes and changes no files (Ctrl+O)
   sessionId?: string; // the agent's session for this thread (SPEC-v1 step 4)
+  model?: string; // the thread's model id (Ctrl+L, SPEC-v2 step 3); none = the agent's default until a session names it
   steers?: { text: string; at: number }[]; // steered prompts waiting to be read, shown above the composer; not saved
 };
 
@@ -61,7 +62,8 @@ export type Route =
   | { name: "group-name"; groupId: string | null } // null = create a group, else rename it
   | { name: "move-thread"; threadId: string } // pick a group for the thread
   | { name: "thread-name"; threadId: string }
-  | { name: "thread-delete"; threadId: string }; // asks first
+  | { name: "thread-delete"; threadId: string } // asks first
+  | { name: "model-pick"; threadId: string }; // Ctrl+L: the thread's model
 
 export type AppState = {
   projects: Project[];
@@ -102,6 +104,7 @@ export type Action =
   | { type: "thread-delete"; threadId: string } // the store cancels a running turn first; the next visible thread becomes active
   | { type: "permission-cycle"; threadId: string }
   | { type: "plan-toggle"; threadId: string }
+  | { type: "thread-model"; threadId: string; model: string } // the user's pick (Ctrl+L); the next turn uses it
   | { type: "user-message"; threadId: string; text: string; at: number } // also sets status "running", the title and turnStartedAt
   | { type: "user-steer"; threadId: string; text: string; at: number } // a prompt the agent took into the running turn; the turn goes on
   | { type: "approval-resolved"; threadId: string }

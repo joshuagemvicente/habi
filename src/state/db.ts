@@ -7,7 +7,7 @@ import { reducer } from "./reducer";
 import type { AppState, Group, Message, Project, Thread } from "./types";
 
 export const dbPath = join(likhaHome, "likha.db");
-const version = 2; // 2: the queue table (feedback.md E2)
+const version = 3; // 2: the queue table (feedback.md E2); 3: threads.model (SPEC-v2 step 3)
 
 export function openDb(path = dbPath): Database {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -24,7 +24,7 @@ export function openDb(path = dbPath): Database {
       project_id TEXT NOT NULL REFERENCES projects(id),
       group_id TEXT REFERENCES groups(id) ON DELETE SET NULL,
       title TEXT NOT NULL, agent_id TEXT NOT NULL, status TEXT NOT NULL,
-      permission TEXT NOT NULL, plan INTEGER NOT NULL, session_id TEXT, updated_at INTEGER NOT NULL);
+      permission TEXT NOT NULL, plan INTEGER NOT NULL, session_id TEXT, updated_at INTEGER NOT NULL, model TEXT);
     CREATE TABLE IF NOT EXISTS messages (
       thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
       seq INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY (thread_id, seq));
@@ -32,8 +32,11 @@ export function openDb(path = dbPath): Database {
     CREATE TABLE IF NOT EXISTS queue (
       thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
       seq INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (thread_id, seq));
-    PRAGMA user_version = ${version};
   `);
+  // CREATE TABLE IF NOT EXISTS keeps an older threads table as it is: add the column of schema 3.
+  const columns = (db.query("PRAGMA table_info(threads)").all() as { name: string }[]).map((c) => c.name);
+  if (!columns.includes("model")) db.run("ALTER TABLE threads ADD COLUMN model TEXT");
+  db.run(`PRAGMA user_version = ${version}`);
   return db;
 }
 
@@ -77,6 +80,7 @@ export function loadState(db: Database, settings: Settings, cwd: string): AppSta
     permission: r.permission as Thread["permission"],
     plan: r.plan === 1,
     sessionId: (r.session_id as string | null) ?? undefined,
+    model: (r.model as string | null) ?? undefined,
   }));
   const queues: AppState["queues"] = {};
   for (const q of db.query("SELECT thread_id, text FROM queue ORDER BY thread_id, seq").all() as { thread_id: string; text: string }[])
@@ -149,10 +153,10 @@ export function saveState(db: Database, prev: AppState | null, next: AppState, a
 
 function writeThread(db: Database, t: Thread): void {
   db.query(
-    `INSERT INTO threads (id, project_id, group_id, title, agent_id, status, permission, plan, session_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO threads (id, project_id, group_id, title, agent_id, status, permission, plan, session_id, updated_at, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, group_id = excluded.group_id, title = excluded.title, agent_id = excluded.agent_id,
-       status = excluded.status, permission = excluded.permission, plan = excluded.plan, session_id = excluded.session_id, updated_at = excluded.updated_at`,
-  ).run(t.id, t.projectId, t.groupId, t.title, t.agentId, t.status, t.permission, t.plan ? 1 : 0, t.sessionId ?? null, Date.now());
+       status = excluded.status, permission = excluded.permission, plan = excluded.plan, session_id = excluded.session_id, updated_at = excluded.updated_at, model = excluded.model`,
+  ).run(t.id, t.projectId, t.groupId, t.title, t.agentId, t.status, t.permission, t.plan ? 1 : 0, t.sessionId ?? null, Date.now(), t.model ?? null);
   // shortcut: rewrites all messages of the thread, change to append-only if long threads get slow.
   db.query("DELETE FROM messages WHERE thread_id = ?").run(t.id);
   const insert = db.query("INSERT INTO messages (thread_id, seq, json) VALUES (?, ?, ?)");

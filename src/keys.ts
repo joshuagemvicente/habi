@@ -17,6 +17,7 @@ export const keyHelp: KeyHint[] = [
   { scope: "Prompt", keys: "Shift+Enter, Ctrl+J", label: "new line" },
   { scope: "Prompt", keys: "Ctrl+P", label: "permission mode" },
   { scope: "Prompt", keys: "Ctrl+O", label: "plan mode" },
+  { scope: "Prompt", keys: "Ctrl+L", label: "the thread's model (listed after its first turn)" },
   { scope: "Prompt", keys: "Esc", label: "cancel the running turn" },
   { scope: "Prompt", keys: "↑ (empty prompt)", label: "pick a queued prompt: ↑↓ move, Enter send now, s steer, e edit, x delete, Esc back" },
   { scope: "Threads", keys: "↑ ↓, j k", label: "move" },
