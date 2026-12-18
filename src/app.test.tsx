@@ -1207,12 +1207,13 @@ test("steer: Enter steers by default; the badge waits to be read, then says Stee
   await mockInput.typeText("use tabs");
   mockInput.pressEnter();
   // The plain reply has no tool call, so the mock reads the steer after it.
-  let f = await until((f) => f.includes("┃ use tabs"));
-  expect(f).toContain("Steer · waiting to be read");
+  let f = await until((f) => f.includes("Steer · waiting to be read  use tabs"));
+  expect(f).not.toContain("┃ use tabs"); // above the composer, not yet in the transcript
   expect(f).not.toContain("queued 1");
   f = await until((f) => f.includes("Noted: use tabs.") && !f.includes("agent is working"));
   expect(f).not.toContain("waiting to be read");
   expect(f).toContain("┃ Steer");
+  expect(f).toContain("┃ use tabs");
 
   await mockInput.typeText("second");
   mockInput.pressEnter();

@@ -18,8 +18,8 @@ const KIND: Record<ToolCall["kind"], string> = {
 };
 const DIM = TextAttributes.DIM;
 
-// As T3 Code's steer badge; "waiting to be read" ends at the agent's next step (the guess in SteerStatus).
-const steerLabel = { pending: "Steer · waiting to be read", read: "Steer", unread: "Steer · not read" } as const;
+// As T3 Code's steer badge; a steer waiting to be read shows above the composer (QueueList), not here.
+const steerLabel = { read: "Steer", unread: "Steer · not read" } as const;
 
 export function MessageView(props: {
   block: Block;

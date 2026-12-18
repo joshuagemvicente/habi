@@ -412,22 +412,21 @@ test("queue: add keeps the order, a blank prompt is ignored, remove takes one, d
   expect(s.queues).toEqual({ t1: ["b"] });
 });
 
-test("user-steer: adds the prompt to a running turn and ends the streaming reply; ignored when idle", () => {
+test("user-steer: the prompt waits above the composer while the turn runs; ignored when idle", () => {
   let s = events(running(), [{ type: "text", delta: "Working" }]);
+  const before = t1(s).messages;
   s = reducer(s, { type: "user-steer", threadId: "t1", text: "use tabs", at: 3000 });
   expect(t1(s).status).toBe("running");
-  expect(t1(s).turnStartedAt).toBe(1000);
-  expect(t1(s).messages.slice(-2)).toEqual([
-    { role: "agent", text: "Working", streaming: false, at: 2000 },
-    { role: "user", text: "use tabs", at: 3000, steer: "pending" },
-  ]);
+  expect(t1(s).messages).toBe(before);
+  expect(t1(s).steers).toEqual([{ text: "use tabs", at: 3000 }]);
   expect(reducer(start(), { type: "user-steer", threadId: "t1", text: "x", at: 1 })).toEqual(start());
 });
 
 test("steer status: read at the next finished tool call or a turn that ends well; unread when cancelled", () => {
   const steered = (s: AppState) => t1(s).messages.find((m) => m.role === "user" && m.steer)!;
   const s = reducer(running(), { type: "user-steer", threadId: "t1", text: "use tabs", at: 3000 });
-  expect(steered(events(s, [{ type: "tool-call", call: call("running") }]))).toMatchObject({ steer: "pending" });
+  expect(steered(events(s, [{ type: "tool-call", call: call("running") }]))).toBeUndefined();
+  expect(t1(events(s, [{ type: "tool-call", call: call("done") }])).steers).toBeUndefined();
   expect(steered(events(s, [{ type: "tool-call", call: call("done") }]))).toMatchObject({ steer: "read" });
   expect(steered(events(s, [{ type: "done", reason: "end" }]))).toMatchObject({ steer: "read" });
   expect(steered(events(s, [{ type: "done", reason: "cancelled" }]))).toMatchObject({ steer: "unread" });

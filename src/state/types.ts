@@ -26,9 +26,9 @@ export type Message =
 /**
  * A steered prompt (SPEC-v1 step 13). claude-agent-acp tells the client nothing when Claude Code reads it, so likha
  * guesses: "read" at the next finished tool call (Claude Code reads steers at tool boundaries) or when the turn ends
- * well; "unread" when the turn is cancelled or fails first.
+ * well; "unread" when the turn is cancelled or fails first. Until then it waits in Thread.steers, above the composer.
  */
-export type SteerStatus = "pending" | "read" | "unread";
+export type SteerStatus = "read" | "unread";
 
 export type ThreadStatus = "idle" | "running" | "waiting" | "error"; // waiting = approval pending
 
@@ -46,6 +46,7 @@ export type Thread = {
   permission: PermissionMode; // new threads start "supervised"
   plan: boolean; // plan mode: the agent proposes and changes no files (Ctrl+O)
   sessionId?: string; // the agent's session for this thread (SPEC-v1 step 4)
+  steers?: { text: string; at: number }[]; // steered prompts waiting to be read, shown above the composer; not saved
 };
 
 /** Which pane of the main screen receives the keyboard. */

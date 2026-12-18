@@ -168,8 +168,9 @@ Step 13, steer (built 2026-12-18):
     turn runs; Cmd+Enter or Ctrl+Enter does the other one. An agent that cannot steer always queues.
   - The keys need the kitty keyboard protocol (likha turns it on; Ghostty has it). Other terminals send a
     plain Enter, so there the `Steer` button on a queue row is the other way.
-  - A steered prompt has a badge: `Steer · waiting to be read`, then `Steer`, or `Steer · not read`
-    when the turn is cancelled or fails first.
+  - A steered prompt waits above the composer, stacked over the queue, as `Steer · waiting to be read`.
+    When it is read, it moves into the transcript with the badge `Steer`, or `Steer · not read` when the
+    turn is cancelled or fails first (user request, 2026-12-18).
   - WARN: T3 Code gets "read" from its provider (`steer.updated`); claude-agent-acp sends the client
     nothing when Claude Code reads a steer. likha guesses: read at the next finished tool call (Claude Code
     reads steers at tool boundaries) or when the turn ends well (`SteerStatus` in `state/types.ts`).

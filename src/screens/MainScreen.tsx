@@ -111,6 +111,7 @@ export function MainScreen(props: {
             ) : (
               <>
               <QueueList
+                steers={thread.steers?.map((s) => s.text)}
                 items={props.queue}
                 width={props.width - (wide ? 30 : 0)}
                 onSteer={props.canSteer && thread.status === "running" ? props.onSteerQueued : undefined}

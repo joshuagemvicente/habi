@@ -1,7 +1,7 @@
 // Every state change of the app, as one pure function: no React, no timers, no agent (spec section 7).
 import { permissionModes, type AgentEvent } from "../agents/types";
 import { cursorGroup, cursorIndex, rowCursor, sidebarRows } from "./sidebar";
-import type { Action, AppState, FocusPane, Message, Thread } from "./types";
+import type { Action, AppState, FocusPane, Message, SteerStatus, Thread } from "./types";
 
 const focusOrder: FocusPane[] = ["prompt", "sidebar", "transcript"];
 
@@ -123,7 +123,7 @@ export function reducer(state: AppState, action: Action): AppState {
       });
     case "user-steer":
       return update(state, action.threadId, (t) =>
-        t.status === "running" || t.status === "waiting" ? add(t, action.at, { role: "user", text: action.text, at: action.at, steer: "pending" }) : t,
+        t.status === "running" || t.status === "waiting" ? { ...t, steers: [...(t.steers ?? []), { text: action.text, at: action.at }] } : t,
       );
     case "settings":
       return { ...state, settings: action.settings };
@@ -171,7 +171,7 @@ function applyEvent(t: Thread, event: AgentEvent, at: number): Thread {
     case "image":
       return add(t, at, { role: "image", image: event.image });
     case "tool-call": {
-      if (event.call.status === "done" || event.call.status === "failed" || event.call.status === "rejected") t = { ...t, messages: settleSteers(t.messages, "read") };
+      if (event.call.status === "done" || event.call.status === "failed" || event.call.status === "rejected") t = settleSteers(t, "read", at);
       const i = t.messages.findIndex((m) => m.role === "tool" && m.call.id === event.call.id);
       if (i === -1) return add(t, at, { role: "tool", call: event.call });
       return { ...t, messages: t.messages.with(i, { role: "tool", call: event.call }) };
@@ -211,21 +211,23 @@ function endStreaming(messages: Message[], at: number): Message[] {
   return messages;
 }
 
-/** Pending steers become read or unread (the guess in SteerStatus). The same array when none is pending. */
-function settleSteers(messages: Message[], to: "read" | "unread"): Message[] {
-  if (!messages.some((m) => m.role === "user" && m.steer === "pending")) return messages;
-  return messages.map((m) => (m.role === "user" && m.steer === "pending" ? { ...m, steer: to } : m));
+/** Waiting steers move into the transcript, read or unread (the guess in SteerStatus). The same thread when none waits. */
+function settleSteers(t: Thread, to: SteerStatus, at: number): Thread {
+  if (!t.steers?.length) return t;
+  const moved = t.steers.map((s): Message => ({ role: "user", text: s.text, at: s.at, steer: to }));
+  return { ...t, steers: undefined, messages: [...endStreaming(t.messages, at), ...moved] };
 }
 
 /** Ends the turn. Tool calls still pending or running become failed, so no spinner outlives the turn (from T3 Code). */
 function endTurn(t: Thread, at: number, reason: "end" | "cancelled" | "error", extra: Message[]): Thread {
-  const settled = settleSteers(endStreaming(t.messages, at), reason === "end" ? "read" : "unread").map((m): Message =>
+  const settled = endStreaming(settleSteers(t, reason === "end" ? "read" : "unread", at).messages, at).map((m): Message =>
     m.role === "tool" && (m.call.status === "pending" || m.call.status === "running") ? { ...m, call: { ...m.call, status: "failed" } } : m,
   );
   const footer: Message = { role: "turn-end", reason, ms: at - (t.turnStartedAt ?? at) };
   return {
     ...t,
     messages: [...settled, ...extra, footer],
+    steers: undefined,
     status: reason === "error" ? "error" : "idle",
     approval: null,
     turnStartedAt: null,
