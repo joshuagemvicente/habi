@@ -22,7 +22,7 @@ except the probes and the live check.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 1 | This spec | — | ✓ |
-| 2 | Codex through ACP: `src/agents/codex.ts` runs the pinned `@agentclientprotocol/codex-acp` 2.16.1 (a dependency, as claude's adapter), with the user's `codex` as `CODEX_PATH`; its own mode ids (`codexModes`); no plan mode | fake-agent tests; `bun scripts/probe-claude.ts --codex` (and `--resume`, `--steer`) run by the user | code ✓, probe waits |
+| 2 | Codex through ACP: `src/agents/codex.ts` runs the pinned `@agentclientprotocol/codex-acp` 2.16.1 (a dependency, as claude's adapter), with the user's `codex` as `CODEX_PATH`; its own mode ids (`codexModes`); no plan mode | fake-agent tests; `bun scripts/probe-claude.ts --codex` (and `--resume`, `--steer`) run by the user | code ✓; probe `--resume` ✓ (user, 2026-12-18); default and `--steer` wait |
 | 3 | Model choice per thread (backlog item "Models"): the agent lists its models, the thread keeps one | fake-agent and app tests; probe: `claude` and `codex` list their models | |
 | 4 | Child threads in the state: `Thread.parentId`, `Thread.task`; saved in schema 3. At load, a child whose turn ran at quit is `failed` ("stopped by quit"), and that result is queued to its parent (section 6) | reducer and `db.test.ts` tests; a restart keeps the tree | |
 | 5 | The likha MCP server (section 4), served over the ACP connection (section 5) | in-memory SDK test: the agent lists the tools and calls `list_agents`; both `session/new` and `session/resume` declare the `likha` server (today both pass `mcpServers: []`, `acp-agent.ts`), so a resumed parent keeps its tools | |
@@ -32,6 +32,18 @@ except the probes and the live check.
 | 9 | UI: a child card in the parent's transcript; the child under its parent in the thread list | app tests | |
 | 10 | One editing agent per folder until worktrees exist (section 7) | reducer test: a second `edit` child waits | |
 | 11 | Live check by the user: the prompt above in a real thread | Codex and Claude both work on the fix; quit leaves no process | |
+
+Step 2 probe `--codex --resume` (user, 2026-12-18, under bun, codex-cli 0.177.4):
+- Resume in a new process works; the session kept its mode (`read-only`) and remembered the word.
+- Quit is clean: the adapter exits 0 on stdin close, and its process group is empty in about 30 ms.
+- A new session starts in `agent`; likha sets the thread's mode before each prompt, as for Claude.
+- NOTE: Codex starts the user's own MCP servers from `~/.codex/config.toml` in each session. Their errors
+  (a server that needs a login, a startup tool call that fails) only reach stderr, which likha keeps
+  out of the screen. An `AppServerUnavailableError` at quit is the adapter loading commands while it
+  stops; the exit code is still 0.
+- WARN: the user's codex-cli 0.177.4 runs as `CODEX_PATH`, while the adapter pins `@openai/codex`
+  ^0.178.0. It works now; an adapter update can need a newer CLI.
+- likha drops `config_option_update` and `session_info_update`, as it does for Claude.
 
 ## 2. How other orchestrators do it (checked 2026-12-18, in their source)
 
