@@ -28,22 +28,23 @@ One commit each. Each step is tested without a real `claude`, except 10.
 | 8 | Mouse-wheel scroll in the transcript and the sidebar | app test with `mockMouse` | ✓ (`app.test.tsx`) |
 | 9 | F1 help screen; a saved Default agent setting | app tests | ✓ (`app.test.tsx`, `settings.test.ts`) |
 | 10 | Live check by the user | restart likha: threads come back and Claude remembers them | ✓ (user, 2026-12-18) |
-| 11 | Right-click menu on sidebar rows | app tests with `mockMouse` right-click | To do |
+| 11 | Right-click menu on sidebar rows | app tests with `mockMouse` right-click | ✓ (`app.test.tsx`, `reducer.test.ts`) |
 | 12 | Queue follow-ups while a turn runs; Send now interrupts (section 7) | reducer and app tests with the mock agent | ✓ (`reducer.test.ts`, `app.test.tsx`) |
 | 13 | Steer a running turn, only for agents that can (section 7) | fake-agent, reducer and app tests; `probe-claude.ts --steer` by the user | ✓ (real Claude checked by the user, 2026-12-18) |
 
-TODO: [phase 1] step 11, the right-click menu (researched 2026-12-18 in the OpenTUI 0.9.17 docs and types):
+Step 11, the right-click menu (researched 2026-12-18 in the OpenTUI 0.9.17 docs and types; built 2026-12-18):
 - OpenTUI reports right-click as `event.button === MouseButton.RIGHT` (2); it has no click event, no context
-  menu and no popup. The menu is a box with `position: "absolute"`, `top`/`left` from the click, and a high
-  `zIndex`; its rows are `Clickable`s, with ↑↓ Enter from the keyboard (`<select>` is keyboard-only).
-- Thread row: Rename, Move to group, Delete. Group header: Rename, Delete group. Each item opens the screen
-  that exists (rename, move picker, delete confirm). Esc or a click outside closes it; it moves left or up
-  at the screen edge.
-- FIX: `Clickable` ignores `button`, so a right or middle click on a row acts as a left click. Clicks must
-  check `MouseButton.LEFT`.
+  menu and no popup. The menu is a box with `position: "absolute"` in the thread list, one line below the
+  click, moved left or up to stay inside the list; its rows are `Clickable`s, with ↑↓ (or j k) and Enter.
+- Thread row: Rename, Move to group, Delete. Group header: Rename, Delete group. Ungrouped has no menu.
+  Each item opens the screen that exists (rename, move picker, delete confirm), as the r, m and x keys.
+- The menu is `AppState.sidebarMenu` (not saved), so the app's Esc closes it and keeps the focus. A click on
+  another row, a cursor move, a route or a focus change to another pane closes it too (`closesMenu` in the
+  reducer).
+- `Clickable` takes the button from mouse-down: `onClick` is the left button only, `onRightClick` the right.
 - WARN: whether Ghostty sends right-clicks to an app with mouse reporting on is unverified; Shift+right-click
   is the terminal's own menu.
-- Tests: `mockMouse.click(x, y, MouseButton.RIGHT)`.
+- Tests: `app.test.tsx` (right-click menu) and `reducer.test.ts` (sidebar-menu).
 
 ## 2. How T3 Code saves threads (checked 2026-12-18, DeepWiki on `pingdotgg/t3code`)
 

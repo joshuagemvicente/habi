@@ -31,6 +31,7 @@ export function MainScreen(props: {
   sidebarRows: SidebarRow[];
   sidebarCursor: SidebarCursor;
   sidebarFilter: string | null;
+  sidebarMenu: { x: number; y: number } | null;
   focus: FocusPane;
   drafts: Record<string, string>; // thread id → unsent prompt
   queue: string[]; // the active thread's queued prompts
@@ -78,6 +79,7 @@ export function MainScreen(props: {
             rows={props.sidebarRows}
             cursor={props.sidebarCursor}
             filter={props.sidebarFilter}
+            menu={props.sidebarMenu}
             activeThreadId={thread.id}
             threads={props.threads}
             projects={props.projects}

@@ -189,5 +189,6 @@ export const sampleState = (settings: Settings = defaultSettings): AppState => (
   ungroupedCollapsed: false,
   sidebarCursor: { kind: "thread", threadId: seedThreads[0]?.id ?? "" },
   sidebarFilter: null,
+  sidebarMenu: null,
   queues: {},
 });

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { MouseButtons } from "@opentui/core/testing";
 import { testRender } from "@opentui/react/test-utils";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -1253,5 +1254,52 @@ test("steer: with Follow-up set to Queue, Cmd+Enter steers and the Steer button 
   const f = await until((f) => f.includes("Noted: now.") && f.includes("Noted: second.") && !f.includes("agent is working"));
   expect(f).not.toContain("queued 1");
   expect(f).not.toContain("waiting to be read");
+  renderer.destroy();
+});
+
+test("right-click menu: a thread row opens Rename, Move to group, Delete; Esc closes it; a group header's right-click does not fold it", async () => {
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
+    width: 120,
+    height: 40,
+    useMouse: true,
+    autoFocus: false,
+  });
+  const frame = async () => (await renderOnce(), captureCharFrame());
+  const at = (f: string, text: string) => {
+    const lines = f.split("\n").map((line) => line.slice(0, 30)); // the sidebar only: the transcript title has the thread name too
+    const row = lines.findIndex((line) => line.includes(text));
+    return [lines[row]!.indexOf(text), row] as const;
+  };
+  let f = await frame();
+  await mockMouse.click(...at(f, "fix login bug"), MouseButtons.RIGHT);
+  f = await frame();
+  expect(f).toContain("Move to group");
+  expect(f).toContain("▸ Threads"); // the right-click focused the sidebar
+  mockInput.pressEscape();
+  await Bun.sleep(50);
+  f = await frame();
+  expect(f).not.toContain("Move to group");
+  expect(f).toContain("▸ Threads"); // Esc closed only the menu
+
+  await mockMouse.click(...at(f, "fix login bug"), MouseButtons.RIGHT);
+  f = await frame();
+  await mockMouse.click(...at(f, "Rename"));
+  f = await frame();
+  expect(f).toContain("Rename thread");
+  expect(f).toContain("fix login bug");
+  mockInput.pressEscape();
+  await Bun.sleep(50);
+
+  f = await frame();
+  await mockMouse.click(...at(f, "auth (1)"), MouseButtons.RIGHT);
+  f = await frame();
+  expect(f).toContain("Delete group");
+  expect(f).toContain("▾ auth (1)"); // not folded
+  mockInput.pressKey("j"); // the keys move in the menu: Rename → Delete group
+  await renderOnce();
+  mockInput.pressEnter();
+  f = await frame();
+  expect(f).not.toContain("auth (");
+  expect(f).not.toContain("Delete group");
   renderer.destroy();
 });

@@ -5,7 +5,16 @@ import type { Action, AppState, FocusPane, Message, SteerStatus, Thread } from "
 
 const focusOrder: FocusPane[] = ["prompt", "sidebar", "transcript"];
 
+// A click or key that moves away from the cursor row closes its right-click menu (SPEC-v1 step 11).
+const closesMenu = new Set<Action["type"]>(["route", "focus-cycle", "thread-select", "sidebar-move", "sidebar-cursor", "group-toggle", "filter"]);
+
 export function reducer(state: AppState, action: Action): AppState {
+  const next = apply(state, action);
+  const leaves = closesMenu.has(action.type) || (action.type === "focus" && action.pane !== state.focus);
+  return next.sidebarMenu && leaves ? { ...next, sidebarMenu: null } : next;
+}
+
+function apply(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "route":
       return { ...state, route: action.route };
@@ -28,6 +37,8 @@ export function reducer(state: AppState, action: Action): AppState {
       return { ...state, sidebarCursor: action.cursor };
     case "filter":
       return { ...state, sidebarFilter: action.text };
+    case "sidebar-menu":
+      return { ...state, sidebarMenu: action.at };
     case "group-create": {
       const name = action.name.trim();
       if (!name) return state;

@@ -27,6 +27,7 @@ export const keyHelp: KeyHint[] = [
   { scope: "Threads", keys: "r", label: "rename a thread or group" },
   { scope: "Threads", keys: "m", label: "move a thread to a group" },
   { scope: "Threads", keys: "x", label: "delete a thread or group" },
+  { scope: "Threads", keys: "right-click", label: "a row's menu: rename, move, delete (↑↓ Enter, Esc closes)" },
   { scope: "Transcript", keys: "[ ]", label: "previous, next block" },
   { scope: "Transcript", keys: "Enter, Space", label: "fold, unfold the block" },
   { scope: "Approval", keys: "↑ ↓, j k", label: "choose" },

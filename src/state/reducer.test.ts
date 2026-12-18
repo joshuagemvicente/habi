@@ -33,6 +33,7 @@ const start = (): AppState => ({
   ungroupedCollapsed: false,
   sidebarCursor: { kind: "thread", threadId: "t1" },
   sidebarFilter: null,
+  sidebarMenu: null,
   queues: {},
 });
 
@@ -431,4 +432,14 @@ test("steer status: read at the next finished tool call or a turn that ends well
   expect(steered(events(s, [{ type: "done", reason: "end" }]))).toMatchObject({ steer: "read" });
   expect(steered(events(s, [{ type: "done", reason: "cancelled" }]))).toMatchObject({ steer: "unread" });
   expect(steered(events(s, [{ type: "error", message: "x", kind: "other" }]))).toMatchObject({ steer: "unread" });
+});
+
+test("sidebar-menu: opens and closes; moving away from the row closes it, a click in the same pane does not", () => {
+  const open = reducer(start(), { type: "sidebar-menu", at: { x: 4, y: 7 } });
+  expect(open.sidebarMenu).toEqual({ x: 4, y: 7 });
+  expect(reducer(open, { type: "sidebar-menu", at: null }).sidebarMenu).toBeNull();
+  expect(reducer(open, { type: "focus", pane: open.focus }).sidebarMenu).toEqual({ x: 4, y: 7 });
+  expect(reducer(open, { type: "focus", pane: open.focus === "sidebar" ? "prompt" : "sidebar" }).sidebarMenu).toBeNull();
+  expect(reducer(open, { type: "sidebar-move", dir: 1 }).sidebarMenu).toBeNull();
+  expect(reducer(open, { type: "route", route: { name: "help" } }).sidebarMenu).toBeNull();
 });

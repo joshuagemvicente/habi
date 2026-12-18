@@ -1,4 +1,4 @@
-import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core";
+import { TextAttributes, type BoxRenderable, type MouseEvent, type ScrollBoxRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "../hooks/useTheme";
@@ -10,6 +10,25 @@ import { Pane } from "./Pane";
 
 const STATUS: Record<ThreadStatus, string> = { idle: glyph.idle, running: glyph.running, waiting: glyph.waiting, error: glyph.error };
 
+/** The right-click menu of a row (SPEC-v1 step 11): the same screens as the r, m and x keys. Ungrouped has none. */
+function menuItems(row: SidebarRow | undefined): { label: string; action: Action }[] {
+  if (row?.kind === "thread") {
+    const threadId = row.thread.id;
+    return [
+      { label: "Rename", action: { type: "route", route: { name: "thread-name", threadId } } },
+      { label: "Move to group", action: { type: "route", route: { name: "move-thread", threadId } } },
+      { label: "Delete", action: { type: "route", route: { name: "thread-delete", threadId } } },
+    ];
+  }
+  const groupId = row?.group?.id;
+  if (!groupId) return [];
+  return [
+    { label: "Rename", action: { type: "route", route: { name: "group-name", groupId } } },
+    { label: "Delete group", action: { type: "group-delete", groupId } },
+  ];
+}
+const MENU_WIDTH = 17;
+
 /** Group headers and their threads (spec section 3). The keys send actions; the reducer moves the cursor. */
 export function Sidebar(props: {
   rows: SidebarRow[];
@@ -18,6 +37,7 @@ export function Sidebar(props: {
   threads: Thread[]; // to find the cursor's row when its thread is in a collapsed group
   projects: Project[]; // for the "project · agent" second line
   filter: string | null; // null = the filter row is closed (E-05)
+  menu?: { x: number; y: number } | null; // the cursor row's right-click menu, at a screen cell
   focused: boolean;
   onFocus: () => void;
   width?: number;
@@ -29,6 +49,16 @@ export function Sidebar(props: {
   const { rows, focused, onAction } = props;
   const at = cursorIndex(rows, props.cursor, props.threads);
   const row = rows[at];
+  const area = useRef<BoxRenderable>(null);
+  const items = focused && props.menu ? menuItems(row) : [];
+  const [pick, setPick] = useState(0);
+  useEffect(() => setPick(0), [props.menu]);
+  const choose = (action: Action) => (onAction({ type: "sidebar-menu", at: null }), onAction(action));
+  const openMenu = (e: MouseEvent, select: Action) => {
+    onAction(select);
+    props.onFocus();
+    onAction({ type: "sidebar-menu", at: { x: e.x, y: e.y + 1 } }); // below the row, so the row stays in sight
+  };
   // A ref for the key handler: keys in the same input chunk as "/" arrive before React renders the state.
   const typing = useRef(false);
   const [typingShown, setTypingShown] = useState(false);
@@ -37,6 +67,14 @@ export function Sidebar(props: {
 
   useKeyboard((key) => {
     if (!focused) return;
+    if (items.length) {
+      // The open menu takes the keys; Esc (app.tsx) closes it.
+      const n = items.length;
+      if (key.name === "down" || key.name === "j") setPick((p) => (p + 1) % n);
+      if (key.name === "up" || key.name === "k") setPick((p) => (p + n - 1) % n);
+      if (key.name === "return" || key.name === "space") choose(items[pick % n]!.action);
+      return;
+    }
     if (typing.current) {
       // The input gets the letters; Enter or ↓ goes to the first match in the list.
       if (key.name !== "return" && key.name !== "down") return;
@@ -90,6 +128,7 @@ export function Sidebar(props: {
         </Clickable>
       )}
       {/* NOTE: own rows, not <select>: select ignores the mouse and cannot draw group headers. */}
+      <box ref={area} flexGrow={1}>
       <scrollbox ref={scroll} flexGrow={1}>
         {rows.length === 0 && <text attributes={TextAttributes.DIM}>No threads match</text>}
         {rows.map((r, i) => {
@@ -100,7 +139,14 @@ export function Sidebar(props: {
             const parts = r.collapsed ? [r.running && `${glyph.running}${r.running}`, r.waiting && `${glyph.waiting}${r.waiting}`].filter(Boolean) : [];
             const counts = parts.length ? `  ${parts.join(" ")}` : "";
             return (
-              <Clickable key={`g-${groupId}`} id={`row-${i}`} flexShrink={0} backgroundColor={bg} onClick={() => onAction({ type: "group-toggle", groupId })}>
+              <Clickable
+                key={`g-${groupId}`}
+                id={`row-${i}`}
+                flexShrink={0}
+                backgroundColor={bg}
+                onClick={() => onAction({ type: "group-toggle", groupId })}
+                onRightClick={groupId ? (e) => openMenu(e, { type: "sidebar-cursor", cursor: { kind: "group", groupId } }) : undefined}
+              >
                 <text>
                   <span attributes={TextAttributes.DIM}>{r.collapsed ? glyph.folded : glyph.unfolded} </span>
                   <span attributes={TextAttributes.BOLD}>{r.group?.name ?? "Ungrouped"}</span>
@@ -113,7 +159,14 @@ export function Sidebar(props: {
           const t = r.thread;
           const on = t.id === props.activeThreadId;
           return (
-            <Clickable key={t.id} id={`row-${i}`} flexShrink={0} backgroundColor={bg} onClick={() => onAction({ type: "thread-select", threadId: t.id })}>
+            <Clickable
+              key={t.id}
+              id={`row-${i}`}
+              flexShrink={0}
+              backgroundColor={bg}
+              onClick={() => onAction({ type: "thread-select", threadId: t.id })}
+              onRightClick={(e) => openMenu(e, { type: "thread-select", threadId: t.id })}
+            >
               <text fg={on ? theme.text.accent : undefined}>
                 {`  ${STATUS[t.status]} ${t.title}${t.unread ? ` ${glyph.unread}` : ""}`}
               </text>
@@ -124,6 +177,28 @@ export function Sidebar(props: {
           );
         })}
       </scrollbox>
+      {items.length > 0 && props.menu && (
+        // At the click, moved left or up so it stays inside the list.
+        <box
+          position="absolute"
+          zIndex={10}
+          left={Math.max(0, Math.min(props.menu.x - (area.current?.x ?? 0), (area.current?.width ?? MENU_WIDTH) - MENU_WIDTH))}
+          top={Math.max(0, Math.min(props.menu.y - (area.current?.y ?? 0), (area.current?.height ?? 0) - items.length - 2))}
+          width={MENU_WIDTH}
+          border
+          borderStyle="rounded"
+          borderColor={theme.border.focused}
+          backgroundColor={theme.bg.overlay}
+          flexDirection="column"
+        >
+          {items.map((item, i) => (
+            <Clickable key={item.label} backgroundColor={i === pick % items.length ? theme.bg.surface : undefined} onClick={() => choose(item.action)}>
+              <text>{` ${item.label}`}</text>
+            </Clickable>
+          ))}
+        </box>
+      )}
+      </box>
     </Pane>
   );
 }
