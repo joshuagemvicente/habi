@@ -1323,3 +1323,41 @@ test("groups: a click on + New group asks for a name and adds the group", async 
   expect(captureCharFrame()).toContain("▾ infra (0)");
   renderer.destroy();
 });
+
+test("queue keys: ↑ from an empty prompt picks the last queued row; x deletes, e edits, Esc goes back and the turn runs on", async () => {
+  const settings = { ...defaultSettings, followUp: "queue" as const };
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
+    <App agents={[createMockAgent({ tickMs: 50 })]} settings={settings} />,
+    { width: 120, height: 40, autoFocus: false },
+  );
+  const frame = async () => (await renderOnce(), captureCharFrame());
+  const press = async (key: () => void) => (key(), frame());
+  await renderOnce();
+  await mockInput.typeText("first");
+  await press(() => mockInput.pressEnter());
+  for (const text of ["one", "two", "three"]) {
+    await mockInput.typeText(text);
+    await press(() => mockInput.pressEnter());
+  }
+  let f = await press(() => mockInput.pressArrow("up"));
+  expect(f).toContain("Enter send now");
+  f = await press(() => mockInput.pressArrow("up")); // on "two"
+  f = await press(() => mockInput.pressKey("x"));
+  expect(f).toContain("queued 1  one");
+  expect(f).toContain("queued 2  three");
+  expect(f).not.toContain("two");
+  f = await press(() => mockInput.pressKey("e")); // the pick stayed on row 2: "three" goes back into the prompt
+  expect(f).not.toContain("queued 2");
+  expect(f).not.toContain("Enter send now");
+  expect(f).toMatch(/┃three/);
+  for (let i = 0; i < "three".length; i++) await press(() => mockInput.pressBackspace());
+  f = await press(() => mockInput.pressArrow("up"));
+  expect(f).toContain("Enter send now");
+  mockInput.pressEscape();
+  await Bun.sleep(50);
+  f = await frame();
+  expect(f).not.toContain("Enter send now");
+  expect(f).toContain("queued 1  one");
+  expect(f).toContain("agent is working"); // Esc left the pick, it did not cancel the turn
+  renderer.destroy();
+});

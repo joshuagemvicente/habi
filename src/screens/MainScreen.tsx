@@ -1,6 +1,7 @@
 import type { FollowUp } from "../state/settings";
 import { ApprovalBar } from "../components/ApprovalBar";
 import type { TextareaRenderable } from "@opentui/core";
+import { useKeyboard } from "@opentui/react";
 import { useRef } from "react";
 import { Composer } from "../components/Composer";
 import { QueueList } from "../components/QueueList";
@@ -32,6 +33,7 @@ export function MainScreen(props: {
   sidebarCursor: SidebarCursor;
   sidebarFilter: string | null;
   sidebarMenu: { x: number; y: number } | null;
+  queuePick: number | null; // the queued prompt picked with ↑ from an empty prompt
   focus: FocusPane;
   drafts: Record<string, string>; // thread id → unsent prompt
   queue: string[]; // the active thread's queued prompts
@@ -61,8 +63,31 @@ export function MainScreen(props: {
   // Enter does the setting's follow-up, Cmd/Ctrl+Enter the other; an agent that cannot steer always queues.
   const steers = (other: boolean) => props.canSteer && (props.followUp === "steer") !== other;
   const approvalCall = thread.messages.find((m) => m.role === "tool" && m.call.id === thread.approval?.toolCallId);
+  const pick = props.queuePick !== null && props.queuePick < props.queue.length ? props.queuePick : null;
+  const canSteerQueued = props.canSteer && thread.status === "running";
+  const editQueued = (i: number) => {
+    input.current?.insertText(props.queue[i]!);
+    props.onDeleteQueued(i);
+    props.onSidebarAction({ type: "queue-pick", index: null });
+    props.onFocus("prompt");
+  };
+  // The queue rows from the keyboard: ↑ from an empty prompt picks the last; the picked row takes these keys.
+  useKeyboard((key) => {
+    if (props.focus !== "prompt" || thread.approval || !props.queue.length) return;
+    const to = (index: number | null) => (key.preventDefault(), props.onSidebarAction({ type: "queue-pick", index }));
+    if (pick === null) return key.name === "up" && !input.current?.plainText ? to(props.queue.length - 1) : undefined;
+    if (key.name === "up" || key.name === "k") return to(Math.max(0, pick - 1));
+    if (key.name === "down" || key.name === "j") return to(pick + 1 < props.queue.length ? pick + 1 : null);
+    if (key.name === "return") return (key.preventDefault(), props.onSendNow(pick));
+    if (key.name === "s" && canSteerQueued) return (key.preventDefault(), props.onSteerQueued(pick));
+    if (key.name === "e") return (key.preventDefault(), editQueued(pick));
+    if (key.name === "x" || key.name === "delete" || key.name === "backspace") return (key.preventDefault(), props.onDeleteQueued(pick));
+    if (key.name !== "escape") props.onSidebarAction({ type: "queue-pick", index: null }); // any other key goes back to the prompt (Esc: app.tsx)
+  });
   const hints = props.focus === "sidebar"
     ? "↑↓ move · / filter · Enter fold · a group · r rename · m move · x delete · F1 help · Tab pane · ^C quit"
+    : pick !== null
+    ? `↑↓ move · Enter send now · ${canSteerQueued ? "s steer · " : ""}e edit · x delete · Esc back to the prompt`
     : thread.approval
     ? wide
       ? "Tab pane · ^B threads · ^N new · F1 help · ^P mode · ↑↓ Enter choose · ^C quit"
@@ -116,13 +141,10 @@ export function MainScreen(props: {
                 steers={thread.steers?.map((s) => s.text)}
                 items={props.queue}
                 width={props.width - (wide ? 30 : 0)}
-                onSteer={props.canSteer && thread.status === "running" ? props.onSteerQueued : undefined}
+                picked={pick}
+                onSteer={canSteerQueued ? props.onSteerQueued : undefined}
                 onSendNow={props.onSendNow}
-                onEdit={(i) => {
-                  input.current?.insertText(props.queue[i]!);
-                  props.onDeleteQueued(i);
-                  props.onFocus("prompt");
-                }}
+                onEdit={editQueued}
                 onDelete={props.onDeleteQueued}
               />
               <Composer

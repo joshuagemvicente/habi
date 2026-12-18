@@ -1,17 +1,36 @@
 // Every state change of the app, as one pure function: no React, no timers, no agent (spec section 7).
 import { permissionModes, type AgentEvent } from "../agents/types";
 import { cursorGroup, cursorIndex, rowCursor, sidebarRows } from "./sidebar";
-import type { Action, AppState, FocusPane, Message, SteerStatus, Thread } from "./types";
+import type {
+  Action,
+  AppState,
+  FocusPane,
+  Message,
+  SteerStatus,
+  Thread,
+} from "./types";
 
 const focusOrder: FocusPane[] = ["prompt", "sidebar", "transcript"];
 
-// A click or key that moves away from the cursor row closes its right-click menu (SPEC-v1 step 11).
-const closesMenu = new Set<Action["type"]>(["route", "focus-cycle", "thread-select", "sidebar-move", "sidebar-cursor", "group-toggle", "filter"]);
+// A click or key that moves away from the cursor row closes its right-click menu (SPEC-v1 step 11), and ends a queue pick.
+const closesMenu = new Set<Action["type"]>([
+  "route",
+  "focus-cycle",
+  "thread-select",
+  "sidebar-move",
+  "sidebar-cursor",
+  "group-toggle",
+  "filter",
+]);
 
 export function reducer(state: AppState, action: Action): AppState {
   const next = apply(state, action);
-  const leaves = closesMenu.has(action.type) || (action.type === "focus" && action.pane !== state.focus);
-  return next.sidebarMenu && leaves ? { ...next, sidebarMenu: null } : next;
+  const leaves =
+    closesMenu.has(action.type) ||
+    (action.type === "focus" && action.pane !== state.focus);
+  return (next.sidebarMenu || next.queuePick !== null) && leaves
+    ? { ...next, sidebarMenu: null, queuePick: null }
+    : next;
 }
 
 function apply(state: AppState, action: Action): AppState {
@@ -22,7 +41,11 @@ function apply(state: AppState, action: Action): AppState {
       return { ...state, focus: action.pane };
     case "focus-cycle": {
       const n = focusOrder.length;
-      return { ...state, focus: focusOrder[(focusOrder.indexOf(state.focus) + action.dir + n) % n]! };
+      return {
+        ...state,
+        focus:
+          focusOrder[(focusOrder.indexOf(state.focus) + action.dir + n) % n]!,
+      };
     }
     case "thread-select":
       return select(state, action.threadId);
@@ -31,7 +54,9 @@ function apply(state: AppState, action: Action): AppState {
       const at = cursorIndex(rows, state.sidebarCursor, state.threads);
       const row = rows[Math.min(rows.length - 1, Math.max(0, at + action.dir))];
       if (!row) return state;
-      return row.kind === "thread" ? select(state, row.thread.id) : { ...state, sidebarCursor: rowCursor(row) };
+      return row.kind === "thread"
+        ? select(state, row.thread.id)
+        : { ...state, sidebarCursor: rowCursor(row) };
     }
     case "sidebar-cursor":
       return { ...state, sidebarCursor: action.cursor };
@@ -39,24 +64,41 @@ function apply(state: AppState, action: Action): AppState {
       return { ...state, sidebarFilter: action.text };
     case "sidebar-menu":
       return { ...state, sidebarMenu: action.at };
+    case "queue-pick":
+      return { ...state, queuePick: action.index };
     case "group-create": {
       const name = action.name.trim();
       if (!name) return state;
       const group = { id: action.id, name, collapsed: false };
-      return { ...state, groups: [...state.groups, group], sidebarCursor: { kind: "group", groupId: group.id } };
+      return {
+        ...state,
+        groups: [...state.groups, group],
+        sidebarCursor: { kind: "group", groupId: group.id },
+      };
     }
     case "group-rename": {
       const name = action.name.trim();
       if (!name) return state;
-      return { ...state, groups: state.groups.map((g) => (g.id === action.groupId ? { ...g, name } : g)) };
+      return {
+        ...state,
+        groups: state.groups.map((g) =>
+          g.id === action.groupId ? { ...g, name } : g,
+        ),
+      };
     }
     case "group-delete": {
-      const onIt = state.sidebarCursor.kind === "group" && state.sidebarCursor.groupId === action.groupId;
+      const onIt =
+        state.sidebarCursor.kind === "group" &&
+        state.sidebarCursor.groupId === action.groupId;
       return {
         ...state,
         groups: state.groups.filter((g) => g.id !== action.groupId),
-        threads: state.threads.map((t) => (t.groupId === action.groupId ? { ...t, groupId: null } : t)),
-        sidebarCursor: onIt ? { kind: "group", groupId: null } : state.sidebarCursor,
+        threads: state.threads.map((t) =>
+          t.groupId === action.groupId ? { ...t, groupId: null } : t,
+        ),
+        sidebarCursor: onIt
+          ? { kind: "group", groupId: null }
+          : state.sidebarCursor,
       };
     }
     case "group-toggle": {
@@ -64,12 +106,23 @@ function apply(state: AppState, action: Action): AppState {
       if (state.sidebarFilter?.trim()) return state;
       const cursor = { kind: "group", groupId: action.groupId } as const;
       if (action.groupId === null)
-        return { ...state, ungroupedCollapsed: action.collapsed ?? !state.ungroupedCollapsed, sidebarCursor: cursor };
-      const groups = state.groups.map((g) => (g.id === action.groupId ? { ...g, collapsed: action.collapsed ?? !g.collapsed } : g));
+        return {
+          ...state,
+          ungroupedCollapsed: action.collapsed ?? !state.ungroupedCollapsed,
+          sidebarCursor: cursor,
+        };
+      const groups = state.groups.map((g) =>
+        g.id === action.groupId
+          ? { ...g, collapsed: action.collapsed ?? !g.collapsed }
+          : g,
+      );
       return { ...state, groups, sidebarCursor: cursor };
     }
     case "thread-move": {
-      const moved = update(state, action.threadId, (t) => ({ ...t, groupId: action.groupId }));
+      const moved = update(state, action.threadId, (t) => ({
+        ...t,
+        groupId: action.groupId,
+      }));
       return expand(moved, action.groupId);
     }
     case "thread-rename": {
@@ -80,17 +133,39 @@ function apply(state: AppState, action: Action): AppState {
     case "thread-delete": {
       const gone = state.threads.find((t) => t.id === action.threadId);
       if (!gone) return state;
-      const visible = sidebarRows(state).flatMap((r) => (r.kind === "thread" ? [r.thread.id] : []));
+      const visible = sidebarRows(state).flatMap((r) =>
+        r.kind === "thread" ? [r.thread.id] : [],
+      );
       const at = visible.indexOf(gone.id);
       const { [gone.id]: _, ...queues } = state.queues;
-      let next: AppState = { ...state, threads: state.threads.filter((t) => t !== gone), queues };
+      let next: AppState = {
+        ...state,
+        threads: state.threads.filter((t) => t !== gone),
+        queues,
+      };
       // A thread in a collapsed group is not visible, but it is still better than no active thread.
       const fallback = next.threads[0];
-      const neighbour = visible[at + 1] ?? (at > 0 ? visible[at - 1] : undefined) ?? fallback?.id ?? null;
-      if (neighbour === fallback?.id && fallback) next = expand(next, fallback.groupId);
-      if (state.activeThreadId === gone.id) next = neighbour ? select(next, neighbour) : { ...next, activeThreadId: null };
-      const onIt = next.sidebarCursor.kind === "thread" && next.sidebarCursor.threadId === gone.id;
-      if (onIt) next = { ...next, sidebarCursor: neighbour ? { kind: "thread", threadId: neighbour } : { kind: "group", groupId: gone.groupId } };
+      const neighbour =
+        visible[at + 1] ??
+        (at > 0 ? visible[at - 1] : undefined) ??
+        fallback?.id ??
+        null;
+      if (neighbour === fallback?.id && fallback)
+        next = expand(next, fallback.groupId);
+      if (state.activeThreadId === gone.id)
+        next = neighbour
+          ? select(next, neighbour)
+          : { ...next, activeThreadId: null };
+      const onIt =
+        next.sidebarCursor.kind === "thread" &&
+        next.sidebarCursor.threadId === gone.id;
+      if (onIt)
+        next = {
+          ...next,
+          sidebarCursor: neighbour
+            ? { kind: "thread", threadId: neighbour }
+            : { kind: "group", groupId: gone.groupId },
+        };
       return next;
     }
     case "project-add":
@@ -110,43 +185,101 @@ function apply(state: AppState, action: Action): AppState {
         plan: state.settings.defaultPlan,
         groupId: cursorGroup(state),
       };
-      const next: AppState = { ...state, threads: [...state.threads, thread], focus: "prompt", route: { name: "main" }, sidebarFilter: null }; // a filter could hide it
+      const next: AppState = {
+        ...state,
+        threads: [...state.threads, thread],
+        focus: "prompt",
+        route: { name: "main" },
+        sidebarFilter: null,
+      }; // a filter could hide it
       return select(expand(next, thread.groupId), thread.id);
     }
     case "permission-cycle":
       return update(state, action.threadId, (t) => {
         const at = permissionModes.findIndex((m) => m.id === t.permission);
-        return { ...t, permission: permissionModes[(at + 1) % permissionModes.length]!.id };
+        return {
+          ...t,
+          permission: permissionModes[(at + 1) % permissionModes.length]!.id,
+        };
       });
     case "plan-toggle":
       return update(state, action.threadId, (t) => ({ ...t, plan: !t.plan }));
     case "user-message":
       return update(state, action.threadId, (t) => {
-        if (!action.text.trim() || t.status === "running" || t.status === "waiting") return t;
+        if (
+          !action.text.trim() ||
+          t.status === "running" ||
+          t.status === "waiting"
+        )
+          return t;
         return {
           ...t,
           // A new thread is named after its first prompt (spec section 4).
-          title: t.messages.length === 0 && t.title === "New thread" ? action.text.slice(0, 40) : t.title, // a renamed thread keeps its name
+          title:
+            t.messages.length === 0 && t.title === "New thread"
+              ? action.text.slice(0, 40)
+              : t.title, // a renamed thread keeps its name
           status: "running",
           turnStartedAt: action.at,
-          messages: [...t.messages, { role: "user", text: action.text, at: action.at }],
+          messages: [
+            ...t.messages,
+            { role: "user", text: action.text, at: action.at },
+          ],
         };
       });
     case "user-steer":
       return update(state, action.threadId, (t) =>
-        t.status === "running" || t.status === "waiting" ? { ...t, steers: [...(t.steers ?? []), { text: action.text, at: action.at }] } : t,
+        t.status === "running" || t.status === "waiting"
+          ? {
+              ...t,
+              steers: [
+                ...(t.steers ?? []),
+                { text: action.text, at: action.at },
+              ],
+            }
+          : t,
       );
     case "settings":
       return { ...state, settings: action.settings };
     case "approval-resolved":
-      return update(state, action.threadId, (t) => ({ ...t, approval: null, status: t.status === "waiting" ? "running" : t.status }));
+      return update(state, action.threadId, (t) => ({
+        ...t,
+        approval: null,
+        status: t.status === "waiting" ? "running" : t.status,
+      }));
     case "queue-add":
       if (!action.text.trim()) return state;
-      return { ...state, queues: { ...state.queues, [action.threadId]: [...(state.queues[action.threadId] ?? []), action.text] } };
-    case "queue-remove":
-      return { ...state, queues: { ...state.queues, [action.threadId]: (state.queues[action.threadId] ?? []).filter((_, i) => i !== action.index) } };
+      return {
+        ...state,
+        queues: {
+          ...state.queues,
+          [action.threadId]: [
+            ...(state.queues[action.threadId] ?? []),
+            action.text,
+          ],
+        },
+      };
+    case "queue-remove": {
+      const queue = (state.queues[action.threadId] ?? []).filter(
+        (_, i) => i !== action.index,
+      );
+      // The pick stays on a row: the one that took the removed row's place, else the last; none when the queue is empty.
+      const pick =
+        action.threadId !== state.activeThreadId || state.queuePick === null
+          ? state.queuePick
+          : queue.length
+            ? Math.min(state.queuePick, queue.length - 1)
+            : null;
+      return {
+        ...state,
+        queues: { ...state.queues, [action.threadId]: queue },
+        queuePick: pick,
+      };
+    }
     case "agent-events": {
-      const next = update(state, action.threadId, (t) => action.events.reduce((t, e) => applyEvent(t, e, action.at), t));
+      const next = update(state, action.threadId, (t) =>
+        action.events.reduce((t, e) => applyEvent(t, e, action.at), t),
+      );
       if (action.threadId === state.activeThreadId) return next;
       return update(next, action.threadId, (t) => ({ ...t, unread: true }));
     }
@@ -156,17 +289,33 @@ function apply(state: AppState, action: Action): AppState {
 /** Makes a thread active, puts the sidebar cursor on it and clears its unread mark. */
 function select(state: AppState, threadId: string): AppState {
   const next = update(state, threadId, (t) => ({ ...t, unread: false }));
-  return { ...next, activeThreadId: threadId, sidebarCursor: { kind: "thread", threadId } };
+  return {
+    ...next,
+    activeThreadId: threadId,
+    sidebarCursor: { kind: "thread", threadId },
+  };
 }
 
 /** Opens a group, so a thread just put in it is visible. */
 function expand(state: AppState, groupId: string | null): AppState {
   if (groupId === null) return { ...state, ungroupedCollapsed: false };
-  return { ...state, groups: state.groups.map((g) => (g.id === groupId ? { ...g, collapsed: false } : g)) };
+  return {
+    ...state,
+    groups: state.groups.map((g) =>
+      g.id === groupId ? { ...g, collapsed: false } : g,
+    ),
+  };
 }
 
-function update(state: AppState, threadId: string, change: (t: Thread) => Thread): AppState {
-  return { ...state, threads: state.threads.map((t) => (t.id === threadId ? change(t) : t)) };
+function update(
+  state: AppState,
+  threadId: string,
+  change: (t: Thread) => Thread,
+): AppState {
+  return {
+    ...state,
+    threads: state.threads.map((t) => (t.id === threadId ? change(t) : t)),
+  };
 }
 
 /** Applies one agent event to a thread (the rules in spec section 7). */
@@ -174,34 +323,73 @@ function applyEvent(t: Thread, event: AgentEvent, at: number): Thread {
   const last = t.messages.at(-1);
   switch (event.type) {
     case "text":
-      if (last?.role === "agent" && last.streaming) return withLast(t, { ...last, text: last.text + event.delta });
-      return add(t, at, { role: "agent", text: event.delta, streaming: true, at });
+      if (last?.role === "agent" && last.streaming)
+        return withLast(t, { ...last, text: last.text + event.delta });
+      return add(t, at, {
+        role: "agent",
+        text: event.delta,
+        streaming: true,
+        at,
+      });
     case "thought":
-      if (last?.role === "thought" && last.streaming) return withLast(t, { ...last, text: last.text + event.delta });
-      return add(t, at, { role: "thought", text: event.delta, streaming: true, at, ms: null });
+      if (last?.role === "thought" && last.streaming)
+        return withLast(t, { ...last, text: last.text + event.delta });
+      return add(t, at, {
+        role: "thought",
+        text: event.delta,
+        streaming: true,
+        at,
+        ms: null,
+      });
     case "image":
       return add(t, at, { role: "image", image: event.image });
     case "tool-call": {
-      if (event.call.status === "done" || event.call.status === "failed" || event.call.status === "rejected") t = settleSteers(t, "read", at);
-      const i = t.messages.findIndex((m) => m.role === "tool" && m.call.id === event.call.id);
+      if (
+        event.call.status === "done" ||
+        event.call.status === "failed" ||
+        event.call.status === "rejected"
+      )
+        t = settleSteers(t, "read", at);
+      const i = t.messages.findIndex(
+        (m) => m.role === "tool" && m.call.id === event.call.id,
+      );
       if (i === -1) return add(t, at, { role: "tool", call: event.call });
-      return { ...t, messages: t.messages.with(i, { role: "tool", call: event.call }) };
+      return {
+        ...t,
+        messages: t.messages.with(i, { role: "tool", call: event.call }),
+      };
     }
     case "plan": {
       // The plan is sent whole each time: replace this turn's plan, if it has one.
       const turnStart = t.messages.findLastIndex((m) => m.role === "user");
       const i = t.messages.findLastIndex((m) => m.role === "plan");
-      if (i > turnStart) return { ...t, messages: t.messages.with(i, { role: "plan", entries: event.entries }) };
+      if (i > turnStart)
+        return {
+          ...t,
+          messages: t.messages.with(i, {
+            role: "plan",
+            entries: event.entries,
+          }),
+        };
       return add(t, at, { role: "plan", entries: event.entries });
     }
     case "mode":
-      return { ...t, permission: event.permission ?? t.permission, plan: event.plan };
+      return {
+        ...t,
+        permission: event.permission ?? t.permission,
+        plan: event.plan,
+      };
     case "session":
       return { ...t, sessionId: event.sessionId };
     case "notice":
       return add(t, at, { role: "notice", text: event.text });
     case "approval-request":
-      return { ...t, messages: endStreaming(t.messages, at), approval: event.request, status: "waiting" };
+      return {
+        ...t,
+        messages: endStreaming(t.messages, at),
+        approval: event.request,
+        status: "waiting",
+      };
     case "done":
       return endTurn(t, at, event.reason, []);
     case "error":
@@ -209,32 +397,64 @@ function applyEvent(t: Thread, event: AgentEvent, at: number): Thread {
   }
 }
 
-const withLast = (t: Thread, m: Message): Thread => ({ ...t, messages: t.messages.with(-1, m) });
+const withLast = (t: Thread, m: Message): Thread => ({
+  ...t,
+  messages: t.messages.with(-1, m),
+});
 
 /** Adds a message after ending the one that streams. */
-const add = (t: Thread, at: number, m: Message): Thread => ({ ...t, messages: [...endStreaming(t.messages, at), m] });
+const add = (t: Thread, at: number, m: Message): Thread => ({
+  ...t,
+  messages: [...endStreaming(t.messages, at), m],
+});
 
 /** A streaming reply or thought ends when anything else arrives; a thought then gets its duration. */
 function endStreaming(messages: Message[], at: number): Message[] {
   const last = messages.at(-1);
-  if (last?.role === "agent" && last.streaming) return messages.with(-1, { ...last, streaming: false });
-  if (last?.role === "thought" && last.streaming) return messages.with(-1, { ...last, streaming: false, ms: at - last.at });
+  if (last?.role === "agent" && last.streaming)
+    return messages.with(-1, { ...last, streaming: false });
+  if (last?.role === "thought" && last.streaming)
+    return messages.with(-1, { ...last, streaming: false, ms: at - last.at });
   return messages;
 }
 
 /** Waiting steers move into the transcript, read or unread (the guess in SteerStatus). The same thread when none waits. */
 function settleSteers(t: Thread, to: SteerStatus, at: number): Thread {
   if (!t.steers?.length) return t;
-  const moved = t.steers.map((s): Message => ({ role: "user", text: s.text, at: s.at, steer: to }));
-  return { ...t, steers: undefined, messages: [...endStreaming(t.messages, at), ...moved] };
+  const moved = t.steers.map((s): Message => ({
+    role: "user",
+    text: s.text,
+    at: s.at,
+    steer: to,
+  }));
+  return {
+    ...t,
+    steers: undefined,
+    messages: [...endStreaming(t.messages, at), ...moved],
+  };
 }
 
 /** Ends the turn. Tool calls still pending or running become failed, so no spinner outlives the turn (from T3 Code). */
-function endTurn(t: Thread, at: number, reason: "end" | "cancelled" | "error", extra: Message[]): Thread {
-  const settled = endStreaming(settleSteers(t, reason === "end" ? "read" : "unread", at).messages, at).map((m): Message =>
-    m.role === "tool" && (m.call.status === "pending" || m.call.status === "running") ? { ...m, call: { ...m.call, status: "failed" } } : m,
+function endTurn(
+  t: Thread,
+  at: number,
+  reason: "end" | "cancelled" | "error",
+  extra: Message[],
+): Thread {
+  const settled = endStreaming(
+    settleSteers(t, reason === "end" ? "read" : "unread", at).messages,
+    at,
+  ).map((m): Message =>
+    m.role === "tool" &&
+    (m.call.status === "pending" || m.call.status === "running")
+      ? { ...m, call: { ...m.call, status: "failed" } }
+      : m,
   );
-  const footer: Message = { role: "turn-end", reason, ms: at - (t.turnStartedAt ?? at) };
+  const footer: Message = {
+    role: "turn-end",
+    reason,
+    ms: at - (t.turnStartedAt ?? at),
+  };
   return {
     ...t,
     messages: [...settled, ...extra, footer],

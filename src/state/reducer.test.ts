@@ -34,6 +34,7 @@ const start = (): AppState => ({
   sidebarCursor: { kind: "thread", threadId: "t1" },
   sidebarFilter: null,
   sidebarMenu: null,
+  queuePick: null,
   queues: {},
 });
 
@@ -442,4 +443,15 @@ test("sidebar-menu: opens and closes; moving away from the row closes it, a clic
   expect(reducer(open, { type: "focus", pane: open.focus === "sidebar" ? "prompt" : "sidebar" }).sidebarMenu).toBeNull();
   expect(reducer(open, { type: "sidebar-move", dir: 1 }).sidebarMenu).toBeNull();
   expect(reducer(open, { type: "route", route: { name: "help" } }).sidebarMenu).toBeNull();
+});
+
+test("queue-pick: a removed last row moves the pick up; an empty queue or another pane ends it", () => {
+  let s = start();
+  for (const text of ["a", "b"]) s = reducer(s, { type: "queue-add", threadId: s.activeThreadId!, text });
+  s = reducer(s, { type: "queue-pick", index: 1 });
+  s = reducer(s, { type: "queue-remove", threadId: s.activeThreadId!, index: 1 });
+  expect(s.queuePick).toBe(0);
+  expect(reducer(s, { type: "queue-remove", threadId: s.activeThreadId!, index: 0 }).queuePick).toBeNull();
+  expect(reducer(s, { type: "focus", pane: s.focus === "sidebar" ? "prompt" : "sidebar" }).queuePick).toBeNull();
+  expect(reducer(s, { type: "focus", pane: s.focus }).queuePick).toBe(0);
 });

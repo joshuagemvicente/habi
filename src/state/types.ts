@@ -75,6 +75,7 @@ export type AppState = {
   sidebarCursor: SidebarCursor;
   sidebarFilter: string | null; // null = closed; not saved (E-05)
   sidebarMenu: { x: number; y: number } | null; // right-click menu of the cursor row, at a screen cell; not saved (SPEC-v1 step 11)
+  queuePick: number | null; // the active thread's queued prompt picked with ↑ from an empty prompt; not saved
   queues: Record<string, string[]>; // thread id → prompts that wait for the turn to end; not saved (SPEC-v1 step 12)
 };
 
@@ -91,6 +92,7 @@ export type Action =
   | { type: "sidebar-cursor"; cursor: SidebarCursor }
   | { type: "filter"; text: string | null } // null closes the filter
   | { type: "sidebar-menu"; at: { x: number; y: number } | null } // null closes the menu
+  | { type: "queue-pick"; index: number | null } // null goes back to the prompt
   | { type: "group-create"; id: string; name: string }
   | { type: "group-rename"; groupId: string; name: string }
   | { type: "group-delete"; groupId: string } // its threads become ungrouped, none are deleted

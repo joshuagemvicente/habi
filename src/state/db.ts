@@ -88,6 +88,7 @@ export function loadState(db: Database, settings: Settings, cwd: string): AppSta
     sidebarCursor: active ? { kind: "thread", threadId: active.id } : { kind: "group", groupId: null },
     sidebarFilter: null,
     sidebarMenu: null,
+    queuePick: null,
     queues: {},
   };
   for (const t of threads.filter((t) => t.status === "running" || t.status === "waiting")) {

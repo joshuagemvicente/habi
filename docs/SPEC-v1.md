@@ -144,7 +144,9 @@ Step 12, queue and Send now:
 - The composer title says `Prompt · agent is working · Enter queues · Esc cancel`.
 - Built 2026-12-18 in `QueueList.tsx`, `store.tsx` (`queue`, `sendNow`) and the reducer (`queue-add`,
   `queue-remove`). The queue shows only with the composer, not while an approval waits.
-- TODO: [phase 1] the queue rows take clicks only; add keys for them.
+- Keys (2026-12-18): ↑ from an empty prompt picks the last queued row (`AppState.queuePick`, not saved); ↑↓
+  move, Enter sends it now, s steers it, e edits it, x deletes it, Esc goes back to the prompt and does not
+  cancel the turn. Any other key goes back to the prompt too.
 - Tests: queue two prompts with the mock agent and see them run in order; Send now cancels and sends;
   Esc keeps the queue; Edit and Delete; each thread has its own queue.
 
