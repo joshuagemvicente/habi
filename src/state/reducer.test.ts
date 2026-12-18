@@ -365,6 +365,17 @@ describe("groups", () => {
     expect([s.activeThreadId, s.sidebarCursor]).toEqual(["a", { kind: "thread", threadId: "a" }]);
   });
 
+  test("SPEC-v2 step 4: thread-delete of a parent deletes its children and their queues; the next thread is not a child", () => {
+    const g = grouped();
+    const s0 = { ...g, threads: g.threads.map((t) => (t.id === "b" ? { ...t, parentId: "a" } : t)), queues: { a: ["x"], b: ["y"], c: ["z"] } };
+    const s = reducer(s0, { type: "thread-delete", threadId: "a" });
+    expect(s.threads.map((t) => t.id)).not.toContain("b");
+    expect(s.queues).toEqual({ c: ["z"] });
+    expect([s.activeThreadId, s.sidebarCursor]).toEqual(["c", { kind: "thread", threadId: "c" }]);
+    const child = reducer(s0, { type: "thread-delete", threadId: "b" }); // a child alone: its parent stays
+    expect(child.threads.map((t) => t.id)).toContain("a");
+  });
+
   test("thread-delete of the last thread: no active thread, the cursor on its group header", () => {
     const one = { ...grouped(), threads: [thread("c", { groupId: "g2" })], activeThreadId: "c", sidebarCursor: { kind: "thread", threadId: "c" } as const };
     const s = reducer(one, { type: "thread-delete", threadId: "c" });

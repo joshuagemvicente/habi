@@ -147,7 +147,7 @@ describe("E2: the queue is saved", () => {
     old.run("PRAGMA user_version = 1");
     old.close();
     const db = openDb(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 3 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 4 });
     expect(db.query("SELECT count(*) AS n FROM queue").get()).toEqual({ n: 0 });
     db.close();
   });
@@ -172,11 +172,65 @@ describe("SPEC-v2 step 3: the thread's model", () => {
       PRAGMA user_version = 2;`);
     old.close();
     const db = openDb(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 3 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 4 });
     const loaded = loadState(db, defaultSettings, cwd);
     expect(thread(loaded, "old")).toMatchObject({ title: "Old", model: undefined });
     saveState(db, loaded, reducer(loaded, { type: "thread-model", threadId: "old", model: "m1" }));
     expect(thread(loadState(db, defaultSettings, cwd), "old").model).toBe("m1");
+    db.close();
+  });
+});
+
+describe("SPEC-v2 step 4: child threads", () => {
+  const family = (childStatus: "idle" | "running", taskStatus: "running" | "done") => {
+    const s = sampleState();
+    const parent = s.threads[0]!;
+    const child = { ...s.threads[3]!, id: "c1", title: "review", parentId: parent.id, model: "m1", status: childStatus,
+      task: { title: "Review the fix", mode: "review" as const, status: taskStatus, ...(taskStatus === "done" ? { result: "looks good" } : {}) } };
+    return { ...s, threads: [parent, child] };
+  };
+
+  test("parentId and task are saved and come back", () => {
+    const before = family("idle", "done");
+    const after = loadState(saved(before), defaultSettings, cwd);
+    expect(thread(after, "c1")).toMatchObject({ parentId: "t1", task: { title: "Review the fix", mode: "review", status: "done", result: "looks good" } });
+    expect(thread(after, "t1").parentId).toBeUndefined();
+  });
+
+  test("a child is written while its parent's first turn runs (no foreign key stops the save)", () => {
+    const s = family("idle", "done");
+    const db = fresh();
+    saveState(db, null, { ...s, threads: [{ ...s.threads[0]!, id: "p-new", status: "running" }, { ...s.threads[1]!, parentId: "p-new" }] });
+    expect(db.query("SELECT parent_id FROM threads WHERE id = 'c1'").get()).toEqual({ parent_id: "p-new" });
+  });
+
+  test("a task that ran at quit loads as failed, and its parent gets the report queued", () => {
+    const db = fresh();
+    saveState(db, null, family("running", "running"), true);
+    const after = loadState(db, defaultSettings, cwd);
+    expect(thread(after, "c1").task).toEqual({ title: "Review the fix", mode: "review", status: "failed", result: "stopped by quit" });
+    expect(after.queues.t1).toEqual(['Task "Review the fix" on Mock/m1 failed: stopped by quit']);
+    expect(after.queues.c1).toBeUndefined();
+  });
+
+  test("a child whose parent is gone loads as a thread of its own", () => {
+    const s = family("idle", "done");
+    const after = loadState(saved({ ...s, threads: [s.threads[1]!] }), defaultSettings, cwd);
+    expect(thread(after, "c1").parentId).toBeUndefined();
+  });
+
+  test("a version 3 database gets parent_id and task", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "likha-db-")), "likha.db");
+    const old = new Database(path);
+    old.run(`CREATE TABLE threads (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, group_id TEXT, title TEXT NOT NULL, agent_id TEXT NOT NULL,
+      status TEXT NOT NULL, permission TEXT NOT NULL, plan INTEGER NOT NULL, session_id TEXT, updated_at INTEGER NOT NULL, model TEXT);
+      PRAGMA user_version = 3;`);
+    old.close();
+    const db = openDb(path);
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+    const columns = (db.query("PRAGMA table_info(threads)").all() as { name: string }[]).map((c) => c.name);
+    expect(columns).toContain("parent_id");
+    expect(columns).toContain("task");
     db.close();
   });
 });

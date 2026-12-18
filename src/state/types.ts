@@ -32,6 +32,11 @@ export type SteerStatus = "read" | "unread";
 
 export type ThreadStatus = "idle" | "running" | "waiting" | "error"; // waiting = approval pending
 
+/** How a child's task stands (SPEC-v2 section 4). task_status reports "waiting-approval" from the thread's status. */
+export type TaskStatus = "running" | "done" | "failed" | "cancelled";
+/** The task a parent thread gave a child thread (SPEC-v2 step 4). The task's prompt is the child's first message. */
+export type Task = { title: string; mode: "review" | "edit"; status: TaskStatus; result?: string };
+
 export type Thread = {
   id: string;
   title: string;
@@ -46,6 +51,8 @@ export type Thread = {
   permission: PermissionMode; // new threads start "supervised"
   plan: boolean; // plan mode: the agent proposes and changes no files (Ctrl+O)
   sessionId?: string; // the agent's session for this thread (SPEC-v1 step 4)
+  parentId?: string; // a child thread: the thread that delegated its task (SPEC-v2, depth 1)
+  task?: Task; // set on a child thread only
   model?: string; // the thread's model id (Ctrl+L, SPEC-v2 step 3); none = the agent's default until a session names it
   steers?: { text: string; at: number }[]; // steered prompts waiting to be read, shown above the composer; not saved
 };

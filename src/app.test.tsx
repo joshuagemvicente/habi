@@ -721,6 +721,30 @@ test("threads: r renames the thread under the cursor; x asks first, Esc keeps it
   renderer.destroy();
 });
 
+test("SPEC-v2 step 4: deleting a parent stops its running child's turn, and the child is gone", async () => {
+  const agent = createMockAgent({ tickMs: 1 });
+  const stopped: string[] = [];
+  const cancel = agent.cancel.bind(agent);
+  agent.cancel = (threadId) => (stopped.push(`cancel ${threadId}`), cancel(threadId));
+  agent.forget = (threadId) => void stopped.push(`forget ${threadId}`);
+  const s = sampleState();
+  const child = { ...s.threads[3]!, id: "c1", title: "child task", parentId: "t1", status: "running" as const,
+    task: { title: "Check", mode: "review" as const, status: "running" as const } };
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
+    <RealApp agents={[agent]} initialState={{ ...s, threads: [...s.threads, child] }} />, { width: 120, height: 40 });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("child task");
+  mockInput.pressTab(); // prompt → threads, on design demo (t1)
+  await renderOnce();
+  mockInput.pressKey("x");
+  await renderOnce();
+  mockInput.pressKey("y");
+  await renderOnce();
+  expect(stopped).toEqual(["forget t1", "cancel c1", "forget c1"]);
+  expect(captureCharFrame()).not.toContain("child task");
+  renderer.destroy();
+});
+
 test("threads: deleting a thread that waits for approval cancels its turn first", async () => {
   const agent = createMockAgent({ tickMs: 1 });
   const cancelled: string[] = [];

@@ -133,14 +133,16 @@ function apply(state: AppState, action: Action): AppState {
     case "thread-delete": {
       const gone = state.threads.find((t) => t.id === action.threadId);
       if (!gone) return state;
+      // Its children go with it (SPEC-v2 section 7).
+      const doomed = new Set([gone.id, ...state.threads.filter((t) => t.parentId === gone.id).map((t) => t.id)]);
       const visible = sidebarRows(state).flatMap((r) =>
-        r.kind === "thread" ? [r.thread.id] : [],
+        r.kind === "thread" && (r.thread.id === gone.id || !doomed.has(r.thread.id)) ? [r.thread.id] : [],
       );
       const at = visible.indexOf(gone.id);
-      const { [gone.id]: _, ...queues } = state.queues;
+      const queues = Object.fromEntries(Object.entries(state.queues).filter(([id]) => !doomed.has(id)));
       let next: AppState = {
         ...state,
-        threads: state.threads.filter((t) => t !== gone),
+        threads: state.threads.filter((t) => !doomed.has(t.id)),
         queues,
       };
       // A thread in a collapsed group is not visible, but it is still better than no active thread.
@@ -152,13 +154,13 @@ function apply(state: AppState, action: Action): AppState {
         null;
       if (neighbour === fallback?.id && fallback)
         next = expand(next, fallback.groupId);
-      if (state.activeThreadId === gone.id)
+      if (state.activeThreadId && doomed.has(state.activeThreadId))
         next = neighbour
           ? select(next, neighbour)
           : { ...next, activeThreadId: null };
       const onIt =
         next.sidebarCursor.kind === "thread" &&
-        next.sidebarCursor.threadId === gone.id;
+        doomed.has(next.sidebarCursor.threadId);
       if (onIt)
         next = {
           ...next,

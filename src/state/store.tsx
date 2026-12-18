@@ -149,10 +149,14 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; se
         find(threadId).agent?.cancel(threadId);
       },
       deleteThread(threadId) {
-        const { thread, agent } = find(threadId);
-        if (!thread) return;
-        if (turns.current.has(threadId) || thread.status === "running" || thread.status === "waiting") agent?.cancel(threadId);
-        agent?.forget(threadId);
+        if (!find(threadId).thread) return;
+        // Its children are deleted with it, so their turns stop too (SPEC-v2 section 7).
+        const ids = [threadId, ...latest.current.threads.filter((t) => t.parentId === threadId).map((t) => t.id)];
+        for (const id of ids) {
+          const { thread, agent } = find(id);
+          if (turns.current.has(id) || thread?.status === "running" || thread?.status === "waiting") agent?.cancel(id);
+          agent?.forget(id);
+        }
         dispatch({ type: "thread-delete", threadId });
       },
       changeSettings(settings) {

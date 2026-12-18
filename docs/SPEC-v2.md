@@ -24,7 +24,7 @@ except the probes and the live check.
 | 1 | This spec | — | ✓ |
 | 2 | Codex through ACP: `src/agents/codex.ts` runs the pinned `@agentclientprotocol/codex-acp` 2.16.1 (a dependency, as claude's adapter), with the user's `codex` as `CODEX_PATH`; its own mode ids (`codexModes`); no plan mode | fake-agent tests; `bun scripts/probe-claude.ts --codex` (and `--resume`, `--steer`) run by the user | code ✓; probe `--resume` ✓ (user, 2026-12-18); default and `--steer` wait |
 | 3 | Model choice per thread (backlog item "Models"): the agent lists its models (ACP config option of category `model`), the thread keeps one (`Thread.model`, schema 3); Ctrl+L picks it from a list, filled after the thread's first turn; `session/set_config_option` sets it before each prompt | fake-agent and app tests; probe: `claude` and `codex` list their models (the probe's `models` field) | code ✓, probes wait |
-| 4 | Child threads in the state: `Thread.parentId`, `Thread.task`; saved in schema 4. At load, a child whose turn ran at quit is `failed` ("stopped by quit"), and that result is queued to its parent (section 6) | reducer and `db.test.ts` tests; a restart keeps the tree | |
+| 4 | Child threads in the state: `Thread.parentId`, `Thread.task`; saved in schema 4. At load, a child whose turn ran at quit is `failed` ("stopped by quit"), and that result is queued to its parent (section 6) | reducer and `db.test.ts` tests; a restart keeps the tree | ✓ (`Thread.parentId`, `Thread.task` = title, mode, status, result; `taskReport` in `src/state/tasks.ts`; no foreign key on `parent_id`, so a child can be written before its running parent; deleting a parent deletes its children and stops their turns) |
 | 5 | The likha MCP server (section 4), served over the ACP connection (section 5) | in-memory SDK test: the agent lists the tools and calls `list_agents`; both `session/new` and `session/resume` declare the `likha` server (today both pass `mcpServers: []`, `acp-agent.ts`), so a resumed parent keeps its tools | |
 | 6 | `delegate_task` (async, the default): start a child, stream it; a finished child wakes the parent (section 6) | fake-agent test: parent on fake A, child on fake B, the wake-up prompt reaches A | |
 | 7 | `wait: true` (at most 45 s, `review` only), `task_status`, `cancel_task` | reducer and fake-agent tests; probe by the user: Claude Code's MCP tool timeout is above 45 s | |
@@ -107,7 +107,7 @@ Name `likha`. Claude Code sees the tools as `mcp__likha__<tool>`.
 |---|---|---|
 | `list_agents` | — | each installed and signed-in agent: id, label, models (id, name), default model, permission modes |
 | `delegate_task` | `agent?`, `model?`, `title` (cut at 60 characters), `prompt`, `mode: "review" \| "edit"`, `wait?: boolean` (default false; only for `review`) | `{ taskId, status }`; with `wait` and a child that ends within 45 s, also the result |
-| `task_status` | `taskId` | `running`, `waiting-approval`, `done` (with the result), `failed` (with the error), `cancelled` |
+| `task_status` | `taskId` | `running`, `waiting-approval`, `done` (with the result), `failed` (with the error), `cancelled`; `waiting-approval` comes from the child thread's status, not from `Task.status` |
 | `cancel_task` | `taskId` | the status after the cancel |
 
 - No `agent` or `model`: the parent's own (as T3 Code).
