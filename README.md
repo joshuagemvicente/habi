@@ -156,6 +156,7 @@ Rules of thumb:
 - Phase 5: a git worktree for each thread, and saved threads
 - Phase 6: review real git diffs
 - Phase 7: native adapters, where ACP is not enough
+- V2: several agents in one thread: the thread's agent hands a task to another agent, such as Codex
 
 [`docs/PLAN.md`](docs/PLAN.md) has the details.
 

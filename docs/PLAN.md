@@ -123,6 +123,20 @@ Each phase ends with something runnable and tested.
 7. **Native adapters, as needed.** The Claude Agent SDK first (our main agent), then Codex
    app-server.
 
+## V2: several agents in one thread
+
+Proposed 2026-12-18, spec: `docs/SPEC-v2.md`. In one thread the user says "use GPT-6 Sol and Claude Opus
+5.5 together to fix this issue". The thread's agent (Claude Code) starts a child agent on Codex with a
+likha MCP tool, `delegate_task`, and reads its result. Each agent runs in its own harness on the user's
+own subscription. This is how T3 Code (Orchestrator V2) and Paseo do it; no tool lets two models write
+one reply.
+
+- Needs Codex (pulled forward from Phase 4) and a model choice per thread (from the backlog).
+- likha serves the tools over the existing ACP connection (`mcpServers` entry of type `acp`), which
+  `claude-agent-acp` 0.118.1 supports. No extra process or port.
+- A child is a saved thread with a `parentId`. Its approvals show in the parent; Esc in the parent stops
+  it. Until Phase 5 worktrees, only one editing agent runs per folder at a time.
+
 ## Risks
 
 - **Claude login terms (highest priority, since Claude Code is our first agent).** Anthropic does not allow third-party apps to offer Claude.ai login or
@@ -144,7 +158,8 @@ Ideas collected from the component TODOs, not scheduled yet:
 - Messages: timestamps, copy a message, edit a sent message.
 - Composer: steer a running turn or queue the prompt. Moved to SPEC-v1.md steps 12 and 13.
 - Composer: plan composer for a harness's questionnaire tool. Moved to SPEC-phase2.md step 14.
-- Models: pick a model per connected provider; show basic stats (context window, tokens used).
+- Models: pick a model per connected provider; show basic stats (context window, tokens used). The model
+  choice moved to SPEC-v2.md step 3; the stats stay here.
 - Transcript minimap (check whether OpenTUI can draw one).
 - Split view: two threads side by side, like Orca (after Phase 4).
 - Nested groups (add `parentId` to `Group`).
