@@ -1,7 +1,7 @@
 // Phase 2, step 3: one test per row of docs/SPEC-phase2.md, section 4.
 import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
 import { describe, expect, test } from "bun:test";
-import { errorEvent, mapUpdate, sessionMode, stopEvent, toApprovalRequest, toCommands, unifiedDiff } from "./acp";
+import { codexModes, errorEvent, mapUpdate, modeEvent, sessionMode, stopEvent, toApprovalRequest, toCommands, unifiedDiff } from "./acp";
 import type { ToolCall } from "./types";
 
 const map = (update: SessionUpdate, calls = new Map<string, ToolCall>()) => mapUpdate(update, calls);
@@ -148,6 +148,14 @@ describe("permission mode → session mode", () => {
     expect(map({ sessionUpdate: "current_mode_update", currentModeId: "default" })).toEqual({ type: "mode", permission: "supervised", plan: false });
     expect(map({ sessionUpdate: "current_mode_update", currentModeId: "plan" })).toEqual({ type: "mode", plan: true });
     expect(map({ sessionUpdate: "current_mode_update", currentModeId: "dontAsk" })).toBeUndefined();
+  });
+
+  test("codex has its own mode ids, both ways", () => {
+    expect(sessionMode("supervised", false, codexModes)).toBe("read-only");
+    expect(sessionMode("full", false, codexModes)).toBe("agent-full-access");
+    expect(modeEvent("agent", codexModes)).toEqual({ type: "mode", permission: "auto", plan: false });
+    expect(mapUpdate({ sessionUpdate: "current_mode_update", currentModeId: "workspace-write" }, new Map(), codexModes)).toEqual({ type: "mode", permission: "auto-edits", plan: false });
+    expect(modeEvent("acceptEdits", codexModes)).toBeUndefined(); // a claude id means nothing to codex
   });
 });
 

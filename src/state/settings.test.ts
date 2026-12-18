@@ -13,7 +13,7 @@ describe("parseSettings", () => {
   });
 
   test("a wrong type or an unknown value gets the default; extra fields are dropped", () => {
-    const raw = { notifyApprovals: "no", defaultPermission: "root", defaultPlan: 1, defaultAgent: "codex", extra: 5 };
+    const raw = { notifyApprovals: "no", defaultPermission: "root", defaultPlan: 1, defaultAgent: "opencode", extra: 5 };
     expect(parseSettings(raw)).toEqual(defaultSettings);
   });
 
@@ -57,18 +57,18 @@ describe("changed", () => {
     expect(changed(defaultSettings, perm, -1).defaultPermission).toBe("full");
   });
 
-  test("Default agent cycles Claude Code ⇄ Mock", () => {
+  test("Default agent cycles Claude Code → Codex → Mock", () => {
     const agent = def("defaultAgent");
     expect(defaultSettings.defaultAgent).toBe("claude");
-    expect(changed(defaultSettings, agent, 1).defaultAgent).toBe("mock");
-    expect(changed(changed(defaultSettings, agent, 1), agent, 1).defaultAgent).toBe("claude");
+    expect(changed(defaultSettings, agent, 1).defaultAgent).toBe("codex");
+    expect(changed(defaultSettings, agent, -1).defaultAgent).toBe("mock");
   });
 });
 
 describe("Providers", () => {
   test("lists the agents as read-only rows, then the Default agent choice", () => {
     const rows = settingDefs.filter((d) => d.section === "Providers");
-    expect(rows.map((d) => d.title)).toEqual(["Mock", "Claude Code", "Codex", "OpenCode", "Default agent"]);
+    expect(rows.map((d) => d.title)).toEqual(["Claude Code", "Codex", "Mock", "OpenCode", "Default agent"]);
     expect(rows.map((d) => d.kind)).toEqual(["info", "info", "info", "info", "choice"]);
   });
 

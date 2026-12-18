@@ -87,10 +87,9 @@ export const settingDefs: SettingDef[] = [
     group: "Selection",
     key: "defaultAgent",
     kind: "choice",
-    // Only the agents that work now; Claude Code first.
+    // Only the agents that work now, in the catalog's order (Claude Code first).
     options: agentCatalog
       .filter((a) => a.phase <= 2)
-      .reverse()
       .map((a) => ({ value: a.id, label: a.label })),
     title: "Default agent",
     description: "The agent a new thread starts with. The new-thread screen can still pick another one.",

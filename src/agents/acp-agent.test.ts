@@ -1,5 +1,6 @@
 // Phase 2, step 4: createAcpAgent against the fake ACP agent (a real process on stdio).
 import { afterEach, expect, test } from "bun:test";
+import { codexModes } from "./acp";
 import { createAcpAgent } from "./acp-agent";
 import type { Agent, AgentEvent, PermissionMode } from "./types";
 
@@ -51,6 +52,14 @@ test("errors from the agent: usage limit, auth, other", async () => {
   expect(await turn(agent, "fail:-32003")).toEqual([{ type: "error", kind: "usage-limit", message: "Usage limit reached." }]);
   expect(await turn(agent, "fail:-32000")).toMatchObject([{ type: "error", kind: "auth" }]);
   expect(await turn(agent, "fail:-32603")).toEqual([{ type: "error", kind: "other", message: "failed with -32603" }]);
+});
+
+test("an agent with its own mode ids (codex) gets them in session/set_mode", async () => {
+  const agent = createAcpAgent({ id: "codex", label: "Fake codex", command: [process.execPath, fake], env: { FAKE_MODES: Object.values(codexModes).join(",") }, permissions: ["supervised", "full"], planMode: false, modes: codexModes });
+  agents.push(agent);
+  expect(said(await turn(agent, "mode?"))).toBe("read-only");
+  expect(said(await turn(agent, "mode?", { permission: "full" }))).toBe("agent-full-access");
+  expect(await turn(agent, "leave:agent")).toContainEqual({ type: "mode", permission: "auto", plan: false });
 });
 
 test("the mode is set before the prompt and follows plan and permission", async () => {

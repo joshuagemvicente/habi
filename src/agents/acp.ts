@@ -89,6 +89,7 @@ export function unifiedDiff(
 export function mapUpdate(
   update: SessionUpdate,
   calls: Map<string, ToolCall>,
+  modes: ModeIds = claudeModes,
 ): AgentEvent | undefined {
   switch (update.sessionUpdate) {
     case "agent_message_chunk":
@@ -136,7 +137,7 @@ export function mapUpdate(
         })),
       };
     case "current_mode_update":
-      return modeEvent(update.currentModeId);
+      return modeEvent(update.currentModeId, modes);
     default:
       return undefined;
   }
@@ -177,20 +178,29 @@ export function stopEvent(reason: StopReason): AgentEvent {
   };
 }
 
-const modes: Record<PermissionMode, string> = {
+/** Each adapter's session mode id for a likha permission mode. */
+export type ModeIds = Record<PermissionMode, string>;
+export const claudeModes: ModeIds = {
   supervised: "default",
   "auto-edits": "acceptEdits",
   auto: "auto",
   full: "bypassPermissions",
 };
+// codex-acp 2.16.1's AgentMode (dist/index.js:36542-36590). Codex has no plan mode.
+export const codexModes: ModeIds = {
+  supervised: "read-only",
+  "auto-edits": "workspace-write",
+  auto: "agent",
+  full: "agent-full-access",
+};
 
 /** The adapter's session mode for a likha permission mode; plan mode wins over the permission mode. */
-export function sessionMode(permission: PermissionMode, plan: boolean): string {
+export function sessionMode(permission: PermissionMode, plan: boolean, modes: ModeIds = claudeModes): string {
   return plan ? "plan" : modes[permission];
 }
 
 /** The reverse of sessionMode, for a mode the agent changed by itself (current_mode_update). An unknown mode gives no event. */
-export function modeEvent(modeId: string): AgentEvent | undefined {
+export function modeEvent(modeId: string, modes: ModeIds = claudeModes): AgentEvent | undefined {
   if (modeId === "plan") return { type: "mode", plan: true };
   const permission = (Object.keys(modes) as PermissionMode[]).find((p) => modes[p] === modeId);
   return permission && { type: "mode", permission, plan: false };

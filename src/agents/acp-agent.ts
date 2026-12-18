@@ -3,7 +3,7 @@
 import { client, ndJsonStream, PROTOCOL_VERSION, type ClientConnection, type RequestPermissionResponse } from "@agentclientprotocol/sdk";
 import { spawn, type ChildProcess } from "node:child_process";
 import { Readable, Writable } from "node:stream";
-import { errorEvent, mapUpdate, sessionMode, stopEvent, toApprovalRequest, toCommands } from "./acp";
+import { errorEvent, mapUpdate, sessionMode, stopEvent, toApprovalRequest, toCommands, type ModeIds } from "./acp";
 import type { Agent, AgentEvent, AgentId, ApprovalRequest, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "./types";
 
 export type AcpAgentOptions = {
@@ -13,6 +13,7 @@ export type AcpAgentOptions = {
   env?: Record<string, string>;
   permissions: PermissionMode[];
   planMode: boolean;
+  modes?: ModeIds; // the adapter's mode ids; claude-agent-acp's when not given
 };
 
 type Approval = { request: ApprovalRequest; answer: (response: RequestPermissionResponse) => void };
@@ -94,7 +95,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         }
         const turn = bySession.get(params.sessionId);
         if (!turn) return; // NOTE: updates for a thread with no live turn are dropped
-        const event = mapUpdate(params.update, turn.calls);
+        const event = mapUpdate(params.update, turn.calls, options.modes);
         if (event) turn.emit(event);
       })
       .onRequest("session/request_permission", ({ params }) => {
@@ -164,7 +165,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       sessions.set(turn.threadId, session);
     }
     // A new session can start in "auto", so the mode is set before the prompt whenever it differs.
-    const mode = sessionMode(permission, plan);
+    const mode = sessionMode(permission, plan, options.modes);
     if (session.mode !== mode && !turn.cancelled) {
       await agent.request("session/set_mode", { sessionId: session.sessionId, modeId: mode });
       session.mode = mode;

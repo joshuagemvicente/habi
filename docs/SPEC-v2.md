@@ -22,7 +22,7 @@ except the probes and the live check.
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 1 | This spec | — | ✓ |
-| 2 | Codex through ACP: a `codex` registry entry next to `claude` (PLAN.md Phase 4, only Codex); "is it installed?" covers `codex-acp`, which is not in `node_modules` today | fake-agent tests; `scripts/probe-codex.ts` run by the user | |
+| 2 | Codex through ACP: `src/agents/codex.ts` runs the pinned `@agentclientprotocol/codex-acp` 2.16.1 (a dependency, as claude's adapter), with the user's `codex` as `CODEX_PATH`; its own mode ids (`codexModes`); no plan mode | fake-agent tests; `bun scripts/probe-claude.ts --codex` (and `--resume`, `--steer`) run by the user | code ✓, probe waits |
 | 3 | Model choice per thread (backlog item "Models"): the agent lists its models, the thread keeps one | fake-agent and app tests; probe: `claude` and `codex` list their models | |
 | 4 | Child threads in the state: `Thread.parentId`, `Thread.task`; saved in schema 3. At load, a child whose turn ran at quit is `failed` ("stopped by quit"), and that result is queued to its parent (section 6) | reducer and `db.test.ts` tests; a restart keeps the tree | |
 | 5 | The likha MCP server (section 4), served over the ACP connection (section 5) | in-memory SDK test: the agent lists the tools and calls `list_agents`; both `session/new` and `session/resume` declare the `likha` server (today both pass `mcpServers: []`, `acp-agent.ts`), so a resumed parent keeps its tools | |
@@ -99,7 +99,8 @@ Name `likha`. Claude Code sees the tools as `mcp__likha__<tool>`.
 | `cancel_task` | `taskId` | the status after the cancel |
 
 - No `agent` or `model`: the parent's own (as T3 Code).
-- `mode: "review"` starts the child in plan mode (no file changes). `mode: "edit"` starts it with the
+- `mode: "review"` starts the child in plan mode (no file changes); Codex has no plan mode, so a Codex
+  child starts in `read-only`. `mode: "edit"` starts it with the
   parent thread's permission mode, never a wider one.
 - A result is the child's last reply, cut at 4000 characters with a note to read the child thread
   (as Paseo).
@@ -126,8 +127,9 @@ Verified in the installed packages (read in source, not run):
 - WARN: the MCP-over-ACP API is `experimental` in the SDK; pin the version, and re-check it before step 5.
 - WARN: `fromMcpServer` imports `@modelcontextprotocol/server`, which is not installed (only
   `@modelcontextprotocol/sdk` 1.32.2 is, as a dependency of the adapter). Step 5 adds it, pinned.
-- WARN: unverified whether `codex-acp` accepts `acp` servers. Codex is a child in V2 and gets no likha
-  tools, so this matters only when Codex leads. If it does not, use `McpOverAcpHttpBridge`.
+- WARN: `codex-acp` 2.16.1's README lists MCP-over-ACP ("Client-provided MCP servers over stdio, HTTP,
+  or the existing ACP connection"); not run. Codex is a child in V2 and gets no likha tools, so this
+  matters only when Codex leads.
 
 ## 6. Turns and waking the parent
 

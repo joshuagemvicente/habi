@@ -9,7 +9,8 @@ import { agent, ndJsonStream, PROTOCOL_VERSION, RequestError, type SessionUpdate
 import { spawn } from "node:child_process";
 import { Readable, Writable } from "node:stream";
 
-const modes = ["default", "acceptEdits", "plan", "auto"].map((id) => ({ id, name: id }));
+// FAKE_MODES: another adapter's mode ids, e.g. codex-acp's.
+const modes = (process.env.FAKE_MODES?.split(",") ?? ["default", "acceptEdits", "plan", "auto"]).map((id) => ({ id, name: id }));
 const cancels = new Map<string, () => void>();
 const steers = new Map<string, (text: string) => Promise<void>>(); // a "wait" turn that a steer can end
 const sessionModes = new Map<string, string>(); // a new claude-agent-acp session can start in auto (session-mode.js)

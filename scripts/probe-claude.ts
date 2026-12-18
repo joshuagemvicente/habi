@@ -8,6 +8,7 @@
 //   bun scripts/probe-claude.ts --node     run the adapter with node, not bun
 //   bun scripts/probe-claude.ts --resume   SPEC-v1 step 4: a word in one process, session/resume in a second, ask for the word
 //   bun scripts/probe-claude.ts --steer    SPEC-v1 step 13: _session/steering during a turn; the reply must have "kiwi"
+//   bun scripts/probe-claude.ts --codex    SPEC-v2 step 2: the same runs on codex-acp (combine with --resume, --steer, --reject, …)
 //   bun scripts/probe-claude.ts --adapter "bun src/agents/fixtures/fake-acp-agent.ts"   a fake agent, no claude
 import { client, ndJsonStream, PROTOCOL_VERSION, type AnyMessage, type Stream } from "@agentclientprotocol/sdk";
 import { spawn } from "node:child_process";
@@ -18,6 +19,7 @@ import { dirname, join, resolve } from "node:path";
 import { Readable, Writable } from "node:stream";
 
 const args = process.argv.slice(2);
+const codex = args.includes("--codex");
 const resume = args.includes("--resume");
 const steer = args.includes("--steer");
 const answer = resume ? "resume" : steer ? "steer" : args.includes("--reject") ? "reject" : args.includes("--cancel") ? "cancel" : "allow";
@@ -28,16 +30,22 @@ const fakeAdapter = args.includes("--adapter")
 
 const root = join(import.meta.dir, "..");
 mkdirSync(join(root, ".probe"), { recursive: true });
-const logPath = join(root, ".probe", `claude-${answer}-${new Date().toISOString().replaceAll(":", "-")}.jsonl`);
+const logPath = join(root, ".probe", `${codex ? "codex" : "claude"}-${answer}-${new Date().toISOString().replaceAll(":", "-")}.jsonl`);
 const log = (entry: object) => appendFileSync(logPath, JSON.stringify({ at: Date.now(), ...entry }) + "\n");
-const summary: Record<string, unknown> = { answer, runtime: args.includes("--node") ? "node" : "bun" };
+const summary: Record<string, unknown> = { agent: codex ? "codex" : "claude", answer, runtime: args.includes("--node") ? "node" : "bun" };
 
 // The command likha will use: the pinned adapter, under bun (or node with --node).
-const adapterJs = join(dirname(createRequire(import.meta.url).resolve("@agentclientprotocol/claude-agent-acp/package.json")), "dist/index.js");
+const adapterPackage = codex ? "@agentclientprotocol/codex-acp" : "@agentclientprotocol/claude-agent-acp";
+const adapterJs = join(dirname(createRequire(import.meta.url).resolve(`${adapterPackage}/package.json`)), "dist/index.js");
 const command = fakeAdapter ?? [args.includes("--node") ? "node" : process.execPath, adapterJs];
-const claude = Bun.which("claude");
-summary.claudePath = claude ?? "not found: the adapter uses the Claude bundled with the Agent SDK";
-if (claude && !fakeAdapter) summary.claudeVersion = (await Bun.$`${claude} --version`.nothrow().text()).trim();
+const claude = codex ? null : Bun.which("claude");
+const codexBin = codex ? Bun.which("codex") : null;
+if (codex) summary.codexPath = codexBin ?? "not found: the adapter uses its bundled @openai/codex";
+else summary.claudePath = claude ?? "not found: the adapter uses the Claude bundled with the Agent SDK";
+const cli = claude ?? codexBin;
+if (cli && !fakeAdapter) summary.cliVersion = (await Bun.$`${cli} --version`.nothrow().text()).trim();
+const env = codex ? { ...(codexBin ? { CODEX_PATH: codexBin } : {}) } : { CLAUDE_AGENT_ACP_PROTOCOL: "v1", ...(claude ? { CLAUDE_CODE_EXECUTABLE: claude } : {}) };
+const askMode = codex ? "read-only" : "default"; // the mode that asks before a command (codexModes / claudeModes in src/agents/acp.ts)
 
 const cwd = mkdtempSync(join(tmpdir(), "likha-probe-"));
 summary.command = command.join(" ");
@@ -64,7 +72,7 @@ function startAdapter() {
     cwd,
     detached: true, // its own process group, so one kill stops the adapter and the claude it starts
     stdio: ["pipe", "pipe", "pipe"],
-    env: { ...process.env, CLAUDE_AGENT_ACP_PROTOCOL: "v1", ...(claude ? { CLAUDE_CODE_EXECUTABLE: claude } : {}) },
+    env: { ...process.env, ...env },
   });
   log({ dir: "spawn", pid: child.pid });
   const exited = new Promise<number | null>((resolve) => child.on("exit", (code) => resolve(code)));
@@ -127,8 +135,8 @@ try {
   summary.startMode = session.modes?.currentModeId;
   summary.availableModes = session.modes?.availableModes.map((m) => m.id);
 
-  await within(adapter.agent.request("session/set_mode", { sessionId, modeId: "default" }), 30, "session/set_mode");
-  summary.setModeDefault = "ok";
+  await within(adapter.agent.request("session/set_mode", { sessionId, modeId: askMode }), 30, "session/set_mode");
+  summary.setMode = askMode;
 
   if (resume) {
     const remember = await within(adapter.agent.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "Remember the word kiwi. Reply with one word: ok" }] }), 180, "prompt 1");
@@ -147,7 +155,7 @@ try {
       summary.resumed = { ok: false, error: error instanceof Error ? error.message : String(error) };
       throw error;
     }
-    await within(adapter.agent.request("session/set_mode", { sessionId, modeId: "default" }), 30, "session/set_mode 2");
+    await within(adapter.agent.request("session/set_mode", { sessionId, modeId: askMode }), 30, "session/set_mode 2");
     const recall = await within(adapter.agent.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "Which word did I ask you to remember? Reply with one word." }] }), 180, "prompt 2");
     const word = text.splice(0).join("");
     summary.prompt2 = { stopReason: recall.stopReason, text: word };

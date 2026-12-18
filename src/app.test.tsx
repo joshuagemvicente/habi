@@ -1070,7 +1070,7 @@ test("settings: Default agent → Mock is saved, and Ctrl+N then starts with Moc
     mockInput.pressArrow("down"); // to Default agent, after the 4 agent rows
     await renderOnce();
   }
-  mockInput.pressArrow("right");
+  mockInput.pressArrow("left"); // Claude Code ← Mock (the order is Claude Code, Codex, Mock)
   await Bun.sleep(50);
   await renderOnce();
   expect(captureCharFrame()).toContain("‹ Mock ›");
