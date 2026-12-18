@@ -251,6 +251,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 21 | Undo a sidebar action (delete, move) for 5 seconds | reducer and app tests | |
 | 22 | Pin threads to the top of the sidebar; saved | reducer, `db.test.ts` and app tests | |
 | 23 | Command palette: one key opens a filtered list of every action in `keyHelp` | app test | |
+| 24 | Links in agent replies open on Cmd+click (macOS) or Ctrl+click | app test with `mockMouse`; live check by the user in Ghostty | |
 
 Step 10, UI/UX items (found while the user tested steps 12 and 13 of SPEC-v1; the user can add more):
 - A steer that waits to be read shows above the composer, next to the queue rows; when the agent reads
@@ -306,3 +307,14 @@ Steps 15 to 23 (the source of each idea, then what likha must find out):
 - 22, pin (T3 Code): `Thread.pinned`, a new column in the threads table.
 - 23, command palette (T3 Code `mod+K`): built from `keyHelp` in `src/keys.ts`, so a new key shows in F1
   and in the palette. WARN: Ctrl+K may be taken by the composer (kill line); pick the key after a check.
+- 24, links (found by the user on 2026-12-18: a link in a Claude reply does not open on Cmd+click or
+  Ctrl+click). likha turns on mouse reporting, so the terminal sends the click to likha and does not open
+  the link itself. OpenTUI 0.9.17 already finds links in Markdown (Markdown links, autolinks, bare URLs:
+  `link` in `renderables/Markdown.d.ts`) and can write terminal hyperlinks (OSC 8: `hyperlinks` in
+  `types.d.ts`). Two ways, to choose after a check:
+  1. likha handles the click: on Cmd+click or Ctrl+click, find the link under the mouse and open it with
+     `open` (macOS) or `xdg-open` (Linux). Works in every terminal; needs the link's screen position.
+  2. The terminal handles it: OpenTUI writes OSC 8 links, and the terminal opens them on its own
+     modifier-click. WARN: unverified whether Ghostty does this while mouse reporting is on.
+  Open only `http`, `https` and `file` URLs, never a command. WARN: unverified whether OpenTUI's mouse
+  event carries the Cmd (super) modifier.
