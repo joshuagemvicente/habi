@@ -42,8 +42,8 @@ Step 11, the right-click menu (researched 2026-12-18 in the OpenTUI 0.9.17 docs 
   another row, a cursor move, a route or a focus change to another pane closes it too (`closesMenu` in the
   reducer).
 - `Clickable` takes the button from mouse-down: `onClick` is the left button only, `onRightClick` the right.
-- WARN: whether Ghostty sends right-clicks to an app with mouse reporting on is unverified; Shift+right-click
-  is the terminal's own menu.
+- Ghostty sends right-clicks to likha: checked by the user (2026-12-18). Shift+right-click is the
+  terminal's own menu.
 - Tests: `app.test.tsx` (right-click menu) and `reducer.test.ts` (sidebar-menu).
 
 ## 2. How T3 Code saves threads (checked 2026-12-18, DeepWiki on `pingdotgg/t3code`)
