@@ -29,6 +29,8 @@ One commit each. Each step is tested without a real `claude`, except 10.
 | 9 | F1 help screen; a saved Default agent setting | app tests | ✓ (`app.test.tsx`, `settings.test.ts`) |
 | 10 | Live check by the user | restart likha: threads come back and Claude remembers them | To do |
 | 11 | Right-click menu on sidebar rows (queued, after the live check) | app tests with `mockMouse` right-click | To do |
+| 12 | Queue follow-ups while a turn runs; Send now interrupts (section 7) | reducer and app tests with the mock agent | To do |
+| 13 | Steer a running turn, only for agents that can (section 7) | probe by the user first; then fake-agent and app tests | To do (blocked by the probe) |
 
 TODO: [phase 1] step 11, the right-click menu (researched 2026-12-18 in the OpenTUI 0.9.17 docs and types):
 - OpenTUI reports right-click as `event.button === MouseButton.RIGHT` (2); it has no click event, no context
@@ -115,3 +117,41 @@ base64.
   messages end, the approval goes, and a `turn-end` footer with reason `cancelled` is added.
 - The folder likha starts in becomes a project if it is not one already (Phase 1, decision 2).
 - No threads: the main screen shows the empty state, and Ctrl+N opens the new-thread screen.
+
+## 7. Queue and steer (steps 12 and 13)
+
+Added 2026-12-18. Today Enter does nothing while a thread runs (the text stays in the composer) and Esc
+cancels. Every other orchestrator we checked (T3 Code, Paseo, Orca, Conductor, Codex CLI, OpenCode, Zed)
+lets you send a follow-up during a turn. Library or scratch: scratch. It is likha state plus the
+`cancel` we already have; no library does this.
+
+Words:
+- **Queue**: the prompt waits, and likha sends it when the turn ends. Works with every agent.
+- **Send now**: likha cancels the turn, then sends the prompt. Works with every agent.
+- **Steer**: the agent takes the prompt into the running turn, without a cancel. Only some agents can.
+
+Step 12, queue and Send now:
+- Enter while the thread runs (or waits for an approval) adds the text to the thread's queue and clears
+  the composer. When the thread is idle, Enter sends as today.
+- The queue shows above the composer, one row each: the first line of the prompt, then `Send now`,
+  `Edit` and `Delete` as `Clickable`s. Edit moves the text back to the composer and removes the row.
+- Send now cancels the turn and sends that prompt when the turn reports `done` (`cancelled`).
+- A turn that ends with `end` sends the first queued prompt; the rest wait for the next turn.
+- A turn that the user cancels with Esc, or that fails, does not send the queue. The rows stay, and the
+  user sends one with Send now.
+- One queue for each thread, kept in memory like the drafts.
+  NOTE: a restart loses the queue. Save it in SQLite only if users ask.
+- The composer title says `Prompt · agent is working · Enter queues · Esc cancel`.
+- Tests: queue two prompts with the mock agent and see them run in order; Send now cancels and sends;
+  Esc keeps the queue; Edit and Delete; each thread has its own queue.
+
+Step 13, steer:
+- `Agent` gets `canSteer: boolean`. On agents with it, a second key sends the prompt into the running
+  turn; on the others, that key queues. The default key (queue or steer) is a setting in
+  `settings.json`, like T3 Code's Enter / Mod+Enter.
+- WARN: whether the Claude Code ACP adapter accepts a second `session/prompt` during a turn is
+  unverified. Zed, also an ACP client, steers only its own agent, not ACP agents. Probe this first
+  (run by the user); if it does not work, `canSteer` is false for Claude and step 13 waits.
+- WARN: Ctrl+Enter and Cmd+Enter reach a terminal app only with the kitty keyboard protocol; choose the
+  steer key after a live check in Ghostty.
+

@@ -138,10 +138,7 @@ Each phase ends with something runnable and tested.
 Ideas collected from the component TODOs, not scheduled yet:
 
 - Messages: timestamps, copy a message, edit a sent message.
-- Composer: steer a running turn or queue the prompt. The user picks per prompt (one key sends, the
-  other does the other, like T3 Code's Enter / Mod+Enter), with the default in the settings file.
-  Queue works for every agent; steer only where the agent has it (a `canSteer` capability on `Agent`).
-  WARN: whether ACP or each adapter supports steering is unverified (Codex has `turn/steer` natively).
+- Composer: steer a running turn or queue the prompt. Moved to SPEC-v1.md steps 12 and 13.
 - Composer: plan composer for a harness's questionnaire tool.
 - Models: pick a model per connected provider; show basic stats (context window, tokens used).
 - Transcript minimap (check whether OpenTUI can draw one).
