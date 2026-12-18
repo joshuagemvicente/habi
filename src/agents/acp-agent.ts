@@ -23,6 +23,8 @@ type Turn = {
   approvals: Approval[]; // open requests; the first one is shown (Thread.approval holds one)
   sessionId?: string;
   cancelled: boolean;
+  prompted: Promise<void>; // resolves when session/prompt is sent, or when the turn ends without it
+  markPrompted: () => void;
 };
 const cancelledOutcome: RequestPermissionResponse = { outcome: { outcome: "cancelled" } };
 type Exit = { code: number | null; signal: NodeJS.Signals | null; error?: Error };
@@ -37,7 +39,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   let started: Promise<Process> | undefined;
   let disposed = false;
   let nextRequest = 0;
-  let canSteer = false;
+  let canSteer: boolean | undefined; // undefined until initialize answers
 
   /** If the process has stopped (or stops soon), the error names the exit and the last stderr lines. */
   async function crashed(proc: Process, error: unknown): Promise<unknown> {
@@ -172,8 +174,25 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     bySession.set(session.sessionId, turn);
     // Only now: Claude Code keeps a session from its first prompt, so an unprompted id could not be resumed.
     if (session.sessionId !== saved) turn.emit({ type: "session", sessionId: session.sessionId });
-    const result = await agent.request("session/prompt", { sessionId: session.sessionId, prompt: [{ type: "text", text }] });
-    return stopEvent(result.stopReason);
+    const result = agent.request("session/prompt", { sessionId: session.sessionId, prompt: [{ type: "text", text }] });
+    turn.markPrompted();
+    return stopEvent((await result).stopReason);
+  }
+
+  /** Sends the steer; the adapter answers promptRequired until it has queued the prompt we just sent. */
+  async function sendSteer(proc: Process, turn: Turn, text: string): Promise<boolean> {
+    // shortcut: 10 tries 100 ms apart cover the adapter's start of a turn; a slower start queues the steer.
+    for (let i = 0; i < 10; i++) {
+      if (turn.cancelled || turns.get(turn.threadId) !== turn) return false;
+      const result = await proc.connection.agent.request<{ outcome?: string }>("_session/steering", {
+        sessionId: turn.sessionId,
+        prompt: [{ type: "text", text }],
+        _meta: { steering: { idleBehavior: "promptRequired" } }, // no running turn: start nothing (v1/acp-agent.js:1966-2052)
+      });
+      if (result.outcome === "injected") return true;
+      await Bun.sleep(100);
+    }
+    return false;
   }
 
   return {
@@ -185,12 +204,14 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       return commands;
     },
     get canSteer() {
-      return canSteer;
+      return canSteer !== false; // before initialize: try, and queue if the agent cannot
     },
 
     async prompt(request, emit) {
       if (turns.has(request.threadId)) return emit({ type: "error", message: "A turn is already running in this thread.", kind: "other" });
-      const turn: Turn = { threadId: request.threadId, emit, calls: new Map(), approvals: [], cancelled: false };
+      let markPrompted!: () => void;
+      const prompted = new Promise<void>((resolve) => (markPrompted = resolve));
+      const turn: Turn = { threadId: request.threadId, emit, calls: new Map(), approvals: [], cancelled: false, prompted, markPrompted };
       turns.set(request.threadId, turn);
       let last: AgentEvent;
       try {
@@ -198,6 +219,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       } catch (error) {
         last = errorEvent(error);
       } finally {
+        turn.markPrompted(); // a steer that waits for the prompt gives up
         dropApprovals(turn);
         turns.delete(request.threadId);
         if (turn.sessionId) bySession.delete(turn.sessionId);
@@ -207,17 +229,13 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
 
     async steer(threadId, text) {
       const turn = turns.get(threadId);
-      if (!turn?.sessionId || turn.cancelled || !started) return false;
+      if (!turn || turn.cancelled) return false;
+      // A turn that is still starting (the process, session/resume, set_mode) gets the steer once its prompt is sent.
+      await turn.prompted;
+      if (!turn.sessionId || !started) return false;
       try {
         const proc = await started;
-        if (!proc.canSteer) return false;
-        // promptRequired: with no running turn the adapter starts nothing and says so (v1/acp-agent.js:1966-2052).
-        const result = await proc.connection.agent.request<{ outcome?: string }>("_session/steering", {
-          sessionId: turn.sessionId,
-          prompt: [{ type: "text", text }],
-          _meta: { steering: { idleBehavior: "promptRequired" } },
-        });
-        return result.outcome === "injected";
+        return proc.canSteer && (await sendSteer(proc, turn, text));
       } catch {
         return false; // the caller queues the prompt instead
       }

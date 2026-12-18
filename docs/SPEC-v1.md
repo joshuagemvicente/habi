@@ -156,7 +156,10 @@ Step 13, steer (built 2026-12-18):
   Claude Code takes the message at its next tool boundary (`priority: "next"`), or after an open
   approval (`"later"`). The running `session/prompt` ends only after the steered work; its reply
   streams in the same turn.
-- `Agent` has `canSteer` (the ACP agent knows it after `initialize`; Mock: true) and
+- A steer while the turn still starts waits until likha has sent `session/prompt`, then tries again
+  while the adapter answers `promptRequired` (it has not queued the prompt yet). Before this fix, a
+  restarted thread (`session/resume` first) queued every follow-up (user report, 2026-12-18).
+- `Agent` has `canSteer` (the ACP agent: true until `initialize` says otherwise; Mock: true) and
   `steer(threadId, text): Promise<boolean>`. Not taken: the store queues the prompt, or sends it if the
   turn ended meanwhile. Taken: the reducer's `user-steer` adds the prompt to the transcript; the turn goes on.
 - UI, as T3 Code (checked 2026-12-18, DeepWiki on `pingdotgg/t3code`: `ChatComposer.tsx`,

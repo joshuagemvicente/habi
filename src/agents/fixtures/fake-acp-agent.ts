@@ -77,6 +77,7 @@ const app = agent()
       return { stopReason: "end_turn" };
     }
     if (text === "wait") {
+      await Bun.sleep(150); // as claude-agent-acp: until the turn is queued, a steer gets promptRequired
       const steered = new Promise<"end_turn">((resolve) => steers.set(sessionId, (t) => say(`steered: ${t}`).then(() => resolve("end_turn"))));
       const stopReason = await Promise.race([cancelled, steered]);
       steers.delete(sessionId);

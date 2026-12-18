@@ -103,8 +103,8 @@ test("a second prompt in a running thread is refused", async () => {
 // SPEC-v1 step 13: claude-agent-acp's _session/steering extension.
 test("steer puts a prompt into the running turn; with no turn it is not taken", async () => {
   const agent = make();
-  expect(agent.canSteer).toBe(false); // not known before the process starts
-  expect(await agent.steer("t1", "too early")).toBe(false);
+  expect(agent.canSteer).toBe(true); // not known before initialize: likha tries, and queues if it cannot
+  expect(await agent.steer("t1", "no turn")).toBe(false);
   const waiting = turn(agent, "wait");
   await Bun.sleep(300);
   expect(agent.canSteer).toBe(true);
@@ -115,6 +115,22 @@ test("steer puts a prompt into the running turn; with no turn it is not taken", 
   const other = turn(agent, "updates", { threadId: "t2" });
   expect(await agent.steer("t2", "x")).toBe(false);
   await other;
+});
+
+test("a steer sent while the turn still starts (session/resume, set_mode) is taken once the prompt is sent", async () => {
+  const agent = make();
+  const waiting = turn(agent, "wait", { sessionId: "saved-1" }); // a restarted thread: session/resume first
+  expect(await agent.steer("t1", "now")).toBe(true);
+  expect(await waiting).toEqual([{ type: "text", delta: "steered: now" }, { type: "done", reason: "end" }]);
+});
+
+test("a steer of a turn that is cancelled before its prompt is not taken", async () => {
+  const agent = make();
+  const early = turn(agent, "wait");
+  const steered = agent.steer("t1", "now");
+  agent.cancel("t1");
+  expect(await steered).toBe(false);
+  await early;
 });
 
 test("dispose during a turn resolves the prompt without more events", async () => {
