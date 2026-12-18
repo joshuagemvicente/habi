@@ -106,6 +106,8 @@ Each phase ends with something runnable and tested.
      mode a turn waits forever for an answer. likha sets the session mode before the first prompt,
      because a new session can start in `auto` (`session-mode.js`).
    - `CLAUDE_AGENT_ACP_PROTOCOL=v1` pins the protocol (the old note's `..._EXPERIMENTAL_V2` does not exist).
+   - Enhancements, planned 2026-12-18 (`docs/SPEC-phase2.md` section 7): UI/UX items, `/` commands,
+     image pasting, saved sessions from outside likha, and the harness's questionnaire tool.
 3. **Live sign-off and mode sync, for Claude Code.** Approving or denying a real Claude Code file edit
    and Esc during a real turn, checked by the user; the plan-mode exit approval and a "mode changed"
    event, so the status bar shows the mode the agent is really in.
@@ -139,7 +141,7 @@ Ideas collected from the component TODOs, not scheduled yet:
 
 - Messages: timestamps, copy a message, edit a sent message.
 - Composer: steer a running turn or queue the prompt. Moved to SPEC-v1.md steps 12 and 13.
-- Composer: plan composer for a harness's questionnaire tool.
+- Composer: plan composer for a harness's questionnaire tool. Moved to SPEC-phase2.md step 14.
 - Models: pick a model per connected provider; show basic stats (context window, tokens used).
 - Transcript minimap (check whether OpenTUI can draw one).
 - Split view: two threads side by side, like Orca (after Phase 4).

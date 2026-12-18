@@ -225,5 +225,50 @@ follows. likha shows the options that the agent sends, so a list of two or three
 
 ## 6. Not in Phase 2
 
-Codex and OpenCode (Phase 4), saved sessions and resume (Phase 5), AskUserQuestion forms, a terminal
-pane, nested subagent output, slash-command suggestions in the composer.
+Codex and OpenCode (Phase 4), a terminal pane, nested subagent output. Saved sessions and resume were
+built in SPEC-v1 steps 3 and 4. AskUserQuestion forms and slash commands moved to section 7.
+
+## 7. Phase 2 enhancements (planned 2026-12-18, not started)
+
+Requested by the user on 2026-12-18. One commit each, as in section 1. Adapter facts are read in
+claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by the user.
+
+| # | Step | Done when | Status |
+|---|---|---|---|
+| 10 | UI/UX: the small items below | app tests for each | |
+| 11 | `/` commands: typing `/` in the composer lists the agent's commands; Tab or Enter picks one | app test with the mock's commands; probe: Claude's list shows | |
+| 12 | Image pasting: a pasted image goes in the prompt as an ACP `image` block | fake-agent test: the block reaches the agent; probe: Claude describes the image | |
+| 13 | Saved sessions: open an earlier Claude Code session in a new thread (`session/list`, then load it) | fake-agent test; probe: the old messages show | |
+| 14 | The harness's questionnaire tool (Claude's AskUserQuestion): show its questions as a form, send the answers back | fake-agent test with a form elicitation; probe: Claude asks, the answer reaches it | |
+
+Step 10, UI/UX items (found while the user tested steps 12 and 13 of SPEC-v1; the user can add more):
+- A steer that waits to be read shows above the composer, next to the queue rows; when the agent reads
+  it, it moves into the transcript.
+- Streamed text shows steadily: Claude sends bursts (about 220 characters in 8 ms), so the 30 ms buffer
+  (`src/agents/buffer.ts`) shows a whole reply at once. Release the text at an even rate instead.
+- FIX: a second Send now in the same turn loses the first prompt (`afterCancel` in `src/state/store.tsx`).
+- The README is out of date (saved threads, settings path, keys table, queue and steer).
+
+Step 11, `/` commands:
+- likha already keeps the list: `acp-agent.ts` reads `available_commands_update` into `agent.commands`
+  (`toCommands` in `acp.ts`), and the mock has commands. Only the composer UI is missing.
+- The adapter also serves its own commands (`adapter-command.js`, `/mcp`, `/plugin`). WARN: which of
+  them work through ACP is unverified.
+
+Step 12, image pasting:
+- The adapter accepts images: `promptCapabilities.image: true` (`v1/acp-agent.js:574`).
+- WARN: how a terminal pastes an image is unverified. Most terminals paste only text; a pasted file path
+  (or drag and drop, which pastes the path) is the likely way in. Check OpenTUI's paste event first.
+
+Step 13, saved sessions:
+- Resume of likha's own threads is done (SPEC-v1 step 4). This step is about sessions that likha did not
+  start, for example ones from the `claude` CLI.
+- The adapter has `listSessions` (`v1/acp-agent.js:1061`, from the Agent SDK) and `sessionCapabilities`
+  (`:546`). WARN: which list and load methods it advertises in v1 is unverified.
+
+Step 14, the questionnaire tool:
+- The adapter shows AskUserQuestion as an ACP form elicitation only when the client says it can
+  (`clientCapabilities.elicitation.form`, `v1/acp-agent.js:7504`). likha sends `clientCapabilities: {}`
+  (`acp-agent.ts`), so today the question comes as a normal approval and its options are lost.
+- likha must send that capability, answer `createElicitation` with a form (single or multi select, and
+  a free-text answer), and treat Esc as a withdrawn form.
