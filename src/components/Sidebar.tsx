@@ -122,10 +122,16 @@ export function Sidebar(props: {
         </box>
       ) : (
         // NOTE: a mouse target, not a cursor row, so the thread list keys stay simple (spec decision 13).
-        <Clickable flexDirection="row" flexShrink={0} onClick={props.onNew}>
-          <text fg={theme.text.accent} flexGrow={1}>+ New thread</text>
-          <text attributes={TextAttributes.DIM}>^N </text>
-        </Clickable>
+        <>
+          <Clickable flexDirection="row" flexShrink={0} onClick={props.onNew}>
+            <text fg={theme.text.accent} flexGrow={1}>+ New thread</text>
+            <text attributes={TextAttributes.DIM}>^N </text>
+          </Clickable>
+          <Clickable flexDirection="row" flexShrink={0} onClick={() => onAction({ type: "route", route: { name: "group-name", groupId: null } })}>
+            <text fg={theme.text.accent} flexGrow={1}>+ New group</text>
+            <text attributes={TextAttributes.DIM}>a </text>
+          </Clickable>
+        </>
       )}
       {/* NOTE: own rows, not <select>: select ignores the mouse and cannot draw group headers. */}
       <box ref={area} flexGrow={1}>

@@ -809,7 +809,7 @@ test("groups: a click on a header folds it; an empty group name is not saved", a
   await Bun.sleep(50);
   await renderOnce();
   expect(captureCharFrame()).toContain("▾ Ungrouped (1)");
-  expect(captureCharFrame()).not.toContain("New group");
+  expect(captureCharFrame()).not.toContain("Group name, then Enter");
   renderer.destroy();
 });
 
@@ -1301,5 +1301,25 @@ test("right-click menu: a thread row opens Rename, Move to group, Delete; Esc cl
   f = await frame();
   expect(f).not.toContain("auth (");
   expect(f).not.toContain("Delete group");
+  renderer.destroy();
+});
+
+test("groups: a click on + New group asks for a name and adds the group", async () => {
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
+    width: 120,
+    height: 40,
+    useMouse: true,
+    autoFocus: false,
+  });
+  await renderOnce();
+  const lines = captureCharFrame().split("\n");
+  const row = lines.findIndex((line) => line.includes("+ New group"));
+  await mockMouse.click(lines[row]!.indexOf("+ New group") + 2, row);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Group name, then Enter");
+  await mockInput.typeText("infra");
+  mockInput.pressEnter();
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▾ infra (0)");
   renderer.destroy();
 });
