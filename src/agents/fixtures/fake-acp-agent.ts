@@ -4,8 +4,10 @@
 // "crash" (exit 3 with a stderr line), "child" (start a `sleep` in the process group, say "<own pid> <sleep pid>").
 // _session/steering (claude-agent-acp's extension): steers a "wait" turn, which says "steered: <text>" and ends; else promptRequired.
 // session/resume: an id that starts with "bad" fails; any other id becomes a known session (then "session?" says it).
+// SPEC-v2 step 5: "tools?" lists the tools of the session's "likha" server and calls list_agents, as Claude Code does over
+// MCP-over-ACP; "tools:nosession" and "tools:other" call list_agents naming no session or another one. No server: "no likha server".
 // FAKE_STUBBORN=1: ignore stdin EOF and SIGTERM, so only SIGKILL stops it.
-import { agent, ndJsonStream, PROTOCOL_VERSION, RequestError, type SessionUpdate, type StopReason } from "@agentclientprotocol/sdk";
+import { agent, McpOverAcpCaller, ndJsonStream, PROTOCOL_VERSION, RequestError, type McpServer, type SessionUpdate, type StopReason } from "@agentclientprotocol/sdk/unstable";
 import { spawn } from "node:child_process";
 import { Readable, Writable } from "node:stream";
 
@@ -21,6 +23,13 @@ const modelConfig = (sessionId: string) => [
     options: [{ group: "main", name: "Main", options: [{ value: "fake-a", name: "Fake A" }, { value: "fake-b", name: "Fake B" }] }],
   },
 ];
+const caller = new McpOverAcpCaller({ clientInfo: { name: "fake-acp-agent", version: "1" } });
+const likhaServers = new Map<string, string>(); // session → serverId of its declared "likha" server
+const noteServers = (sessionId: string, servers: McpServer[]) => {
+  const likha = servers.find((s) => "type" in s && s.type === "acp" && s.name === "likha");
+  if (likha && "serverId" in likha) likhaServers.set(sessionId, likha.serverId);
+  else likhaServers.delete(sessionId);
+};
 const sessionModes = new Map<string, string>(); // a new claude-agent-acp session can start in auto (session-mode.js)
 
 const app = agent()
@@ -37,14 +46,17 @@ const app = agent()
     await steer(params.prompt.map((b) => b.text ?? "").join(""));
     return { outcome: "injected" };
   })
-  .onRequest("session/new", () => {
+  .onNotification("mcp/message", caller.handleNotification)
+  .onRequest("session/new", ({ params }) => {
     const sessionId = crypto.randomUUID();
+    noteServers(sessionId, params.mcpServers);
     sessionModes.set(sessionId, "auto");
     sessionModels.set(sessionId, "fake-a");
     return { sessionId, modes: { currentModeId: "auto", availableModes: modes }, configOptions: modelConfig(sessionId) };
   })
   .onRequest("session/resume", ({ params }) => {
     if (params.sessionId.startsWith("bad")) throw RequestError.resourceNotFound(params.sessionId);
+    noteServers(params.sessionId, params.mcpServers ?? []);
     sessionModes.set(params.sessionId, "auto");
     sessionModels.set(params.sessionId, "fake-a");
     return { modes: { currentModeId: "auto", availableModes: modes }, configOptions: modelConfig(params.sessionId) };
@@ -85,6 +97,21 @@ const app = agent()
     }
     if (text === "mode?" || text === "session?" || text === "model?") {
       await say(text === "mode?" ? sessionModes.get(sessionId)! : text === "model?" ? sessionModels.get(sessionId)! : sessionId);
+      return { stopReason: "end_turn" };
+    }
+    if (text === "tools?" || text.startsWith("tools:")) {
+      const serverId = likhaServers.get(sessionId);
+      if (!serverId) return await say("no likha server"), { stopReason: "end_turn" };
+      const list = await caller.request(client, serverId, "tools/list", {});
+      const names = "result" in list ? (list.result as { tools: { name: string }[] }).tools.map((t) => t.name).join(",") : "list failed";
+      const as = text === "tools:nosession" ? {} : { sessionId: text === "tools:other" ? "other" : sessionId };
+      try {
+        const call = await caller.request(client, serverId, "tools/call", { name: "list_agents", arguments: {} }, as);
+        const result = "result" in call ? (call.result as { content: { text: string }[] }).content[0]!.text : JSON.stringify(call.error);
+        await say(`${names} | ${result}`);
+      } catch (error) {
+        await say(`${names} | rejected: ${(error as Error).message}`);
+      }
       return { stopReason: "end_turn" };
     }
     if (text.startsWith("switch:")) {

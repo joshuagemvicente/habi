@@ -1,10 +1,20 @@
 // Phase 2, step 4: an Agent that talks ACP to an adapter process (docs/SPEC-phase2.md, sections 4 and 5).
 // One process for all threads, one ACP session per thread. The mappings are in ./acp.
-import { client, ndJsonStream, PROTOCOL_VERSION, type ClientConnection, type RequestPermissionResponse } from "@agentclientprotocol/sdk";
 import { spawn, type ChildProcess } from "node:child_process";
 import { Readable, Writable } from "node:stream";
 import { errorEvent, mapUpdate, modelOption, sessionMode, stopEvent, toApprovalRequest, toCommands, type ModeIds } from "./acp";
-import type { SessionConfigOption } from "@agentclientprotocol/sdk";
+// NOTE: the unstable entry: its types have mcp/message and "acp" MCP servers (SPEC-v2 section 5). WARN: re-check on an SDK update.
+import {
+  client,
+  McpOverAcpProvider,
+  ndJsonStream,
+  PROTOCOL_VERSION,
+  type ClientConnection,
+  type McpServer,
+  type RequestPermissionResponse,
+  type SessionConfigOption,
+} from "@agentclientprotocol/sdk/unstable";
+import type { ToolServer } from "./likha-mcp";
 import type { Agent, AgentEvent, AgentId, ApprovalRequest, Model, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "./types";
 
 export type AcpAgentOptions = {
@@ -15,6 +25,7 @@ export type AcpAgentOptions = {
   permissions: PermissionMode[];
   planMode: boolean;
   modes?: ModeIds; // the adapter's mode ids; claude-agent-acp's when not given
+  servers?: ToolServer[]; // MCP servers likha serves over this connection, to sessions whose request has tools: true
 };
 
 type Approval = { request: ApprovalRequest; answer: (response: RequestPermissionResponse) => void };
@@ -30,7 +41,15 @@ type Turn = {
 };
 const cancelledOutcome: RequestPermissionResponse = { outcome: { outcome: "cancelled" } };
 type Exit = { code: number | null; signal: NodeJS.Signals | null; error?: Error };
-type Process = { connection: ClientConnection; child: ChildProcess; exited: Promise<Exit>; canResume: boolean; canClose: boolean; canSteer: boolean };
+type Process = {
+  connection: ClientConnection;
+  child: ChildProcess;
+  exited: Promise<Exit>;
+  canResume: boolean;
+  canClose: boolean;
+  canSteer: boolean;
+  servers: McpServer[]; // declared in the mcpServers of a session with tools
+};
 
 export function createAcpAgent(options: AcpAgentOptions): Agent {
   type Session = { sessionId: string; mode?: string; model?: string; modelConfig?: string };
@@ -53,6 +72,8 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   let disposed = false;
   let nextRequest = 0;
   let canSteer: boolean | undefined; // undefined until initialize answers
+  const mcp = new McpOverAcpProvider();
+  const withTools = new Set<string>(); // the sessions that were declared the servers: only they may call a tool
 
   /** If the process has stopped (or stops soon), the error names the exit and the last stderr lines. */
   async function crashed(proc: Process, error: unknown): Promise<unknown> {
@@ -118,6 +139,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         const event = mapUpdate(params.update, turn.calls, options.modes);
         if (event) turn.emit(event);
       })
+      .onRequest("mcp/message", mcp.handleRequest)
       .onRequest("session/request_permission", ({ params }) => {
         const turn = bySession.get(params.sessionId);
         if (!turn || turn.cancelled) return cancelledOutcome; // NOTE: likha never answers yes by itself
@@ -130,7 +152,17 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       })
       .connect(ndJsonStream(Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout!) as unknown as ReadableStream<Uint8Array>));
 
-    const proc = { connection, child, exited, canResume: false, canClose: false, canSteer: false };
+    // Discovery (tools/list) names no session; a tool call must name a session that was declared the server.
+    const servers = (options.servers ?? []).map(
+      (server) =>
+        mcp.registerServer(connection.agent, {
+          ...server,
+          admit: (request) => {
+            if (request.method === "tools/call" && !withTools.has(request.requireSession())) request.rejectSession();
+          },
+        }).declaration,
+    );
+    const proc = { connection, child, exited, canResume: false, canClose: false, canSteer: false, servers };
     return connection.agent
       .request("initialize", { protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
       .then((init) => {
@@ -161,8 +193,10 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     }
   }
 
-  async function prompt(proc: Process, turn: Turn, { text, cwd, permission, plan, sessionId: saved, model }: PromptRequest): Promise<AgentEvent> {
+  async function prompt(proc: Process, turn: Turn, { text, cwd, permission, plan, sessionId: saved, model, tools }: PromptRequest): Promise<AgentEvent> {
     const { connection } = proc;
+    // Declared on new and on resume: a resumed session has only the servers its setup request names.
+    const mcpServers = tools ? proc.servers : [];
     const agent = connection.agent;
     let session = sessions.get(turn.threadId);
     // After a restart the thread has a saved session but this process does not know it yet.
@@ -170,7 +204,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       let reason = "the agent cannot resume sessions";
       if (proc.canResume) {
         try {
-          const resumed = await agent.request("session/resume", { sessionId: saved, cwd, mcpServers: [] });
+          const resumed = await agent.request("session/resume", { sessionId: saved, cwd, mcpServers });
           session = { sessionId: saved, mode: resumed.modes?.currentModeId };
           noteModels(session, resumed.configOptions);
           sessions.set(turn.threadId, session);
@@ -181,7 +215,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       if (!session) turn.emit({ type: "notice", text: `Could not resume the earlier session (${reason}). This is a new session; the agent does not remember this thread.` });
     }
     if (!session) {
-      const made = await agent.request("session/new", { cwd, mcpServers: [] });
+      const made = await agent.request("session/new", { cwd, mcpServers });
       session = { sessionId: made.sessionId, mode: made.modes?.currentModeId };
       noteModels(session, made.configOptions);
       sessions.set(turn.threadId, session);
@@ -203,6 +237,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     if (session.model && session.model !== model) turn.emit({ type: "model", model: session.model });
     if (turn.cancelled) return { type: "done", reason: "cancelled" }; // never prompted, so nothing to cancel
     turn.sessionId = session.sessionId;
+    if (mcpServers.length) withTools.add(session.sessionId);
     bySession.set(session.sessionId, turn);
     // Only now: Claude Code keeps a session from its first prompt, so an unprompted id could not be resumed.
     if (session.sessionId !== saved) turn.emit({ type: "session", sessionId: session.sessionId });

@@ -745,6 +745,23 @@ test("SPEC-v2 step 4: deleting a parent stops its running child's turn, and the 
   renderer.destroy();
 });
 
+test("SPEC-v2 step 5: a thread's prompt asks for likha's tools; a child thread's does not (depth 1)", async () => {
+  for (const [parentId, tools] of [[undefined, true], ["t4", false]] as const) {
+    const mock = createMockAgent({ tickMs: 1 });
+    const sent: (boolean | undefined)[] = [];
+    const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push(r.tools), mock.prompt(r, e)) }];
+    const s = sampleState();
+    const initial = { ...s, threads: s.threads.map((t) => (t.id === "t1" ? { ...t, parentId } : t)) };
+    const { mockInput, renderOnce, renderer } = await testRender(<RealApp agents={agents} initialState={initial} />, { width: 120, height: 32 });
+    await renderOnce();
+    await mockInput.typeText("hello");
+    mockInput.pressEnter();
+    await Bun.sleep(50);
+    expect(sent).toEqual([tools]);
+    renderer.destroy();
+  }
+});
+
 test("threads: deleting a thread that waits for approval cancels its turn first", async () => {
   const agent = createMockAgent({ tickMs: 1 });
   const cancelled: string[] = [];

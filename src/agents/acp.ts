@@ -8,7 +8,7 @@ import type {
   StopReason,
   ToolCall as AcpToolCall,
   ToolCallUpdate,
-} from "@agentclientprotocol/sdk";
+} from "@agentclientprotocol/sdk/unstable"; // the same entry as acp-agent.ts
 import type {
   AgentEvent,
   ApprovalRequest,

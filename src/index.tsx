@@ -2,6 +2,8 @@ import { ConsolePosition, createCliRenderer } from "@opentui/core";
 import { createRoot } from "@opentui/react";
 import { createClaudeAgent } from "./agents/claude";
 import { createCodexAgent } from "./agents/codex";
+import { likhaServer } from "./agents/likha-mcp";
+import type { Agent } from "./agents/types";
 import { createMockAgent } from "./agents/mock";
 import { App } from "./app";
 import { loadState, openDb } from "./state/db";
@@ -20,5 +22,6 @@ const renderer = await createCliRenderer({
   useKittyKeyboard: {}, // tells Ctrl+H/J/L apart from Backspace/Enter where the terminal supports it
   consoleOptions: { position: ConsolePosition.BOTTOM, sizePercent: 30 },
 });
-const agents = [createClaudeAgent(), createCodexAgent(), createMockAgent()]; // the order the new-thread screen shows; the first is used when the Default agent setting is not here
+const agents: Agent[] = [];
+agents.push(createClaudeAgent([likhaServer(() => agents)]), createCodexAgent(), createMockAgent()); // the order the new-thread screen shows; the first is used when the Default agent setting is not here
 createRoot(renderer).render(<App agents={agents} settings={settings} settingsPath={settingsPath} db={db} initialState={initialState} />);

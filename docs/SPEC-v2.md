@@ -25,7 +25,7 @@ except the probes and the live check.
 | 2 | Codex through ACP: `src/agents/codex.ts` runs the pinned `@agentclientprotocol/codex-acp` 2.16.1 (a dependency, as claude's adapter), with the user's `codex` as `CODEX_PATH`; its own mode ids (`codexModes`); no plan mode | fake-agent tests; `bun scripts/probe-claude.ts --codex` (and `--resume`, `--steer`) run by the user | code ✓; probe `--resume` ✓ (user, 2026-12-18); default and `--steer` wait |
 | 3 | Model choice per thread (backlog item "Models"): the agent lists its models (ACP config option of category `model`), the thread keeps one (`Thread.model`, schema 3); Ctrl+L picks it from a list, filled after the thread's first turn; `session/set_config_option` sets it before each prompt | fake-agent and app tests; probe: `claude` and `codex` list their models (the probe's `models` field) | code ✓, probes wait |
 | 4 | Child threads in the state: `Thread.parentId`, `Thread.task`; saved in schema 4. At load, a child whose turn ran at quit is `failed` ("stopped by quit"), and that result is queued to its parent (section 6) | reducer and `db.test.ts` tests; a restart keeps the tree | ✓ (`Thread.parentId`, `Thread.task` = title, mode, status, result; `taskReport` in `src/state/tasks.ts`; no foreign key on `parent_id`, so a child can be written before its running parent; deleting a parent deletes its children and stops their turns) |
-| 5 | The likha MCP server (section 4), served over the ACP connection (section 5) | in-memory SDK test: the agent lists the tools and calls `list_agents`; both `session/new` and `session/resume` declare the `likha` server (today both pass `mcpServers: []`, `acp-agent.ts`), so a resumed parent keeps its tools | |
+| 5 | The likha MCP server (section 4), served over the ACP connection (section 5) | in-memory SDK test: the agent lists the tools and calls `list_agents`; both `session/new` and `session/resume` declare the `likha` server (today both pass `mcpServers: []`, `acp-agent.ts`), so a resumed parent keeps its tools | code ✓ (`list_agents`); probe `--tools` waits |
 | 6 | `delegate_task` (async, the default): start a child, stream it; a finished child wakes the parent (section 6) | fake-agent test: parent on fake A, child on fake B, the wake-up prompt reaches A | |
 | 7 | `wait: true` (at most 45 s, `review` only), `task_status`, `cancel_task` | reducer and fake-agent tests; probe by the user: Claude Code's MCP tool timeout is above 45 s | |
 | 8 | Approvals of a child in the parent thread, in a list (section 7); Esc in the parent cancels its children | app tests with the mock: two approvals at once both reach the user | |
@@ -136,7 +136,19 @@ Verified in the installed packages (read in source, not run):
 - `fromMcpServer`'s second argument gives the request's `sessionId` and `toolCallId`. likha uses
   `sessionId` to find the parent thread; `admit` rejects a session that is not a live parent.
 
-- WARN: the MCP-over-ACP API is `experimental` in the SDK; pin the version, and re-check it before step 5.
+- Step 5 (done in code): `src/agents/likha-mcp.ts` builds the server with `fromMcpServer` and
+  `@modelcontextprotocol/server` 2.6.0 (pinned, with `zod` 4.6.7). `createAcpAgent`'s `servers` option
+  registers it on each connection with `McpOverAcpProvider`; its `admit` lets discovery through and
+  rejects a `tools/call` whose session was not declared the server. Only Claude Code gets it (`index.tsx`).
+- NOTE: `acp-agent.ts`, `acp.ts` and the fake agent import from `@agentclientprotocol/sdk/unstable`: only its
+  types have `mcp/message` and `acp` servers. WARN: the API is unstable and experimental; the SDK is
+  pinned (2.15.0); re-check on each update.
+- WARN: `claude-agent-acp` serves an `acp` server to Claude Code through a loopback HTTP bridge, and
+  Claude Code must discover it with `server/discover` (`mcp-servers.js:148-160`). With
+  `MCP_PROTOCOL_NEGOTIATION=legacy` it sends `initialize` and the server fails. The user's probe
+  `bun scripts/probe-claude.ts --tools` checks the real path (`toolCalled`, `listedMock`).
+- NOTE: `list_agents` lists an agent's models only after it has run a turn in likha (step 3). Step 6
+  passes an unknown model to the child, whose session then says it is not offered (a notice).
 - WARN: `fromMcpServer` imports `@modelcontextprotocol/server`, which is not installed (only
   `@modelcontextprotocol/sdk` 1.32.2 is, as a dependency of the adapter). Step 5 adds it, pinned.
 - WARN: `codex-acp` 2.16.1's README lists MCP-over-ACP ("Client-provided MCP servers over stdio, HTTP,

@@ -2,9 +2,11 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { createAcpAgent } from "./acp-agent";
+import type { ToolServer } from "./likha-mcp";
 import type { Agent } from "./types";
 
-export function createClaudeAgent(): Agent {
+/** servers: likha's MCP server (SPEC-v2 step 5); only Claude Code leads in V2, so only it gets the tools. */
+export function createClaudeAgent(servers: ToolServer[] = []): Agent {
   const adapter = join(dirname(createRequire(import.meta.url).resolve("@agentclientprotocol/claude-agent-acp/package.json")), "dist/index.js");
   const claude = Bun.which("claude"); // the user's own signed-in claude; without it the adapter uses its bundled one
   return createAcpAgent({
@@ -14,5 +16,6 @@ export function createClaudeAgent(): Agent {
     env: { CLAUDE_AGENT_ACP_PROTOCOL: "v1", ...(claude ? { CLAUDE_CODE_EXECUTABLE: claude } : {}) },
     permissions: ["supervised", "auto-edits", "auto", "full"],
     planMode: true,
+    servers,
   });
 }

@@ -61,6 +61,7 @@ export type PromptRequest = {
   plan: boolean; // plan mode: the agent proposes a plan and changes no files
   sessionId?: string; // the thread's saved agent session, resumed when the agent has none in memory
   model?: string; // the thread's model id; none = the agent's default (SPEC-v2 step 3)
+  tools?: boolean; // declare likha's MCP server to the session (SPEC-v2 step 5); false for a child thread (depth 1)
 };
 
 export interface Agent {

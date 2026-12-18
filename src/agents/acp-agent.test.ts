@@ -1,7 +1,9 @@
 // Phase 2, step 4: createAcpAgent against the fake ACP agent (a real process on stdio).
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { codexModes } from "./acp";
 import { createAcpAgent } from "./acp-agent";
+import { likhaServer } from "./likha-mcp";
+import { createMockAgent } from "./mock";
 import type { Agent, AgentEvent, PermissionMode } from "./types";
 
 const fake = `${import.meta.dir}/fixtures/fake-acp-agent.ts`;
@@ -16,11 +18,11 @@ function make() {
   return agent;
 }
 
-type TurnOptions = { threadId?: string; permission?: PermissionMode; plan?: boolean; sessionId?: string; model?: string };
+type TurnOptions = { threadId?: string; permission?: PermissionMode; plan?: boolean; sessionId?: string; model?: string; tools?: boolean };
 async function allEvents(agent: Agent, text: string, opts: TurnOptions = {}) {
   const events: AgentEvent[] = [];
-  const { threadId = "t1", permission = "supervised", plan = false, sessionId, model } = opts;
-  await agent.prompt({ threadId, cwd: process.cwd(), text, permission, plan, sessionId, model }, (e) => events.push(e));
+  const { threadId = "t1", permission = "supervised", plan = false, sessionId, model, tools } = opts;
+  await agent.prompt({ threadId, cwd: process.cwd(), text, permission, plan, sessionId, model, tools }, (e) => events.push(e));
   return events;
 }
 // Without the model event, for the session tests.
@@ -333,4 +335,32 @@ test("a session that cannot be resumed: a notice, a new session, and the turn en
   expect(events[0]).toMatchObject({ type: "notice", text: expect.stringContaining("Could not resume the earlier session") });
   expect(events[1]).toEqual({ type: "session", sessionId: said(events) });
   expect(said(events)).not.toBe("bad-1");
+});
+
+describe("SPEC-v2 step 5: the likha MCP server over ACP", () => {
+  const withServer = () => {
+    const listed = [createMockAgent()];
+    const agent = createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised"], planMode: true, servers: [likhaServer(() => listed)] });
+    agents.push(agent);
+    return agent;
+  };
+  const listAgents = JSON.stringify([{ id: "mock", label: "Mock", models: [{ id: "mock-fast", name: "Mock Fast" }, { id: "mock-deep", name: "Mock Deep" }], permissionModes: ["supervised", "auto-edits", "auto", "full"], planMode: true }]);
+
+  test("a session with tools lists them and calls list_agents", async () => {
+    expect(said(await turn(withServer(), "tools?", { tools: true }))).toBe(`list_agents | ${listAgents}`);
+  });
+
+  test("a session without tools (a child thread) is not declared the server", async () => {
+    expect(said(await turn(withServer(), "tools?", { tools: false }))).toBe("no likha server");
+  });
+
+  test("a resumed session is declared the server again", async () => {
+    expect(said(await turn(withServer(), "tools?", { tools: true, sessionId: "s-old" }))).toBe(`list_agents | ${listAgents}`);
+  });
+
+  test("a tool call that names no session, or a session not declared the server, is rejected", async () => {
+    const agent = withServer();
+    expect(said(await turn(agent, "tools:nosession", { tools: true }))).toContain("needs to know which ACP session the request is for");
+    expect(said(await turn(agent, "tools:other", { tools: true }))).toContain('rejected sessionId "other"');
+  });
 });

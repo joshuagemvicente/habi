@@ -8,9 +8,10 @@
 //   bun scripts/probe-claude.ts --node     run the adapter with node, not bun
 //   bun scripts/probe-claude.ts --resume   SPEC-v1 step 4: a word in one process, session/resume in a second, ask for the word
 //   bun scripts/probe-claude.ts --steer    SPEC-v1 step 13: _session/steering during a turn; the reply must have "kiwi"
+//   bun scripts/probe-claude.ts --tools    SPEC-v2 step 5: likha's MCP server over ACP; Claude calls mcp__likha__list_agents
 //   bun scripts/probe-claude.ts --codex    SPEC-v2 step 2: the same runs on codex-acp (combine with --resume, --steer, --reject, …)
 //   bun scripts/probe-claude.ts --adapter "bun src/agents/fixtures/fake-acp-agent.ts"   a fake agent, no claude
-import { client, ndJsonStream, PROTOCOL_VERSION, type AnyMessage, type Stream } from "@agentclientprotocol/sdk";
+import { client, McpOverAcpProvider, ndJsonStream, PROTOCOL_VERSION, type AnyMessage, type McpServer, type Stream } from "@agentclientprotocol/sdk/unstable";
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -18,12 +19,15 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { Readable, Writable } from "node:stream";
 import { modelOption } from "../src/agents/acp";
+import { likhaServer } from "../src/agents/likha-mcp";
+import { createMockAgent } from "../src/agents/mock";
 
 const args = process.argv.slice(2);
 const codex = args.includes("--codex");
 const resume = args.includes("--resume");
 const steer = args.includes("--steer");
-const answer = resume ? "resume" : steer ? "steer" : args.includes("--reject") ? "reject" : args.includes("--cancel") ? "cancel" : "allow";
+const tools = args.includes("--tools");
+const answer = resume ? "resume" : steer ? "steer" : tools ? "tools" : args.includes("--reject") ? "reject" : args.includes("--cancel") ? "cancel" : "allow";
 // File paths in --adapter are made absolute: the adapter runs in a new empty folder.
 const fakeAdapter = args.includes("--adapter")
   ? args[args.indexOf("--adapter") + 1]!.split(" ").map((part) => (existsSync(part) ? resolve(part) : part))
@@ -81,7 +85,13 @@ function startAdapter() {
     stderr.push(...chunk.toString().split("\n").filter(Boolean));
     log({ dir: "stderr", text: chunk.toString() });
   });
+  const mcp = new McpOverAcpProvider();
   const connection = client()
+    .onRequest("mcp/message", (context) => {
+      const { method, sessionId: from, params } = context.params;
+      ((summary.mcpRequests ??= []) as unknown[]).push({ method, tool: params?.name, ownSession: from === sessionId, sessionNamed: Boolean(from) });
+      return mcp.handleRequest(context);
+    })
     .onNotification("session/update", ({ params }) => {
       kinds.add(params.update.sessionUpdate);
       if (params.update.sessionUpdate === "agent_message_chunk" && params.update.content.type === "text") text.push(params.update.content.text);
@@ -98,7 +108,9 @@ function startAdapter() {
       return { outcome: { outcome: "selected", optionId: option.optionId } };
     })
     .connect(logged(ndJsonStream(Writable.toWeb(child.stdin) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout) as unknown as ReadableStream<Uint8Array>)));
-  return { child, exited, connection, agent: connection.agent };
+  // The server likha declares (src/agents/likha-mcp.ts), listing only the mock agent.
+  const servers: McpServer[] = tools ? [mcp.registerServer(connection.agent, likhaServer(() => [createMockAgent()])).declaration] : [];
+  return { child, exited, connection, agent: connection.agent, servers };
 }
 type Adapter = ReturnType<typeof startAdapter>;
 
@@ -131,7 +143,7 @@ try {
   summary.canResume = Boolean(init.agentCapabilities?.sessionCapabilities?.resume);
   summary.canSteer = (init._meta?.steering as { supported?: boolean } | undefined)?.supported === true;
 
-  const session = await within(adapter.agent.request("session/new", { cwd, mcpServers: [] }), 60, "session/new");
+  const session = await within(adapter.agent.request("session/new", { cwd, mcpServers: adapter.servers }), 60, "session/new");
   sessionId = session.sessionId;
   summary.startMode = session.modes?.currentModeId;
   summary.availableModes = session.modes?.availableModes.map((m) => m.id);
@@ -180,6 +192,19 @@ try {
     const said = text.splice(0).join("");
     summary.prompt1 = { stopReason: end.stopReason, text: said };
     summary.steered = steered.outcome === "injected" && /kiwi/i.test(said);
+  } else if (tools) {
+    const call = await within(
+      adapter.agent.request("session/prompt", {
+        sessionId,
+        prompt: [{ type: "text", text: "Call the mcp__likha__list_agents tool once, then reply with the agent ids it lists, comma-separated." }],
+      }),
+      180,
+      "prompt 1",
+    );
+    const said = text.splice(0).join("");
+    summary.prompt1 = { stopReason: call.stopReason, text: said };
+    summary.toolCalled = ((summary.mcpRequests ?? []) as { method: string; ownSession: boolean }[]).some((r) => r.method === "tools/call" && r.ownSession);
+    summary.listedMock = /mock/i.test(said);
   } else {
     const pong = await within(adapter.agent.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "Reply with one word: pong" }] }), 180, "prompt 1");
     summary.prompt1 = { stopReason: pong.stopReason, text: text.splice(0).join("") };
