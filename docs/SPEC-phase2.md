@@ -253,13 +253,42 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 23 | Command palette: one key opens a filtered list of every action in `keyHelp` | app test | |
 | 24 | Links in agent replies open on Cmd+click (macOS) or Ctrl+click | app test with `mockMouse`; live check by the user in Ghostty | |
 
+### Build order (proposed 2026-12-18; the user can change it)
+
+Priority: **P0** a bug or a broken feature the user sees today; **P1** high value and small, the data is
+already in likha; **P2** high value, more work or a probe first; **P3** nice to have, or most unverified.
+Build in the order of the first column. A step that needs another one comes after it.
+
+| Order | Step | Priority | Why here |
+|---|---|---|---|
+| 1 | 10a: the Send now FIX (a second Send now loses the first prompt) | P0 | loses the user's prompt |
+| 2 | 24: open links on Cmd/Ctrl+click | P0 | found broken by the user |
+| 3 | 14: the questionnaire tool | P0 | today Claude's question comes as an approval and its options are lost |
+| 4 | 20: quit guard | P1 | stops a quit from killing a running turn; small |
+| 5 | 10b: a waiting steer above the composer | P1 | asked for by the user; state and UI only |
+| 6 | 10c: steady streamed text | P1 | the reply looks frozen, then appears whole |
+| 7 | 15: notifications | P1 | small; likha already knows when a turn ends or an approval waits |
+| 8 | 11: `/` commands | P1 | `agent.commands` already exists; only the popup is missing |
+| 9 | 16: context and usage | P1 | a probe first: which usage fields the adapter sends |
+| 10 | 17: `@` file mentions | P2 | uses the popup of step 11, so it comes after it |
+| 11 | 18: model and effort | P2 | a probe first; also closes SPEC-v2 step 3 |
+| 12 | 12: image pasting | P2 | how a terminal pastes an image is unverified |
+| 13 | 19: large paste as an attachment | P2 | uses the attachment row of step 12, so it comes after it |
+| 14 | 23: command palette | P2 | comes after the steps above, so it lists their keys too |
+| 15 | 21: undo a sidebar action | P3 | the delete confirmation already protects threads with messages |
+| 16 | 22: pin threads | P3 | needs a database column; small value with few threads |
+| 17 | 13: sessions started outside likha | P3 | the most unverified adapter methods |
+| 18 | 10d: update the README | P3 | last, so it describes everything above |
+
+Steps 12, 13, 14, 16 and 18 each need a probe run by the user before the code; ask for it one step early.
+
 Step 10, UI/UX items (found while the user tested steps 12 and 13 of SPEC-v1; the user can add more):
-- A steer that waits to be read shows above the composer, next to the queue rows; when the agent reads
+- 10b: a steer that waits to be read shows above the composer, next to the queue rows; when the agent reads
   it, it moves into the transcript.
-- Streamed text shows steadily: Claude sends bursts (about 220 characters in 8 ms), so the 30 ms buffer
+- 10c: streamed text shows steadily: Claude sends bursts (about 220 characters in 8 ms), so the 30 ms buffer
   (`src/agents/buffer.ts`) shows a whole reply at once. Release the text at an even rate instead.
-- FIX: a second Send now in the same turn loses the first prompt (`afterCancel` in `src/state/store.tsx`).
-- The README is out of date (saved threads, settings path, keys table, queue and steer).
+- 10a, FIX: a second Send now in the same turn loses the first prompt (`afterCancel` in `src/state/store.tsx`).
+- 10d: the README is out of date (saved threads, settings path, keys table, queue and steer).
 
 Step 11, `/` commands:
 - likha already keeps the list: `acp-agent.ts` reads `available_commands_update` into `agent.commands`
