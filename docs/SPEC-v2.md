@@ -1,0 +1,181 @@
+# likha V2 spec: several agents in one thread
+
+Written 2026-12-18. Proposed, not yet decided by the user: each `Decided` line below waits for a yes.
+
+Goal: in one thread, the user asks the thread's agent to work with another agent, for example:
+
+> I want you to use GPT-6 Sol and Claude Opus 5.5 together to fix this issue.
+
+The thread runs on Claude Code (Opus 5.5). Claude Code starts a **child agent** on Codex (GPT-6 Sol)
+with a likha tool, gives it a task, and reads its result. Each agent runs in its own harness with the
+user's own signed-in subscription (Claude plan, ChatGPT plan). likha passes the task and the result
+between them; it never calls a model API and proxies no login.
+
+What V2 is not: two models writing one reply, or one harness talking with another harness's account.
+No orchestrator we checked does that (section 2).
+
+## 1. Steps
+
+One commit each. Each step is tested without a real `claude` or `codex` (fake ACP agents and the mock),
+except the probes and the live check.
+
+| # | Step | Done when | Status |
+|---|---|---|---|
+| 1 | This spec | — | ✓ |
+| 2 | Codex through ACP: a `codex` registry entry next to `claude` (PLAN.md Phase 4, only Codex); "is it installed?" covers `codex-acp`, which is not in `node_modules` today | fake-agent tests; `scripts/probe-codex.ts` run by the user | |
+| 3 | Model choice per thread (backlog item "Models"): the agent lists its models, the thread keeps one | fake-agent and app tests; probe: `claude` and `codex` list their models | |
+| 4 | Child threads in the state: `Thread.parentId`, `Thread.task`; saved in schema 3. At load, a child whose turn ran at quit is `failed` ("stopped by quit"), and that result is queued to its parent (section 6) | reducer and `db.test.ts` tests; a restart keeps the tree | |
+| 5 | The likha MCP server (section 4), served over the ACP connection (section 5) | in-memory SDK test: the agent lists the tools and calls `list_agents`; both `session/new` and `session/resume` declare the `likha` server (today both pass `mcpServers: []`, `acp-agent.ts`), so a resumed parent keeps its tools | |
+| 6 | `delegate_task` (async, the default): start a child, stream it; a finished child wakes the parent (section 6) | fake-agent test: parent on fake A, child on fake B, the wake-up prompt reaches A | |
+| 7 | `wait: true` (at most 45 s, `review` only), `task_status`, `cancel_task` | reducer and fake-agent tests; probe by the user: Claude Code's MCP tool timeout is above 45 s | |
+| 8 | Approvals of a child in the parent thread, in a list (section 7); Esc in the parent cancels its children | app tests with the mock: two approvals at once both reach the user | |
+| 9 | UI: a child card in the parent's transcript; the child under its parent in the thread list | app tests | |
+| 10 | One editing agent per folder until worktrees exist (section 7) | reducer test: a second `edit` child waits | |
+| 11 | Live check by the user: the prompt above in a real thread | Codex and Claude both work on the fix; quit leaves no process | |
+
+## 2. How other orchestrators do it (checked 2026-12-18, in their source)
+
+Both use the same flow, and so does likha:
+
+```
+user prompt ─▶ parent agent reads it ─▶ calls a "list" tool (valid agents and models)
+            ─▶ calls the delegate tool (agent, model, task) ─▶ orchestrator starts a child thread
+            ─▶ tool returns at once ─▶ child runs on its own harness and subscription
+            ─▶ child ends ─▶ orchestrator posts "task finished: <result>" into the parent's conversation
+            ─▶ parent starts a new turn, reads the result, continues
+```
+
+Neither tool reads the user's prompt itself: the parent agent picks the provider and model in the tool
+arguments. Both serve the tools from their own MCP server.
+
+| | T3 Code (`pingdotgg/t3code`) | Paseo (`getpaseo/paseo`) |
+|---|---|---|
+| Server | MCP `t3-code`, streamable HTTP on `127.0.0.1:<port>/mcp` (`McpSessionRegistry.ts`) | MCP `paseo`: in-process SDK server for Claude, HTTP on loopback for Codex and OpenCode (`runtime-mcp-config.ts`) |
+| Who is calling | a random bearer token per provider session, scoped to thread and provider (24 h idle) | a random bearer token per agent, plus `PASEO_AGENT_ID` in the env (`mcp-token-registry.ts`) |
+| List tool | `orchestrator_capabilities`: providers, models, options, modes | `list_providers`, `list_models`, `inspect_provider`, `list_profiles` (profiles have "when to use" notes) |
+| Delegate tool | `delegate_task { task, target?{providerInstanceId, model, …}, title?, role?, isolation?: shared\|worktree, mode?: async\|wait, timeoutMs? }`; no `target`: the parent's provider and model | `create_agent { title, provider: "codex/gpt-5.4", initialPrompt, settings?, workspaceId? }` |
+| Default | `async`: returns at once, "Completion wakes this thread. Do not wait on it or poll it" | always returns at once |
+| Waiting | `wait` blocks at most 45 s, then falls back to async | a wait helper, at most 30 s (provider tool timeout is about 60 s) |
+| Wake-up | a queued user message with the result starts a new parent turn | a queued message (`steer` by default): "Agent X finished" + last reply, cut at 4000 chars, then `get_agent_activity` |
+| Child context | only the task text (+ role prefix): "No parent history" | only `initialPrompt` (+ optional system prompt) |
+| Approvals | answered in the child thread, shown through the parent; an agent never grants one | sent to the parent agent, which may answer with `respond_to_permission` |
+| Modes | a child's mode is never wider than the parent's | set by the parent |
+| Files | `shared` (default, same folder, no lock) or `worktree` from the parent's HEAD | same workspace by default (no lock), or a worktree made first |
+| Other tools | `task_status`, `task_cancel`, `t3_thread_wait/send/read` | `send_agent_prompt`, `cancel_agent`, `archive_agent`, `get_agent_status` |
+| Depth | nesting allowed (no limit found) | no limit found |
+
+Known T3 Code bugs to avoid: a provider switch inside a thread keeps an MCP token scoped to the old
+provider, and `delegate_task` then fails with `parent_not_active` (issues #16565, #18852, #22748).
+
+What likha takes: T3 Code's tool shape and child threads, async by default with a short `wait`, the
+wake-up message, a child never wider than its parent, and approvals that only the user grants (not
+Paseo's agent-answered permissions). What likha does differently: the tools travel over the ACP
+connection (section 5), so likha needs no HTTP port and no token; and depth is 1.
+
+## 3. Decisions
+
+- Decided (proposed): the thread's own agent leads. likha does not split the prompt itself; the parent
+  agent reads "use GPT-6 Sol and Opus together" and calls `delegate_task`. No new key or screen is needed
+  to start it.
+- Decided (proposed): a child gets only the task text the parent writes, and the folder. It gets no
+  copy of the parent's transcript, so its answer is independent (a real second opinion).
+- Decided (proposed): a child is a normal likha thread with `parentId`. It is saved, it resumes after a
+  restart like any thread, and the user can open it and read it. The user sends messages to the parent,
+  not the child (as T3 Code).
+- Decided (proposed): no thread switches its agent. Delegation replaces switching, so the T3 Code token
+  bug (section 2) cannot happen: each session's MCP server is bound to that session and never moves.
+- Decided (proposed): a child may not delegate again in V2 (depth 1). The tools are not offered in a
+  child's session.
+
+## 4. The likha MCP server
+
+Name `likha`. Claude Code sees the tools as `mcp__likha__<tool>`.
+
+| Tool | Input | Result |
+|---|---|---|
+| `list_agents` | — | each installed and signed-in agent: id, label, models (id, name), default model, permission modes |
+| `delegate_task` | `agent?`, `model?`, `title` (cut at 60 characters), `prompt`, `mode: "review" \| "edit"`, `wait?: boolean` (default false; only for `review`) | `{ taskId, status }`; with `wait` and a child that ends within 45 s, also the result |
+| `task_status` | `taskId` | `running`, `waiting-approval`, `done` (with the result), `failed` (with the error), `cancelled` |
+| `cancel_task` | `taskId` | the status after the cancel |
+
+- No `agent` or `model`: the parent's own (as T3 Code).
+- `mode: "review"` starts the child in plan mode (no file changes). `mode: "edit"` starts it with the
+  parent thread's permission mode, never a wider one.
+- A result is the child's last reply, cut at 4000 characters with a note to read the child thread
+  (as Paseo).
+- An unknown `agent` or `model` is a tool error that lists the valid ids, so the parent can retry.
+- WARN: the model ids ("gpt-6-sol", "claude-opus-5-5") are whatever each harness reports in step 3.
+  likha never hard-codes them.
+
+## 5. Serving the tools over ACP
+
+ACP lets a client serve MCP servers over the same connection: the session declares
+`{ type: "acp", name: "likha", serverId }` in `mcpServers`, and the agent sends each MCP request back as an
+`mcp/message` request. No extra process, port or token.
+
+Verified in the installed packages (read in source, not run):
+- `claude-agent-acp` 0.118.1 advertises `mcpCapabilities: { http: true, sse: true, acp: true }`
+  (`dist/v1/acp-agent.js:578-583`) and maps an `acp` server to Claude Code's MCP config
+  (`dist/mcp-servers.js:57-90`).
+- `@agentclientprotocol/sdk` 2.15.0 has the server side in `experimental/mcp-server` (`fromMcpServer`,
+  `McpOverAcpProvider.registerServer`), and a loopback HTTP bridge in `experimental/mcp-http`
+  (`McpOverAcpHttpBridge.toHttp`) for agents that accept only URLs.
+- `fromMcpServer`'s second argument gives the request's `sessionId` and `toolCallId`. likha uses
+  `sessionId` to find the parent thread; `admit` rejects a session that is not a live parent.
+
+- WARN: the MCP-over-ACP API is `experimental` in the SDK; pin the version, and re-check it before step 5.
+- WARN: `fromMcpServer` imports `@modelcontextprotocol/server`, which is not installed (only
+  `@modelcontextprotocol/sdk` 1.32.2 is, as a dependency of the adapter). Step 5 adds it, pinned.
+- WARN: unverified whether `codex-acp` accepts `acp` servers. Codex is a child in V2 and gets no likha
+  tools, so this matters only when Codex leads. If it does not, use `McpOverAcpHttpBridge`.
+
+## 6. Turns and waking the parent
+
+- Default (`wait: false`): the tool returns at once with the `taskId`; the parent can start more
+  children and keep working. Its description says: "Completion wakes this thread. Do not poll." The
+  parent's transcript shows each child as a card (agent, model, title, live status, elapsed time).
+- When a child ends, likha sends the parent a wake-up prompt: "Task `<title>` on `<agent>/<model>`
+  finished: <result>".
+  - The parent is idle: likha sends it at once, as Send now does. The queue alone is not enough: it is
+    sent only when a turn ends with "end" (`store.tsx`), so an idle parent would never wake.
+  - The parent's turn runs: likha steers it in when the agent can steer (SPEC-v1 step 13), and queues
+    it otherwise (SPEC-v1 step 12: visible, editable, saved).
+  - A wake-up still in the queue after Esc or a restart is not sent by itself, as any queued prompt.
+- `wait: true`: the call blocks at most 45 s (T3 Code's limit; Paseo uses 30 s), so it stays under the
+  agent's MCP tool timeout. A child that ends in time returns its result and sends no wake-up; a child
+  still running returns `running`, and the wake-up comes later as above.
+- `wait` is for `review` children only. An `edit` child waits for the folder while the parent's turn
+  runs (section 7), and the parent's turn runs for the whole call, so a waited `edit` child would always
+  time out. `wait: true` with `mode: "edit"` is a tool error.
+- WARN: the 45 s limit is T3 Code's, set under its harness's timeout. Claude Code's own MCP tool timeout
+  is not checked; step 7 confirms it with a probe run by the user.
+
+## 7. Approvals, cancel and the folder
+
+- A child's approval request shows in the parent thread's approval bar, labelled with the child's agent
+  and title. The child's thread shows it too.
+- Approvals wait in a list, and the bar shows the first. Today `Thread.approval` holds one, so a second
+  request (the parent's own and a child's at the same time) would replace the first; step 8 changes it.
+- Esc in the parent cancels the parent's turn and every running child. When the parent is idle and
+  children still run, Esc cancels the children. Deleting a parent asks first, and cancels and deletes
+  its children.
+- Until Phase 5 (a worktree per thread), all agents of a thread share one folder. Only one turn that can
+  edit runs per folder at a time: an `edit` child waits while the parent or another `edit` child edits,
+  and its card says "waiting for the folder". `review` children run in parallel.
+- NOTE: when worktrees land, an `edit` child gets its own worktree and branch, and the parent merges or
+  reviews its diff. That is the T3 Code and Paseo pattern; it is out of V2.
+
+## 8. Risks
+
+- Each child uses the user's own subscription and counts against its limits. The child card shows a
+  usage-limit error like any thread (`error` kind `usage-limit`).
+- Subscription terms (PLAN.md, Risks): Claude login and ChatGPT login inside a third-party app are both
+  unconfirmed. likha still only starts the user's own signed-in CLIs.
+- Two agents in one folder can still collide through the parent: the parent may edit while a `wait: false`
+  `edit` child waits. Section 7 serialises it; worktrees fix it.
+
+## 9. Not in V2
+
+A child that delegates again, a worktree per child, merging a child's diff, a "delegate" key or slash
+command for the user, agent profiles with notes (Paseo), Codex or another agent as the parent (works
+only if section 5's WARN passes), switching a thread's agent.
