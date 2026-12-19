@@ -148,6 +148,7 @@ export function MainScreen(props: {
               onFocus={() => props.onFocus("transcript")}
               tasks={props.threads.filter((t) => t.parentId === thread.id)}
               onOpenTask={(threadId) => props.onSidebarAction({ type: "thread-select", threadId })}
+              onOpenImage={(image) => props.onSidebarAction({ type: "route", route: { name: "image", image } })}
               onCursorDiff={props.onCursorDiff}
               parent={props.threads.find((t) => t.id === thread.parentId)}
               onOpenParent={() => thread.parentId && props.onSidebarAction({ type: "thread-select", threadId: thread.parentId })}

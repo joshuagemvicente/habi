@@ -17,6 +17,7 @@ import { DeleteThreadScreen } from "./screens/DeleteThreadScreen";
 import { PickScreen } from "./screens/PickScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { HelpScreen } from "./screens/HelpScreen";
+import { ImageScreen } from "./screens/ImageScreen";
 import { DiffScreen } from "./screens/DiffScreen";
 import { Welcome } from "./components/Welcome";
 import { diffTarget, shortenMiddle, toolCalls } from "./state/transcript";
@@ -161,6 +162,7 @@ function Screens(props: { agents: Agent[]; pulls: (cwd: string) => Promise<PullR
 
   if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} />;
   if (route.name === "help") return <HelpScreen width={width} />;
+  if (route.name === "image") return <ImageScreen image={route.image} width={width} height={height} />;
   if (route.name === "diff") {
     const { threadId, toolCallId } = route;
     const call = toolCalls(threads.find((t) => t.id === threadId)?.messages ?? []).find((c) => c.id === toolCallId);

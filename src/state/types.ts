@@ -67,6 +67,7 @@ export type Route =
   | { name: "settings" }
   | { name: "help" } // F1: every key
   | { name: "diff"; threadId: string; toolCallId: string } // F3: one tool call's diff
+  | { name: "image"; image: AgentImage } // an image at full size: a click on it, or o on its block
   | { name: "group-name"; groupId: string | null } // null = create a group, else rename it
   | { name: "move-thread"; threadId: string } // pick a group for the thread
   | { name: "thread-name"; threadId: string }

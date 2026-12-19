@@ -35,6 +35,7 @@ export function MessageView(props: {
   onToggle?: () => void; // set when the block folds
   task?: Thread; // a "task" block's child thread, live
   onOpenTask?: () => void; // a click on a task card opens the child thread
+  onOpenImage?: (image: AgentImage) => void; // a click on an image shows it at full size
 }) {
   const theme = useTheme();
   const { block, folded } = props;
@@ -189,6 +190,7 @@ type RowProps = {
   waitingToolId: string | null;
   onToggle?: () => void;
   syntaxStyle: SyntaxStyle;
+  onOpenImage?: (image: AgentImage) => void;
 };
 
 /** The 2-column gutter with the block cursor; a click on the block folds it (on mouse-up, so a text drag doesn't). */
@@ -228,13 +230,13 @@ function ImageView(props: RowProps & { image: AgentImage }) {
   const cols = Math.min(40, props.width - 8);
   const rows = Math.min(10, Math.max(3, Math.round((cols * height) / width / 2))); // a cell is about twice as tall as wide
   return (
-    <box flexDirection="column">
+    <Clickable flexDirection="column" onClick={() => props.onOpenImage?.(props.image)}>
       <text>
         <span fg={props.theme.text.accent}>{glyph.image}</span> image   {name}
-        <span attributes={DIM}>{props.image.width ? ` · ${width}×${height}` : ""}</span>
+        <span attributes={DIM}>{`${props.image.width ? ` · ${width}×${height}` : ""}  click or o: full size`}</span>
       </text>
       <image source={source} fit="fit" width={cols} height={rows} marginLeft={4} />
-    </box>
+    </Clickable>
   );
 }
 

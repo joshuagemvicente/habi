@@ -6,8 +6,9 @@ import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
 import { useTheme } from "../hooks/useTheme";
 import { agentCatalog } from "../agents/catalog";
 import { permissionModes } from "../agents/types";
-import { clock, diffCallId, foldedByDefault, isFoldable, shortenMiddle, toolCalls, transcriptBlocks } from "../state/transcript";
+import { blockImages, clock, diffCallId, foldedByDefault, isFoldable, shortenMiddle, toolCalls, transcriptBlocks } from "../state/transcript";
 import type { Thread } from "../state/types";
+import type { AgentImage } from "../agents/types";
 import { glyph } from "../theme";
 import { Clickable } from "./Clickable";
 import { MessageView } from "./MessageView";
@@ -27,6 +28,7 @@ export function Transcript(props: {
   tasks?: Thread[]; // this thread's children, for their cards (SPEC-v2 step 9)
   onOpenTask?: (threadId: string) => void;
   onCursorDiff?: (toolCallId: string | undefined) => void;
+  onOpenImage?: (image: AgentImage) => void; // a click on an image, or o on its block: full size
   parent?: Thread; // a subagent's thread: the row back to its parent (PLAN-inline-subagents phase 2)
   onOpenParent?: () => void;
 }) {
@@ -34,7 +36,7 @@ export function Transcript(props: {
   const syntaxStyle = useSyntaxStyle();
   const theme = useTheme();
   const blocks = useMemo(() => transcriptBlocks(thread.messages), [thread.messages]);
-  const foldable = blocks.filter(isFoldable);
+  const stops = blocks.filter((b) => isFoldable(b) || blockImages(b).length > 0); // where [ and ] stop
   const [folds, setFolds] = useState<Record<number, boolean>>({}); // block index → folded, when changed by hand
   const [cursor, setCursor] = useState<number | null>(null); // block index of the block cursor
   const scroll = useRef<ScrollBoxRenderable>(null);
@@ -44,8 +46,8 @@ export function Transcript(props: {
   const isFolded = (index: number) => folds[index] ?? foldedByDefault(blocks.find((b) => b.index === index)!);
   const toggle = (index: number) => setFolds((f) => ({ ...f, [index]: !isFolded(index) }));
   const move = (dir: 1 | -1) => {
-    const at = foldable.findIndex((b) => b.index === cursor);
-    const next = foldable[at === -1 ? (dir === 1 ? 0 : foldable.length - 1) : Math.min(foldable.length - 1, Math.max(0, at + dir))];
+    const at = stops.findIndex((b) => b.index === cursor);
+    const next = stops[at === -1 ? (dir === 1 ? 0 : stops.length - 1) : Math.min(stops.length - 1, Math.max(0, at + dir))];
     if (!next) return;
     setCursor(next.index);
     // WARN: unverified that scrollChildIntoView keeps the row visible with stickyScroll on.
@@ -62,7 +64,10 @@ export function Transcript(props: {
     if (!props.focused) return;
     if (key.name === "]" || key.sequence === "]") return move(1);
     if (key.name === "[" || key.sequence === "[") return move(-1);
-    if ((key.name === "return" || key.name === "space") && cursor !== null) toggle(cursor);
+    const block = blocks.find((b) => b.index === cursor);
+    if ((key.name === "return" || key.name === "space") && block && isFoldable(block)) toggle(block.index);
+    const image = block && blockImages(block)[0];
+    if (key.name === "o" && image) props.onOpenImage?.(image);
   });
 
   const status =
@@ -120,6 +125,7 @@ export function Transcript(props: {
               onToggle={isFoldable(block) ? () => (setCursor(block.index), toggle(block.index)) : undefined}
               task={taskOf(block) ? props.tasks?.find((t) => t.id === taskOf(block)) : undefined}
               onOpenTask={taskOf(block) ? () => props.onOpenTask?.(taskOf(block)!) : undefined}
+              onOpenImage={props.onOpenImage}
             />
           </box>
         ))}

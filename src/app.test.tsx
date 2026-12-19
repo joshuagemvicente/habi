@@ -415,6 +415,30 @@ test("an image in a tool's result shows under its row", async () => {
   renderer.destroy();
 });
 
+test("a click on an image, or o on its block, opens it full size; Esc closes", async () => {
+  const s = sampleState();
+  const png = Uint8Array.from(await Bun.file("src/agents/fixtures/sample.png").bytes());
+  const t1 = { ...s.threads[0]!, messages: [...s.threads[0]!.messages, { role: "image" as const, image: { name: "shot.png", source: png, width: 64, height: 48 } }] };
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} />, { width: 120, height: 40 });
+  await renderOnce();
+  mockInput.pressTab(), mockInput.pressTab(); // prompt → threads → transcript
+  await renderOnce();
+  mockInput.pressKey("["); // the last stop: the image
+  await renderOnce();
+  mockInput.pressKey("o");
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Esc close"); // the full-size screen (the caption also says 64×48)
+  expect(captureCharFrame()).toContain("shot.png · 64×48");
+  mockInput.pressEscape();
+  await Bun.sleep(50), await renderOnce();
+  expect(captureCharFrame()).not.toContain("Esc close");
+  const y = captureCharFrame().split("\n").findIndex((l) => l.includes("▣ image   shot.png"));
+  await mockMouse.click(50, y);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Esc close");
+  renderer.destroy();
+});
+
 test("in a run of calls (folded), a call's image still shows", async () => {
   const s = sampleState();
   const png = Uint8Array.from(await Bun.file("src/agents/fixtures/sample.png").bytes());

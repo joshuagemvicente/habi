@@ -33,6 +33,7 @@ export const keyHelp: KeyHint[] = [
   { scope: "Threads", keys: "x", label: "delete a thread or group" },
   { scope: "Threads", keys: "right-click", label: "a row's menu: rename, move, delete (↑↓ Enter, Esc closes)" },
   { scope: "Transcript", keys: "[ ]", label: "previous, next block" },
+  { scope: "Transcript", keys: "o", label: "open the block's image at full size (or click it); Esc closes" },
   { scope: "Transcript", keys: "Enter, Space", label: "fold, unfold the block" },
   { scope: "Approval", keys: "↑ ↓, j k", label: "choose" },
   { scope: "Approval", keys: "Enter", label: "answer" },

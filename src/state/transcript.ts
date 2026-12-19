@@ -1,6 +1,6 @@
 // How a thread's messages become transcript blocks (docs/DESIGN-transcript.md). No React.
 import { FILE_HEADERS_ONLY, formatPatch, parsePatch } from "diff";
-import type { ToolCall } from "../agents/types";
+import type { AgentImage, ToolCall } from "../agents/types";
 import type { Message, Thread } from "./types";
 
 /** One block of the transcript. index: the first message's index, a stable key for folding. */
@@ -35,6 +35,16 @@ export function transcriptBlocks(messages: Message[]): Block[] {
   });
   return blocks;
 }
+
+/** The images a block shows: an image message's, or those in its tool calls' results (nested calls too). */
+export const blockImages = (block: Block): AgentImage[] =>
+  block.kind === "run"
+    ? block.calls.flatMap((c) => c.images ?? [])
+    : block.message.role === "image"
+      ? [block.message.image]
+      : block.message.role === "tool"
+        ? [...(block.nested ?? []), block.message.call].flatMap((c) => c.images ?? [])
+        : [];
 
 /** Blocks that fold: thinking, runs, and a tool call with output or a diff. */
 export function isFoldable(block: Block): boolean {
