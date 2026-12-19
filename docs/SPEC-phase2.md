@@ -253,6 +253,8 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 23 | Command palette: one key opens a filtered list of every action in `keyHelp` | app test | |
 | 24 | Links in agent replies open on Cmd+click (macOS) or Ctrl+click | app test with `mockMouse`; live check by the user in Ghostty | ✓ built 2026-12-19 (Ctrl+click; Cmd is not reported); live check pending |
 | 25 | Context handoff: switch a thread to another agent in place; the new agent gets the earlier conversation | fake-agent test: the handoff block reaches the new agent; reducer, `db.test.ts` and app tests; probe: Codex answers about what Claude did | |
+| 26 | Collapse the sidebar: one key hides it, and the main pane takes its width; the same key shows it again | reducer and app tests; saved in settings | |
+| 27 | Git diff pane: the project's `git diff` in a pane at the right side of the terminal, next to the transcript | app test with a fixture repo; live check by the user | |
 
 ### Build order (proposed 2026-12-18; the user can change it)
 
@@ -270,12 +272,14 @@ Build in the order of the first column. A step that needs another one comes afte
 | 5 | 10b: a waiting steer above the composer | P1 | asked for by the user; state and UI only |
 | 6 | 10c: steady streamed text | P1 | the reply looks frozen, then appears whole |
 | 7 | 15: notifications | P1 | small; likha already knows when a turn ends or an approval waits |
+| 7b | 26: collapse the sidebar | P1 | asked for by the user on 2026-12-20; layout and state only |
 | 8 | 11: `/` commands | P1 | `agent.commands` already exists; only the popup is missing |
 | 9 | 16: context and usage | P1 | a probe first: which usage fields the adapter sends |
 | 10 | 17: `@` file mentions | P2 | uses the popup of step 11, so it comes after it |
 | 11 | 18: model and effort | P2 | a probe first; also closes SPEC-v2 step 3 |
 | 12 | 12: image pasting | P2 | how a terminal pastes an image is unverified |
 | 13 | 19: large paste as an attachment | P2 | uses the attachment row of step 12, so it comes after it |
+| 13b | 27: git diff pane | P2 | asked for by the user on 2026-12-20; comes after step 26, so the diff pane has room when the sidebar is hidden |
 | 14 | 23: command palette | P2 | comes after the steps above, so it lists their keys too |
 | 15 | 21: undo a sidebar action | P3 | the delete confirmation already protects threads with messages |
 | 16 | 22: pin threads | P3 | needs a database column; small value with few threads |
@@ -292,6 +296,22 @@ Step 10, UI/UX items (found while the user tested steps 12 and 13 of SPEC-v1; th
 - 10a: ✓ fixed 2026-12-19: a second Send now in the same turn lost the first prompt. NOTE: the first prompt now goes
   back to the front of the queue, so it runs after the second (T3 Code sends one prompt at a time and drops none).
 - 10d: the README is out of date (saved threads, settings path, keys table, queue and steer).
+
+Step 26, collapse the sidebar (asked for by the user on 2026-12-20):
+- One key hides the sidebar and gives its width to the main pane; the same key shows it again. Open or
+  closed is saved in `settings.json`.
+- TODO: [phase 2] pick the key. Ctrl+B already moves the focus to the threads, so it cannot also hide them.
+- When the sidebar is hidden, Ctrl+B shows it again and moves the focus to it.
+
+Step 27, git diff pane (asked for by the user on 2026-12-20):
+- A pane at the right side of the terminal shows `git diff` (with `git diff --cached`) of the shown thread's
+  project folder: a file list with `+`/`-` counts, and the selected file's diff in an OpenTUI `diff`, as
+  `DiffScreen.tsx` does for F3.
+- One key opens and closes it. It reads git again when a turn ends, after an approved edit, and on `r`.
+- When the terminal is too narrow for three panes, the pane hides the sidebar (step 26) first.
+- A folder that is not a git repo shows "Not a git repository" in the pane.
+- NOTE: F3 stays: it shows one tool call's edit; this pane shows the whole working tree.
+- TODO: [phase 2] pick the key, the pane width, and unified or split view inside the pane.
 
 Step 11, `/` commands:
 - likha already keeps the list: `acp-agent.ts` reads `available_commands_update` into `agent.commands`
