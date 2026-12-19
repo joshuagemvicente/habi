@@ -251,7 +251,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 21 | Undo a sidebar action (delete, move) for 5 seconds | reducer and app tests | |
 | 22 | Pin threads to the top of the sidebar; saved | reducer, `db.test.ts` and app tests | |
 | 23 | Command palette: one key opens a filtered list of every action in `keyHelp` | app test | |
-| 24 | Links in agent replies open on Cmd+click (macOS) or Ctrl+click | app test with `mockMouse`; live check by the user in Ghostty | |
+| 24 | Links in agent replies open on Cmd+click (macOS) or Ctrl+click | app test with `mockMouse`; live check by the user in Ghostty | ✓ built 2026-12-19 (Ctrl+click; Cmd is not reported); live check pending |
 | 25 | Context handoff: switch a thread to another agent in place; the new agent gets the earlier conversation | fake-agent test: the handoff block reaches the new agent; reducer, `db.test.ts` and app tests; probe: Codex answers about what Claude did | |
 
 ### Build order (proposed 2026-12-18; the user can change it)
@@ -354,6 +354,8 @@ Steps 15 to 23 (the source of each idea, then what likha must find out):
   the link itself. OpenTUI 0.9.17 already finds links in Markdown (Markdown links, autolinks, bare URLs:
   `link` in `renderables/Markdown.d.ts`) and can write terminal hyperlinks (OSC 8: `hyperlinks` in
   `types.d.ts`). Two ways, to choose after a check:
+  NOTE: built 2026-12-19 as way 1, with Ctrl+click only: the inline hook sets each http, https or file link's
+  `target`, and a Ctrl+click on the reply opens `targetAt(x, y)` (`Reply` in `MessageView.tsx`).
   1. likha handles the click: on Cmd+click or Ctrl+click, find the link under the mouse and open it with
      `open` (macOS) or `xdg-open` (Linux). Works in every terminal; needs the link's screen position.
   2. The terminal handles it: OpenTUI writes OSC 8 links, and the terminal opens them on its own

@@ -2473,3 +2473,28 @@ describe("provider dialog", () => {
     renderer.destroy();
   });
 });
+
+test("a Ctrl+click on a link in an agent reply opens it; a plain click and a non-web link do not (SPEC-phase2 step 24)", async () => {
+  const s = sampleState();
+  const text = "Read [the docs](https://opentui.dev/docs) or [mail](mailto:a@b.c) now.";
+  const t1 = { ...s.threads[0]!, messages: [...s.threads[0]!.messages, { role: "agent" as const, text, streaming: false, at: 0 }] };
+  const opened: string[] = [];
+  const { mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(
+    <RealApp initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} openUrl={(u) => opened.push(u)} skillNames={noSkills} />,
+    { width: 120, height: 40 },
+  );
+  await renderOnce();
+  const lines = captureCharFrame().split("\n");
+  const y = lines.findIndex((l) => l.includes("Read the docs or mail now."));
+  expect(y).toBeGreaterThan(-1);
+  const docs = lines[y]!.indexOf("the docs") + 2;
+  const mail = lines[y]!.indexOf("mail now") + 1;
+  await mockMouse.click(docs, y);
+  await renderOnce();
+  expect(opened).toEqual([]);
+  await mockMouse.click(docs, y, undefined, { modifiers: { ctrl: true } });
+  await mockMouse.click(mail, y, undefined, { modifiers: { ctrl: true } });
+  await renderOnce();
+  expect(opened).toEqual(["https://opentui.dev/docs"]);
+  renderer.destroy();
+});

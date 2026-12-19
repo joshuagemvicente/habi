@@ -1,3 +1,4 @@
+import { OpenUrlContext, openInBrowser } from "./hooks/useOpenUrl";
 import {
   useKeyboard,
   useRenderer,
@@ -66,7 +67,9 @@ export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: 
       tasks={props.tasks}
     >
       <ThemeProvider>
-        <Screens agents={agents} pulls={props.pulls ?? openPullRequests} skillNames={props.skillNames ?? skillNames} openUrl={props.openUrl} makeAgent={props.makeAgent} />
+        <OpenUrlContext.Provider value={props.openUrl ?? openInBrowser}>
+          <Screens agents={agents} pulls={props.pulls ?? openPullRequests} skillNames={props.skillNames ?? skillNames} openUrl={props.openUrl} makeAgent={props.makeAgent} />
+        </OpenUrlContext.Provider>
       </ThemeProvider>
     </AppProvider>
   );
@@ -89,8 +92,6 @@ type ScreensProps = {
   makeAgent?: (instance: AgentInstance) => Agent; // an added provider instance (SPEC-providers step 8)
 };
 
-/** Opens a link in the browser (the sign-in pages). */
-const openInBrowser = (url: string) => void Bun.spawn([process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open", url], { stdout: "ignore", stderr: "ignore" });
 
 // The provider dialog (SPEC-providers section 3) sits over whatever screen is open; while it is open, it has the keys.
 function Screens(props: ScreensProps) {

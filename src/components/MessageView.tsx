@@ -4,6 +4,9 @@ import { agentCatalog } from "../agents/catalog";
 import type { AgentImage, ToolCall } from "../agents/types";
 import type { Thread } from "../state/types";
 import { useTheme } from "../hooks/useTheme";
+import { openable, useOpenUrl } from "../hooks/useOpenUrl";
+import { useRef } from "react";
+import type { MarkdownInlineSpan, MarkdownRenderable } from "@opentui/core";
 import { clock, diffPreview, diffStat, fileDiffs, shortenMiddle, tail, timeOfDay, type Block } from "../state/transcript";
 import { glyph, type AppTheme } from "../theme";
 
@@ -89,7 +92,7 @@ export function MessageView(props: {
     case "agent":
       return (
         <Gutter {...row}>
-          <markdown content={m.text} streaming={m.streaming} syntaxStyle={props.syntaxStyle} conceal />
+          <Reply text={m.text} streaming={m.streaming} syntaxStyle={props.syntaxStyle} />
         </Gutter>
       );
     case "tool": {
@@ -315,3 +318,26 @@ function Preview(props: RowProps & { call: ToolCall; folded: boolean }) {
 }
 
 const seconds = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)}s` : clock(ms));
+
+// A link's URL becomes its span's click target. NOTE: terminals send no Cmd in mouse reports (OpenTUI's
+// MouseEvent has shift, alt and ctrl only), so Ctrl+click opens a link; a plain click stays a block select.
+const linkTargets = (spans: MarkdownInlineSpan[]) => spans.map((s) => (s.link && openable(s.link.url) ? { ...s, target: s.link.url } : s));
+
+function Reply(props: { text: string; streaming: boolean; syntaxStyle: SyntaxStyle }) {
+  const ref = useRef<MarkdownRenderable>(null);
+  const openUrl = useOpenUrl();
+  return (
+    <markdown
+      ref={ref}
+      content={props.text}
+      streaming={props.streaming}
+      syntaxStyle={props.syntaxStyle}
+      conceal
+      inlineHook={linkTargets}
+      onMouseUp={(e) => {
+        const url = e.modifiers.ctrl ? ref.current?.targetAt(e.x, e.y) : undefined;
+        if (url) openUrl(url);
+      }}
+    />
+  );
+}
