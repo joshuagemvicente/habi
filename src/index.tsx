@@ -2,7 +2,7 @@ import { ConsolePosition, createCliRenderer } from "@opentui/core";
 import { createRoot } from "@opentui/react";
 import { createClaudeAgent } from "./agents/claude";
 import { createCodexAgent } from "./agents/codex";
-import { likhaServer, type TaskHost } from "./agents/likha-mcp";
+import { likhaServer, startingHost } from "./agents/likha-mcp";
 import type { Agent } from "./agents/types";
 import { createMockAgent } from "./agents/mock";
 import { App } from "./app";
@@ -23,6 +23,6 @@ const renderer = await createCliRenderer({
   consoleOptions: { position: ConsolePosition.BOTTOM, sizePercent: 30 },
 });
 const agents: Agent[] = [];
-const tasks: TaskHost = { agents: () => agents, delegate: () => ({ error: "likha is still starting." }) }; // AppProvider fills delegate
+const tasks = startingHost(() => agents); // AppProvider fills the task tools
 agents.push(createClaudeAgent([likhaServer(tasks)]), createCodexAgent(), createMockAgent()); // the order the new-thread screen shows; the first is used when the Default agent setting is not here
 createRoot(renderer).render(<App agents={agents} tasks={tasks} settings={settings} settingsPath={settingsPath} db={db} initialState={initialState} />);

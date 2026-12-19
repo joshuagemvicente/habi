@@ -9,6 +9,7 @@
 //   bun scripts/probe-claude.ts --resume   SPEC-v1 step 4: a word in one process, session/resume in a second, ask for the word
 //   bun scripts/probe-claude.ts --steer    SPEC-v1 step 13: _session/steering during a turn; the reply must have "kiwi"
 //   bun scripts/probe-claude.ts --tools    SPEC-v2 step 5: likha's MCP server over ACP; Claude calls mcp__likha__list_agents
+//   bun scripts/probe-claude.ts --wait     SPEC-v2 step 7: delegate_task with wait: true blocks 47 s; Claude's MCP tool timeout must outlast it
 //   bun scripts/probe-claude.ts --codex    SPEC-v2 step 2: the same runs on codex-acp (combine with --resume, --steer, --reject, …)
 //   bun scripts/probe-claude.ts --adapter "bun src/agents/fixtures/fake-acp-agent.ts"   a fake agent, no claude
 import { client, McpOverAcpProvider, ndJsonStream, PROTOCOL_VERSION, type AnyMessage, type McpServer, type Stream } from "@agentclientprotocol/sdk/unstable";
@@ -19,15 +20,16 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { Readable, Writable } from "node:stream";
 import { modelOption } from "../src/agents/acp";
-import { likhaServer } from "../src/agents/likha-mcp";
+import { likhaServer, startingHost, type TaskHost } from "../src/agents/likha-mcp";
 import { createMockAgent } from "../src/agents/mock";
 
 const args = process.argv.slice(2);
 const codex = args.includes("--codex");
 const resume = args.includes("--resume");
 const steer = args.includes("--steer");
-const tools = args.includes("--tools");
-const answer = resume ? "resume" : steer ? "steer" : tools ? "tools" : args.includes("--reject") ? "reject" : args.includes("--cancel") ? "cancel" : "allow";
+const wait = args.includes("--wait");
+const tools = args.includes("--tools") || wait;
+const answer = resume ? "resume" : steer ? "steer" : wait ? "wait" : tools ? "tools" : args.includes("--reject") ? "reject" : args.includes("--cancel") ? "cancel" : "allow";
 // File paths in --adapter are made absolute: the adapter runs in a new empty folder.
 const fakeAdapter = args.includes("--adapter")
   ? args[args.indexOf("--adapter") + 1]!.split(" ").map((part) => (existsSync(part) ? resolve(part) : part))
@@ -38,6 +40,17 @@ mkdirSync(join(root, ".probe"), { recursive: true });
 const logPath = join(root, ".probe", `${codex ? "codex" : "claude"}-${answer}-${new Date().toISOString().replaceAll(":", "-")}.jsonl`);
 const log = (entry: object) => appendFileSync(logPath, JSON.stringify({ at: Date.now(), ...entry }) + "\n");
 const summary: Record<string, unknown> = { agent: codex ? "codex" : "claude", answer, runtime: args.includes("--node") ? "node" : "bun" };
+// --wait: a pretend child that ends 2 s after likha's 45 s wait limit, so the call blocks longer than likha ever does.
+const probeHost: TaskHost = {
+  ...startingHost(() => [createMockAgent()], "The probe starts no child."),
+  delegate: () => ({ taskId: "probe-task", status: "running" }),
+  wait: async (taskId, ms) => {
+    const started = Date.now();
+    await Bun.sleep(ms + 2000);
+    summary.waitedMs = Date.now() - started;
+    return { taskId, status: "done", result: "kiwi" };
+  },
+};
 
 // The command likha will use: the pinned adapter, under bun (or node with --node).
 const adapterPackage = codex ? "@agentclientprotocol/codex-acp" : "@agentclientprotocol/claude-agent-acp";
@@ -109,7 +122,7 @@ function startAdapter() {
     })
     .connect(logged(ndJsonStream(Writable.toWeb(child.stdin) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout) as unknown as ReadableStream<Uint8Array>)));
   // The server likha declares (src/agents/likha-mcp.ts), listing only the mock agent.
-  const servers: McpServer[] = tools ? [mcp.registerServer(connection.agent, likhaServer({ agents: () => [createMockAgent()], delegate: () => ({ error: "The probe starts no child." }) })).declaration] : [];
+  const servers: McpServer[] = tools ? [mcp.registerServer(connection.agent, likhaServer(probeHost)).declaration] : [];
   return { child, exited, connection, agent: connection.agent, servers };
 }
 type Adapter = ReturnType<typeof startAdapter>;
@@ -196,7 +209,14 @@ try {
     const call = await within(
       adapter.agent.request("session/prompt", {
         sessionId,
-        prompt: [{ type: "text", text: "Call the mcp__likha__list_agents tool once, then reply with the agent ids it lists, comma-separated." }],
+        prompt: [
+          {
+            type: "text",
+            text: wait
+              ? 'Call the mcp__likha__delegate_task tool once with agent "mock", title "Probe", prompt "hi", mode "review" and wait true. Then reply with the exact result field it returns, or with the error.'
+              : "Call the mcp__likha__list_agents tool once, then reply with the agent ids it lists, comma-separated.",
+          },
+        ],
       }),
       180,
       "prompt 1",
@@ -204,7 +224,8 @@ try {
     const said = text.splice(0).join("");
     summary.prompt1 = { stopReason: call.stopReason, text: said };
     summary.toolCalled = ((summary.mcpRequests ?? []) as { method: string; ownSession: boolean }[]).some((r) => r.method === "tools/call" && r.ownSession);
-    summary.listedMock = /mock/i.test(said);
+    if (wait) summary.waitResultSeen = /kiwi/i.test(said); // false with a waitedMs: Claude gave up on the tool call first
+    else summary.listedMock = /mock/i.test(said);
   } else {
     const pong = await within(adapter.agent.request("session/prompt", { sessionId, prompt: [{ type: "text", text: "Reply with one word: pong" }] }), 180, "prompt 1");
     summary.prompt1 = { stopReason: pong.stopReason, text: text.splice(0).join("") };

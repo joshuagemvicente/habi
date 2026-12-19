@@ -27,7 +27,7 @@ except the probes and the live check.
 | 4 | Child threads in the state: `Thread.parentId`, `Thread.task`; saved in schema 4. At load, a child whose turn ran at quit is `failed` ("stopped by quit"), and that result is queued to its parent (section 6) | reducer and `db.test.ts` tests; a restart keeps the tree | ✓ (`Thread.parentId`, `Thread.task` = title, mode, status, result; `taskReport` in `src/state/tasks.ts`; no foreign key on `parent_id`, so a child can be written before its running parent; deleting a parent deletes its children and stops their turns) |
 | 5 | The likha MCP server (section 4), served over the ACP connection (section 5) | in-memory SDK test: the agent lists the tools and calls `list_agents`; both `session/new` and `session/resume` declare the `likha` server (today both pass `mcpServers: []`, `acp-agent.ts`), so a resumed parent keeps its tools | code ✓ (`list_agents`); probe `--tools` waits |
 | 6 | `delegate_task` (async, the default): start a child, stream it; a finished child wakes the parent (section 6) | fake-agent test: parent on fake A, child on fake B, the wake-up prompt reaches A | ✓ (app test: parent on the fake ACP agent, child on the mock) |
-| 7 | `wait: true` (at most 45 s, `review` only), `task_status`, `cancel_task` | reducer and fake-agent tests; probe by the user: Claude Code's MCP tool timeout is above 45 s | |
+| 7 | `wait: true` (at most 45 s, `review` only), `task_status`, `cancel_task` | reducer and fake-agent tests; probe by the user: Claude Code's MCP tool timeout is above 45 s | code ✓ (app tests); probe `--wait` waits |
 | 8 | Approvals of a child in the parent thread, in a list (section 7); Esc in the parent cancels its children | app tests with the mock: two approvals at once both reach the user | |
 | 9 | UI: a child card in the parent's transcript; the child under its parent in the thread list | app tests | |
 | 10 | One editing agent per folder until worktrees exist (section 7) | reducer test: a second `edit` child waits | |
@@ -189,6 +189,20 @@ Step 6 as built (`src/state/store.tsx`, `src/agents/likha-mcp.ts`):
   result is the error message.
 - Every end wakes the parent, also `cancelled`. NOTE: step 8 decides what Esc in the parent sends.
 - A child that ends while it is not the open thread gives a desktop notification, like any thread.
+
+Step 7 as built:
+- `TaskHost` has `wait`, `status` and `cancel`; `startingHost` answers them with an error until the
+  store fills them (and in the probe and tests).
+- A waiting call (`wait`, `cancel_task`) "claims" the child's end: it gets the result, and the parent
+  gets no wake-up. When the wait ends at the limit, the claim goes, so a later end wakes the parent (also
+  into a turn that still runs). When the parent's turn has ended before the child (Esc), the parent is
+  woken anyway, because no tool call is left to read the result.
+- `cancel_task` cancels the child's turn and waits for its end (at most 10 s) before it answers.
+- `task_status` reads the state as rendered, so a status asked in the same moment as the end can still
+  say `running`.
+- The probe `bun scripts/probe-claude.ts --wait` makes Claude call `delegate_task` with `wait: true`,
+  and its pretend child ends after 47 s. `waitResultSeen: true` means Claude's MCP tool timeout is above
+  45 s; `false` with a `waitedMs` means Claude gave up first, and likha's limit must go down.
 
 ## 7. Approvals, cancel and the folder
 

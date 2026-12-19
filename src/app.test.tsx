@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { createAcpAgent } from "./agents/acp-agent";
-import { likhaServer, type TaskHost } from "./agents/likha-mcp";
+import { likhaServer, startingHost } from "./agents/likha-mcp";
 import { createMockAgent } from "./agents/mock";
 import type { Agent } from "./agents/types";
 import { App as RealApp } from "./app";
@@ -1489,18 +1489,18 @@ test("E2: after a restart the queue shows and sends nothing by itself; ↑ Enter
   renderer.destroy();
 });
 
-describe("SPEC-v2 step 6: delegate_task", () => {
+describe("SPEC-v2 steps 6 and 7: delegate_task and the task tools", () => {
   /** A parent thread (t1) on the fake ACP agent with likha's server, and the mock agent for children. */
-  async function delegating() {
+  async function delegating({ waitMs = 45_000, permission = "auto" as const as "auto" | "supervised" } = {}) {
     const agents: Agent[] = [];
-    const tasks: TaskHost = { agents: () => agents, delegate: () => ({ error: "not ready" }) };
+    const tasks = startingHost(() => agents, "not ready");
     const fake = `${import.meta.dir}/agents/fixtures/fake-acp-agent.ts`;
     agents.push(
-      createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised", "auto"], planMode: true, servers: [likhaServer(tasks)] }),
+      createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised", "auto"], planMode: true, servers: [likhaServer(tasks, { waitMs })] }),
       createMockAgent({ tickMs: 1 }),
     );
     const s = sampleState();
-    const initial = { ...s, threads: s.threads.map((t) => (t.id === "t1" ? { ...t, agentId: "claude" as const, permission: "auto" as const } : t)) };
+    const initial = { ...s, threads: s.threads.map((t) => (t.id === "t1" ? { ...t, agentId: "claude" as const, permission } : t)) };
     const ui = await testRender(<RealApp agents={agents} tasks={tasks} initialState={initial} />, { width: 180, height: 50 });
     await ui.renderOnce();
     ui.renderer.triggerNotification = () => true; // a child ends in a thread that is not open: likha notifies
@@ -1537,6 +1537,73 @@ describe("SPEC-v2 step 6: delegate_task", () => {
     await ui.mockInput.typeText('delegate:{"agent":"mock","model":"gpt-x","title":"x","prompt":"y","mode":"review"}');
     ui.mockInput.pressEnter();
     expect(await ui.until("error: Unknown model")).toContain('error: Unknown model "gpt-x" for mock. Valid ids: mock-fast, mock-deep.');
+    await ui.done();
+  });
+
+  // SPEC-v2 step 7. The fake agent's "wait" prompt runs until it is cancelled or steered: a child that does not end.
+  test("wait: a review child that ends in time gives its result in the call, and wakes no thread", async () => {
+    const ui = await delegating();
+    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Look","prompt":"look at the code","mode":"review","wait":true}');
+    ui.mockInput.pressEnter();
+    const frame = await ui.until('"status":"done","result":');
+    expect(frame).toMatch(/\{"taskId":"[0-9a-f-]+","status":"done","result":"## Dark mode/); // the mock's review reply
+    await Bun.sleep(200), await ui.renderOnce();
+    expect(ui.captureCharFrame()).not.toContain('read: Task "Look"');
+    await ui.done();
+  });
+
+  test("wait: a child still running at the limit returns running, and its end wakes the parent later", async () => {
+    const ui = await delegating({ waitMs: 5 }); // the mock's "demo" script takes many ticks
+    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Slow","prompt":"demo","mode":"review","wait":true}');
+    ui.mockInput.pressEnter();
+    expect(await ui.until('"status":"running"')).toMatch(/\{"taskId":"[0-9a-f-]+","status":"running"\}/);
+    expect(await ui.until('read: Task "Slow" on Mock/default model finished')).toContain('read: Task "Slow" on Mock/default model finished');
+    await ui.done();
+  });
+
+  test("wait: a child that ends after the limit, while the parent's turn still runs, is steered into that turn", async () => {
+    const ui = await delegating({ waitMs: 5 });
+    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Slow","prompt":"demo","mode":"review","wait":true};hold');
+    ui.mockInput.pressEnter();
+    expect(await ui.until('steered: Task "Slow"')).toContain('steered: Task "Slow" on Mock/default model finished');
+    await ui.done();
+  });
+
+  test("wait with mode edit is a tool error", async () => {
+    const ui = await delegating();
+    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"x","prompt":"y","mode":"edit","wait":true}');
+    ui.mockInput.pressEnter();
+    expect(await ui.until("error: wait is only")).toContain('error: wait is only for mode "review"');
+    await ui.done();
+  });
+
+  test("task_status says running; cancel_task stops the child, returns cancelled, and wakes no thread", async () => {
+    const ui = await delegating();
+    await ui.mockInput.typeText('delegate:{"agent":"claude","title":"Hold","prompt":"wait","mode":"review"};status');
+    ui.mockInput.pressEnter();
+    expect(await ui.until(" / {")).toMatch(/"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"running"\}/);
+    const taskId = /"taskId":"([0-9a-f-]+)"/.exec(ui.captureCharFrame())![1]!;
+    await ui.mockInput.typeText(`tool:cancel_task:{"taskId":"${taskId}"}`);
+    ui.mockInput.pressEnter();
+    expect(await ui.until('"status":"cancelled"')).toContain(`{"taskId":"${taskId}","status":"cancelled","result":""}`);
+    await Bun.sleep(200), await ui.renderOnce();
+    expect(ui.captureCharFrame()).not.toContain('read: Task "Hold"');
+    await ui.done();
+  });
+
+  test("task_status says waiting-approval while the child waits for the user; an unknown id is a tool error", async () => {
+    const ui = await delegating({ permission: "supervised" });
+    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Edit","prompt":"edit the settings page","mode":"edit"}');
+    ui.mockInput.pressEnter();
+    await ui.until('"status":"running"');
+    const taskId = /"taskId":"([0-9a-f-]+)"/.exec(ui.captureCharFrame())![1]!;
+    await Bun.sleep(300); // the mock child reaches its first approval
+    await ui.mockInput.typeText(`tool:task_status:{"taskId":"${taskId}"}`);
+    ui.mockInput.pressEnter();
+    expect(await ui.until('"waiting-approval"')).toContain(`{"taskId":"${taskId}","status":"waiting-approval"}`);
+    await ui.mockInput.typeText('tool:task_status:{"taskId":"nope"}');
+    ui.mockInput.pressEnter();
+    expect(await ui.until("error: Unknown task")).toContain('error: Unknown task "nope": not a task of this thread.');
     await ui.done();
   });
 });

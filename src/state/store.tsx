@@ -3,7 +3,7 @@ import { useRenderer } from "@opentui/react";
 import type { Database } from "bun:sqlite";
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import { bufferEvents } from "../agents/buffer";
-import type { TaskHost } from "../agents/likha-mcp";
+import type { TaskHost, TaskState } from "../agents/likha-mcp";
 import type { Agent, AgentEvent } from "../agents/types";
 import { saveState } from "./db";
 import { reducer } from "./reducer";
@@ -67,6 +67,8 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
   const afterCancel = useRef(new Map<string, string>());
   // Session id → thread, set as the event comes: a tool call can come before the state with the new id has rendered.
   const sessionThreads = useRef(new Map<string, string>());
+  // Task id → a tool call (wait, cancel_task) that takes the child's result instead of a wake-up (SPEC-v2 step 7).
+  const claims = useRef(new Map<string, (state: TaskState) => void>());
 
   const actions = useMemo<Actions>(() => {
     const find = (threadId: string) => {
@@ -120,8 +122,12 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
           const status: TaskStatus = ended === "end" ? "done" : ended === "cancelled" ? "cancelled" : "failed";
           const result = ended === "error" ? failure || "The turn failed." : reply.trim();
           dispatch({ type: "task-end", threadId, status, result });
+          const claim = claims.current.get(threadId);
+          claims.current.delete(threadId);
+          claim?.({ taskId: threadId, status, result });
           const child = find(threadId).thread ?? thread; // the model event may have named the model by now
-          wake(thread.parentId, taskReport({ ...child, task: { ...thread.task, status, result } }));
+          // A tool call that waited has the result, unless the parent's turn ended meanwhile (Esc): then nobody read it.
+          if (!claim || !turns.current.has(thread.parentId)) wake(thread.parentId, taskReport({ ...child, task: { ...thread.task, status, result } }));
         }
         // Send now's prompt goes first; else a turn that ended well sends the queue's first. Esc or an error keeps the queue.
         const next = afterCancel.current.get(threadId);
@@ -150,12 +156,44 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
     };
     // A child's report wakes its parent (SPEC-v2 section 6): at once when idle, into the turn while it runs.
     const wake = (parentId: string, text: string) => (turns.current.has(parentId) ? steer(parentId, text) : start(parentId, text));
-    if (props.tasks)
+    const parentOf = (sessionId: string) => {
+      const known = sessionThreads.current.get(sessionId);
+      return latest.current.threads.find((t) => (known ? t.id === known : t.sessionId === sessionId));
+    };
+    const taskOf = (sessionId: string, taskId: string): Thread | { error: string } => {
+      const parent = parentOf(sessionId);
+      const child = parent && latest.current.threads.find((t) => t.id === taskId && t.parentId === parent.id);
+      return child ?? { error: `Unknown task "${taskId}": not a task of this thread.` };
+    };
+    const stateOf = (child: Thread): TaskState => {
+      const status = child.task!.status === "running" && child.status === "waiting" ? "waiting-approval" : child.task!.status;
+      return { taskId: child.id, status, ...(child.task!.result !== undefined ? { result: child.task!.result } : {}) };
+    };
+    // Resolves with the task's state when it ends within ms, else null; a later end then wakes the parent as usual.
+    const claim = (taskId: string, ms: number) =>
+      new Promise<TaskState | null>((resolve) => {
+        const timer = setTimeout(() => (claims.current.delete(taskId), resolve(null)), ms);
+        claims.current.set(taskId, (state) => (clearTimeout(timer), resolve(state)));
+      });
+    if (props.tasks) {
+      props.tasks.wait = (taskId, ms) => (turns.current.has(taskId) ? claim(taskId, ms) : Promise.resolve(null));
+      props.tasks.status = (sessionId, taskId) => {
+        const child = taskOf(sessionId, taskId);
+        return "error" in child ? child : stateOf(child);
+      };
+      props.tasks.cancel = async (sessionId, taskId) => {
+        const child = taskOf(sessionId, taskId);
+        if ("error" in child) return child;
+        if (!turns.current.has(taskId)) return stateOf(child);
+        const ended = claim(taskId, 10_000);
+        find(taskId).agent?.cancel(taskId);
+        return (await ended) ?? { taskId, status: "running" };
+      };
       props.tasks.delegate = (sessionId, input) => {
-        const known = sessionThreads.current.get(sessionId);
-        const parent = latest.current.threads.find((t) => (known ? t.id === known : t.sessionId === sessionId));
+        const parent = parentOf(sessionId);
         if (!parent) return { error: "This session is not a likha thread." };
         if (parent.parentId) return { error: "A child thread cannot delegate (depth 1)." };
+        if (input.wait && input.mode === "edit") return { error: 'wait is only for mode "review": an edit task waits for the folder while this turn runs.' };
         const agentId = input.agent ?? parent.agentId;
         const agent = props.agents.find((a) => a.id === agentId);
         if (!agent) return { error: `Unknown agent "${agentId}". Valid ids: ${props.agents.map((a) => a.id).join(", ")}.` };
@@ -187,6 +225,7 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
         start(child.id, input.prompt, child);
         return { taskId: child.id, status: "running" };
       };
+    }
     return {
       dispatch,
       send(threadId, text) {
