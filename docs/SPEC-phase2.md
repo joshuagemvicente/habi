@@ -250,7 +250,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 20 | Quit guard: while a turn runs, quit needs a second press | app test | ✓ built 2026-12-19 |
 | 21 | Undo a sidebar action (delete, move) for 5 seconds | reducer and app tests | |
 | 22 | Pin threads to the top of the sidebar; saved | reducer, `db.test.ts` and app tests | |
-| 23 | Command palette: one key opens a filtered list of every action in `keyHelp` | app test | |
+| 23 | Command palette: one key opens a filtered list of every action in `keyHelp` | app test | ✓ built 2026-12-20 |
 | 24 | Links in agent replies open on Cmd+click (macOS) or Ctrl+click | app test with `mockMouse`; live check by the user in Ghostty | ✓ built 2026-12-19 (Ctrl+click; Cmd is not reported); live check pending |
 | 25 | Context handoff: switch a thread to another agent in place; the new agent gets the earlier conversation | fake-agent test: the handoff block reaches the new agent; reducer, `db.test.ts` and app tests; probe: Codex answers about what Claude did | ✓ built 2026-12-20, probe pending |
 | 26 | Collapse the sidebar: Ctrl+B hides it, and the main pane takes its width; Ctrl+B shows it again. Ctrl+B no longer moves the focus (Tab does) | reducer and app tests; saved in settings | |
@@ -399,7 +399,10 @@ Steps 15 to 23 (the source of each idea, then what likha must find out):
   database row goes.
 - 22, pin (T3 Code): `Thread.pinned`, a new column in the threads table.
 - 23, command palette (T3 Code `mod+K`): built from `keyHelp` in `src/keys.ts`, so a new key shows in F1
-  and in the palette. WARN: Ctrl+K may be taken by the composer (kill line); pick the key after a check.
+  and in the palette. NOTE: checked 2026-12-20: Ctrl+K is the textarea's "delete to line end" (OpenTUI's default
+  bindings), so the palette is F5, the next free function key (F1–F4 and F12 are taken). As built: the rows of
+  `keyHelp` with an `action` (`PaletteScreen`); typing filters by label or key; Enter runs the key's own handler
+  (`runAction` in `app.tsx`). NOTE: the palette's quit does not ask twice (picking it is on purpose).
 - 24, links (found by the user on 2026-12-18: a link in a Claude reply does not open on Cmd+click or
   Ctrl+click). likha turns on mouse reporting, so the terminal sends the click to likha and does not open
   the link itself. OpenTUI 0.9.17 already finds links in Markdown (Markdown links, autolinks, bare URLs:

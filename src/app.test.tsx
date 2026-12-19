@@ -2624,3 +2624,20 @@ test("a paste of 32 KiB or more becomes an attachment, not prompt text; it goes 
   expect(captureCharFrame()).toContain("▤ pasted text 1 · 38 KB"); // in the transcript too
   renderer.destroy();
 });
+
+test("F5 opens the command palette: every action with its key; typing filters; Enter runs it (SPEC-phase2 step 23)", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  const show = async () => (await Bun.sleep(20), await renderOnce(), captureCharFrame());
+  await renderOnce();
+  mockInput.pressKey("F5");
+  let frame = await show();
+  for (const text of ["Command palette", "new thread", "Ctrl+N", "settings", "F2", "plan mode"]) expect(frame).toContain(text);
+  await mockInput.typeText("sett");
+  frame = await show();
+  expect(frame).not.toContain("new thread");
+  mockInput.pressEnter();
+  frame = await show();
+  expect(frame).toContain("Settings");
+  expect(frame).not.toContain("Command palette");
+  renderer.destroy();
+});

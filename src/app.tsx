@@ -1,3 +1,5 @@
+import { PaletteScreen } from "./screens/PaletteScreen";
+import type { PaletteAction } from "./keys";
 import { OpenUrlContext, openInBrowser } from "./hooks/useOpenUrl";
 import {
   useKeyboard,
@@ -197,6 +199,30 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   };
   const cyclePermission = () => thread && dispatch({ type: "permission-cycle", threadId: thread.id });
   const pickModel = () => thread && dispatch({ type: "route", route: { name: "model-pick", threadId: thread.id } });
+  const openDiff = () => {
+    if (!thread) return;
+    const target = diffTarget(thread, threads.filter((t) => t.parentId === thread.id), cursorDiff.current);
+    if (target) dispatch({ type: "route", route: { name: "diff", ...target } });
+  };
+  const toRoute = (name: "main" | "help" | "settings") => dispatch({ type: "route", route: { name } });
+  // The command palette's actions (SPEC-phase2 step 23): the same handlers as their keys.
+  const runAction = (action: PaletteAction) => {
+    toRoute("main");
+    const run: Record<PaletteAction, () => unknown> = {
+      "new-thread": newThread,
+      threads: () => dispatch({ type: "focus", pane: "sidebar" }),
+      help: () => toRoute("help"),
+      settings: () => toRoute("settings"),
+      "sign-in": () => thread && props.openProvider(thread.agentId),
+      diff: openDiff,
+      logs: () => renderer.console.toggle(),
+      quit,
+      permission: cyclePermission,
+      plan: () => thread && togglePlan(thread.id),
+      model: pickModel,
+    };
+    run[action]();
+  };
 
   // NOTE: OpenTUI has no automatic Tab order: the app decides what is focused.
   // HACK: keys inline until keys.ts (spec step 4) holds both keymaps.
@@ -216,12 +242,8 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     if (key.name === "f1") return (handled(), dispatch({ type: "route", route: { name: route.name === "help" ? "main" : "help" } }));
     if (key.name === "f2") return (handled(), dispatch({ type: "route", route: { name: route.name === "settings" ? "main" : "settings" } }));
     if (key.name === "f3" && route.name === "diff") return (handled(), dispatch({ type: "route", route: { name: "main" } }));
-    if (key.name === "f3" && route.name === "main" && thread) {
-      handled();
-      const target = diffTarget(thread, threads.filter((t) => t.parentId === thread.id), cursorDiff.current);
-      if (target) dispatch({ type: "route", route: { name: "diff", ...target } });
-      return;
-    }
+    if (key.name === "f3" && route.name === "main" && thread) return (handled(), openDiff());
+    if (key.name === "f5") return (handled(), dispatch({ type: "route", route: { name: route.name === "palette" ? "main" : "palette" } }));
     // Every route other than main goes back to main on Esc (spec section 5.4, rule 1).
     if (route.name !== "main")
       return key.name === "escape"
@@ -273,6 +295,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
 
   if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} onOpenProvider={(id: string) => props.openProvider(id as AgentId)} inactive={props.dialogOpen} providerValues={props.providerValues} onAddProvider={props.onAddProvider} onDeleteProvider={props.onDeleteProvider} />;
   if (route.name === "help") return <HelpScreen width={width} />;
+  if (route.name === "palette") return <PaletteScreen onRun={runAction} />;
   if (route.name === "image") return <ImageScreen image={route.image} width={width} height={height} />;
   if (route.name === "diff") {
     const { threadId, toolCallId } = route;
