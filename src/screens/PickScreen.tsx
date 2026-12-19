@@ -1,18 +1,21 @@
 import { TextAttributes } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useState } from "react";
+import { Backdrop } from "../components/Backdrop";
 import { Clickable } from "../components/Clickable";
 import { Pane } from "../components/Pane";
 import { useTheme } from "../hooks/useTheme";
 import { glyph } from "../theme";
 
-/** A list to pick one row from: the group of a thread (m), the model of a thread (Ctrl+L). */
+/** A list to pick one row from: the group of a thread (m), the model of a thread (Ctrl+L). With dialogWidth: over the current view, as ProviderDialog. */
 export function PickScreen(props: {
   title: string;
   verb: string; // the hint's "Enter <verb>"
   choices: { id: string | null; name: string }[];
   current: string | null;
   onPick: (id: string | null) => void;
+  dialogWidth?: number; // the terminal's width: show as a dialog
+  empty?: string; // shown when there is no choice
 }) {
   const theme = useTheme();
   // NOTE: own rows, not <select>: select ignores the mouse.
@@ -36,14 +39,15 @@ export function PickScreen(props: {
       return setCursor((c) =>
         Math.min(choices.length - 1, Math.max(0, c + step)),
       );
-    if (key.name === "return") props.onPick(choices[cursor]!.id);
+    if (key.name === "return" && choices[cursor]) props.onPick(choices[cursor].id);
   });
 
-  return (
-    <Pane title={props.title} flexGrow={1} focused>
-      <text attributes={TextAttributes.DIM}>
-        {`↑↓ choose · Enter ${props.verb} · Esc back`}
-      </text>
+  const hint = (
+    <text attributes={TextAttributes.DIM}>
+      {choices.length ? `↑↓ choose · Enter ${props.verb} · Esc back` : `${props.empty ?? "Nothing to pick."} Press Esc.`}
+    </text>
+  );
+  const list = (
       <box flexDirection="column" flexShrink={0} marginTop={1}>
         {choices.map((c, i) => {
           const on = i === cursor;
@@ -64,6 +68,20 @@ export function PickScreen(props: {
           );
         })}
       </box>
+  );
+  if (props.dialogWidth)
+    return (
+      <Backdrop zIndex={20}>
+        <box width={Math.min(64, props.dialogWidth - 4)} border borderStyle="rounded" borderColor={theme.border.focused} backgroundColor={theme.bg.overlay} flexDirection="column" paddingLeft={2} paddingRight={2} paddingTop={1} paddingBottom={1} title={` ${props.title} `}>
+          {hint}
+          {list}
+        </box>
+      </Backdrop>
+    );
+  return (
+    <Pane title={props.title} flexGrow={1} focused>
+      {hint}
+      {list}
     </Pane>
   );
 }

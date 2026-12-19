@@ -588,7 +588,7 @@ test("SPEC-v2 step 3: Ctrl+L before the agent lists models says so; Esc goes bac
   await renderOnce();
   mockInput.pressKey("l", { ctrl: true });
   await renderOnce();
-  expect(captureCharFrame()).toContain("The agent has not listed its models yet. Press Esc.");
+  expect(captureCharFrame()).toContain("has not listed its models yet");
   mockInput.pressEscape();
   await Bun.sleep(50);
   await renderOnce();
@@ -2764,5 +2764,23 @@ test("/resume lists the agent's earlier sessions of the folder; a pick opens one
   expect(frame).toContain("why does the build fail?");
   expect(frame).toContain("A missing import.");
   expect(frame).toContain("fix the build"); // the new thread's title
+  renderer.destroy();
+});
+
+test("Ctrl+L opens the model picker as a dialog over the thread, as the provider dialog; typing does not reach the prompt", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createMockAgent({ tickMs: 1 })]} />, { width: 120, height: 32 });
+  await renderOnce();
+  mockInput.pressKey("l", { ctrl: true });
+  await renderOnce();
+  const frame = captureCharFrame();
+  expect(frame).toContain("Mock Deep");
+  expect(frame).toContain("Prompt"); // the main screen stays behind the dialog
+  expect(frame).toContain("╭"); // the dialog's rounded border
+  await mockInput.typeText("zz");
+  mockInput.pressEscape();
+  await Bun.sleep(30);
+  await renderOnce();
+  expect(captureCharFrame()).not.toContain("Mock Deep");
+  expect(captureCharFrame()).not.toContain("zz");
   renderer.destroy();
 });

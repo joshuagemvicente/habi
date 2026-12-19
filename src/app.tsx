@@ -9,7 +9,7 @@ import {
   useTerminalDimensions,
 } from "@opentui/react";
 import type { Database } from "bun:sqlite";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { TaskHost } from "./agents/likha-mcp";
@@ -364,7 +364,42 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       />
     );
   }
-  if (route.name === "move-thread" || route.name === "thread-name" || route.name === "thread-delete" || route.name === "model-pick" || route.name === "effort-pick" || route.name === "session-pick") {
+  // Ctrl+L: a dialog over the thread, as the provider dialog (the main screen stays under it, without the keys).
+  let modelDialog: ReactNode = null;
+  const pickTarget = route.name === "model-pick" ? threads.find((t) => t.id === route.threadId) : undefined;
+  if (route.name === "model-pick" && pickTarget) {
+    const target = pickTarget;
+    const threadId = target.id;
+    // SPEC-phase2 step 25: as T3 Code's picker, every enabled agent's models; another agent's switches the thread (only while idle).
+    const own = props.agents.find((a) => a.id === target.agentId);
+    const idle = target.status !== "running" && target.status !== "waiting";
+    const others = idle ? props.agents.filter((a) => a.id !== target.agentId && isEnabled(state.settings, a.id)) : [];
+    const choices = [
+      ...(own?.models ?? []).map((m) => ({ id: `${target.agentId}\n${m.id}`, name: m.name })),
+      ...others.flatMap((a) =>
+        a.models.length ? a.models.map((m) => ({ id: `${a.id}\n${m.id}`, name: `${a.label} · ${m.name}` })) : [{ id: `${a.id}\n`, name: `${a.label} · default model` }],
+      ),
+    ];
+    const pick = (id: string | null) => {
+      const [agentId, model] = (id ?? "").split("\n") as [string, string];
+      const to = props.agents.find((a) => a.id === agentId);
+      if (agentId === target.agentId) model && dispatch({ type: "thread-model", threadId, model });
+      else if (to) dispatch({ type: "thread-agent", threadId, agentId, model: model || undefined, from: own?.label ?? target.agentId, to: to.label });
+      toMain();
+    };
+    modelDialog = (
+      <PickScreen
+        dialogWidth={width}
+        empty="The agent has not listed its models yet (they come with the first turn)."
+        title={`Model for "${target.title}"${idle ? "" : " (switch agents once the turn ends)"}`}
+        verb="pick"
+        choices={choices}
+        current={`${target.agentId}\n${target.model ?? ""}`}
+        onPick={pick}
+      />
+    );
+  }
+  if (route.name === "move-thread" || route.name === "thread-name" || route.name === "thread-delete" || route.name === "effort-pick" || route.name === "session-pick") {
     const { threadId } = route;
     const target = threads.find((t) => t.id === threadId);
     if (!target) return <text>The thread no longer exists. Press Esc.</text>;
@@ -405,35 +440,6 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
         />
       );
     }
-    if (route.name === "model-pick") {
-      // SPEC-phase2 step 25: as T3 Code's picker, every enabled agent's models; another agent's switches the thread (only while idle).
-      const own = props.agents.find((a) => a.id === target.agentId);
-      const idle = target.status !== "running" && target.status !== "waiting";
-      const others = idle ? props.agents.filter((a) => a.id !== target.agentId && isEnabled(state.settings, a.id)) : [];
-      const choices = [
-        ...(own?.models ?? []).map((m) => ({ id: `${target.agentId}\n${m.id}`, name: m.name })),
-        ...others.flatMap((a) =>
-          a.models.length ? a.models.map((m) => ({ id: `${a.id}\n${m.id}`, name: `${a.label} · ${m.name}` })) : [{ id: `${a.id}\n`, name: `${a.label} · default model` }],
-        ),
-      ];
-      if (!choices.length) return <text>The agent has not listed its models yet. Press Esc.</text>;
-      const pick = (id: string | null) => {
-        const [agentId, model] = (id ?? "").split("\n") as [string, string];
-        const to = props.agents.find((a) => a.id === agentId);
-        if (agentId === target.agentId) model && dispatch({ type: "thread-model", threadId, model });
-        else if (to) dispatch({ type: "thread-agent", threadId, agentId, model: model || undefined, from: own?.label ?? target.agentId, to: to.label });
-        toMain();
-      };
-      return (
-        <PickScreen
-          title={`Model for "${target.title}"${idle ? "" : " (switch agents once the turn ends)"}`}
-          verb="pick"
-          choices={choices}
-          current={`${target.agentId}\n${target.model ?? ""}`}
-          onPick={pick}
-        />
-      );
-    }
     return (
       <PickScreen
         title={`Move "${target.title}" to`}
@@ -462,12 +468,13 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   }
 
   return (
+    <>
     <MainScreen
       width={width}
       projects={projects}
       threads={threads}
       activeIndex={active}
-      focus={props.dialogOpen ? null : state.focus} // a provider dialog over it has the keys
+      focus={props.dialogOpen || modelDialog ? null : state.focus} // a dialog over it has the keys
       agentOff={!isEnabled(state.settings, thread.agentId)}
       alert={quitWarning || (undo ? `${undo.label} · u undo` : "")}
       drafts={drafts.current}
@@ -515,5 +522,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       usage={usageText(thread.usage, props.agents.find((a) => a.id === thread.agentId)?.limits)}
       onClear={() => createThread(thread.projectId, thread.agentId)}
     />
+    {modelDialog}
+    </>
   );
 }
