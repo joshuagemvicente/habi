@@ -3,6 +3,7 @@ import { useKeyboard } from "@opentui/react";
 import { useState } from "react";
 import type { AgentInstance } from "../agents/instance";
 import { useTheme } from "../hooks/useTheme";
+import { Backdrop } from "./Backdrop";
 import { instanceIdOk } from "../state/settings";
 
 // "Add provider" (docs/SPEC-providers.md, section 4): page 1 picks the agent, page 2 names the instance and
@@ -97,23 +98,25 @@ export function AddProviderDialog(props: AddProviderDialogProps) {
   );
 
   return (
-    <box position="absolute" zIndex={30} left={2} top={1} width={Math.min(72, props.width - 4)} border borderStyle="rounded" borderColor={theme.border.focused} backgroundColor={theme.bg.overlay} flexDirection="column" paddingLeft={1} paddingRight={1} title=" Add provider ">
-      <text>
-        <span fg={page === 1 ? theme.text.accent : undefined}>{"1 Agent    "}</span>
-        {AGENTS.map((a, i) => (i === agent ? `▸ ${a.label}   ` : `  ${a.label}   `)).join("")}
-      </text>
-      {page === 2 && (
-        <box flexDirection="column">
-          {row("name", "2 Name", `${pick.label} Personal`, id ? `id ${id}` : "")}
-          {row("configDir", "  Config", id ? `~/.${id}  (empty: the default folder)` : "empty: the default folder", `(${pick.dirVar})`)}
-          {row("binary", "  Binary", pick.id)}
-          {row("env", "  Env", "KEY=value KEY2=value")}
-          {tried && error && <text fg={theme.status.error}>{error}</text>}
-        </box>
-      )}
-      <text marginTop={1} attributes={TextAttributes.DIM}>
-        {page === 1 ? "←→ choose · Enter next · Esc close" : "Tab next field · Enter add · Ctrl+Enter add and sign in · Esc back"}
-      </text>
-    </box>
+    <Backdrop zIndex={30}>
+      <box width={Math.min(72, props.width - 4)} border borderStyle="rounded" borderColor={theme.border.focused} backgroundColor={theme.bg.overlay} flexDirection="column" paddingLeft={1} paddingRight={1} title=" Add provider ">
+        <text>
+          <span fg={page === 1 ? theme.text.accent : undefined}>{"1 Agent    "}</span>
+          {AGENTS.map((a, i) => (i === agent ? `▸ ${a.label}   ` : `  ${a.label}   `)).join("")}
+        </text>
+        {page === 2 && (
+          <box flexDirection="column">
+            {row("name", "2 Name", `${pick.label} Personal`, id ? `id ${id}` : "")}
+            {row("configDir", "  Config", id ? `~/.${id}  (empty: the default folder)` : "empty: the default folder", `(${pick.dirVar})`)}
+            {row("binary", "  Binary", pick.id)}
+            {row("env", "  Env", "KEY=value KEY2=value")}
+            {tried && error && <text fg={theme.status.error}>{error}</text>}
+          </box>
+        )}
+        <text marginTop={1} attributes={TextAttributes.DIM}>
+          {page === 1 ? "←→ choose · Enter next · Esc close" : "Tab next field · Enter add · Ctrl+Enter add and sign in · Esc back"}
+        </text>
+      </box>
+    </Backdrop>
   );
 }

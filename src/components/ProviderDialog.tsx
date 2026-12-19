@@ -3,6 +3,7 @@ import { useKeyboard, usePaste } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
 import type { AuthMethod, AuthStatus, ProviderAuth } from "../agents/auth";
 import { useTheme } from "../hooks/useTheme";
+import { Backdrop } from "./Backdrop";
 import { Clickable } from "./Clickable";
 
 // One agent's sign-in, over the current view (docs/SPEC-providers.md, section 3): status, the sign-in methods,
@@ -123,50 +124,52 @@ export function ProviderDialog(props: ProviderDialogProps) {
           ? "Uses the API key in the keychain"
           : `Not signed in${status.error ? ` · ${status.error}` : ""}`;
   return (
-    <box position="absolute" zIndex={20} left={2} top={1} width={width} border borderStyle="rounded" borderColor={theme.border.focused} backgroundColor={theme.bg.overlay} flexDirection="column" paddingLeft={1} paddingRight={1}
-      title={` ${props.label}${status?.version ? `  ${status.version}` : ""} `}>
-      <text>
-        <span attributes={TextAttributes.DIM}>{"Status   "}</span>
-        {statusText}
-        <span fg={props.enabled ? theme.status.success : theme.text.muted}>{props.enabled ? "   on ●" : "   off ○"}</span>
-      </text>
-      <text> </text>
-      {methods.map((m, i) => (
-        <Clickable key={m.id} onClick={() => phase.name === "idle" && (setSel(i), m.kind === "key" ? setPhase({ name: "key", value: "", method: m }) : signIn(m))}>
-          <text>
-            <span attributes={TextAttributes.DIM}>{i === 0 ? "Sign in  " : "         "}</span>
-            <span fg={i === sel ? theme.text.accent : undefined}>{`${i === sel ? "▸" : " "} ${m.label}`}</span>
-          </text>
-        </Clickable>
-      ))}
-      {phase.name === "signing" && (
-        <box flexDirection="column" marginTop={1}>
-          <text>{phase.link ? `Open: ${phase.link}` : `Starting ${phase.label}…`}</text>
-          {phase.userCode && <text>{`Code:  ${phase.userCode}`}</text>}
-          {phase.link && <text attributes={TextAttributes.DIM}>Waiting for the browser… Esc stops.</text>}
-        </box>
-      )}
-      {phase.name === "code" && (
-        <box flexDirection="column" marginTop={1}>
-          <text>{`Open: ${phase.link}`}</text>
-          <box flexDirection="row">
-            <text>{"Code from the page: "}</text>
-            <input flexGrow={1} focused placeholder="paste the code" onSubmit={(code) => code.trim() && (answer.current?.(code), setPhase({ name: "signing", label: "the code", link: phase.link }))} />
-          </box>
-        </box>
-      )}
-      {phase.name === "key" && (
-        <text marginTop={1}>
-          {"API key: "}
-          {"•".repeat(phase.value.length)}
-          <span attributes={TextAttributes.DIM}>{phase.value ? "" : "type or paste · Enter save · Esc back"}</span>
+    <Backdrop zIndex={20}>
+      <box width={width} border borderStyle="rounded" borderColor={theme.border.focused} backgroundColor={theme.bg.overlay} flexDirection="column" paddingLeft={1} paddingRight={1}
+        title={` ${props.label}${status?.version ? `  ${status.version}` : ""} `}>
+        <text>
+          <span attributes={TextAttributes.DIM}>{"Status   "}</span>
+          {statusText}
+          <span fg={props.enabled ? theme.status.success : theme.text.muted}>{props.enabled ? "   on ●" : "   off ○"}</span>
         </text>
-      )}
-      {phase.name === "restart" && <text marginTop={1}>{`Restart ${props.label} now? Its running turn stops. y / n`}</text>}
-      {message && <text marginTop={1} fg={theme.text.accent}>{message}</text>}
-      <text marginTop={1} attributes={TextAttributes.DIM}>
-        {"↑↓ choose · Enter sign in · o on/off · s sign out · r check again · Esc close"}
-      </text>
-    </box>
+        <text> </text>
+        {methods.map((m, i) => (
+          <Clickable key={m.id} onClick={() => phase.name === "idle" && (setSel(i), m.kind === "key" ? setPhase({ name: "key", value: "", method: m }) : signIn(m))}>
+            <text>
+              <span attributes={TextAttributes.DIM}>{i === 0 ? "Sign in  " : "         "}</span>
+              <span fg={i === sel ? theme.text.accent : undefined}>{`${i === sel ? "▸" : " "} ${m.label}`}</span>
+            </text>
+          </Clickable>
+        ))}
+        {phase.name === "signing" && (
+          <box flexDirection="column" marginTop={1}>
+            <text>{phase.link ? `Open: ${phase.link}` : `Starting ${phase.label}…`}</text>
+            {phase.userCode && <text>{`Code:  ${phase.userCode}`}</text>}
+            {phase.link && <text attributes={TextAttributes.DIM}>Waiting for the browser… Esc stops.</text>}
+          </box>
+        )}
+        {phase.name === "code" && (
+          <box flexDirection="column" marginTop={1}>
+            <text>{`Open: ${phase.link}`}</text>
+            <box flexDirection="row">
+              <text>{"Code from the page: "}</text>
+              <input flexGrow={1} focused placeholder="paste the code" onSubmit={(code) => code.trim() && (answer.current?.(code), setPhase({ name: "signing", label: "the code", link: phase.link }))} />
+            </box>
+          </box>
+        )}
+        {phase.name === "key" && (
+          <text marginTop={1}>
+            {"API key: "}
+            {"•".repeat(phase.value.length)}
+            <span attributes={TextAttributes.DIM}>{phase.value ? "" : "type or paste · Enter save · Esc back"}</span>
+          </text>
+        )}
+        {phase.name === "restart" && <text marginTop={1}>{`Restart ${props.label} now? Its running turn stops. y / n`}</text>}
+        {message && <text marginTop={1} fg={theme.text.accent}>{message}</text>}
+        <text marginTop={1} attributes={TextAttributes.DIM}>
+          {"↑↓ choose · Enter sign in · o on/off · s sign out · r check again · Esc close"}
+        </text>
+      </box>
+    </Backdrop>
   );
 }

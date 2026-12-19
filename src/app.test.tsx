@@ -2301,8 +2301,8 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
 
 // SPEC-providers step 5: the provider dialog opens from F2 › Providers and from F4 (the "Not signed in" error names F4).
 describe("provider dialog", () => {
-  const withAuth = () => {
-    let signedIn = false;
+  const withAuth = (start = false) => {
+    let signedIn = start;
     const agent = Object.assign(createMockAgent({ tickMs: 1 }), {
       auth: {
         methods: [{ id: "apiKey", label: "API key", kind: "key" as const }],
@@ -2410,6 +2410,27 @@ describe("provider dialog", () => {
     expect((await Bun.file(settingsPath).json()).providers).toEqual([]);
     expect(agents.map((a) => a.id)).toEqual(["mock"]);
     expect(made).toEqual(["claude_dad", "disposed claude_dad"]); // its process stops
+    renderer.destroy();
+  });
+
+  test("the dialog sits in the middle over a dimmed screen", async () => {
+    const { mockInput, renderOnce, captureCharFrame, captureSpans, renderer } = await testRender(<App agents={[withAuth()]} />, { width: 120, height: 32 });
+    await renderOnce();
+    // The sidebar's title on the top row: its text colour, which the backdrop darkens.
+    const titleFg = () => captureSpans().lines[0]!.spans.find((s) => s.text.includes("Threads"))!.fg.buffer;
+    const before = titleFg();
+    mockInput.pressKey("F4");
+    await Bun.sleep(30), await renderOnce();
+    const lines = captureCharFrame().split("\n");
+    const top = lines.findIndex((l) => l.includes("Mock  9.9.9"));
+    const col = lines[top]!.indexOf("╭");
+    const width = lines[top]!.lastIndexOf("╮") - col + 1;
+    expect(Math.abs(col - (120 - width - col))).toBeLessThanOrEqual(1); // as much room left as right
+    const bottom = lines.findIndex((l, i) => i > top && l.includes("╰"));
+    expect(Math.abs(top - (32 - 1 - bottom))).toBeLessThanOrEqual(1); // as much room above as below
+    const after = titleFg();
+    const light = (c: ArrayLike<number>) => c[0]! + c[1]! + c[2]!;
+    expect(light(after)).toBeLessThan(light(before) * 0.5); // the screen behind is darker, still readable
     renderer.destroy();
   });
 
