@@ -10,6 +10,7 @@ Each finding below says what was done (2026-12-19), with the commit.
 - C1: fixed (see C1).
 - X1, X2: fixed (see X1).
 - X3: fixed (see X3).
+- X5: fixed (see X5).
 - X4: fixed (see X4).
 
 ## Codex's findings: src/agents/acp-agent.ts
@@ -55,6 +56,9 @@ its earlier permission.
 ### X5. Low: tests that depend on timing (acp-agent.test.ts:130, :291)
 Fixed 300 ms sleeps, and a wall-clock limit on how long shutdown takes. Both can fail on a slow machine.
 - Fix: have the fixture send a signal when it is ready, and wait for that instead of sleeping.
+- Fixed: the three 300 ms sleeps before cancel, steer and dispose now wait for the turn's `session` event
+  (`started()` in the test). Kept: the 2 s limits on dispose, because they test store.tsx's quit budget; and the
+  sleep in the X3 test, which waits for a process that must not appear (slowness can only hide a failure there).
 
 ## Claude's findings: src/agents/acp.ts
 

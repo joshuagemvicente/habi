@@ -31,6 +31,14 @@ async function allEvents(agent: Agent, text: string, opts: TurnOptions = {}) {
   await agent.prompt({ threadId, cwd: process.cwd(), text, permission, plan, sessionId, model, tools }, (e) => events.push(e));
   return events;
 }
+/** Starts a turn; `sent` resolves at its session event, just before likha sends the prompt (REVIEW-acp X5: no fixed sleep). */
+function started(agent: Agent, text: string) {
+  let sent!: () => void;
+  const ready = new Promise<void>((resolve) => (sent = resolve));
+  const events: AgentEvent[] = [];
+  const done = agent.prompt({ threadId: "t1", cwd: process.cwd(), text, permission: "supervised", plan: false }, (e) => (e.type === "session" ? sent() : events.push(e)));
+  return { sent: ready, events: done.then(() => events.filter((e) => e.type !== "model")) };
+}
 // Without the model event, for the session tests.
 const withSession = async (agent: Agent, text: string, opts: TurnOptions = {}) => (await allEvents(agent, text, opts)).filter((e) => e.type !== "model");
 // Without the session and model events, which have their own tests.
@@ -134,10 +142,10 @@ test("one session per thread, kept across turns", async () => {
 
 test("cancel during a prompt ends the turn with cancelled; cancel before it is sent too", async () => {
   const agent = make();
-  const waiting = turn(agent, "wait");
-  await Bun.sleep(300);
+  const waiting = started(agent, "wait");
+  await waiting.sent;
   agent.cancel("t1");
-  expect(await waiting).toEqual([{ type: "done", reason: "cancelled" }]);
+  expect(await waiting.events).toEqual([{ type: "done", reason: "cancelled" }]);
 
   const early = turn(agent, "ping", { threadId: "t2" });
   agent.cancel("t2"); // before session/new returns
@@ -157,11 +165,11 @@ test("steer puts a prompt into the running turn; with no turn it is not taken", 
   const agent = make();
   expect(agent.canSteer).toBe(true); // not known before initialize: likha tries, and queues if it cannot
   expect(await agent.steer("t1", "no turn")).toBe(false);
-  const waiting = turn(agent, "wait");
-  await Bun.sleep(300);
+  const waiting = started(agent, "wait");
+  await waiting.sent; // initialize has answered
   expect(agent.canSteer).toBe(true);
   expect(await agent.steer("t1", "use tabs")).toBe(true);
-  expect(await waiting).toEqual([{ type: "text", delta: "steered: use tabs" }, { type: "done", reason: "end" }]);
+  expect(await waiting.events).toEqual([{ type: "text", delta: "steered: use tabs" }, { type: "done", reason: "end" }]);
   expect(await agent.steer("t1", "after the turn")).toBe(false);
   // A running turn that the agent does not steer: the adapter answers promptRequired.
   const other = turn(agent, "updates", { threadId: "t2" });
@@ -187,10 +195,10 @@ test("a steer of a turn that is cancelled before its prompt is not taken", async
 
 test("dispose during a turn resolves the prompt without more events", async () => {
   const agent = make();
-  const waiting = turn(agent, "wait");
-  await Bun.sleep(300);
+  const waiting = started(agent, "wait");
+  await waiting.sent;
   await agent.dispose();
-  expect(await waiting).toEqual([]);
+  expect(await waiting.events).toEqual([]);
 });
 
 test("X3: a prompt after dispose starts no process and gives no event", async () => {
