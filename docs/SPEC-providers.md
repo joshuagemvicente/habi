@@ -123,7 +123,7 @@ One commit each. Each step is tested with fake CLIs (scripts that answer like `c
 | 4 | The dialog: status, methods, the link, the code and key fields, on/off, Esc | app tests | ✓ built 2026-12-19 (`src/components/ProviderDialog.tsx`; NOTE: with a Claude key in the keychain the status says so, as `claude auth status` cannot see it) |
 | 5 | Open from F2 › Providers and from an `auth` error | app tests | ✓ built 2026-12-19. NOTE: the `auth` error names F4, which opens the dialog of the thread's agent (a terminal has no clickable button in an error line; T3 Code shows a sign-in button there). The on/off setting is saved as `providers: [{ id, enabled }]` now; step 7 adds the instance fields |
 | 6 | Agents that are off: hidden on the new-thread screen and in `list_agents` | reducer and app tests | ✓ built 2026-12-19. NOTE: `delegate_task` refuses an agent that is off too; open threads of that agent keep working (T3 Code hides a disabled provider from new threads only) |
-| 7 | Instances: `AgentId` becomes a string; `providers` in `settings.json`; one agent process per instance with its config folder, binary and env | settings and fake-agent tests |
+| 7 | Instances: `AgentId` becomes a string; `providers` in `settings.json`; one agent process per instance with its config folder, binary and env | settings and fake-agent tests | ✓ built 2026-12-19 (`src/agents/instance.ts`). NOTE: instances start with likha (each its own adapter process); the Default agent setting still offers only the built-in agents |
 | 8 | Add provider: the two-page dialog, the id check, add and sign in, delete | app tests |
 | 9 | Live check by the user: each method of each agent, sign out, a second Claude account | user |
 

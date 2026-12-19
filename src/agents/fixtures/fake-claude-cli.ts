@@ -1,8 +1,8 @@
 // A fake `claude` for the auth tests: --version, auth status --json, auth login --<method>, auth logout.
-// FAKE_AUTH_FILE holds the state ({"loggedIn":true,...}); the login accepts the code "good".
+// FAKE_AUTH_FILE (else <CLAUDE_CONFIG_DIR>/fake-auth.json) holds the state ({"loggedIn":true,...}); the login accepts the code "good".
 import { existsSync } from "node:fs";
 
-const file = process.env.FAKE_AUTH_FILE!;
+const file = process.env.FAKE_AUTH_FILE ?? `${process.env.CLAUDE_CONFIG_DIR}/fake-auth.json`; // an instance: its config folder
 const args = process.argv.slice(2);
 const state = existsSync(file) ? await Bun.file(file).json() : { loggedIn: false };
 

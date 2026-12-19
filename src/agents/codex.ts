@@ -4,21 +4,24 @@ import { dirname, join } from "node:path";
 import { codexModes, codexSignIn } from "./acp";
 import { createAcpAgent } from "./acp-agent";
 import { codexAuth } from "./auth";
+import { instanceSetup, type AgentInstance } from "./instance";
 import type { Agent } from "./types";
 
-export function createCodexAgent(): Agent {
+/** instance: a second account (SPEC-providers step 7); none is the built-in "codex". */
+export function createCodexAgent(instance?: AgentInstance): Agent {
   const adapter = join(dirname(createRequire(import.meta.url).resolve("@agentclientprotocol/codex-acp/package.json")), "dist/index.js");
-  const codex = Bun.which("codex"); // the user's own signed-in codex; without it the adapter uses its bundled @openai/codex
+  // The user's own signed-in codex; without it the adapter uses its bundled @openai/codex.
+  const { binary: codex, env } = instanceSetup("codex", instance);
   const agent = createAcpAgent({
-    id: "codex",
-    label: "Codex",
+    id: instance?.id ?? "codex",
+    label: instance?.name ?? "Codex",
     // WARN: under bun is unverified for codex-acp; scripts/probe-claude.ts --codex checks it (--node to compare).
     command: [process.execPath, adapter],
-    env: codex ? { CODEX_PATH: codex } : {},
+    env: { ...(codex ? { CODEX_PATH: codex } : {}), ...env },
     permissions: ["supervised", "auto-edits", "auto", "full"],
     planMode: false,
     modes: codexModes,
     signIn: codexSignIn,
   });
-  return Object.assign(agent, { auth: codexAuth({ command: [codex ?? "codex"] }) }); // not a spread: the getters stay live
+  return Object.assign(agent, { auth: codexAuth({ command: [codex ?? "codex"], env }) }); // not a spread: the getters stay live
 }

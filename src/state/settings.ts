@@ -3,6 +3,7 @@ import { rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { agentCatalog } from "../agents/catalog";
+import type { AgentInstance } from "../agents/instance";
 import { permissionModes, type AgentId, type PermissionMode } from "../agents/types";
 
 export type Settings = {
@@ -15,13 +16,21 @@ export type Settings = {
   providers: ProviderSetting[]; // SPEC-providers: on/off per agent (more fields come with step 7's instances)
 };
 
-/** One agent's provider settings. An agent with no entry is on. No secret is kept here. */
-export type ProviderSetting = { id: string; enabled: boolean };
+/** One agent's provider settings. An agent with no entry is on. No secret is kept here.
+ * With `agent` (and a name) it is an instance: a second Claude or Codex account (SPEC-providers step 7). */
+export type ProviderSetting = { id: string; enabled: boolean } & Partial<AgentInstance>;
+export type InstanceSetting = ProviderSetting & AgentInstance;
+
+export const instances = (settings: Settings) => settings.providers.filter((p): p is InstanceSetting => Boolean(p.agent && p.name));
+/** An instance id: lower case, digits and _, starting with a letter; not a built-in agent's id. */
+export const instanceIdOk = (id: string) => /^[a-z][a-z0-9_]*$/.test(id) && !agentCatalog.some((a) => a.id === id);
 
 export const isEnabled = (settings: Settings, id: string) => settings.providers.find((p) => p.id === id)?.enabled ?? true;
 export const withEnabled = (settings: Settings, id: string, enabled: boolean): Settings => ({
   ...settings,
-  providers: [...settings.providers.filter((p) => p.id !== id), { id, enabled }],
+  providers: settings.providers.some((p) => p.id === id)
+    ? settings.providers.map((p) => (p.id === id ? { ...p, enabled } : p)) // an instance keeps its fields
+    : [...settings.providers, { id, enabled }],
 });
 
 /** A prompt sent while a turn runs: steer it into the turn (agents that can), or queue it for after (T3 Code's names). */
@@ -137,6 +146,21 @@ export const settingDefs: SettingDef[] = [
   },
 ];
 
+/** All settings rows: the fixed ones, with a row per instance after the built-in agents' rows. */
+export function settingDefsFor(settings: Settings): SettingDef[] {
+  const rows = instances(settings).map((p): SettingDef => ({
+    section: "Providers",
+    group: "Agents",
+    key: `provider-${p.id}`,
+    kind: "info",
+    title: p.name,
+    description: `${agentCatalog.find((a) => a.id === p.agent)?.label} · ${p.configDir || "default config folder"}${p.binary ? ` · ${p.binary}` : ""}`,
+    value: "Enter: sign in",
+  }));
+  const at = settingDefs.findIndex((d) => d.key === "defaultAgent");
+  return [...settingDefs.slice(0, at), ...rows, ...settingDefs.slice(at)];
+}
+
 /** The new settings after one change of a setting: a switch flips, a choice moves by dir and wraps. */
 export function changed(settings: Settings, def: SettingDef, dir: 1 | -1 = 1): Settings {
   if (def.kind === "info") return settings; // the same object: callers skip the save
@@ -156,9 +180,15 @@ export function parseSettings(raw: unknown): Settings {
     if (def.kind === "choice" && def.options.some((o) => o.value === value)) Object.assign(settings, { [def.key]: value });
   }
   if (Array.isArray(file.providers))
-    settings.providers = file.providers.flatMap((p: unknown) => {
-      const { id, enabled } = (p ?? {}) as Record<string, unknown>;
-      return typeof id === "string" && typeof enabled === "boolean" ? [{ id, enabled }] : [];
+    settings.providers = file.providers.flatMap((p: unknown): ProviderSetting[] => {
+      const { id, enabled, agent, name, configDir, binary, env } = (p ?? {}) as Record<string, unknown>;
+      if (typeof id !== "string" || typeof enabled !== "boolean") return [];
+      if (agent === undefined) return [{ id, enabled }];
+      // An instance: a bad field drops the whole entry, so likha never starts a half-set account.
+      const str = (v: unknown) => v === undefined || typeof v === "string";
+      const envOk = env === undefined || (env !== null && typeof env === "object" && Object.values(env).every((v) => typeof v === "string"));
+      if ((agent !== "claude" && agent !== "codex") || typeof name !== "string" || !name.trim() || !instanceIdOk(id) || !str(configDir) || !str(binary) || !envOk) return [];
+      return [{ id, enabled, agent, name, configDir: configDir as string | undefined, binary: binary as string | undefined, env: env as Record<string, string> | undefined }];
     });
   return settings;
 }

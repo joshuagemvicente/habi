@@ -2,11 +2,34 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { changed, defaultSettings, isEnabled, loadSettings, moveOldSettings, parseSettings, saveSettings, settingDefs, withEnabled } from "./settings";
+import { changed, defaultSettings, instances, isEnabled, settingDefsFor, loadSettings, moveOldSettings, parseSettings, saveSettings, settingDefs, withEnabled } from "./settings";
 
 const def = (key: string) => settingDefs.find((d) => d.key === key)!;
 
 describe("parseSettings", () => {
+  test("instances (SPEC-providers step 7): kept when every field is right; a bad one is dropped whole", () => {
+    const good = { id: "claude_work", enabled: true, agent: "claude", name: "Claude Work", configDir: "~/.claude_work", env: { ANTHROPIC_BASE_URL: "https://gw" } };
+    const parsed = parseSettings({
+      providers: [
+        good,
+        { ...good, id: "Bad Id" },
+        { ...good, id: "codex" }, // a built-in id
+        { ...good, id: "c2", agent: "gemini" },
+        { ...good, id: "c3", name: " " },
+        { ...good, id: "c4", env: { A: 1 } },
+        { ...good, id: "c5", binary: 5 },
+      ],
+    });
+    expect(parsed.providers).toEqual([good as never]);
+    expect(instances(parsed).map((p) => p.id)).toEqual(["claude_work"]);
+    // on/off keeps the instance's fields
+    expect(withEnabled(parsed, "claude_work", false).providers).toEqual([{ ...good, enabled: false } as never]);
+    // its row in F2 › Providers comes after the built-in agents, before Default agent
+    const keys = settingDefsFor(parsed).filter((d) => d.section === "Providers").map((d) => d.key);
+    expect(keys.slice(keys.indexOf("provider-opencode"))).toContain("provider-claude_work");
+    expect(keys.indexOf("provider-claude_work")).toBe(keys.indexOf("defaultAgent") - 1);
+  });
+
   test("providers: only entries with a string id and a boolean enabled; an agent with no entry is on", () => {
     const parsed = parseSettings({ providers: [{ id: "codex", enabled: false }, { id: 3, enabled: true }, { id: "x" }, null] });
     expect(parsed.providers).toEqual([{ id: "codex", enabled: false }]);

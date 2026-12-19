@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Clickable } from "../components/Clickable";
 import { Pane } from "../components/Pane";
 import { useTheme } from "../hooks/useTheme";
-import { changed, defaultSettings, settingDefs, settingsSections, type SettingDef, type Settings } from "../state/settings";
+import { changed, defaultSettings, settingDefsFor, settingsSections, type SettingDef, type Settings } from "../state/settings";
 import { glyph } from "../theme";
 
 // A screen only arranges components; the settings come in and go out through props.
@@ -20,10 +20,11 @@ const sections = settingsSections.flatMap((s) => s.sections);
 const DIM = TextAttributes.DIM;
 
 /** The settings that match the search text, or the section's settings when there is none. */
-function visibleDefs(section: string, search: string): SettingDef[] {
+function visibleDefs(section: string, search: string, settings: Settings): SettingDef[] {
   const q = search.trim().toLowerCase();
-  if (!q) return settingDefs.filter((d) => d.section === section);
-  return settingDefs.filter((d) => `${d.section} ${d.group} ${d.title} ${d.description}`.toLowerCase().includes(q));
+  const all = settingDefsFor(settings);
+  if (!q) return all.filter((d) => d.section === section);
+  return all.filter((d) => `${d.section} ${d.group} ${d.title} ${d.description}`.toLowerCase().includes(q));
 }
 
 export function SettingsScreen(props: { settings: Settings; onChange: (settings: Settings) => void; onOpenProvider?: (agentId: string) => void }) {
@@ -35,7 +36,7 @@ export function SettingsScreen(props: { settings: Settings; onChange: (settings:
   const [search, setSearch] = useState("");
   const [confirmRestore, setConfirmRestore] = useState(false);
   const scroll = useRef<ScrollBoxRenderable>(null);
-  const defs = visibleDefs(section, search);
+  const defs = visibleDefs(section, search, settings);
   const row = Math.min(cursor, Math.max(0, defs.length - 1));
 
   useEffect(() => scroll.current?.scrollChildIntoView(`setting-${row}`), [row]);

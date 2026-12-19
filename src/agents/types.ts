@@ -2,7 +2,7 @@ import type { ProviderAuth } from "./auth";
 // Coding agents ("harnesses") that likha runs: Codex, Claude Code, Antigravity, opencode, …
 // Phase 1 uses a fake agent; real ones are added here in Phase 2 (see docs/PLAN.md).
 
-export type AgentId = "mock" | "gemini" | "agy" | "claude" | "codex" | "opencode" | "omp" | "pi";
+export type AgentId = string; // "claude", "codex", "mock", or an instance id from settings.json (SPEC-providers step 7)
 
 /** A model the agent offers (ACP's "model" config option): id is what likha sends back, name is shown. */
 export type Model = { id: string; name: string };

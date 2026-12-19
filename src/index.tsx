@@ -7,7 +7,7 @@ import type { Agent } from "./agents/types";
 import { createMockAgent } from "./agents/mock";
 import { App } from "./app";
 import { loadState, openDb } from "./state/db";
-import { loadSettings, moveOldSettings, settingsPath } from "./state/settings";
+import { instances, loadSettings, moveOldSettings, settingsPath } from "./state/settings";
 
 // Before the screen opens, so an error (such as a database from a newer likha) shows in the terminal.
 await moveOldSettings();
@@ -24,5 +24,8 @@ const renderer = await createCliRenderer({
 });
 const agents: Agent[] = [];
 const tasks = startingHost(() => agents); // AppProvider fills the task tools
-agents.push(createClaudeAgent([likhaServer(tasks)]), createCodexAgent(), createMockAgent()); // the order the new-thread screen shows; the first is used when the Default agent setting is not here
+// The order the new-thread screen shows; the first is used when the Default agent setting is not here.
+// Instances (SPEC-providers step 7) follow the built-in agents; each is its own process with its own account.
+const instanceAgent = (p: ReturnType<typeof instances>[number]) => (p.agent === "claude" ? createClaudeAgent([likhaServer(tasks)], undefined, p) : createCodexAgent(p));
+agents.push(createClaudeAgent([likhaServer(tasks)]), createCodexAgent(), ...instances(settings).map(instanceAgent), createMockAgent());
 createRoot(renderer).render(<App agents={agents} tasks={tasks} settings={settings} settingsPath={settingsPath} db={db} initialState={initialState} />);
