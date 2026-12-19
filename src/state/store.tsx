@@ -7,7 +7,7 @@ import type { TaskHost, TaskState } from "../agents/likha-mcp";
 import type { Agent, AgentEvent, AgentImage } from "../agents/types";
 import { saveState } from "./db";
 import { reducer } from "./reducer";
-import { saveSettings, type Settings } from "./settings";
+import { saveSettings, type Settings, isEnabled } from "./settings";
 import { taskReport } from "./tasks";
 import type { Action, AppState, TaskStatus, Thread } from "./types";
 
@@ -226,6 +226,8 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
         claims.current.set(taskId, (state) => (clearTimeout(timer), claims.current.delete(taskId), resolve(state)));
       });
     if (props.tasks) {
+      // SPEC-providers step 6: an agent turned off in its provider dialog is not offered to the agent either.
+      props.tasks.agents = () => props.agents.filter((a) => isEnabled(latest.current.settings, a.id));
       props.tasks.wait = (taskId, ms) => (turns.current.has(taskId) ? claim(taskId, ms) : Promise.resolve(null));
       props.tasks.status = (sessionId, taskId) => {
         const child = taskOf(sessionId, taskId);
@@ -246,8 +248,9 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
         if (parent.parentId) return { error: "A child thread cannot delegate (depth 1)." };
         if (input.wait && input.mode === "edit") return { error: 'wait is only for mode "review": an edit task waits for the folder while this turn runs.' };
         const agentId = input.agent ?? parent.agentId;
-        const agent = props.agents.find((a) => a.id === agentId);
-        if (!agent) return { error: `Unknown agent "${agentId}". Valid ids: ${props.agents.map((a) => a.id).join(", ")}.` };
+        const on = props.tasks!.agents();
+        const agent = on.find((a) => a.id === agentId);
+        if (!agent) return { error: `Unknown agent "${agentId}". Valid ids: ${on.map((a) => a.id).join(", ")}.` };
         const model = input.model ?? (agentId === parent.agentId ? parent.model : undefined);
         if (model && agent.models.length && !agent.models.some((m) => m.id === model))
           return { error: `Unknown model "${model}" for ${agentId}. Valid ids: ${agent.models.map((m) => m.id).join(", ")}.` };

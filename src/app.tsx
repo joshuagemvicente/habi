@@ -199,7 +199,7 @@ function Routed(props: ScreensProps & { openProvider: (id: AgentId) => void; dia
     return (
       <NewThreadScreen
         projects={projects}
-        agents={props.agents}
+        agents={props.agents.filter((a) => isEnabled(state.settings, a.id))} // SPEC-providers step 6: off agents are hidden
         defaultAgent={state.settings.defaultAgent}
         onPick={createThread}
         onOpenFolder={openFolder}

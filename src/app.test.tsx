@@ -1065,6 +1065,21 @@ test("Ctrl+C during a running turn stops every agent before the screen closes", 
   expect(renderer.isDestroyed).toBe(true);
 });
 
+test("new thread: an agent turned off (SPEC-providers step 6) is not offered", async () => {
+  const agents = [createMockAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createMockAgent({ id: "codex", label: "Codex", tickMs: 1 }), createMockAgent({ tickMs: 1 })];
+  const settings = { ...defaultSettings, providers: [{ id: "codex", enabled: false }] };
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} settings={settings} />, { width: 120, height: 40 });
+  await renderOnce();
+  mockInput.pressTab();
+  mockInput.pressKey("n", { ctrl: true });
+  await renderOnce();
+  const frame = captureCharFrame();
+  expect(frame).toContain("● Claude Code");
+  expect(frame).toContain("○ Mock");
+  expect(frame).not.toContain("Codex");
+  renderer.destroy();
+});
+
 test("new thread: the first agent is the default; Tab to Agent and → picks another", async () => {
   const agents = [createMockAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createMockAgent({ tickMs: 1 })];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
@@ -1849,7 +1864,7 @@ test("E2: after a restart the queue shows and sends nothing by itself; ↑ Enter
 
 describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Esc, the card, the folder", () => {
   /** A parent thread (t1) on the fake ACP agent with likha's server, and the mock agent for children. */
-  async function delegating({ waitMs = 45_000, permission = "auto" as const as "auto" | "supervised" } = {}) {
+  async function delegating({ waitMs = 45_000, permission = "auto" as const as "auto" | "supervised", settings = defaultSettings } = {}) {
     const agents: Agent[] = [];
     const tasks = startingHost(() => agents, "not ready");
     const fake = `${import.meta.dir}/agents/fixtures/fake-acp-agent.ts`;
@@ -1859,7 +1874,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
       // An agent without plan mode, as Codex: its review child runs supervised, not in plan mode.
       createAcpAgent({ id: "codex", label: "Fake C", command: [process.execPath, fake], permissions: ["supervised", "auto"], planMode: false }),
     );
-    const s = sampleState();
+    const s = sampleState(settings);
     const initial = { ...s, threads: s.threads.map((t) => (t.id === "t1" ? { ...t, agentId: "claude" as const, permission } : t)) };
     const ui = await testRender(<RealApp agents={agents} tasks={tasks} initialState={initial} />, { width: 180, height: 50, kittyKeyboard: true }); // kitty: Ctrl+Enter is its own key
     await ui.renderOnce();
@@ -1929,6 +1944,20 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.mockInput.typeText('delegate:{"agent":"nope","title":"x","prompt":"y","mode":"review"}');
     ui.mockInput.pressEnter();
     expect(await ui.until("error: Unknown agent")).toContain('error: Unknown agent "nope". Valid ids: claude, mock, codex.');
+    await ui.done();
+  });
+
+  test("an agent turned off (SPEC-providers step 6) is not in list_agents, and delegate_task refuses it", async () => {
+    const ui = await delegating({ settings: { ...defaultSettings, providers: [{ id: "codex", enabled: false }] } });
+    await ui.mockInput.typeText("tools?");
+    ui.mockInput.pressEnter();
+    let frame = await ui.until('"id":"mock"');
+    expect(frame).toContain('"id":"claude"');
+    expect(frame).not.toContain('"id":"codex"');
+    await ui.mockInput.typeText('delegate:{"agent":"codex","title":"x","prompt":"y","mode":"review"}');
+    ui.mockInput.pressEnter();
+    frame = await ui.until("error: Unknown agent");
+    expect(frame).toContain('error: Unknown agent "codex". Valid ids: claude, mock.');
     await ui.done();
   });
 
