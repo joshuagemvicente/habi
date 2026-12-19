@@ -289,8 +289,9 @@ Build in the order of the first column. A step that needs another one comes afte
 Steps 12, 13, 14, 16 and 18 each need a probe run by the user before the code; ask for it one step early.
 
 Step 10, UI/UX items (found while the user tested steps 12 and 13 of SPEC-v1; the user can add more):
-- 10b: a steer that waits to be read shows above the composer, next to the queue rows; when the agent reads
-  it, it moves into the transcript.
+- 10b: ✓ done 2026-12-20: already built in 1e47de1 (SPEC-v1 step 13; `QueueList` steers, `Thread.steers`,
+  test "steer: Enter steers by default…" in `app.test.tsx`). A steer that waits to be read shows above the
+  composer, next to the queue rows; when the agent reads it, it moves into the transcript.
 - 10c: streamed text shows steadily: Claude sends bursts (about 220 characters in 8 ms), so the 30 ms buffer
   (`src/agents/buffer.ts`) shows a whole reply at once. Release the text at an even rate instead.
 - 10a: ✓ fixed 2026-12-19: a second Send now in the same turn lost the first prompt. NOTE: the first prompt now goes
