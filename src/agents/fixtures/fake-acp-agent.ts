@@ -93,6 +93,10 @@ const app = agent()
     const update = (u: SessionUpdate) => client.notify("session/update", { sessionId, update: u });
     if (text === "sessions?") return await say(String(made)), { stopReason: "end_turn" };
     if (text === "context?") return await say(`${texts.length} text blocks; first: ${texts[0]!.slice(0, 40)}`), { stopReason: "end_turn" };
+    if (text.startsWith("links?")) {
+      const links = params.prompt.flatMap((b) => (b.type === "resource_link" ? [`${b.name} ${b.uri}`] : []));
+      return await say(`links: ${links.join(", ") || "none"}`), { stopReason: "end_turn" };
+    }
     if (text === "key?") return await say(process.env.ANTHROPIC_API_KEY ?? "no key"), { stopReason: "end_turn" };
     const images = params.prompt.flatMap((b) => (b.type === "image" ? [`${b.mimeType} ${Buffer.from(b.data, "base64").length} bytes`] : []));
     if (images.length) return await say(`${params.prompt.length} blocks, text "${text}", images: ${images.join(", ")}`), { stopReason: "end_turn" };

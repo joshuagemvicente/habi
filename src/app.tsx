@@ -33,6 +33,7 @@ import { ThemeProvider } from "./hooks/useTheme";
 import { AppProvider, useActions, useAppState } from "./state/store";
 import type { AppState } from "./state/types";
 import { openPullRequests, type PullRequest } from "./state/pulls";
+import { projectFiles } from "./state/files";
 import { skillNames } from "./state/skills";
 
 /** A first start: no threads; the folder likha was started in is the first project (spec decision 2). */
@@ -56,7 +57,7 @@ export const emptyState = (settings: Settings): AppState => ({
  * index.tsx passes the loaded settings and the settings file. Tests pass a fast mock (tickMs: 1) or
  * their own state, and no settingsPath or db, so they never write the user's files.
  */
-export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; pulls?: (cwd: string) => Promise<PullRequest[]>; skillNames?: (cwd: string) => Set<string>; openUrl?: (url: string) => void; makeAgent?: (instance: AgentInstance) => Agent }) {
+export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; pulls?: (cwd: string) => Promise<PullRequest[]>; files?: (cwd: string) => Promise<string[]>; skillNames?: (cwd: string) => Set<string>; openUrl?: (url: string) => void; makeAgent?: (instance: AgentInstance) => Agent }) {
   const agents = useRef(props.agents ?? [createMockAgent()]).current;
   return (
     <AppProvider
@@ -68,7 +69,7 @@ export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: 
     >
       <ThemeProvider>
         <OpenUrlContext.Provider value={props.openUrl ?? openInBrowser}>
-          <Screens agents={agents} pulls={props.pulls ?? openPullRequests} skillNames={props.skillNames ?? skillNames} openUrl={props.openUrl} makeAgent={props.makeAgent} />
+          <Screens agents={agents} pulls={props.pulls ?? openPullRequests} files={props.files ?? projectFiles} skillNames={props.skillNames ?? skillNames} openUrl={props.openUrl} makeAgent={props.makeAgent} />
         </OpenUrlContext.Provider>
       </ThemeProvider>
     </AppProvider>
@@ -87,6 +88,7 @@ const withLikhaCommands = (commands: SlashCommand[]) =>
 type ScreensProps = {
   agents: Agent[];
   pulls: (cwd: string) => Promise<PullRequest[]>;
+  files: (cwd: string) => Promise<string[]>;
   skillNames: (cwd: string) => Set<string>;
   openUrl?: (url: string) => void;
   makeAgent?: (instance: AgentInstance) => Agent; // an added provider instance (SPEC-providers step 8)
@@ -394,6 +396,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       commands={withLikhaCommands(props.agents.find((a) => a.id === thread.agentId)?.commands ?? [])}
       onSlashOpen={onSlashOpen}
       pulls={props.pulls}
+      files={props.files}
       skillNames={props.skillNames}
       onNewThread={newThread}
       onDraftChange={(id, text) => (drafts.current[id] = text)}

@@ -1,7 +1,9 @@
 // Phase 2, step 4: an Agent that talks ACP to an adapter process (docs/SPEC-phase2.md, sections 4 and 5).
 // One process for all threads, one ACP session per thread. The mappings are in ./acp.
 import { spawn, type ChildProcess } from "node:child_process";
+import { resolve, sep } from "node:path";
 import { Readable, Writable } from "node:stream";
+import { pathToFileURL } from "node:url";
 import { errorEvent, mapUpdate, modelOption, parentToolUseId, sessionMode, stopEvent, toApprovalRequest, toCommands, toFormRequest, type ModeIds } from "./acp";
 // NOTE: the unstable entry: its types have mcp/message and "acp" MCP servers (SPEC-v2 section 5). WARN: re-check on an SDK update.
 import {
@@ -18,6 +20,19 @@ import {
 import { imageBlock } from "./images";
 import type { ToolServer } from "./likha-mcp";
 import type { Agent, AgentEvent, AgentId, ApprovalRequest, FormAnswer, Model, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "./types";
+
+/** The @path words of a prompt that name a file in its folder, as ACP resource links (SPEC-phase2 step 17). */
+async function mentionLinks(text: string, cwd: string) {
+  const paths = new Set([...text.matchAll(/(?:^|\s)@(\S+)/g)].map((m) => m[1]!.replace(/[.,;:!?)]+$/, "")));
+  const links = await Promise.all(
+    [...paths].map(async (path) => {
+      const file = resolve(cwd, path);
+      const inside = file.startsWith(cwd.endsWith(sep) ? cwd : cwd + sep);
+      return inside && (await Bun.file(file).exists()) ? [{ type: "resource_link" as const, name: path, uri: pathToFileURL(file).href }] : [];
+    }),
+  );
+  return links.flat();
+}
 
 export type AcpAgentOptions = {
   id: AgentId;
@@ -326,6 +341,13 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       } else turn.emit({ type: "notice", text: `The agent does not offer the model ${model}; this turn uses ${session.model}.` });
     }
     if (session.model && session.model !== model) turn.emit({ type: "model", model: session.model });
+    // Built before the cancel check: no await may sit between it and session/prompt, or a cancel in between is lost.
+    const prompt = [
+      ...(context ? [{ type: "text" as const, text: context }] : []),
+      ...(text.trim() ? [{ type: "text" as const, text }] : []),
+      ...(await mentionLinks(text, request.cwd)),
+      ...(await Promise.all((images ?? []).map(imageBlock))),
+    ];
     if (turn.cancelled) return { type: "done", reason: "cancelled" }; // never prompted, so nothing to cancel
     turn.sessionId = session.sessionId;
     if (session.tools && tools) withTools.add(session.sessionId);
@@ -333,7 +355,6 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     bySession.set(session.sessionId, turn);
     // Only now: Claude Code keeps a session from its first prompt, so an unprompted id could not be resumed.
     if (session.sessionId !== saved) turn.emit({ type: "session", sessionId: session.sessionId });
-    const prompt = [...(context ? [{ type: "text" as const, text: context }] : []), ...(text.trim() ? [{ type: "text" as const, text }] : []), ...(await Promise.all((images ?? []).map(imageBlock)))];
     const result = agent.request<{ stopReason: Parameters<typeof stopEvent>[0] }>("session/prompt", { sessionId: session.sessionId, prompt });
     turn.markPrompted();
     return stopEvent((await result).stopReason);

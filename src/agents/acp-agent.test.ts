@@ -554,3 +554,15 @@ test("a handoff goes as its own text block before the prompt (SPEC-phase2 step 2
   await make().prompt({ threadId: "t1", cwd: process.cwd(), text: "context?", context: "<chat-history-summary>\nearlier", permission: "supervised", plan: false }, (e) => events.push(e));
   expect(said(events)).toBe("2 text blocks; first: <chat-history-summary>\nearlier");
 });
+
+test("an @path of a file in the folder also goes as a resource link; other @words do not (SPEC-phase2 step 17)", async () => {
+  const dir = (await import("node:fs")).mkdtempSync(join(tmpdir(), "likha-at-"));
+  await Bun.write(join(dir, "src/a b.ts"), "x");
+  await Bun.write(join(dir, "README.md"), "x");
+  const events: AgentEvent[] = [];
+  const outside = `${dir}-outside.txt`; // a real file, but not in the folder
+  await Bun.write(outside, "x");
+  const text = `links? @README.md, @nope.txt and @../${outside.split("/").pop()}; ask @alice`;
+  await make().prompt({ threadId: "t1", cwd: dir, text, permission: "supervised", plan: false }, (e) => events.push(e));
+  expect(said(events)).toBe(`links: README.md file://${join(dir, "README.md")}`);
+});

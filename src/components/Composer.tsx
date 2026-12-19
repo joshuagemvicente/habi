@@ -9,6 +9,7 @@ import { clipboardImage, pastedImagePaths, readImage } from "../agents/images";
 import type { AgentImage, SlashCommand } from "../agents/types";
 import { useTheme } from "../hooks/useTheme";
 import { matchPulls, pullReference, type PullRequest } from "../state/pulls";
+import { matchFiles } from "../state/files";
 import { shownName as showAs } from "../state/skills";
 import { Clickable } from "./Clickable";
 import { Pane } from "./Pane";
@@ -37,6 +38,7 @@ export function Composer(props: {
   agentLabel?: string;
   onSlashOpen?: (open: boolean) => void; // while true, the popup owns Tab and Esc (app.tsx skips them)
   loadPulls?: () => Promise<PullRequest[]>; // the # popup: the project's open pull requests
+  loadFiles?: () => Promise<string[]>; // the @ popup: the project's files (SPEC-phase2 step 17)
   skills?: Set<string>; // skill names (state/skills.ts): the popup shows these as /skill:name, a plugin's as /plugin:p:name
 }) {
   const theme = useTheme();
@@ -86,6 +88,20 @@ export function Composer(props: {
     );
     return () => void (live = false);
   }, [hashing, loadPulls]);
+  // The @ popup (SPEC-phase2 step 17): while the last word is "@word", the project's files that match it.
+  const mention = /(?:^|\s)@(\S*)$/.exec(text)?.[1];
+  const [files, setFiles] = useState<string[] | string>(); // a string: why they could not load
+  const { loadFiles } = props;
+  const mentioning = mention !== undefined && Boolean(loadFiles);
+  useEffect(() => {
+    if (!mentioning) return setFiles(undefined);
+    let live = true;
+    loadFiles!().then(
+      (list) => live && setFiles(list),
+      (e: Error) => live && setFiles(e.message),
+    );
+    return () => void (live = false);
+  }, [mentioning, loadFiles]);
   type Item = {
     key: string;
     label: string;
@@ -102,6 +118,10 @@ export function Composer(props: {
           text: text.replace(/#\S*$/, `${pullReference(pr)} `),
         }))
       : []
+    : mentioning
+      ? Array.isArray(files)
+        ? matchFiles(files, mention!).map((f) => ({ key: f, label: `@${f}`, description: "", text: text.replace(/@\S*$/, `@${f} `) }))
+        : []
     : slash.map((c) => ({
         key: c.name,
         label: `/${shownName(c)}`,
@@ -186,7 +206,7 @@ export function Composer(props: {
           ))}
           <text
             attributes={TextAttributes.DIM}
-          >{`↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${hashing ? (pulls as PullRequest[]).length : commands.length}`}</text>
+          >{`↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${hashing ? (pulls as PullRequest[]).length : mentioning ? (files as string[]).length : commands.length}`}</text>
         </box>
       )}
       {props.focused && !closed && hashing && !open && (
@@ -199,6 +219,13 @@ export function Composer(props: {
                 : pulls.length
                   ? `No open pull request matches #${hash}.`
                   : "No open pull requests."}
+          </text>
+        </box>
+      )}
+      {props.focused && !closed && mentioning && !open && (
+        <box flexShrink={0} paddingLeft={1}>
+          <text attributes={TextAttributes.DIM}>
+            {files === undefined ? "Loading files…" : typeof files === "string" ? `No files: ${files}` : `No file matches @${mention}.`}
           </text>
         </box>
       )}

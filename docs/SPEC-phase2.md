@@ -244,7 +244,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 14 | The harness's questionnaire tool (Claude's AskUserQuestion): show its questions as a form, send the answers back | fake-agent test with a form elicitation; probe: Claude asks, the answer reaches it | ✓ built 2026-12-19, probe pending |
 | 15 | Notify when a turn ends or an approval waits, in a thread that is not shown | app test: the notifier gets one call each; live check by the user | |
 | 16 | Context and usage: the context window, tokens used and the limit reset time | fake-agent and reducer tests; probe: Claude's usage shows | |
-| 17 | `@` file mentions: typing `@` in the composer lists the project's files | app test with a fixture folder | |
+| 17 | `@` file mentions: typing `@` in the composer lists the project's files | app test with a fixture folder | ✓ built 2026-12-20; probe pending |
 | 18 | Model and effort picker for each thread (pulled forward from SPEC-v2 step 3) | fake-agent and app tests; probe: Claude lists its models | |
 | 19 | A large paste (32 KiB or more) becomes an attachment, not composer text | app test | |
 | 20 | Quit guard: while a turn runs, quit needs a second press | app test | ✓ built 2026-12-19 |
@@ -376,7 +376,13 @@ Steps 15 to 23 (the source of each idea, then what likha must find out):
   unverified. Show them in the status bar; the backlog's "basic stats" item is this step.
 - 17, `@` mentions (T3 Code `@thread`, `@project`): the same popup as step 11. The file list comes from
   `git ls-files` in the project folder, or a directory walk when it is not a git repo. Send the file as
-  an ACP resource link. WARN: how the adapter reads a resource link is unverified.
+  an ACP resource link. NOTE: checked 2026-12-20: claude-agent-acp turns a `file://` resource link into the
+  text `[@name](file:///…)` (`prompt-to-claude.js`, `formatUriAsLink`).
+  As built (2026-12-20): `projectFiles` and `matchFiles` (`src/state/files.ts`; git's tracked and new files, else a
+  walk without node_modules and .git, at most 5000); a pick puts `@path ` in the prompt, as T3 Code. On send, each
+  `@path` that names a file inside the folder also goes as a `resource_link` block (`mentionLinks` in
+  `acp-agent.ts`). NOTE: found on the way: an `await` between the session event and `session/prompt` (the image
+  blocks) could lose a cancel that came in between; the blocks are now built before the cancel check.
 - 18, model and effort (T3 Code model and reasoning-effort pickers): SPEC-v2 step 3 is the same work;
   when it is done here, that step is done. WARN: the ACP method (session config options or models) that
   claude-agent-acp 0.118.1 uses is unverified.

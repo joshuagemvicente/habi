@@ -65,6 +65,7 @@ export function MainScreen(props: {
   onPickModel: () => void;
   onClear: () => void; // a bare /clear: a fresh thread on the same folder and agent (as T3 Code); the old one stays
   pulls?: (cwd: string) => Promise<PullRequest[]>; // the # popup's loader
+  files?: (cwd: string) => Promise<string[]>; // the @ popup's loader
   skillNames?: (cwd: string) => Set<string>; // state/skills.ts
 }) {
   const thread = props.threads[props.activeIndex]!;
@@ -78,6 +79,8 @@ export function MainScreen(props: {
   // PERF: the first thread of a project scans the skill folders (about 30 ms); later ones use the cache.
   const { skillNames } = props;
   const skills = useMemo(() => (project && skillNames ? skillNames(project.path) : undefined), [skillNames, project?.path]);
+  const { files } = props;
+  const loadFiles = useMemo(() => (files && project ? () => files(project.path) : undefined), [files, project?.path]);
   const loadPulls = useMemo(() => (pulls && project ? () => pulls(project.path) : undefined), [pulls, project?.path]); // stable: Composer loads when it changes
   // Enter does the setting's follow-up, Cmd/Ctrl+Enter the other; an agent that cannot steer always queues.
   const steers = (other: boolean) => props.canSteer && (props.followUp === "steer") !== other;
@@ -199,6 +202,7 @@ export function MainScreen(props: {
                 agentLabel={agentCatalog.find((a) => a.id === thread.agentId)?.label}
                 onSlashOpen={props.onSlashOpen}
                 loadPulls={loadPulls}
+                loadFiles={loadFiles}
                 skills={skills}
               />
               </>

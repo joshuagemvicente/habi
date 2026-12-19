@@ -2581,3 +2581,22 @@ test("Ctrl+L lists every agent's models; a pick from another agent switches the 
   expect(got[0]!.context).toContain("[Switched agent: Mock -> Codex]");
   renderer.destroy();
 });
+
+test("@ lists the project's files; typing filters; Tab puts @path in the prompt (SPEC-phase2 step 17)", async () => {
+  let asked = "";
+  const files = async (cwd: string) => ((asked = cwd), ["src/app.tsx", "src/state/store.tsx", "README.md"]);
+  const ui = await testRender(<App files={files} />, { width: 120, height: 40 });
+  const show = async () => (await Bun.sleep(20), await ui.renderOnce(), ui.captureCharFrame());
+  await ui.mockInput.typeText("look at @");
+  let frame = await show();
+  for (const text of ["@src/app.tsx", "@README.md", "3 of 3"]) expect(frame).toContain(text);
+  expect(asked).not.toBe("");
+  await ui.mockInput.typeText("sto");
+  frame = await show();
+  expect(frame).not.toContain("@README.md");
+  ui.mockInput.pressTab();
+  await show();
+  await ui.mockInput.typeText("please");
+  expect(await show()).toContain("┃look at @src/state/store.tsx please"); // in the prompt box
+  ui.renderer.destroy();
+});
