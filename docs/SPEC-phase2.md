@@ -253,8 +253,8 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 23 | Command palette: one key opens a filtered list of every action in `keyHelp` | app test | |
 | 24 | Links in agent replies open on Cmd+click (macOS) or Ctrl+click | app test with `mockMouse`; live check by the user in Ghostty | ✓ built 2026-12-19 (Ctrl+click; Cmd is not reported); live check pending |
 | 25 | Context handoff: switch a thread to another agent in place; the new agent gets the earlier conversation | fake-agent test: the handoff block reaches the new agent; reducer, `db.test.ts` and app tests; probe: Codex answers about what Claude did | ✓ built 2026-12-20, probe pending |
-| 26 | Collapse the sidebar: one key hides it, and the main pane takes its width; the same key shows it again | reducer and app tests; saved in settings | |
-| 27 | Git diff pane: the project's `git diff` in a pane at the right side of the terminal, next to the transcript | app test with a fixture repo; live check by the user | |
+| 26 | Collapse the sidebar: Ctrl+B hides it, and the main pane takes its width; Ctrl+B shows it again. Ctrl+B no longer moves the focus (Tab does) | reducer and app tests; saved in settings | |
+| 27 | Git diff pane: Ctrl+G opens the project's `git diff` in a pane at the right side of the terminal, each changed file in full | app test with a fixture repo; live check by the user | |
 
 ### Build order (proposed 2026-12-18; the user can change it)
 
@@ -272,14 +272,14 @@ Build in the order of the first column. A step that needs another one comes afte
 | 5 | 10b: a waiting steer above the composer | P1 | asked for by the user; state and UI only |
 | 6 | 10c: steady streamed text | P1 | the reply looks frozen, then appears whole |
 | 7 | 15: notifications | P1 | small; likha already knows when a turn ends or an approval waits |
-| 7b | 26: collapse the sidebar | P1 | asked for by the user on 2026-12-20; layout and state only |
+| 7b | 26: collapse the sidebar (Ctrl+B) | P1 | asked for by the user on 2026-12-20; layout and state only |
 | 8 | 11: `/` commands | P1 | `agent.commands` already exists; only the popup is missing |
 | 9 | 16: context and usage | P1 | a probe first: which usage fields the adapter sends |
 | 10 | 17: `@` file mentions | P2 | uses the popup of step 11, so it comes after it |
 | 11 | 18: model and effort | P2 | a probe first; also closes SPEC-v2 step 3 |
 | 12 | 12: image pasting | P2 | how a terminal pastes an image is unverified |
 | 13 | 19: large paste as an attachment | P2 | uses the attachment row of step 12, so it comes after it |
-| 13b | 27: git diff pane | P2 | asked for by the user on 2026-12-20; comes after step 26, so the diff pane has room when the sidebar is hidden |
+| 13b | 27: git diff pane (Ctrl+G, full file context) | P2 | asked for by the user on 2026-12-20; comes after step 26, so the diff pane has room when the sidebar is hidden |
 | 14 | 23: command palette | P2 | comes after the steps above, so it lists their keys too |
 | 15 | 21: undo a sidebar action | P3 | the delete confirmation already protects threads with messages |
 | 16 | 22: pin threads | P3 | needs a database column; small value with few threads |
@@ -301,20 +301,30 @@ Step 10, UI/UX items (found while the user tested steps 12 and 13 of SPEC-v1; th
 - 10d: the README is out of date (saved threads, settings path, keys table, queue and steer).
 
 Step 26, collapse the sidebar (asked for by the user on 2026-12-20):
-- One key hides the sidebar and gives its width to the main pane; the same key shows it again. Open or
-  closed is saved in `settings.json`.
-- TODO: [phase 2] pick the key. Ctrl+B already moves the focus to the threads, so it cannot also hide them.
-- When the sidebar is hidden, Ctrl+B shows it again and moves the focus to it.
+- Ctrl+B hides the sidebar and gives its width to the main pane; Ctrl+B shows it again. Open or closed is
+  saved in `settings.json`.
+- Ctrl+B no longer moves the focus to the sidebar: Tab and the mouse do that (decided by the user on
+  2026-12-20). Change `src/app.tsx` (the Ctrl+B line), `src/keys.ts`, the README keys table and SPEC-phase1's
+  keys table.
+- When the sidebar hides while it has the focus, the focus moves to the transcript. Tab skips a hidden sidebar.
 
 Step 27, git diff pane (asked for by the user on 2026-12-20):
 - A pane at the right side of the terminal shows `git diff` (with `git diff --cached`) of the shown thread's
   project folder: a file list with `+`/`-` counts, and the selected file's diff in an OpenTUI `diff`, as
   `DiffScreen.tsx` does for F3.
-- One key opens and closes it. It reads git again when a turn ends, after an approved edit, and on `r`.
+- Ctrl+G opens and closes it (no likha key uses Ctrl+G today). It reads git again when a turn ends, after
+  an approved edit, and on `r`.
+- Full context (the user's choice): each changed file shows whole, with the added and removed lines marked
+  in place, not only the hunks with 3 lines around them. Run `git diff -U<lines of the file>` (or a large
+  `-U`), so OpenTUI's `diff` gets one hunk that covers the whole file. Long runs of unchanged lines stay;
+  the user scrolls, and `n` / `p` jump to the next or previous change.
+- A new file that git does not track yet shows whole, as all added lines.
+- WARN: a terminal sends Ctrl+G as BEL (0x07). Check that OpenTUI reports it as `ctrl` + `g` in Ghostty.
+- PERF: a large file gives a large diff; render only what is on screen, or cap it, if it is slow.
 - When the terminal is too narrow for three panes, the pane hides the sidebar (step 26) first.
 - A folder that is not a git repo shows "Not a git repository" in the pane.
 - NOTE: F3 stays: it shows one tool call's edit; this pane shows the whole working tree.
-- TODO: [phase 2] pick the key, the pane width, and unified or split view inside the pane.
+- TODO: [phase 2] pick the pane width, and unified or split view inside the pane.
 
 Step 11, `/` commands:
 - likha already keeps the list: `acp-agent.ts` reads `available_commands_update` into `agent.commands`
