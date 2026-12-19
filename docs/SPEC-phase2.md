@@ -292,7 +292,9 @@ Step 10, UI/UX items (found while the user tested steps 12 and 13 of SPEC-v1; th
 - 10b: ✓ done 2026-12-20: already built in 1e47de1 (SPEC-v1 step 13; `QueueList` steers, `Thread.steers`,
   test "steer: Enter steers by default…" in `app.test.tsx`). A steer that waits to be read shows above the
   composer, next to the queue rows; when the agent reads it, it moves into the transcript.
-- 10c: streamed text shows steadily: Claude sends bursts (about 220 characters in 8 ms), so the 30 ms buffer
+- 10c: ✓ built 2026-12-20: each 30 ms tick gives at most an eighth of the waiting reply text (8 characters at
+  least), so a burst shows over about 8 ticks; later events wait behind it; done, error and approvals flush at
+  once (`buffer.ts`). Thinking is not paced (it shows one line). 10c was: streamed text shows steadily: Claude sends bursts (about 220 characters in 8 ms), so the 30 ms buffer
   (`src/agents/buffer.ts`) shows a whole reply at once. Release the text at an even rate instead.
 - 10a: ✓ fixed 2026-12-19: a second Send now in the same turn lost the first prompt. NOTE: the first prompt now goes
   back to the front of the queue, so it runs after the second (T3 Code sends one prompt at a time and drops none).
