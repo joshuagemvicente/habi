@@ -42,11 +42,12 @@ export function Composer(props: {
   // NOTE: the renderable may be gone by cleanup time, so the latest text is kept in a ref.
   useEffect(() => () => save.current(draft.current), []);
 
-  // The / popup: while the prompt is one "/word", the agent's commands that hold the word, those that start with it first.
+  // The / popup: while the last word is "/word" (so a prompt can name several commands or skills), the agent's
+  // commands that hold the word, those that start with it first.
   const [text, setText] = useState(props.initialDraft);
   const [sel, setSel] = useState(0);
   const [closed, setClosed] = useState(false); // Esc closed it; typing opens it again
-  const query = /^\/(\S*)$/.exec(text)?.[1]?.toLowerCase();
+  const query = /(?:^|\s)\/(\S*)$/.exec(text)?.[1]?.toLowerCase();
   const commands = props.commands ?? [];
   const slash = query === undefined ? [] : commands.filter((c) => c.name.toLowerCase().includes(query)).sort((a, b) => Number(!a.name.toLowerCase().startsWith(query)) - Number(!b.name.toLowerCase().startsWith(query)));
   // The # popup: while the last word is "#word", the open pull requests that match it. Loaded each time a # word starts.
@@ -63,7 +64,7 @@ export function Composer(props: {
   type Item = { key: string; label: string; hint?: string; description: string; text: string };
   const matches: Item[] = hashing
     ? Array.isArray(pulls) ? matchPulls(pulls, hash!).map((pr) => ({ key: `#${pr.number}`, label: `#${pr.number}`, description: pr.title, text: text.replace(/#\S*$/, `#${pr.number} `) })) : []
-    : slash.map((c) => ({ key: c.name, label: `/${c.name}`, hint: c.hint, description: c.description, text: `/${c.name} ` })); // the next Enter sends it, with any arguments typed after it
+    : slash.map((c) => ({ key: c.name, label: `/${c.name}`, hint: c.hint, description: c.description, text: text.replace(/\/\S*$/, `/${c.name} `) })); // the next Enter sends it, with any arguments typed after it
   const open = props.focused && !closed && matches.length > 0;
   const at = Math.min(sel, matches.length - 1);
   const { onSlashOpen } = props;

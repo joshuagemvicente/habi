@@ -1257,6 +1257,22 @@ describe("/ commands", () => {
     renderer.destroy();
   });
 
+  test("a second / word opens the popup again, so one prompt names several commands", async () => {
+    const { mockInput, show, renderer } = await start();
+    await mockInput.typeText("/rev");
+    await show();
+    mockInput.pressEnter(); // picks "/review "
+    await show();
+    await mockInput.typeText("and /comp");
+    expect(await show()).toContain("1 of 2");
+    mockInput.pressEnter(); // picks: "/review and /compact "
+    await show();
+    await mockInput.typeText("now");
+    mockInput.pressEnter();
+    expect(await show()).toContain("┃ /review and /compact now");
+    renderer.destroy();
+  });
+
   test("# lists the open pull requests; typing filters by number or title; Enter puts the number in", async () => {
     let asked = "";
     const pulls = async (cwd: string) => ((asked = cwd), [{ number: 41, title: "Fix login" }, { number: 7, title: "Add dark mode" }]);
