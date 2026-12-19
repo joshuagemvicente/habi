@@ -9,7 +9,7 @@ import { Sidebar } from "../components/Sidebar";
 import { StatusBar } from "../components/StatusBar";
 import { Transcript } from "../components/Transcript";
 import { agentCatalog } from "../agents/catalog";
-import type { SlashCommand } from "../agents/types";
+import type { AgentImage, SlashCommand } from "../agents/types";
 import type { PullRequest } from "../state/pulls";
 import { diffStat } from "../state/transcript";
 import type { SidebarRow } from "../state/sidebar";
@@ -47,7 +47,7 @@ export function MainScreen(props: {
   onSlashOpen: (open: boolean) => void;
   onNewThread: () => void;
   onDraftChange: (threadId: string, text: string) => void;
-  onSend: (text: string) => boolean;
+  onSend: (text: string, images?: AgentImage[]) => boolean;
   onQueue: (text: string) => void;
   canSteer: boolean; // the thread's agent can steer a running turn (SPEC-v1 step 13)
   followUp: FollowUp; // the setting: what Enter does while a turn runs
@@ -185,7 +185,11 @@ export function MainScreen(props: {
                 onDraftChange={(text) => props.onDraftChange(thread.id, text)}
                 inputRef={input}
                 // A bare /model opens likha's picker: Claude Code draws its own picker only in its terminal, so over ACP it shows nothing.
-                onSubmit={(text, other) => text.trim() === "/model" ? (props.onPickModel(), true) : (thread.status === "running" ? ((steers(other) ? props.onSteer : props.onQueue)(text), true) : props.onSend(text))}
+                onSubmit={(text, other, images) =>
+                  !images.length && text.trim() === "/model" ? (props.onPickModel(), true)
+                  // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
+                  : thread.status === "running" ? !images.length && ((steers(other) ? props.onSteer : props.onQueue)(text), true)
+                  : props.onSend(text, images)}
                 commands={props.commands}
                 agentLabel={agentCatalog.find((a) => a.id === thread.agentId)?.label}
                 onSlashOpen={props.onSlashOpen}

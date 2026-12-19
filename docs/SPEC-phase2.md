@@ -239,7 +239,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 |---|---|---|---|
 | 10 | UI/UX: the small items below | app tests for each | |
 | 11 | `/` commands: typing `/` in the composer lists the agent's commands; Tab or Enter picks one | app test with the mock's commands; probe: Claude's list shows | ✓ built 2026-12-19; probe pending |
-| 12 | Image pasting: a pasted image goes in the prompt as an ACP `image` block | fake-agent test: the block reaches the agent; probe: Claude describes the image | |
+| 12 | Image pasting: a pasted image goes in the prompt as an ACP `image` block | fake-agent test: the block reaches the agent; probe: Claude describes the image || ✓ built 2026-12-19, probe pending |
 | 13 | Saved sessions: open an earlier Claude Code session in a new thread (`session/list`, then load it) | fake-agent test; probe: the old messages show | |
 | 14 | The harness's questionnaire tool (Claude's AskUserQuestion): show its questions as a form, send the answers back | fake-agent test with a form elicitation; probe: Claude asks, the answer reaches it | |
 | 15 | Notify when a turn ends or an approval waits, in a thread that is not shown | app test: the notifier gets one call each; live check by the user | |
@@ -304,8 +304,12 @@ Step 11, `/` commands:
 
 Step 12, image pasting:
 - The adapter accepts images: `promptCapabilities.image: true` (`v1/acp-agent.js:574`).
-- WARN: how a terminal pastes an image is unverified. Most terminals paste only text; a pasted file path
-  (or drag and drop, which pastes the path) is the likely way in. Check OpenTUI's paste event first.
+- As built (2026-12-19): the textarea's `onPaste` (OpenTUI `PasteEvent`) checks whether the paste names image
+  files (a dropped file pastes its path, quoted or with escaped spaces); if so, they become attachments above the
+  prompt, not text. Ctrl+V on macOS reads the clipboard's image with `osascript` (as Claude Code does), because
+  Cmd+V in a terminal pastes text only. The prompt sends the text block (if any), then one ACP `image` block
+  each. While a turn runs, images wait in the composer: a queued or steered prompt is text only.
+- WARN: Ctrl+V on Linux and Windows is not done (no clipboard reader); a dropped file works there.
 
 Step 13, saved sessions:
 - Resume of likha's own threads is done (SPEC-v1 step 4). This step is about sessions that likha did not

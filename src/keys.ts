@@ -19,6 +19,7 @@ export const keyHelp: KeyHint[] = [
   { scope: "Prompt", keys: "Ctrl+P", label: "permission mode" },
   { scope: "Prompt", keys: "Ctrl+O", label: "plan mode" },
   { scope: "Prompt", keys: "/ or #", label: "after a space: the agent's commands, or the project's open pull requests" },
+  { scope: "Prompt", keys: "Ctrl+V", label: "attach the clipboard's image (macOS); a dropped image file attaches too" },
   { scope: "Prompt", keys: "Ctrl+L", label: "the thread's model (or type /model)" },
   { scope: "Prompt", keys: "Esc", label: "cancel the running turn; in a subagent with nothing running, back to its parent" },
   { scope: "Prompt", keys: "↑ (empty prompt)", label: "pick a queued prompt: ↑↓ move, Enter send now, s steer, e edit, x delete, Esc back" },

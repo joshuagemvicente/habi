@@ -14,6 +14,7 @@ import {
   type RequestPermissionResponse,
   type SessionConfigOption,
 } from "@agentclientprotocol/sdk/unstable";
+import { imageBlock } from "./images";
 import type { ToolServer } from "./likha-mcp";
 import type { Agent, AgentEvent, AgentId, ApprovalRequest, Model, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "./types";
 
@@ -276,7 +277,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   }
 
   async function prompt(proc: Process, turn: Turn, request: PromptRequest): Promise<AgentEvent> {
-    const { text, permission, plan, sessionId: saved, model, tools } = request;
+    const { text, images, permission, plan, sessionId: saved, model, tools } = request;
     const agent = proc.connection.agent;
     const session = await sessionFor(proc, turn.threadId, request);
     if (session.notice) turn.emit({ type: "notice", text: session.notice }), delete session.notice;
@@ -302,7 +303,8 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     bySession.set(session.sessionId, turn);
     // Only now: Claude Code keeps a session from its first prompt, so an unprompted id could not be resumed.
     if (session.sessionId !== saved) turn.emit({ type: "session", sessionId: session.sessionId });
-    const result = agent.request("session/prompt", { sessionId: session.sessionId, prompt: [{ type: "text", text }] });
+    const prompt = [...(text.trim() ? [{ type: "text" as const, text }] : []), ...(await Promise.all((images ?? []).map(imageBlock)))];
+    const result = agent.request<{ stopReason: Parameters<typeof stopEvent>[0] }>("session/prompt", { sessionId: session.sessionId, prompt });
     turn.markPrompted();
     return stopEvent((await result).stopReason);
   }

@@ -4,7 +4,7 @@ import type { Database } from "bun:sqlite";
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import { bufferEvents } from "../agents/buffer";
 import type { TaskHost, TaskState } from "../agents/likha-mcp";
-import type { Agent, AgentEvent } from "../agents/types";
+import type { Agent, AgentEvent, AgentImage } from "../agents/types";
 import { saveState } from "./db";
 import { reducer } from "./reducer";
 import { saveSettings, type Settings } from "./settings";
@@ -14,7 +14,7 @@ import type { Action, AppState, TaskStatus, Thread } from "./types";
 export type Actions = {
   dispatch: (action: Action) => void;
   /** user-message, then agent.prompt through bufferEvents. false if the thread cannot take a prompt now. */
-  send: (threadId: string, text: string) => boolean;
+  send: (threadId: string, text: string, images?: AgentImage[]) => boolean;
   cancel: (threadId: string) => void;
   /** Adds the prompt to the thread's queue; it is sent when a turn ends with "end" (SPEC-v1 step 12). */
   queue: (threadId: string, text: string) => void;
@@ -114,13 +114,13 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
     // send without the status check: after a turn, latest may not have rendered "idle" yet, but the
     // reducer applies the turn's "done" before this user-message, so the reducer's own check still holds.
     // thread: a child that task-start added this moment, before latest has rendered it.
-    const start = (threadId: string, text: string, added?: Thread): boolean => {
+    const start = (threadId: string, text: string, added?: Thread, images?: AgentImage[]): boolean => {
       const found = find(threadId);
       const thread = found.thread ?? added;
       const agent = found.agent ?? props.agents.find((a) => a.id === added?.agentId);
-      if (!thread || !agent || !text.trim() || turns.current.has(threadId)) return false;
+      if (!thread || !agent || (!text.trim() && !images?.length) || turns.current.has(threadId)) return false;
       const cwd = folderOf(thread);
-      dispatch({ type: "user-message", threadId, text, at: Date.now() });
+      dispatch({ type: "user-message", threadId, text, at: Date.now(), images });
       const buffer = bufferEvents((events) => {
         notify(threadId, events);
         dispatch({ type: "agent-events", threadId, events, at: Date.now() });
@@ -138,7 +138,7 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
         if (event.type === "tool-call" && (event.call.status === "pending" || event.call.status === "running") && reply) reply = "";
         buffer.push(event);
       };
-      void agent.prompt({ threadId, cwd, text, permission: thread.permission, plan: thread.plan, sessionId: thread.sessionId, model: thread.model, tools: !thread.parentId }, emit).then(() => {
+      void agent.prompt({ threadId, cwd, text, images, permission: thread.permission, plan: thread.plan, sessionId: thread.sessionId, model: thread.model, tools: !thread.parentId }, emit).then(() => {
         buffer.stop();
         turns.current.delete(threadId);
         editing.current.delete(threadId);
@@ -281,10 +281,10 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
     }
     return {
       dispatch,
-      send(threadId, text) {
+      send(threadId, text, images) {
         const { thread } = find(threadId);
         if (thread?.status === "running" || thread?.status === "waiting") return false;
-        return start(threadId, text);
+        return start(threadId, text, undefined, images);
       },
       queue(threadId, text) {
         dispatch({ type: "queue-add", threadId, text });

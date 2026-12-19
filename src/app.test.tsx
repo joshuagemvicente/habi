@@ -415,6 +415,44 @@ test("an image in a tool's result shows under its row", async () => {
   renderer.destroy();
 });
 
+test("a pasted image file path becomes an attachment, not text; it goes with the prompt and shows in it", async () => {
+  const mock = createMockAgent({ tickMs: 1 });
+  const sent: { text: string; images?: unknown[] }[] = [];
+  const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push({ text: r.text, images: r.images }), mock.prompt(r, e)) }];
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
+  await renderOnce();
+  await mockInput.pasteBracketedText(`${process.cwd()}/src/agents/fixtures/sample.png`);
+  await Bun.sleep(50), await renderOnce();
+  let frame = captureCharFrame();
+  expect(frame).toContain("▣ sample.png ×");
+  expect(frame).not.toContain("fixtures/sample.png"); // not inserted as text
+  await mockInput.typeText("what is this");
+  mockInput.pressEnter();
+  await Bun.sleep(100), await renderOnce();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]!.text).toBe("what is this");
+  expect(sent[0]!.images).toHaveLength(1);
+  frame = captureCharFrame();
+  expect(frame).not.toContain("▣ sample.png ×"); // the attachment row is empty again
+  expect(frame).toContain("▣ image   sample.png"); // in your prompt in the transcript
+  renderer.destroy();
+});
+
+test("Backspace in an empty prompt removes the last attachment; pasted text stays text", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  await renderOnce();
+  await mockInput.pasteBracketedText(`${process.cwd()}/src/agents/fixtures/sample.png`);
+  await Bun.sleep(50), await renderOnce();
+  expect(captureCharFrame()).toContain("▣ sample.png ×");
+  mockInput.pressBackspace();
+  await renderOnce();
+  expect(captureCharFrame()).not.toContain("▣ sample.png ×");
+  await mockInput.pasteBracketedText("just words");
+  await renderOnce();
+  expect(captureCharFrame()).toContain("just words");
+  renderer.destroy();
+});
+
 test("a click on an image, or o on its block, opens it full size; Esc closes", async () => {
   const s = sampleState();
   const png = Uint8Array.from(await Bun.file("src/agents/fixtures/sample.png").bytes());

@@ -68,7 +68,8 @@ export function MessageView(props: {
         <box border={["left"]} borderStyle="heavy" borderColor={theme.text.accent} paddingLeft={1} paddingRight={1} flexDirection="row">
           <box flexGrow={1} flexDirection="column">
             {m.steer && <text attributes={DIM}>{steerLabel[m.steer]}</text>}
-            <text fg={theme.text.primary}>{m.text}</text>
+            {m.text.trim() && <text fg={theme.text.primary}>{m.text}</text>}
+            {m.images?.map((image, i) => <ImageView key={i} {...row} image={image} />)}
           </box>
           <text attributes={DIM}> {timeOfDay(m.at)}</text>
         </box>

@@ -270,7 +270,7 @@ function Screens(props: { agents: Agent[]; pulls: (cwd: string) => Promise<PullR
       skillNames={props.skillNames}
       onNewThread={newThread}
       onDraftChange={(id, text) => (drafts.current[id] = text)}
-      onSend={(text) => send(thread.id, text)}
+      onSend={(text, images) => send(thread.id, text, images)}
       onQueue={(text) => queue(thread.id, text)}
       canSteer={props.agents.find((a) => a.id === thread.agentId)?.canSteer ?? false}
       followUp={state.settings.followUp}

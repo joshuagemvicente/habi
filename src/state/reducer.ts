@@ -217,7 +217,7 @@ function apply(state: AppState, action: Action): AppState {
     case "user-message":
       return update(state, action.threadId, (t) => {
         if (
-          !action.text.trim() ||
+          (!action.text.trim() && !action.images?.length) ||
           t.status === "running" ||
           t.status === "waiting"
         )
@@ -226,14 +226,14 @@ function apply(state: AppState, action: Action): AppState {
           ...t,
           // A new thread is named after its first prompt (spec section 4).
           title:
-            t.messages.length === 0 && t.title === "New thread"
+            t.messages.length === 0 && t.title === "New thread" && action.text.trim()
               ? action.text.slice(0, 40)
               : t.title, // a renamed thread keeps its name
           status: "running",
           turnStartedAt: action.at,
           messages: [
             ...t.messages,
-            { role: "user", text: action.text, at: action.at },
+            { role: "user", text: action.text, at: action.at, ...(action.images?.length ? { images: action.images } : {}) },
           ],
         };
       });

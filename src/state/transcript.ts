@@ -44,7 +44,9 @@ export const blockImages = (block: Block): AgentImage[] =>
       ? [block.message.image]
       : block.message.role === "tool"
         ? [...(block.nested ?? []), block.message.call].flatMap((c) => c.images ?? [])
-        : [];
+        : block.message.role === "user"
+          ? (block.message.images ?? [])
+          : [];
 
 /** Blocks that fold: thinking, runs, and a tool call with output or a diff. */
 export function isFoldable(block: Block): boolean {

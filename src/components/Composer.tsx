@@ -5,7 +5,8 @@ import {
 } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
-import type { SlashCommand } from "../agents/types";
+import { clipboardImage, pastedImagePaths, readImage } from "../agents/images";
+import type { AgentImage, SlashCommand } from "../agents/types";
 import { useTheme } from "../hooks/useTheme";
 import { matchPulls, type PullRequest } from "../state/pulls";
 import { shownName as showAs } from "../state/skills";
@@ -30,7 +31,7 @@ export function Composer(props: {
   inputRef?: RefObject<TextareaRenderable | null>; // lets the parent put text in, e.g. a queued prompt to edit
   focused: boolean;
   onFocus: () => void;
-  onSubmit: (text: string, other: boolean) => boolean; // other: Cmd+Enter or Ctrl+Enter; false when the prompt was not sent
+  onSubmit: (text: string, other: boolean, images: AgentImage[]) => boolean; // other: Cmd+Enter or Ctrl+Enter; false when the prompt was not sent
   onDraftChange: (text: string) => void; // called on unmount, saves the draft
   commands?: SlashCommand[]; // the agent's / commands (SPEC-phase2 step 11)
   agentLabel?: string;
@@ -118,9 +119,13 @@ export function Composer(props: {
     setText((draft.current = item.text));
   };
 
+  // Pasted images (a dropped image file's path, or Ctrl+V on macOS) wait here and go with the next prompt.
+  const [images, setImages] = useState<AgentImage[]>([]);
+  const attach = (added: AgentImage[]) => added.length && setImages((now) => [...now, ...added]);
   const submit = (other: boolean) => {
     const text = ref.current?.plainText ?? "";
-    if (!text.trim() || !props.onSubmit(text, other)) return;
+    if ((!text.trim() && !images.length) || !props.onSubmit(text, other, images)) return;
+    setImages([]);
     ref.current?.clear();
     draft.current = "";
     setText("");
@@ -144,6 +149,9 @@ export function Composer(props: {
         return take(() => pick(matches[at]!));
       if (key.name === "escape") return take(() => setClosed(true));
     }
+    if (props.focused && key.ctrl && key.name === "v") return void clipboardImage().then((image) => image && attach([image]));
+    // Backspace in an empty prompt takes the last image off.
+    if (props.focused && key.name === "backspace" && !ref.current?.plainText && images.length) return setImages((now) => now.slice(0, -1));
     if (!props.focused || key.name !== "return" || !(key.super || key.ctrl))
       return;
     key.preventDefault();
@@ -204,6 +212,21 @@ export function Composer(props: {
             >{`${props.agentLabel ?? "The agent"} lists its / commands after its first answer.`}</text>
           </box>
         )}
+      {images.length > 0 && (
+        <box flexDirection="row" flexShrink={0} paddingLeft={1} gap={2}>
+          {images.map((image, i) => (
+            <Clickable key={i} onClick={() => setImages((now) => now.filter((_, j) => j !== i))}>
+              <text>
+                <span fg={theme.text.accent}>▣</span> {image.name}
+                <span attributes={TextAttributes.DIM}> ×</span>
+              </text>
+            </Clickable>
+          ))}
+          <text attributes={TextAttributes.DIM}>
+            {props.busy ? "they go with the next prompt, after this turn" : "click × or Backspace to remove"}
+          </text>
+        </box>
+      )}
       <Pane
         title={
           props.busy
@@ -230,6 +253,12 @@ export function Composer(props: {
             setSel(0);
           }}
           onSubmit={() => submit(false)}
+          onPaste={(event) => {
+            const paths = pastedImagePaths(new TextDecoder().decode(event.bytes));
+            if (!paths.length) return; // text: the textarea inserts it
+            event.preventDefault();
+            void Promise.all(paths.map(readImage)).then(attach);
+          }}
         />
       </Pane>
     </>

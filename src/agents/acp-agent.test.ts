@@ -6,7 +6,7 @@ import { codexModes } from "./acp";
 import { createAcpAgent } from "./acp-agent";
 import { likhaServer, startingHost } from "./likha-mcp";
 import { createMockAgent } from "./mock";
-import type { Agent, AgentEvent, PermissionMode } from "./types";
+import type { Agent, AgentEvent, AgentImage, PermissionMode } from "./types";
 
 const fake = `${import.meta.dir}/fixtures/fake-acp-agent.ts`;
 const agents: Agent[] = [];
@@ -24,11 +24,11 @@ function make(extra: Partial<Parameters<typeof createAcpAgent>[0]> = {}) {
   return agent;
 }
 
-type TurnOptions = { threadId?: string; permission?: PermissionMode; plan?: boolean; sessionId?: string; model?: string; tools?: boolean };
+type TurnOptions = { threadId?: string; permission?: PermissionMode; plan?: boolean; sessionId?: string; model?: string; tools?: boolean; images?: AgentImage[] };
 async function allEvents(agent: Agent, text: string, opts: TurnOptions = {}) {
   const events: AgentEvent[] = [];
-  const { threadId = "t1", permission = "supervised", plan = false, sessionId, model, tools } = opts;
-  await agent.prompt({ threadId, cwd: process.cwd(), text, permission, plan, sessionId, model, tools }, (e) => events.push(e));
+  const { threadId = "t1", permission = "supervised", plan = false, sessionId, model, tools, images } = opts;
+  await agent.prompt({ threadId, cwd: process.cwd(), text, images, permission, plan, sessionId, model, tools }, (e) => events.push(e));
   return events;
 }
 /** Starts a turn; `sent` resolves at its session event, just before likha sends the prompt (REVIEW-acp X5: no fixed sleep). */
@@ -208,6 +208,12 @@ test("X3: a prompt after dispose starts no process and gives no event", async ()
   expect(await allEvents(agent, "ping")).toEqual([]);
   await Bun.sleep(300);
   expect(await Bun.file(file).exists()).toBe(false);
+});
+
+test("pasted images go after the text as ACP image blocks, with their type; an image alone sends no text block", async () => {
+  const png = { name: "shot.png", source: Uint8Array.from([1, 2, 3]) };
+  expect(said(await turn(make(), "look", { images: [png, { name: "b.jpg", source: Uint8Array.from([4]) }] }))).toBe('3 blocks, text "look", images: image/png 3 bytes, image/jpeg 1 bytes');
+  expect(said(await turn(make(), "", { images: [png] }))).toBe('1 blocks, text "", images: image/png 3 bytes');
 });
 
 // PLAN-inline-subagents phase 3: Claude's own subagent.

@@ -90,6 +90,8 @@ const app = agent()
       client.notify("session/update", { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: t } } });
     const update = (u: SessionUpdate) => client.notify("session/update", { sessionId, update: u });
     if (text === "sessions?") return await say(String(made)), { stopReason: "end_turn" };
+    const images = params.prompt.flatMap((b) => (b.type === "image" ? [`${b.mimeType} ${Buffer.from(b.data, "base64").length} bytes`] : []));
+    if (images.length) return await say(`${params.prompt.length} blocks, text "${text}", images: ${images.join(", ")}`), { stopReason: "end_turn" };
     if (text === "subagent") {
       // As claude-agent-acp: a Task call, then the subagent's updates stamped with its id (sdk-to-acp.js:9-16).
       const sub = { _meta: { claudeCode: { parentToolUseId: "task1" } } };
