@@ -23,9 +23,15 @@ export async function readImage(path: string): Promise<AgentImage> {
   return { name: basename(path), source: await Bun.file(path).bytes() };
 }
 
-/** macOS: the clipboard's image (a screenshot), as PNG; undefined when it holds none or elsewhere. */
+/**
+ * macOS: the clipboard's image. A file copied in Finder keeps its own name; a screenshot (only image data) is
+ * read as PNG. Undefined when the clipboard holds no image, and on other systems.
+ */
 export async function clipboardImage(): Promise<AgentImage | undefined> {
   if (process.platform !== "darwin") return undefined; // NOTE: Linux (wl-paste, xclip) and Windows are not done yet
+  const copied = await $`osascript -e ${"POSIX path of (the clipboard as «class furl»)"}`.quiet().nothrow();
+  const path = copied.exitCode === 0 ? pastedImagePaths(copied.stdout.toString())[0] : undefined;
+  if (path) return readImage(path);
   const file = join(tmpdir(), `likha-paste-${process.pid}.png`);
   const script = `set f to open for access POSIX file "${file}" with write permission
 set eof f to 0

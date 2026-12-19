@@ -426,6 +426,10 @@ test("a pasted image file path becomes an attachment, not text; it goes with the
   let frame = captureCharFrame();
   expect(frame).toContain("▣ sample.png ×");
   expect(frame).not.toContain("fixtures/sample.png"); // not inserted as text
+  const lines = frame.split("\n");
+  const at = lines.findIndex((l) => l.includes("▣ sample.png ×"));
+  expect(lines[at - 1]).toContain("Prompt"); // inside the prompt box: its title row is just above
+  expect(lines[at]!.slice(30).trimStart()[0]).toMatch(/[┃│]/); // and its border is on the left
   await mockInput.typeText("what is this");
   mockInput.pressEnter();
   await Bun.sleep(100), await renderOnce();

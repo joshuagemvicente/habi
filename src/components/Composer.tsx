@@ -212,31 +212,31 @@ export function Composer(props: {
             >{`${props.agentLabel ?? "The agent"} lists its / commands after its first answer.`}</text>
           </box>
         )}
-      {images.length > 0 && (
-        <box flexDirection="row" flexShrink={0} paddingLeft={1} gap={2}>
-          {images.map((image, i) => (
-            <Clickable key={i} onClick={() => setImages((now) => now.filter((_, j) => j !== i))}>
-              <text>
-                <span fg={theme.text.accent}>▣</span> {image.name}
-                <span attributes={TextAttributes.DIM}> ×</span>
-              </text>
-            </Clickable>
-          ))}
-          <text attributes={TextAttributes.DIM}>
-            {props.busy ? "they go with the next prompt, after this turn" : "click × or Backspace to remove"}
-          </text>
-        </box>
-      )}
       <Pane
         title={
           props.busy
             ? `Prompt · agent is working · ${props.busy} · Esc cancel`
             : "Prompt"
         }
-        height={Math.min(6, Math.max(1, lines)) + 2}
+        height={Math.min(6, Math.max(1, lines)) + 2 + (images.length ? 1 : 0)}
         focused={props.focused}
         onFocus={props.onFocus}
       >
+        {images.length > 0 && (
+          <box flexDirection="row" flexShrink={0} gap={2}>
+            {images.map((image, i) => (
+              <Clickable key={i} onClick={() => setImages((now) => now.filter((_, j) => j !== i))}>
+                <text>
+                  <span fg={theme.text.accent}>▣</span> {image.name}
+                  <span attributes={TextAttributes.DIM}> ×</span>
+                </text>
+              </Clickable>
+            ))}
+            <text attributes={TextAttributes.DIM}>
+              {props.busy ? "they go with the next prompt, after this turn" : "click × or Backspace to remove"}
+            </text>
+          </box>
+        )}
         <textarea
           ref={ref}
           initialValue={props.initialDraft}
