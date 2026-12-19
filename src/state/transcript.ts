@@ -1,4 +1,5 @@
 // How a thread's messages become transcript blocks (docs/DESIGN-transcript.md). No React.
+import { FILE_HEADERS_ONLY, formatPatch, parsePatch } from "diff";
 import type { ToolCall } from "../agents/types";
 import type { Message } from "./types";
 
@@ -62,10 +63,29 @@ export function shortenMiddle(text: string, max: number): string {
 }
 
 /** "+12 −3" from a unified diff. */
+/** The patches of a diff; a diff that does not parse (an old or broken one from the database) has none. */
+export function patchesOf(diff: string) {
+  try {
+    return parsePatch(diff);
+  } catch {
+    return [];
+  }
+}
+
+/** One diff per file, as OpenTUI's `diff` draws only a patch's first file. rows: its height in the unified view. */
+export function fileDiffs(diff: string): { path: string; diff: string; rows: number }[] {
+  return patchesOf(diff).map((p) => ({
+    path: (p.newFileName ?? p.oldFileName ?? "").replace(/^b\//, ""),
+    diff: formatPatch(p, FILE_HEADERS_ONLY).replace(/\n$/, ""),
+    rows: p.hunks.reduce((n, h) => n + 1 + h.lines.length, 0),
+  }));
+}
+
 export function diffStat(diff: string): string {
-  const lines = diff.split("\n");
-  const add = lines.filter((l) => l.startsWith("+") && !l.startsWith("+++")).length;
-  const del = lines.filter((l) => l.startsWith("-") && !l.startsWith("---")).length;
+  // Parsed, so a removed "-- x" line (shown as "--- x") still counts, and headers never do.
+  const lines = patchesOf(diff).flatMap((p) => p.hunks.flatMap((h) => h.lines));
+  const add = lines.filter((l) => l[0] === "+").length;
+  const del = lines.filter((l) => l[0] === "-").length;
   return `+${add} −${del}`;
 }
 
@@ -74,13 +94,14 @@ export function diffPreview(diff: string, max: number) {
   const rows: { n: number; sign: " " | "+" | "-"; text: string }[] = [];
   let oldLine = 0;
   let newLine = 0;
-  for (const line of diff.split("\n")) {
-    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
-    if (hunk) [oldLine, newLine] = [Number(hunk[1]), Number(hunk[2])];
-    else if (line.startsWith("---") || line.startsWith("+++") || line === "") continue;
-    else if (line[0] === "+") rows.push({ n: newLine++, sign: "+", text: line.slice(1) });
-    else if (line[0] === "-") rows.push({ n: oldLine++, sign: "-", text: line.slice(1) });
-    else rows.push({ n: (oldLine++, newLine++), sign: " ", text: line.slice(1) });
+  for (const hunk of patchesOf(diff).flatMap((p) => p.hunks)) {
+    [oldLine, newLine] = [hunk.oldStart, hunk.newStart];
+    for (const line of hunk.lines) {
+      if (line[0] === "+") rows.push({ n: newLine++, sign: "+", text: line.slice(1) });
+      else if (line[0] === "-") rows.push({ n: oldLine++, sign: "-", text: line.slice(1) });
+      else if (line[0] === " ") rows.push({ n: (oldLine++, newLine++), sign: " ", text: line.slice(1) });
+      // "\ No newline at end of file" is no row
+    }
   }
   const first = Math.max(0, rows.findIndex((r) => r.sign !== " "));
   const start = max > 1 ? Math.max(0, first - 1) : first;

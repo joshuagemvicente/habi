@@ -15,6 +15,8 @@ describe("session/update", () => {
     const event = map({ sessionUpdate: "agent_message_chunk", content: { type: "image", data: Buffer.from([1, 2, 3]).toString("base64"), mimeType: "image/png" } });
     expect(event).toEqual({ type: "image", image: { name: "image.png", source: new Uint8Array([1, 2, 3]) } });
     expect(map({ sessionUpdate: "agent_message_chunk", content: { type: "image", data: "", mimeType: "image/png", uri: "file:///a.png" } })).toBeUndefined();
+    // REVIEW-acp C4: the extension is the subtype without its +suffix.
+    expect(map({ sessionUpdate: "agent_message_chunk", content: { type: "image", data: "AQ==", mimeType: "image/svg+xml" } })).toMatchObject({ image: { name: "image.svg" } });
   });
 
   test("agent_thought_chunk is a thought delta", () => {
@@ -98,10 +100,29 @@ describe("tool calls", () => {
     expect(calls.get("c1")?.status).toBe("rejected");
   });
 
-  test("a diff becomes one hunk of - and + lines", () => {
+  test("a diff is a real line diff with context; a new file is -0,0; CRLF is read as LF", () => {
     const event = map({ sessionUpdate: "tool_call", toolCallId: "e1", title: "Edit a.ts", kind: "edit", content: [{ type: "diff", path: "a.ts", oldText: "one\n", newText: "one\ntwo\n" }] });
-    expect((event as { call: ToolCall }).call.diff).toBe("--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,2 @@\n-one\n+one\n+two");
-    expect(unifiedDiff("new.ts", "", "x")).toBe("--- a/new.ts\n+++ b/new.ts\n@@ -1,0 +1,1 @@\n+x");
+    expect((event as { call: ToolCall }).call.diff).toBe("--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,2 @@\n one\n+two");
+    expect(unifiedDiff("new.ts", "", "x\n")).toBe("--- a/new.ts\n+++ b/new.ts\n@@ -0,0 +1,1 @@\n+x");
+    expect(unifiedDiff("w.ts", "a\r\nb\r\n", "a\r\nc\r\n")).toBe("--- a/w.ts\n+++ b/w.ts\n@@ -1,2 +1,2 @@\n a\n-b\n+c");
+  });
+
+  // REVIEW-acp C3: every diff is kept, and an update's content replaces the old output and diff.
+  test("an edit of two files keeps both diffs", () => {
+    const event = map({ sessionUpdate: "tool_call", toolCallId: "e2", title: "Edit", kind: "edit", content: [
+      { type: "diff", path: "a.ts", oldText: "a\n", newText: "b\n" },
+      { type: "diff", path: "c.ts", oldText: "c\n", newText: "d\n" },
+    ] });
+    expect((event as { call: ToolCall }).call.diff).toBe("--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,1 @@\n-a\n+b\n--- a/c.ts\n+++ b/c.ts\n@@ -1,1 +1,1 @@\n-c\n+d");
+  });
+
+  test("an update's content replaces the output; an update without content keeps it", () => {
+    const calls = new Map<string, ToolCall>();
+    map({ sessionUpdate: "tool_call", toolCallId: "x1", title: "run", kind: "execute", content: [{ type: "content", content: { type: "text", text: "old" } }] }, calls);
+    map({ sessionUpdate: "tool_call_update", toolCallId: "x1", status: "in_progress" }, calls);
+    expect(calls.get("x1")?.output).toBe("old");
+    map({ sessionUpdate: "tool_call_update", toolCallId: "x1", content: [] }, calls);
+    expect(calls.get("x1")?.output).toBeUndefined();
   });
 });
 

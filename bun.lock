@@ -11,6 +11,7 @@
         "@modelcontextprotocol/server": "2.6.0",
         "@opentui/core": "0.9.17",
         "@opentui/react": "0.9.17",
+        "diff": "9.0.0",
         "react": "^19.3.1",
         "zod": "4.6.7",
       },

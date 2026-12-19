@@ -12,6 +12,7 @@ Each finding below says what was done (2026-12-19), with the commit.
 - X3: fixed (see X3).
 - X5: fixed (see X5).
 - C2: fixed (see C2).
+- C3, C4: fixed, except one C4 point that is not a bug (see C4).
 - X4: fixed (see X4).
 
 ## Codex's findings: src/agents/acp-agent.ts
@@ -77,12 +78,21 @@ The tests for `acp.ts` are in `acp-map.test.ts`. Rename it, for example to `acp-
 ### C3. Tool call content is only partly mapped (acp.ts:55-63)
 Only the first diff is kept, so an edit to several files shows one of them. An update with no text content leaves
 the old `output` in place.
+- Fixed: every diff is kept, one patch per file. An update's `content` replaces the collection (ACP v1), so `output`
+  and `diff` come from it alone. `unifiedDiff` now uses the `diff` package (9.0.0, already installed through OpenTUI
+  and both adapters; now pinned): a real line diff with 3 lines of context, in place of the shortcut. The view part
+  (one `<diff>` per file, because OpenTUI draws only a patch's first file) comes with the F3 diff screen.
 
 ### C4. Small issues
 - :111: the image file extension comes from the MIME type as is, so `image/svg+xml` becomes `image.svg+xml`.
 - :37, :47-52: ACP's `pending` maps to `running`, so the `"pending"` status in `ToolCall` is never produced.
 - :75: `unifiedDiff` keeps `\r` from CRLF files. A new file gets the hunk header `-1,0`; diff tools use `-0,0`.
 - :64: trailing whitespace.
+- Fixed: the extension drops a `+suffix` (`svg`); CRLF and the new-file header come from the `diff` package
+  (`stripTrailingCr`, `-0,0`); the whitespace is gone. `diffStat` and `diffPreview` parse the patch, so a removed
+  line that starts with `--` counts, the `\ No newline` marker is no row, and a broken stored diff does not throw.
+- Not a bug: `pending`. likha's `pending` means "waits for approval". `acp-agent.ts` sets it when a permission
+  request arrives (`setStatus(…, "pending")`); ACP's own `pending` means "not started", which likha shows as running.
 
 ## Suggested order
 C1 (half done) → X4 (security) → X1 + X2 together (both are about owning the process) → X3 → X5 → C2–C4.

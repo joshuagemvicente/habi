@@ -41,7 +41,7 @@ export const theme = signal<"dark" | "light">("dark");
 
 const diff = `--- a/src/settings.tsx
 +++ b/src/settings.tsx
-@@ -12,3 +12,6 @@
+@@ -12,3 +12,5 @@
    <Section title="General">
      <Language />
 +    <Toggle label="Dark mode" value={theme.value === "dark"}

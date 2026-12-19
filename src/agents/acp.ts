@@ -9,6 +9,7 @@ import type {
   ToolCall as AcpToolCall,
   ToolCallUpdate,
 } from "@agentclientprotocol/sdk/unstable"; // the same entry as acp-agent.ts
+import { createTwoFilesPatch, FILE_HEADERS_ONLY } from "diff";
 import type {
   AgentEvent,
   ApprovalRequest,
@@ -52,36 +53,31 @@ export function mergeToolCall(
           : "running";
   }
 
+  // content replaces the whole collection (ACP v1), so output and diff come from it alone (REVIEW-acp C3).
   if (acp.content) {
     const text = acp.content.flatMap((c) =>
       c.type === "content" && c.content.type === "text" ? [c.content.text] : [],
     );
-    if (text.length) call.output = text.join("\n");
-    const diff = acp.content.find((c) => c.type === "diff");
-    if (diff?.type === "diff")
-      call.diff = unifiedDiff(diff.path, diff.oldText ?? "", diff.newText);
+    const diffs = acp.content.flatMap((c) =>
+      c.type === "diff" ? [unifiedDiff(c.path, c.oldText ?? "", c.newText)] : [],
+    );
+    call.output = text.length ? text.join("\n") : undefined;
+    call.diff = diffs.length ? diffs.join("\n") : undefined; // one patch per file
   }
-  
+
   return call;
 }
 
-// shortcut: one hunk with every old line "-" and every new line "+"; use a real diff (e.g. the `diff` package) if long edits get hard to read.
+/** A unified diff of one file, 3 lines of context, CRLF read as LF; no final newline. */
 export function unifiedDiff(
   path: string,
   oldText: string,
   newText: string,
 ): string {
-  const lines = (text: string) =>
-    text === "" ? [] : text.replace(/\n$/, "").split("\n");
-  const old = lines(oldText);
-  const now = lines(newText);
-  return [
-    `--- a/${path}`,
-    `+++ b/${path}`,
-    `@@ -1,${old.length} +1,${now.length} @@`,
-    ...old.map((l) => `-${l}`),
-    ...now.map((l) => `+${l}`),
-  ].join("\n");
+  return createTwoFilesPatch(`a/${path}`, `b/${path}`, oldText, newText, undefined, undefined, {
+    headerOptions: FILE_HEADERS_ONLY,
+    stripTrailingCr: true,
+  }).replace(/\n$/, "");
 }
 
 /**
@@ -108,7 +104,7 @@ export function mapUpdate(
         block.data &&
         update.sessionUpdate === "agent_message_chunk"
       ) {
-        const ext = block.mimeType.split("/")[1] ?? "png";
+        const ext = block.mimeType.split("/")[1]?.split("+")[0] || "png"; // image/svg+xml: svg
         return {
           type: "image",
           image: {

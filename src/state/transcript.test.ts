@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ToolCall } from "../agents/types";
-import { clock, foldedByDefault, isFoldable, shortenMiddle, tail, timeOfDay, transcriptBlocks } from "./transcript";
+import { clock, diffPreview, diffStat, fileDiffs, foldedByDefault, isFoldable, shortenMiddle, tail, timeOfDay, transcriptBlocks } from "./transcript";
 import type { Message } from "./types";
 
 const call = (id: string, extra: Partial<ToolCall> = {}): Message => ({
@@ -46,4 +46,31 @@ test("clock, timeOfDay, tail and shortenMiddle format for the transcript", () =>
   expect(tail("a", 3)).toEqual({ lines: ["a"], hidden: 0 });
   expect(shortenMiddle("src/settings/page.tsx", 12)).toBe("src/s…ge.tsx");
   expect(shortenMiddle("short", 12)).toBe("short");
+});
+
+// REVIEW-acp C3/C4 and F3: the diff helpers parse the patch, so every file counts and markers are no rows.
+test("diffStat counts every file of a patch, also a removed line that starts with --", () => {
+  const two = "--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,1 @@\n--- x\n+y\n--- a/c.ts\n+++ b/c.ts\n@@ -0,0 +1,2 @@\n+c\n+d";
+  expect(diffStat(two)).toBe("+3 −1");
+  expect(diffStat("--- a/a\n+++ b/a\n@@ -1,1 +1,9 @@\n+x")).toBe("+0 −0"); // a broken count: no throw
+});
+
+test("fileDiffs splits a patch per file, with its path and unified-view height", () => {
+  const two = "--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,1 @@\n-x\n+y\n--- a/c.ts\n+++ b/c.ts\n@@ -0,0 +1,2 @@\n+c\n+d";
+  expect(fileDiffs(two)).toEqual([
+    { path: "a.ts", diff: "--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,1 @@\n-x\n+y", rows: 3 },
+    { path: "c.ts", diff: "--- a/c.ts\n+++ b/c.ts\n@@ -0,0 +1,2 @@\n+c\n+d", rows: 3 },
+  ]);
+});
+
+test("diffPreview numbers the rows and skips the no-newline marker", () => {
+  const diff = "--- a/z\n+++ b/z\n@@ -1,2 +1,2 @@\n a\n-b\n\\ No newline at end of file\n+c\n\\ No newline at end of file";
+  expect(diffPreview(diff, 6)).toEqual({
+    rows: [
+      { n: 1, sign: " ", text: "a" },
+      { n: 2, sign: "-", text: "b" },
+      { n: 2, sign: "+", text: "c" },
+    ],
+    hidden: 0,
+  });
 });

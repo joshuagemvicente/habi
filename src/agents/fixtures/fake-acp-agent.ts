@@ -88,7 +88,7 @@ const app = agent()
       await update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "thinking" } });
       await update({ sessionUpdate: "plan", entries: [{ content: "edit", priority: "high", status: "in_progress" }] });
       await update({ sessionUpdate: "agent_message_chunk", content: { type: "image", data: Buffer.from([7]).toString("base64"), mimeType: "image/png" } });
-      await update({ sessionUpdate: "tool_call", toolCallId: "e1", title: "Edit a.ts", kind: "edit", status: "pending", content: [{ type: "diff", path: "a.ts", oldText: "a", newText: "b" }] });
+      await update({ sessionUpdate: "tool_call", toolCallId: "e1", title: "Edit a.ts", kind: "edit", status: "pending", content: [{ type: "diff", path: "a.ts", oldText: "a\n", newText: "b\n" }] });
       await update({ sessionUpdate: "tool_call_update", toolCallId: "e1", status: "completed" });
       await say("ok");
       return { stopReason: "end_turn" };
