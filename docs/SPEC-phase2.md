@@ -471,7 +471,7 @@ Steps 15 to 23 (the source of each idea, then what likha must find out):
   - The handoff is one ACP text block before the user's prompt, in Paseo's wrapper:
     `<chat-history-summary>` … `</chat-history-summary>`, with the from and to agent, the folder, then
     `[User] …`, `[Assistant] …`, one line per tool call (kind, title, status) and `[Switched agent: a ->
-    b]`; newest first back to 64,000 characters (T3 Code's 16,000 tokens × 4); then T3 Code's closing line.
+    b]`; newest first, the whole block within 64,000 characters; then T3 Code's closing line.
     Images and thinking are not sent.
   - The transcript shows a `Switched to <agent>` notice row; the status bar shows the new agent.
   - A child thread (`parentId`) may switch too; its `delegate_task` card keeps the agent it started with.
@@ -485,5 +485,18 @@ Steps 15 to 23 (the source of each idea, then what likha must find out):
     NOTE: the old agent's process is not stopped: `restart()` would stop every thread of that agent, so its
     idle session just stays in it. NOTE: while a turn runs, Ctrl+L lists only the thread's own models.
     NOTE: a child's `delegate_task` card shows the child's current agent (it is drawn from the child's state).
+  - Fixed after the audit of 2026-12-20 (`deedff5`, `020e56d`):
+    - An agent's "seen" moves on only with a delivery: an agent left with a handoff still pending knows only the
+      messages before it, and a target without a session gets the whole history.
+    - The handoff stays pending until the agent emits `context-sent`, just before `session/prompt`. A failed
+      start, a sign-in error or a cancel before the prompt keeps it for the retry.
+    - On a switch back, the prompt carries both the delta (`context`) and the whole history (`fullContext`).
+      A session that `session/new` made and has not prompted yet (`fresh`: the resume failed, also inside
+      `open()`) gets the whole history.
+    - A large paste goes in the handoff with its message; an image is named as not replayed.
+    - A message too long for the cap keeps its beginning and its end, with `[… message shortened …]` between.
+    - The cap counts the whole block: wrapper, separators and markers, in JavaScript characters (UTF-16 code
+      units), and a cut never splits a surrogate pair. NOTE: this is not a token bound. A cap too small for the
+      wrapper gives no handoff (null).
     TEST: the live probe: switch a Claude thread to Codex, ask "what did we just do?", and Codex answers from
     the handoff; switch back, and Claude resumes its own session.
