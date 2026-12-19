@@ -96,7 +96,7 @@ connection (section 5), so likha needs no HTTP port and no token; and depth is 1
 - Decided: a child is a normal likha thread with `parentId`. It is saved, it resumes after a
   restart like any thread, and the user can open it and read it. The user sends messages to the parent,
   not the child (as T3 Code).
-- Decided: no thread switches its agent. Delegation replaces switching, so the T3 Code token
+- Decided: no thread switches its agent. NOTE: reversed on 2026-12-19 by SPEC-phase2 step 25 (context handoff); each session still gets its own binding. Delegation replaces switching, so the T3 Code token
   bug (section 2) cannot happen: each session's MCP server is bound to that session and never moves.
 - Decided: a child may not delegate again in V2 (depth 1). The tools are not offered in a
   child's session.
