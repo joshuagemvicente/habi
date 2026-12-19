@@ -216,13 +216,16 @@ function apply(state: AppState, action: Action): AppState {
       return update(state, action.threadId, (t) => {
         if (t.agentId === action.agentId || t.status === "running" || t.status === "waiting") return t;
         const { [action.agentId]: back, ...others } = t.agentSessions ?? {};
+        // An agent knows what reached it: all messages, or with a handoff still pending only those before it.
+        // A target without a session knows nothing, so it gets the whole history (audit finding 1).
+        const seen = t.handoffFrom ?? t.messages.length;
         return {
           ...t,
           agentId: action.agentId,
           model: action.model,
           sessionId: back?.sessionId,
-          handoffFrom: back ? back.seen : 0,
-          agentSessions: { ...others, [t.agentId]: { sessionId: t.sessionId, seen: t.messages.length } },
+          handoffFrom: back?.sessionId ? back.seen : 0,
+          agentSessions: { ...others, [t.agentId]: { sessionId: t.sessionId, seen } },
           messages: [...t.messages, { role: "notice", text: `Switched agent: ${action.from} -> ${action.to}` }],
         };
       });
@@ -431,6 +434,8 @@ function applyEvent(t: Thread, event: AgentEvent, at: number): Thread {
       return { ...t, usage: { used: event.used, size: event.size, ...(event.cost !== undefined ? { cost: event.cost } : {}) } };
     case "notice":
       return add(t, at, { role: "notice", text: event.text });
+    case "context-sent": // the store clears the pending handoff (handoff-sent)
+      return t;
     case "user": // a replay sends a message in chunks
       if (last?.role === "user") return withLast(t, { ...last, text: last.text + event.text });
       return add(t, at, { role: "user", text: event.text, at });

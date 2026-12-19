@@ -2784,3 +2784,80 @@ test("Ctrl+L opens the model picker as a dialog over the thread, as the provider
   expect(captureCharFrame()).not.toContain("zz");
   renderer.destroy();
 });
+
+test("a handoff stays pending until the agent sends it: a failed or cancelled try keeps it, and the retry gets the history (audit findings 2 and 7)", async () => {
+  const s = sampleState();
+  const first = { ...s.threads[0]!, status: "idle" as const, approval: null, messages: [{ role: "user" as const, text: "REQ-1: keep the API stable", at: 1 }] };
+  const idle = { ...s, threads: [first, ...s.threads.slice(1).map((t) => ({ ...t, status: "idle" as const, approval: null }))], activeThreadId: first.id, focus: "prompt" as const };
+  const got: (string | undefined)[] = [];
+  let tries = 0;
+  const codex = createMockAgent({ id: "codex", label: "Codex", tickMs: 1 });
+  const agents = [
+    createMockAgent({ tickMs: 1 }),
+    {
+      ...codex,
+      models: [],
+      prompt: async (r: Parameters<typeof codex.prompt>[0], e: Parameters<typeof codex.prompt>[1]) => {
+        got.push(r.context);
+        tries++;
+        if (tries === 1) return e({ type: "error", kind: "auth", message: "Not signed in." }); // fails before the prompt is sent
+        if (tries === 2) return e({ type: "done", reason: "cancelled" }); // cancelled during setup
+        return codex.prompt(r, e); // sent: the mock says context-sent
+      },
+    },
+  ];
+  const { mockInput, renderOnce, renderer } = await testRender(<RealApp agents={agents} initialState={idle} skillNames={noSkills} />, { width: 120, height: 32 });
+  await renderOnce();
+  mockInput.pressKey("l", { ctrl: true });
+  await renderOnce();
+  for (let i = 0; i < 2; i++) mockInput.pressArrow("down"), await renderOnce();
+  mockInput.pressEnter();
+  await Bun.sleep(30);
+  for (const text of ["one", "two", "three", "four"]) {
+    await mockInput.typeText(text);
+    await renderOnce();
+    mockInput.pressEnter();
+    await Bun.sleep(150);
+    await renderOnce();
+  }
+  expect(got).toHaveLength(4);
+  for (const context of got.slice(0, 3)) expect(context).toContain("REQ-1: keep the API stable");
+  expect(got[3]).toBeUndefined(); // the third try sent it
+  renderer.destroy();
+});
+
+test("switching back to an agent with a session sends what it missed, and the full history in case its resume fails (audit finding 3)", async () => {
+  const s = sampleState();
+  const first = { ...s.threads[0]!, status: "idle" as const, approval: null, sessionId: "m-1", messages: [{ role: "user" as const, text: "REQ-1: keep the API stable", at: 1 }] };
+  const idle = { ...s, threads: [first, ...s.threads.slice(1).map((t) => ({ ...t, status: "idle" as const, approval: null }))], activeThreadId: first.id, focus: "prompt" as const };
+  const mock = createMockAgent({ tickMs: 1 });
+  const codex = createMockAgent({ id: "codex", label: "Codex", tickMs: 1 });
+  const got: { context?: string; fullContext?: string }[] = [];
+  const agents = [
+    { ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (got.push({ context: r.context, fullContext: r.fullContext }), mock.prompt(r, e)) },
+    { ...codex, models: [] },
+  ];
+  const { mockInput, renderOnce, renderer } = await testRender(<RealApp agents={agents} initialState={idle} skillNames={noSkills} />, { width: 120, height: 32 });
+  const step = async (ms = 30) => (await Bun.sleep(ms), await renderOnce());
+  await renderOnce();
+  mockInput.pressKey("l", { ctrl: true });
+  await step();
+  for (let i = 0; i < 2; i++) mockInput.pressArrow("down"), await renderOnce();
+  mockInput.pressEnter(); // to Codex
+  await step();
+  await mockInput.typeText("codex turn");
+  mockInput.pressEnter();
+  await step(300);
+  mockInput.pressKey("l", { ctrl: true });
+  await step();
+  mockInput.pressEnter(); // back to Mock, its first model
+  await step();
+  await mockInput.typeText("back");
+  mockInput.pressEnter();
+  await step(150);
+  expect(got).toHaveLength(1);
+  expect(got[0]!.context).toContain("codex turn");
+  expect(got[0]!.context).not.toContain("REQ-1");
+  expect(got[0]!.fullContext).toContain("REQ-1: keep the API stable");
+  renderer.destroy();
+});

@@ -64,6 +64,7 @@ export type AgentEvent =
   | { type: "model"; model: string } // the session's model, when it is not the one the request asked for
   | { type: "notice"; text: string } // a line in the transcript; does not end the turn
   | { type: "user"; text: string } // a loaded session's replayed user message (a chunk of it); only from load()
+  | { type: "context-sent" } // the prompt that carries the request's context was sent (the handoff is delivered)
   | { type: "usage"; used: number; size: number; cost?: number } // context tokens used of size; cost: the session's USD so far
   // NOTE: on "done" and "error" the UI marks tool calls still pending or running as failed, so no spinner outlives the turn.
   | { type: "done"; reason: "end" | "cancelled" }
@@ -82,6 +83,7 @@ export type PromptRequest = {
   text: string;
   images?: Attachment[]; // pasted into the prompt: ACP image blocks (a pasted text: a resource block) after the text
   context?: string; // a handoff from the thread's earlier agent (SPEC-phase2 step 25): its own text block before the text
+  fullContext?: string; // the whole history: sent in place of context when the session is new (a resume failed; audit finding 3)
   permission: PermissionMode;
   plan: boolean; // plan mode: the agent proposes a plan and changes no files
   sessionId?: string; // the thread's saved agent session, resumed when the agent has none in memory

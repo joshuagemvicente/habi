@@ -622,3 +622,33 @@ describe("sessions started outside likha (SPEC-phase2 step 13)", () => {
     expect(events[0]).toMatchObject({ type: "error" });
   });
 });
+
+describe("handoff delivery (audit findings 2 and 3)", () => {
+  const ask = (agent: Agent, sessionId: string | undefined, threadId = "t1") => {
+    const events: AgentEvent[] = [];
+    return agent
+      .prompt({ threadId, cwd: process.cwd(), text: "context?", context: "<partial>", fullContext: "<full>", sessionId, permission: "supervised", plan: false }, (e) => events.push(e))
+      .then(() => events);
+  };
+  test("a resumed session gets the partial history, and the agent says the context was sent", async () => {
+    const events = await ask(make(), "x-1");
+    expect(said(events)).toBe("2 text blocks; first: <partial>");
+    expect(events).toContainEqual({ type: "context-sent" });
+  });
+  test("when the resume fails, the new session gets the full history", async () => {
+    expect(said(await ask(make(), "bad-1"))).toBe("2 text blocks; first: <full>");
+  });
+  test("also when open() made the new session first", async () => {
+    const agent = make();
+    await agent.open?.({ threadId: "t1", cwd: process.cwd(), permission: "supervised", plan: false, sessionId: "bad-1" });
+    expect(said(await ask(agent, "bad-1"))).toBe("2 text blocks; first: <full>");
+  });
+  test("a turn cancelled before its prompt sends no context-sent", async () => {
+    const agent = make();
+    const events: AgentEvent[] = [];
+    const run = agent.prompt({ threadId: "t1", cwd: process.cwd(), text: "context?", context: "<partial>", permission: "supervised", plan: false }, (e) => events.push(e));
+    agent.cancel("t1");
+    await run;
+    expect(events).not.toContainEqual({ type: "context-sent" });
+  });
+});

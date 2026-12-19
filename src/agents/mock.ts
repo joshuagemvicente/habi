@@ -180,6 +180,7 @@ export function createMockAgent(options: { id?: AgentId; label?: string; tickMs?
         return Promise.resolve();
       }
       return new Promise((resolve) => {
+        if (request.context) emit({ type: "context-sent" });
         const queue = script(request, (name) => `${name}-${++next}`);
         turns.set(request.threadId, { queue, emit, resolve, timer: setTimeout(tick, tickMs, request.threadId) });
       });

@@ -1,3 +1,4 @@
+import { handoffText } from "./handoff";
 import { describe, expect, test } from "bun:test";
 import { createMockAgent } from "../agents/mock";
 import type { AgentEvent, ToolCall } from "../agents/types";
@@ -507,6 +508,8 @@ describe("thread-agent (SPEC-phase2 step 25)", () => {
 
   test("switching back resumes the agent's own session and hands off only what it missed", () => {
     let s = switchTo(base(), "codex");
+    // Codex got the handoff (handoff-sent) and ran a turn.
+    s = reducer(s, { type: "handoff-sent", threadId: "t1" });
     s = { ...s, threads: [{ ...s.threads[0]!, sessionId: "x-1", messages: [...s.threads[0]!.messages, user("c")] }, s.threads[1]!] };
     const t = switchTo(s, "claude").threads[0]!;
     expect(t).toMatchObject({ agentId: "claude", sessionId: "c-1", handoffFrom: 2, agentSessions: { codex: { sessionId: "x-1", seen: 4 } } });
@@ -518,6 +521,22 @@ describe("thread-agent (SPEC-phase2 step 25)", () => {
     expect(switchTo(running, "codex").threads[0]).toBe(running.threads[0]);
     const s = base();
     expect(switchTo(s, "claude").threads[0]).toBe(s.threads[0]);
+  });
+
+  test("switching back and forth before any prompt: the target still gets the original requirement (audit finding 1)", () => {
+    let s = switchTo(base(), "codex");
+    s = switchTo(s, "claude");
+    s = switchTo(s, "codex");
+    const t = s.threads[0]!;
+    // Codex never got a prompt, so it knows nothing; Claude knows only the two messages it saw.
+    expect(t).toMatchObject({ agentId: "codex", handoffFrom: 0, agentSessions: { claude: { sessionId: "c-1", seen: 2 } } });
+    expect(handoffText(t.messages.slice(t.handoffFrom), { from: "Claude Code", to: "Codex", cwd: "/p" })).toContain("[User] a");
+  });
+
+  test("an agent with no session gets the whole history, whatever it was said to have seen (audit finding 1)", () => {
+    const s = base();
+    const t = { ...s.threads[0]!, agentSessions: { codex: { seen: 2 } } };
+    expect(switchTo({ ...s, threads: [t, s.threads[1]!] }, "codex").threads[0]!.handoffFrom).toBe(0);
   });
 
   test("the handoff-sent action clears the pending handoff", () => {

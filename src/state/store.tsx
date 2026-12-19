@@ -125,12 +125,16 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
       const cwd = folderOf(thread);
       // SPEC-phase2 step 25: after a switch, the first prompt carries what the new agent missed. The agent switched
       // away from last is the one that saw the most messages.
+      // It stays pending until the agent says the prompt with it was sent (audit finding 2).
       let context: string | undefined;
+      let fullContext: string | undefined;
       if (thread.handoffFrom !== undefined) {
         const last = Object.entries(thread.agentSessions ?? {}).sort((a, b) => b[1].seen - a[1].seen)[0]?.[0];
         const label = (id?: string) => props.agents.find((a) => a.id === id)?.label ?? id ?? "another agent";
-        context = handoffText(thread.messages.slice(thread.handoffFrom), { from: label(last), to: agent.label, cwd }) ?? undefined;
-        dispatch({ type: "handoff-sent", threadId });
+        const opts = { from: label(last), to: agent.label, cwd };
+        context = handoffText(thread.messages.slice(thread.handoffFrom), opts) ?? undefined;
+        // A resume can fail and give a new session: that one needs it all (audit finding 3).
+        if (thread.handoffFrom > 0) fullContext = handoffText(thread.messages, opts) ?? undefined;
       }
       dispatch({ type: "user-message", threadId, text, at: Date.now(), images });
       const buffer = bufferEvents((events) => {
@@ -146,11 +150,12 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
         if (event.type === "done") ended = event.reason;
         if (event.type === "error") (ended = "error"), (failure = event.message);
         if (event.type === "session") sessionThreads.current.set(event.sessionId, threadId);
+        if (event.type === "context-sent") return dispatch({ type: "handoff-sent", threadId });
         if (event.type === "text") reply += event.delta;
         if (event.type === "tool-call" && (event.call.status === "pending" || event.call.status === "running") && reply) reply = "";
         buffer.push(event);
       };
-      void agent.prompt({ threadId, cwd, text, images, context, permission: thread.permission, plan: thread.plan, sessionId: thread.sessionId, model: thread.model, effort: thread.effort, tools: !thread.parentId }, emit).then(() => {
+      void agent.prompt({ threadId, cwd, text, images, context, permission: thread.permission, plan: thread.plan, sessionId: thread.sessionId, model: thread.model, effort: thread.effort, tools: !thread.parentId, fullContext }, emit).then(() => {
         buffer.stop();
         turns.current.delete(threadId);
         editing.current.delete(threadId);

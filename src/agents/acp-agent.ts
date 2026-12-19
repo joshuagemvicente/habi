@@ -77,7 +77,8 @@ type Process = {
 
 export function createAcpAgent(options: AcpAgentOptions): Agent {
   // tools: declared the servers when made. notice: why a resume failed, shown by the first prompt (open() has no turn).
-  type Session = { sessionId: string; mode?: string; model?: string; modelConfig?: string; effort?: string; effortConfig?: string; tools: boolean; notice?: string };
+  // fresh: made by session/new and not prompted yet, so it knows nothing of the thread (audit finding 3).
+  type Session = { sessionId: string; fresh?: boolean; mode?: string; model?: string; modelConfig?: string; effort?: string; effortConfig?: string; tools: boolean; notice?: string };
   const sessions = new Map<string, Session>(); // by thread
   const turns = new Map<string, Turn>(); // by thread
   const bySession = new Map<string, Turn>();
@@ -328,7 +329,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         }
       }
       const made = await agent.request("session/new", { cwd, mcpServers });
-      const session: Session = { sessionId: made.sessionId, mode: made.modes?.currentModeId, tools: mcpServers.length > 0 };
+      const session: Session = { sessionId: made.sessionId, fresh: true, mode: made.modes?.currentModeId, tools: mcpServers.length > 0 };
       if (reason) session.notice = `Could not resume the earlier session (${reason}). This is a new session; the agent does not remember this thread.`;
       noteModels(session, made.configOptions);
       return session;
@@ -340,7 +341,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   }
 
   async function prompt(proc: Process, turn: Turn, request: PromptRequest): Promise<AgentEvent> {
-    const { text, images, context, permission, plan, sessionId: saved, model, effort, tools } = request;
+    const { text, images, permission, plan, sessionId: saved, model, effort, tools } = request;
     const agent = proc.connection.agent;
     const session = await sessionFor(proc, turn.threadId, request);
     if (session.notice) turn.emit({ type: "notice", text: session.notice }), delete session.notice;
@@ -367,6 +368,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         session.effort = effort;
       } else turn.emit({ type: "notice", text: `The agent does not offer the effort ${effort}; this turn uses ${session.effort}.` });
     }
+    const context = session.fresh ? (request.fullContext ?? request.context) : request.context;
     let pastes = 0;
     // Built before the cancel check: no await may sit between it and session/prompt, or a cancel in between is lost.
     const prompt = [
@@ -382,6 +384,8 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     if (session.tools && tools) withTools.add(session.sessionId);
     else withTools.delete(session.sessionId);
     bySession.set(session.sessionId, turn);
+    session.fresh = false;
+    if (context) turn.emit({ type: "context-sent" }); // just before session/prompt: no await between them
     // Only now: Claude Code keeps a session from its first prompt, so an unprompted id could not be resumed.
     if (session.sessionId !== saved) turn.emit({ type: "session", sessionId: session.sessionId });
     const result = agent.request<{ stopReason: Parameters<typeof stopEvent>[0] }>("session/prompt", { sessionId: session.sessionId, prompt });

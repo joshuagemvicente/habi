@@ -265,3 +265,14 @@ test("SPEC-phase2 step 18: a thread's effort is saved and comes back", () => {
   expect(thread(after, t.id).effort).toBe("high");
   expect(after.threads.filter((x) => x.id !== t.id).every((x) => x.effort === undefined)).toBe(true);
 });
+
+test("audit finding 1: after switches before any prompt, the pending handoff and what each agent saw survive a restart", () => {
+  const s = sampleState();
+  const switchTo = (st: typeof s, agentId: string) => reducer(st, { type: "thread-agent", threadId: st.threads[0]!.id, agentId, from: "A", to: "B" });
+  const first = { ...s.threads[0]!, status: "idle" as const, approval: null, agentId: "claude", sessionId: "c-1" };
+  let st = { ...s, threads: [first, ...s.threads.slice(1)] };
+  st = switchTo(switchTo(switchTo(st, "codex"), "claude"), "codex");
+  const after = thread(loadState(saved(st), defaultSettings, cwd), first.id);
+  expect(after.handoffFrom).toBe(0);
+  expect(after.agentSessions?.claude).toEqual({ sessionId: "c-1", seen: first.messages.length });
+});
