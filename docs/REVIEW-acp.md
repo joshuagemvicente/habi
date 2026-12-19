@@ -11,6 +11,7 @@ Each finding below says what was done (2026-12-19), with the commit.
 - X1, X2: fixed (see X1).
 - X3: fixed (see X3).
 - X5: fixed (see X5).
+- C2: fixed (see C2).
 - X4: fixed (see X4).
 
 ## Codex's findings: src/agents/acp-agent.ts
@@ -71,6 +72,7 @@ instructions. The Codex CLI signs in with `codex login`. - Fixed: `AcpAgentOptio
 ### C2. Misleading test file name (acp.test.ts)
 It tests the ACP SDK itself, not `acp.ts`, and it imports `@agentclientprotocol/sdk` while `acp.ts` uses `/unstable`.
 The tests for `acp.ts` are in `acp-map.test.ts`. Rename it, for example to `acp-sdk.test.ts`.
+- Fixed: renamed to `acp-sdk.test.ts`; it now imports `/unstable`, as the code does.
 
 ### C3. Tool call content is only partly mapped (acp.ts:55-63)
 Only the first diff is kept, so an edit to several files shows one of them. An update with no text content leaves

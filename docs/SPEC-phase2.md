@@ -55,7 +55,7 @@ connection.close(); // rejects pending requests; connection.closed resolves
   await before it applies an update.
 - Node's `Readable.toWeb()` stream type differs from the global one; a double cast is needed
   (see `scripts/probe-claude.ts`).
-- Tests: `src/agents/acp.test.ts`. Fake agent on stdio: `src/agents/fixtures/fake-acp-agent.ts`.
+- Tests: `src/agents/acp-sdk.test.ts` (renamed from `acp.test.ts`, REVIEW-acp C2). Fake agent on stdio: `src/agents/fixtures/fake-acp-agent.ts`.
 
 ## 3. Probe (step 2, the user runs it)
 

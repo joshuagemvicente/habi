@@ -1,6 +1,6 @@
-// Phase 2, step 1: the ACP SDK client API that src/agents/acp.ts will use (docs/SPEC-phase2.md, section 2).
+// Phase 2, step 1: the ACP SDK client API that likha uses (docs/SPEC-phase2.md, section 2). acp.ts's own tests: acp-map.test.ts.
 import { expect, test } from "bun:test";
-import { agent, client, ndJsonStream, PROTOCOL_VERSION, type SessionNotification } from "@agentclientprotocol/sdk";
+import { agent, client, ndJsonStream, PROTOCOL_VERSION, type SessionNotification } from "@agentclientprotocol/sdk/unstable"; // the entry point acp.ts and acp-agent.ts import
 
 /** Two in-memory byte pipes, joined as stdio is: the client writes what the agent reads, and back. */
 function pipes() {
