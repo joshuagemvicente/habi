@@ -58,6 +58,13 @@ describe("likha.db", () => {
     expect(after.threads[0]!.messages).toEqual([{ role: "image", image: { name: "a.png", source: bytes } }]);
   });
 
+  test("a tool result's image bytes come back as bytes too", () => {
+    const s = sampleState();
+    const call = { id: "r1", title: "a.png", kind: "read" as const, status: "done" as const, images: [{ name: "image.png", source: Uint8Array.from([9, 0]) }] };
+    const t1 = { ...s.threads[0]!, messages: [{ role: "tool" as const, call }] };
+    expect(loadState(saved({ ...s, threads: [t1] }), defaultSettings, cwd).threads[0]!.messages).toEqual([{ role: "tool", call }]);
+  });
+
   test("only what changed is written; a deleted group leaves its threads ungrouped", () => {
     const s0 = sampleState();
     const db = saved(s0);

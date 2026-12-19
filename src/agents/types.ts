@@ -15,6 +15,7 @@ export type ToolCall = {
   output?: string; // full text output (execute, fetch, failures); the UI folds it, keeping the tail
   diff?: string; // unified diff text, for kind "edit"
   parentId?: string; // a subagent's call: the id of the Task call that started it (ACP _meta.claudeCode.parentToolUseId)
+  images?: AgentImage[]; // images in the result, e.g. Claude's Read of a PNG
 };
 
 /** An image the agent shows. source is a file path or the image bytes (OpenTUI's ImageSource subset). */

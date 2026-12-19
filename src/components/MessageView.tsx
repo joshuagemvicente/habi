@@ -1,7 +1,7 @@
 import { TextAttributes, type SyntaxStyle } from "@opentui/core";
 import { Clickable } from "./Clickable";
 import { agentCatalog } from "../agents/catalog";
-import type { ToolCall } from "../agents/types";
+import type { AgentImage, ToolCall } from "../agents/types";
 import type { Thread } from "../state/types";
 import { useTheme } from "../hooks/useTheme";
 import { clock, diffPreview, diffStat, fileDiffs, shortenMiddle, tail, timeOfDay, type Block } from "../state/transcript";
@@ -55,6 +55,7 @@ export function MessageView(props: {
           ))
         )}
         <Preview {...row} call={newest} folded />
+        {block.calls.flatMap((c) => c.images ?? []).map((image, i) => <ImageView key={i} {...row} image={image} />)}
       </Gutter>
     );
   }
@@ -104,23 +105,16 @@ export function MessageView(props: {
             </box>
           )}
           <Preview {...row} call={m.call} folded={folded} />
+          {[...nested, m.call].flatMap((c) => c.images ?? []).map((image, i) => <ImageView key={i} {...row} image={image} />)}
         </Gutter>
       );
     }
-    case "image": {
-      const { name, width = 4, height = 3, source } = m.image;
-      const cols = Math.min(40, props.width - 8);
-      const rows = Math.min(10, Math.max(3, Math.round((cols * height) / width / 2))); // a cell is about twice as tall as wide
+    case "image":
       return (
         <Gutter {...row}>
-          <text>
-            <span fg={theme.text.accent}>{glyph.image}</span> image   {name}
-            <span attributes={DIM}>{m.image.width ? ` · ${width}×${height}` : ""}</span>
-          </text>
-          <image source={source} fit="fit" width={cols} height={rows} marginLeft={4} />
+          <ImageView {...row} image={m.image} />
         </Gutter>
       );
-    }
     case "plan":
       return (
         <Gutter {...row}>
@@ -226,6 +220,22 @@ function status(call: ToolCall, waitingToolId: string | null, theme: AppTheme, w
     case "rejected":
       return { g: glyph.rejected, fg: theme.status.error, word: "rejected" };
   }
+}
+
+/** An image: its caption, then the picture, at most 40 columns by 10 rows, aspect kept (docs/DESIGN-transcript.md). */
+function ImageView(props: RowProps & { image: AgentImage }) {
+  const { name, width = 4, height = 3, source } = props.image;
+  const cols = Math.min(40, props.width - 8);
+  const rows = Math.min(10, Math.max(3, Math.round((cols * height) / width / 2))); // a cell is about twice as tall as wide
+  return (
+    <box flexDirection="column">
+      <text>
+        <span fg={props.theme.text.accent}>{glyph.image}</span> image   {name}
+        <span attributes={DIM}>{props.image.width ? ` · ${width}×${height}` : ""}</span>
+      </text>
+      <image source={source} fit="fit" width={cols} height={rows} marginLeft={4} />
+    </box>
+  );
 }
 
 /** One tool call: fold glyph, status glyph, kind word, target (shortened in the middle), summary. */

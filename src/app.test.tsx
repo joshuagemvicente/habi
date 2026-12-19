@@ -401,6 +401,33 @@ test("SPEC-v2 step 3: Ctrl+L lists the agent's models; the pick shows in the sta
   renderer.destroy();
 });
 
+test("an image in a tool's result shows under its row", async () => {
+  const s = sampleState();
+  const png = Uint8Array.from(await Bun.file("src/agents/fixtures/sample.png").bytes());
+  const call = { id: "r9", title: "/tmp/taste-preview.png", kind: "read" as const, status: "done" as const, images: [{ name: "image.png", source: png }] };
+  const t1 = { ...s.threads[0]!, messages: [...s.threads[0]!.messages, { role: "tool" as const, call }] };
+  const { renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} />, { width: 120, height: 40 });
+  await renderOnce();
+  const lines = captureCharFrame().split("\n");
+  const row = lines.findIndex((l) => l.includes("/tmp/taste-preview.png"));
+  expect(row).toBeGreaterThan(-1);
+  expect(lines[row + 1]).toContain("▣ image   image.png");
+  renderer.destroy();
+});
+
+test("in a run of calls (folded), a call's image still shows", async () => {
+  const s = sampleState();
+  const png = Uint8Array.from(await Bun.file("src/agents/fixtures/sample.png").bytes());
+  const tool = (id: string, images?: { name: string; source: Uint8Array }[]) => ({ role: "tool" as const, call: { id, title: `/tmp/${id}`, kind: "read" as const, status: "done" as const, images } });
+  const t1 = { ...s.threads[0]!, messages: [...s.threads[0]!.messages, tool("a.png", [{ name: "image.png", source: png }]), tool("b.ts"), tool("c.ts")] };
+  const { renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} />, { width: 120, height: 40 });
+  await renderOnce();
+  const frame = captureCharFrame();
+  expect(frame).toContain("· 3 calls");
+  expect(frame).toContain("▣ image   image.png");
+  renderer.destroy();
+});
+
 test("a bare /model opens the model picker and is not sent; /model with an argument is sent", async () => {
   const mock = createMockAgent({ tickMs: 1 });
   const sent: string[] = [];

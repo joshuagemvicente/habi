@@ -12,6 +12,7 @@ import type {
 import { createTwoFilesPatch, FILE_HEADERS_ONLY } from "diff";
 import type {
   AgentEvent,
+  AgentImage,
   ApprovalRequest,
   Model,
   PermissionMode,
@@ -32,6 +33,12 @@ const sameKinds = new Set<string>([
 export function parentToolUseId(update: { _meta?: { [key: string]: unknown } | null }): string | undefined {
   const id = (update._meta?.claudeCode as { parentToolUseId?: unknown } | undefined)?.parentToolUseId;
   return typeof id === "string" ? id : undefined;
+}
+
+/** An ACP image block with its bytes (one with only a uri is skipped by the callers). */
+function toImage(block: { data: string; mimeType: string }): AgentImage {
+  const ext = block.mimeType.split("/")[1]?.split("+")[0] || "png"; // image/svg+xml: svg
+  return { name: `image.${ext}`, source: Uint8Array.from(Buffer.from(block.data, "base64")) };
 }
 
 /** Merges a tool_call or tool_call_update into the call kept for its id. Updates carry only changed fields. */
@@ -69,7 +76,9 @@ export function mergeToolCall(
     const diffs = acp.content.flatMap((c) =>
       c.type === "diff" ? [unifiedDiff(c.path, c.oldText ?? "", c.newText)] : [],
     );
+    const images = acp.content.flatMap((c) => (c.type === "content" && c.content.type === "image" && c.content.data ? [toImage(c.content)] : []));
     call.output = text.length ? text.join("\n") : undefined;
+    call.images = images.length ? images : undefined;
     call.diff = diffs.length ? diffs.join("\n") : undefined; // one patch per file
   }
 
@@ -107,20 +116,8 @@ export function mapUpdate(
             update.sessionUpdate === "agent_message_chunk" ? "text" : "thought",
           delta: block.text,
         };
-      if (
-        block.type === "image" &&
-        block.data &&
-        update.sessionUpdate === "agent_message_chunk"
-      ) {
-        const ext = block.mimeType.split("/")[1]?.split("+")[0] || "png"; // image/svg+xml: svg
-        return {
-          type: "image",
-          image: {
-            name: `image.${ext}`,
-            source: Uint8Array.from(Buffer.from(block.data, "base64")),
-          },
-        };
-      }
+      if (block.type === "image" && block.data && update.sessionUpdate === "agent_message_chunk")
+        return { type: "image", image: toImage(block) };
       return undefined;
     }
     case "tool_call":

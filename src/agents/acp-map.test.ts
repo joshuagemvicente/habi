@@ -130,6 +130,15 @@ describe("tool calls", () => {
     map({ sessionUpdate: "tool_call_update", toolCallId: "x1", content: [] }, calls);
     expect(calls.get("x1")?.output).toBeUndefined();
   });
+
+  test("an image in a tool's result (Claude's Read of a PNG) is kept as bytes; content without one clears it", () => {
+    const calls = new Map<string, ToolCall>();
+    const png = { type: "content" as const, content: { type: "image" as const, data: Buffer.from([1, 2]).toString("base64"), mimeType: "image/png" } };
+    map({ sessionUpdate: "tool_call", toolCallId: "r1", title: "Read a.png", kind: "read", content: [png] }, calls);
+    expect(calls.get("r1")?.images).toEqual([{ name: "image.png", source: Uint8Array.from([1, 2]) }]);
+    map({ sessionUpdate: "tool_call_update", toolCallId: "r1", content: [] }, calls);
+    expect(calls.get("r1")?.images).toBeUndefined();
+  });
 });
 
 describe("session/request_permission", () => {

@@ -42,16 +42,10 @@ export function openDb(path = dbPath): Database {
   return db;
 }
 
-// Image bytes cannot go into JSON as they are, so they are saved as base64.
-const toJson = (m: Message) =>
-  JSON.stringify(m.role === "image" && m.image.source instanceof Uint8Array
-    ? { ...m, image: { ...m.image, source: { base64: Buffer.from(m.image.source).toString("base64") } } }
-    : m);
-function fromJson(json: string): Message {
-  const m = JSON.parse(json);
-  if (m.role === "image" && typeof m.image.source === "object") m.image.source = Uint8Array.from(Buffer.from(m.image.source.base64, "base64"));
-  return m;
-}
+// Image bytes (an image message's, a tool result's or a prompt's) cannot go into JSON as they are, so they are saved as base64.
+const toJson = (m: Message) => JSON.stringify(m, (_, v) => (v instanceof Uint8Array ? { base64: Buffer.from(v).toString("base64") } : v));
+const fromJson = (json: string): Message =>
+  JSON.parse(json, (_, v) => (v && typeof v === "object" && typeof v.base64 === "string" && Object.keys(v).length === 1 ? Uint8Array.from(Buffer.from(v.base64, "base64")) : v));
 
 /**
  * Loads the saved state. The folder likha starts in becomes a project (and is saved) if it is not one.
