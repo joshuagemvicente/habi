@@ -24,7 +24,7 @@ function fakeAuth(kind: "claude" | "codex") {
       if (method === "chatgpt")
         await new Promise<void>((resolve, reject) => {
           io.signal?.addEventListener("abort", () => reject(new Error("Sign-in stopped.")));
-          setTimeout(resolve, 30);
+          setTimeout(resolve, 5000); // long: the Esc test must stop it first, also on a loaded machine
         });
       signedIn = true;
     },
@@ -87,7 +87,7 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
     const { auth } = fakeAuth("codex");
     const ui = await open({ auth });
     await ui.frame();
-    ui.mockInput.pressEnter(); // ChatGPT (browser): waits 30 ms
+    ui.mockInput.pressEnter(); // ChatGPT (browser): waits until stopped
     await Bun.sleep(1), await ui.renderOnce();
     expect(ui.captureCharFrame()).toContain("Open: https://codex.example/login");
     ui.mockInput.pressEscape();
