@@ -210,6 +210,15 @@ test("X3: a prompt after dispose starts no process and gives no event", async ()
   expect(await Bun.file(file).exists()).toBe(false);
 });
 
+// PLAN-inline-subagents phase 3: Claude's own subagent.
+test("a subagent's calls keep their Task call's id; its text is that call's output, not reply text", async () => {
+  const events = await turn(make(), "subagent");
+  expect(said(events)).toBe("All explored.");
+  const calls = events.flatMap((e) => (e.type === "tool-call" ? [e.call] : []));
+  expect(calls.find((c) => c.id === "r1")?.parentId).toBe("task1");
+  expect(calls.filter((c) => c.id === "task1").at(-1)).toMatchObject({ status: "done", output: "found 3 files" });
+});
+
 // PLAN-inline-subagents phase 1: the session (and its / commands) before the first prompt.
 describe("open: a session with no prompt", () => {
   const request = { threadId: "t1", cwd: process.cwd(), permission: "supervised" as const, plan: false };

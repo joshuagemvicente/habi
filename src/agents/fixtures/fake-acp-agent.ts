@@ -90,6 +90,17 @@ const app = agent()
       client.notify("session/update", { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: t } } });
     const update = (u: SessionUpdate) => client.notify("session/update", { sessionId, update: u });
     if (text === "sessions?") return await say(String(made)), { stopReason: "end_turn" };
+    if (text === "subagent") {
+      // As claude-agent-acp: a Task call, then the subagent's updates stamped with its id (sdk-to-acp.js:9-16).
+      const sub = { _meta: { claudeCode: { parentToolUseId: "task1" } } };
+      await update({ sessionUpdate: "tool_call", toolCallId: "task1", title: "Explore the repo", kind: "think", status: "in_progress" });
+      await update({ sessionUpdate: "tool_call", toolCallId: "r1", title: "src/a.ts", kind: "read", status: "in_progress", ...sub });
+      await update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "found 3 files" }, ...sub });
+      await update({ sessionUpdate: "tool_call_update", toolCallId: "r1", status: "completed", ...sub });
+      await update({ sessionUpdate: "tool_call_update", toolCallId: "task1", status: "completed" });
+      await say("All explored.");
+      return { stopReason: "end_turn" };
+    }
     if (text === "updates") {
       await update({ sessionUpdate: "available_commands_update", availableCommands: [{ name: "review", description: "Review", input: { hint: "[pr]" } }] });
       await update({ sessionUpdate: "usage_update", used: 1, size: 2 });

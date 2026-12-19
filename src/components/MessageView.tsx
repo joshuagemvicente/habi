@@ -89,13 +89,24 @@ export function MessageView(props: {
           <markdown content={m.text} streaming={m.streaming} syntaxStyle={props.syntaxStyle} conceal />
         </Gutter>
       );
-    case "tool":
+    case "tool": {
+      // A Task call of Claude's own subagent: its calls nest under it, and its text is the call's output.
+      const nested = block.nested ?? [];
+      const extra = nested.length ? ` · ${nested.length} call${nested.length === 1 ? "" : "s"}` : "";
       return (
         <Gutter {...row}>
-          <ToolRow {...row} call={m.call} fold="" extra="" />
+          <ToolRow {...row} call={m.call} fold={nested.length ? (folded ? glyph.folded : glyph.unfolded) : ""} extra={extra} />
+          {!folded && nested.length > 0 && (
+            <box paddingLeft={2} flexDirection="column">
+              {nested.map((call) => (
+                <ToolRow key={call.id} {...row} width={props.width - 2} call={call} fold="" extra="" />
+              ))}
+            </box>
+          )}
           <Preview {...row} call={m.call} folded={folded} />
         </Gutter>
       );
+    }
     case "image": {
       const { name, width = 4, height = 3, source } = m.image;
       const cols = Math.min(40, props.width - 8);

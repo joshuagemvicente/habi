@@ -66,6 +66,17 @@ test("fileDiffs splits a patch per file, with its path and unified-view height",
   expect(fileDiffs("--- a/b\n+++ b/b\n@@ -1,3 +1,5 @@\n a\n-b\n+c\n+d\n+e\n f")[0]!.splitRows).toBe(6);
 });
 
+test("a subagent's calls nest under its Task call, which keeps its own block (no run)", () => {
+  const tool = (id: string, parentId?: string): Message => ({ role: "tool", call: { id, title: id, kind: "read", status: "done", parentId } });
+  const blocks = transcriptBlocks([tool("a"), tool("task1"), tool("r1", "task1"), tool("r2", "task1"), tool("b"), tool("c"), tool("x", "gone")]);
+  expect(blocks.map((b) => (b.kind === "run" ? `run(${b.calls.map((c) => c.id)})` : `${(b.message as { call: ToolCall }).call.id}${b.nested ? `[${b.nested.map((c) => c.id)}]` : ""}`))).toEqual([
+    "a",
+    "task1[r1,r2]",
+    "run(b,c,x)", // x names no call of the thread: a call of its own
+  ]);
+  expect(isFoldable(blocks[1]!)).toBe(true);
+});
+
 test("diffCallId: the call named if it has a diff, else the latest call with a diff", () => {
   const call = (id: string, diff?: string): ToolCall => ({ id, title: id, kind: "edit", status: "done", diff });
   const calls = [call("a", "d"), call("b", "d"), call("c")];

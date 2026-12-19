@@ -5,17 +5,29 @@ import type { Message, Thread } from "./types";
 
 /** One block of the transcript. index: the first message's index, a stable key for folding. */
 export type Block =
-  | { kind: "message"; index: number; message: Message }
+  | { kind: "message"; index: number; message: Message; nested?: ToolCall[] } // nested: a subagent's calls, under its Task call
   | { kind: "run"; index: number; calls: ToolCall[] }; // 2 or more tool calls in a row, shown as one live row
 
-/** Groups consecutive tool messages into runs; everything else is one block per message. */
+/**
+ * Groups consecutive tool messages into runs; everything else is one block per message. A call whose parentId
+ * names a call of the thread (Claude's own subagent, PLAN-inline-subagents phase 3) is no block: it nests under
+ * that call, which keeps a block of its own, so parallel subagents each keep their row.
+ */
 export function transcriptBlocks(messages: Message[]): Block[] {
   const blocks: Block[] = [];
+  const calls = toolCalls(messages);
+  const ids = new Set(calls.map((c) => c.id));
+  const nested = new Map<string, ToolCall[]>();
+  for (const c of calls) if (c.parentId && ids.has(c.parentId)) nested.set(c.parentId, [...(nested.get(c.parentId) ?? []), c]);
+  const hasNested = (block: Block | undefined) => block?.kind === "message" && Boolean(block.nested);
   messages.forEach((message, index) => {
     const last = blocks.at(-1);
     if (message.role !== "tool") return blocks.push({ kind: "message", index, message });
+    if (message.call.parentId && ids.has(message.call.parentId)) return; // under its subagent's call
+    const own = nested.get(message.call.id);
+    if (own) return blocks.push({ kind: "message", index, message, nested: own });
     if (last?.kind === "run") return last.calls.push(message.call);
-    if (last?.kind === "message" && last.message.role === "tool") {
+    if (last?.kind === "message" && last.message.role === "tool" && !hasNested(last)) {
       blocks[blocks.length - 1] = { kind: "run", index: last.index, calls: [last.message.call, message.call] };
       return;
     }
@@ -28,7 +40,7 @@ export function transcriptBlocks(messages: Message[]): Block[] {
 export function isFoldable(block: Block): boolean {
   if (block.kind === "run") return true;
   const m = block.message;
-  return m.role === "thought" || (m.role === "tool" && Boolean(m.call.output || m.call.diff));
+  return m.role === "thought" || (m.role === "tool" && Boolean(m.call.output || m.call.diff || block.nested));
 }
 
 /** Every foldable block starts folded: thinking as one line, runs as the newest call, output as its tail. */

@@ -14,6 +14,7 @@ export type ToolCall = {
   summary?: string; // short result for the row, e.g. "84 lines", "6 matches", "exit 0 · 0:02"
   output?: string; // full text output (execute, fetch, failures); the UI folds it, keeping the tail
   diff?: string; // unified diff text, for kind "edit"
+  parentId?: string; // a subagent's call: the id of the Task call that started it (ACP _meta.claudeCode.parentToolUseId)
 };
 
 /** An image the agent shows. source is a file path or the image bytes (OpenTUI's ImageSource subset). */

@@ -70,6 +70,9 @@ back row and Esc return to the parent.
 
 ## Phase 3: Claude's own subagents nest under their Task row
 
+Status: done 2026-12-19. NOTE: a subagent's thinking is dropped; its text streams into the Task row until the
+Task call's final content replaces it (ACP v1: content replaces the collection).
+
 > **How this serves the primary goal:** a native subagent's tool calls and text sit inside its Task row, not
 > mixed into the parent's reply.
 

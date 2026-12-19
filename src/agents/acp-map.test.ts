@@ -116,6 +116,12 @@ describe("tool calls", () => {
     expect((event as { call: ToolCall }).call.diff).toBe("--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,1 @@\n-a\n+b\n--- a/c.ts\n+++ b/c.ts\n@@ -1,1 +1,1 @@\n-c\n+d");
   });
 
+  test("a subagent's call keeps the id of its Task call (_meta.claudeCode.parentToolUseId)", () => {
+    const event = map({ sessionUpdate: "tool_call", toolCallId: "r1", title: "a.ts", kind: "read", _meta: { claudeCode: { parentToolUseId: "task1" } } });
+    expect((event as { call: ToolCall }).call.parentId).toBe("task1");
+    expect((map({ sessionUpdate: "tool_call", toolCallId: "r2", title: "b.ts", kind: "read" }) as { call: ToolCall }).call.parentId).toBeUndefined();
+  });
+
   test("an update's content replaces the output; an update without content keeps it", () => {
     const calls = new Map<string, ToolCall>();
     map({ sessionUpdate: "tool_call", toolCallId: "x1", title: "run", kind: "execute", content: [{ type: "content", content: { type: "text", text: "old" } }] }, calls);

@@ -28,6 +28,12 @@ const sameKinds = new Set<string>([
   "fetch",
 ]);
 
+/** The Task call a subagent's update belongs to: claude-agent-acp's `_meta.claudeCode.parentToolUseId` (sdk-to-acp.js:9-16). */
+export function parentToolUseId(update: { _meta?: { [key: string]: unknown } | null }): string | undefined {
+  const id = (update._meta?.claudeCode as { parentToolUseId?: unknown } | undefined)?.parentToolUseId;
+  return typeof id === "string" ? id : undefined;
+}
+
 /** Merges a tool_call or tool_call_update into the call kept for its id. Updates carry only changed fields. */
 export function mergeToolCall(
   prev: ToolCall | undefined,
@@ -38,6 +44,8 @@ export function mergeToolCall(
     : { id: acp.toolCallId, title: "", kind: "other", status: "running" };
 
   if (acp.title) call.title = acp.title;
+  const parent = parentToolUseId(acp);
+  if (parent) call.parentId = parent;
   if (acp.kind)
     call.kind = sameKinds.has(acp.kind)
       ? (acp.kind as ToolCall["kind"])

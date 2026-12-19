@@ -2,7 +2,7 @@
 // One process for all threads, one ACP session per thread. The mappings are in ./acp.
 import { spawn, type ChildProcess } from "node:child_process";
 import { Readable, Writable } from "node:stream";
-import { errorEvent, mapUpdate, modelOption, sessionMode, stopEvent, toApprovalRequest, toCommands, type ModeIds } from "./acp";
+import { errorEvent, mapUpdate, modelOption, parentToolUseId, sessionMode, stopEvent, toApprovalRequest, toCommands, type ModeIds } from "./acp";
 // NOTE: the unstable entry: its types have mcp/message and "acp" MCP servers (SPEC-v2 section 5). WARN: re-check on an SDK update.
 import {
   client,
@@ -168,6 +168,18 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         }
         const turn = bySession.get(params.sessionId);
         if (!turn) return; // NOTE: updates for a thread with no live turn are dropped
+        // A subagent's own text is its Task call's output, not the reply (PLAN-inline-subagents phase 3); its thinking is dropped.
+        const u = params.update;
+        const parent = (u.sessionUpdate === "agent_message_chunk" || u.sessionUpdate === "agent_thought_chunk") && parentToolUseId(u);
+        if (parent) {
+          const call = turn.calls.get(parent);
+          if (call && u.sessionUpdate === "agent_message_chunk" && u.content.type === "text") {
+            const changed = { ...call, output: (call.output ?? "") + u.content.text };
+            turn.calls.set(parent, changed);
+            turn.emit({ type: "tool-call", call: changed });
+          }
+          return;
+        }
         const event = mapUpdate(params.update, turn.calls, options.modes);
         if (event) turn.emit(event);
       })

@@ -1689,6 +1689,27 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.done();
   });
 
+  // PLAN-inline-subagents phase 3: Claude's own subagent nests under its Task row; no thread is made.
+  test("a native subagent's calls and text sit under its Task row, folded, and unfold with Enter", async () => {
+    const ui = await delegating();
+    await ui.mockInput.typeText("subagent");
+    ui.mockInput.pressEnter();
+    let frame = await ui.until("All explored.");
+    expect(frame).toMatch(/▸ ✓ other\s+Explore the repo\s+· 1 call/);
+    expect(frame).toContain("found 3 files"); // the folded row keeps the tail of the subagent's text
+    expect(frame).not.toContain("src/a.ts"); // its call is folded away, not a row of the parent
+    expect(frame.split("\n").map((line) => line.slice(0, 30)).join("\n")).not.toContain("Explore"); // no thread in the list
+    ui.mockInput.pressTab();
+    ui.mockInput.pressTab(); // prompt → threads → transcript
+    await ui.renderOnce();
+    ui.mockInput.pressKey("["); // the last foldable block: the Task row
+    await ui.renderOnce();
+    ui.mockInput.pressEnter();
+    frame = await ui.until("src/a.ts");
+    expect(frame).toContain("src/a.ts");
+    await ui.done();
+  });
+
   test("starts a child on another agent; the child's last reply wakes the parent", async () => {
     const ui = await delegating();
     // The mock's edit script says "I'll add the toggle.", calls tools, then "The toggle is in.": only the last reply is the result.
