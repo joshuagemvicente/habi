@@ -6,6 +6,7 @@ import { Clickable } from "./Clickable";
 
 /** The last row: name, key hints, the active thread's model and permission mode, and how many threads run and wait (right-aligned, never cut). */
 export function StatusBar(props: {
+  agentOff?: boolean; // the thread's agent is turned off (SPEC-providers section 2): its threads still work
   hints: string;
   running: number;
   waiting: number;
@@ -31,6 +32,7 @@ export function StatusBar(props: {
         {" likha │ "}
         {props.hints}
       </text>
+      {props.agentOff && <text flexShrink={0} fg={theme.status.warning}>{"agent off (F4) · "}</text>}
       <Clickable flexShrink={0} onClick={props.onPickModel}>
         <text>{`${props.model} · `}</text>
       </Clickable>

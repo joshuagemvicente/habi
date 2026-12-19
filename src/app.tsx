@@ -337,6 +337,7 @@ function Routed(props: ScreensProps & { openProvider: (id: AgentId) => void; onA
       threads={threads}
       activeIndex={active}
       focus={props.dialogOpen ? null : state.focus} // a provider dialog over it has the keys
+      agentOff={!isEnabled(state.settings, thread.agentId)}
       drafts={drafts.current}
       queue={state.queues[thread.id] ?? []}
       sidebarRows={sidebarRows(state)}

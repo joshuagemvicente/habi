@@ -2262,6 +2262,7 @@ describe("provider dialog", () => {
     await Bun.sleep(60), await renderOnce();
     frame = captureCharFrame();
     expect(frame).not.toContain("Mock  9.9.9");
+    expect(frame).toContain("agent off (F4)"); // its open thread says so
     expect(frame).toContain("▸ Prompt"); // the keys are back with the main screen
     renderer.destroy();
   });

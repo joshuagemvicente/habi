@@ -29,6 +29,7 @@ import type { Action, FocusPane, Project, SidebarCursor, Thread } from "../state
 
 export function MainScreen(props: {
   width: number;
+  agentOff?: boolean; // the open thread's agent is off
   projects: Project[];
   threads: Thread[];
   activeIndex: number;
@@ -215,6 +216,7 @@ export function MainScreen(props: {
         onTogglePlan={props.onTogglePlan}
         model={props.model}
         onPickModel={props.onPickModel}
+        agentOff={props.agentOff}
       />
     </box>
   );
