@@ -12,13 +12,17 @@ likha is in early development. Expect missing features and breaking changes.
 | Agent | Status |
 |---|---|
 | Claude Code | Works |
+| Codex | Works |
 | Mock (a scripted agent, for trying the UI at no cost) | Works |
-| Codex, OpenCode | Planned |
+| OpenCode | Planned |
 
 Current limits:
 
-- Threads are not saved. They are lost when you quit.
 - Threads do not have their own git worktree yet. Two threads in one folder change the same files.
+  Only a task that a thread gives to another agent waits while another turn edits in its folder.
+- Some features are built and tested against a fake agent, and wait for a live check with the real
+  agents: the question form, usage and limits, effort, `/resume` and the agent switch.
+  [`docs/SPEC-phase2.md`](docs/SPEC-phase2.md) lists them.
 - Native Windows is not tested.
 
 ## Safety
@@ -33,7 +37,9 @@ to lose the files.
 
 - [Bun](https://bun.sh) 1.3.14 or newer
 - A terminal of 80x24 or larger
-- For Claude Code threads: [Claude Code](https://code.claude.com/docs) 2.1.327 or newer, signed in
+- For Claude Code threads: [Claude Code](https://code.claude.com/docs) 2.1.327 or newer
+- For Codex threads: the `codex` program, 0.177 or newer
+- Sign in to an agent with `F4`, or with the agent's own CLI (`claude auth login`, `codex login`)
 
 ## Quick start
 
@@ -64,30 +70,47 @@ The threads you see at the start are samples. They use the mock agent, and their
 
 ## Keys
 
+`F1` shows every key. `F5` opens the command palette: type to find an action, then press `Enter`.
+The keys you need most:
+
 | Where | Key | Action |
 |---|---|---|
-| Everywhere | `Ctrl+C` | Quit, and stop all agents |
-| | `F2` | Open or close settings |
-| | `F12` | Show or hide the log panel |
-| Main screen | `Tab`, `Shift+Tab` | Go to the next or previous pane |
+| Everywhere | `Ctrl+N` | New thread |
 | | `Ctrl+B` | Go to the thread list |
-| | `Ctrl+N` | New thread |
-| | `Ctrl+P` | Change the permission mode |
-| | `Ctrl+O` | Plan mode on or off |
-| | `Esc` | Go back to the prompt; from the prompt, cancel the running turn |
-| Prompt | `Enter` | Send |
+| | `Tab`, `Shift+Tab` | Go to the next or previous pane |
+| | `F1`, `F2`, `F4`, `F5` | Help, settings, sign in, command palette |
+| | `F3` | The diff of an edit |
+| | `Ctrl+C` | Quit and stop all agents (press it two times while an agent works) |
+| Prompt | `Enter` | Send; while the agent works, steer the turn or queue the prompt |
 | | `Shift+Enter`, `Ctrl+J` | New line |
-| Approval | `↑` `↓`, then `Enter` | Choose an answer |
-| | `Esc` | Reject |
-| Transcript | `[` `]` | Go to the previous or next block that folds |
-| | `Enter` | Fold or unfold it |
-| Thread list | `↑` `↓` | Select a thread or group |
-| | `Enter` | Open the thread, or fold the group |
-| | `a` | Add a group |
-| | `m` | Move the thread to a group |
-| | `r`, `x` | Rename or delete the group; its threads are kept |
+| | `Ctrl+P`, `Ctrl+O` | Permission mode, plan mode |
+| | `Ctrl+L` | The thread's model |
+| | `/`, `#`, `@` | After a space: the agent's commands, open pull requests, project files |
+| | `Esc` | Cancel the running turn |
+| Approval | `↑` `↓`, then `Enter` | Choose an answer; `Esc` rejects |
+| Thread list | `a`, `m`, `r`, `x` | New group, move, rename, delete |
+| | `p` | Pin the thread to the top of its group |
+| | `u` | Undo a delete or a move, for 5 s |
 
-The mouse works too.
+The mouse works too. `Ctrl+click` opens a link in a reply.
+
+## What a thread can do
+
+- **Queue and steer.** Send while the agent works: likha steers the prompt into the running turn, or
+  queues it for the next turn. Settings (`F2` › Threads › Follow-up) choose which one `Enter` does.
+  `↑` in an empty prompt picks a queued prompt.
+- **Attachments.** `Ctrl+V` attaches the clipboard's image (macOS). A dropped image file attaches too.
+  A paste of 32 KiB or more becomes an attachment, not prompt text.
+- **Questions.** When the agent asks a question with options, likha shows a form.
+- **Subagents.** A Claude Code subagent shows in its parent's transcript. A task that the agent gives to
+  another agent opens from its card.
+- **Switch agents.** `Ctrl+L` also lists the other agents' models. A pick from another agent switches
+  the thread, and the next prompt gives the new agent a summary of the chat.
+- **Earlier sessions.** `/resume` lists the agent's earlier sessions of the folder, also sessions from
+  the agent's own CLI. A pick opens one in a new thread with its history.
+- **Model and effort.** `Ctrl+L` (or `/model`) picks the model, and `/effort` the reasoning effort.
+- **Usage.** The status bar shows how full the context is, the cost so far and the closest usage limit
+  with its reset time, when the agent reports them.
 
 ## Permission modes
 
@@ -101,8 +124,18 @@ The mouse works too.
 Plan mode is separate: the agent proposes a plan and changes no files. The agent enforces these modes,
 not likha. Some Claude Code settings and models do not allow every mode.
 
-You can change the mode for new threads in settings (`F2`). likha saves settings in
-`~/.config/likha/settings.json`.
+You can change the mode for new threads in settings (`F2`).
+
+## Your data
+
+likha keeps its files in `~/.likha` (set `LIKHA_HOME` to use another folder):
+
+- `likha.db`: your threads, groups and queued prompts. Threads come back when you start likha again,
+  and a thread goes on in the same agent session.
+- `settings.json`: your settings.
+
+likha never reads, stores or sends an agent's login. Each agent keeps its own login. The only secret
+that likha stores is a Claude API key, if you give one, in the system keychain.
 
 ## How it works
 
@@ -111,6 +144,7 @@ UI         src/app.tsx, screens/, components/   shows state, reads keys
 State      src/state/                           one reducer holds all data
 Agents     src/agents/                          turns agent messages into likha events
 Process    claude-agent-acp → your claude       a child process, over stdin and stdout
+           codex-acp → your codex
 ```
 
 likha talks to agents through [ACP](https://agentclientprotocol.com), the Agent Client Protocol. Each
@@ -136,9 +170,9 @@ src/
   components/   UI pieces: props in, JSX out
   hooks/        theme and syntax colours
   state/        data types, reducer, store, settings, sample data
-  agents/       the Agent interface, the ACP client, Claude Code, the mock
+  agents/       the Agent interface, the ACP client, Claude Code, Codex, the mock
 docs/           plan, specs and design notes
-scripts/        a manual check of the Claude Code adapter
+scripts/        manual checks of the agent adapters and sign-in
 ```
 
 Rules of thumb:
@@ -151,12 +185,11 @@ Rules of thumb:
 
 ## Roadmap
 
-- Phase 3: finish Claude Code: live checks and mode changes
-- Phase 4: more agents, side by side
-- Phase 5: a git worktree for each thread, and saved threads
-- Phase 6: review real git diffs
-- Phase 7: native adapters, where ACP is not enough
-- V2: several agents in one thread: the thread's agent hands a task to another agent, such as Codex
+- Live checks of the features that wait for them (see Status)
+- A collapsible thread list, and a git diff pane next to the transcript
+- A git worktree for each thread
+- More agents, such as OpenCode
+- Native adapters, where ACP is not enough
 
 [`docs/PLAN.md`](docs/PLAN.md) has the details.
 
@@ -173,5 +206,5 @@ The design takes ideas from T3 Code, Orca and OpenCode. The UI uses [OpenTUI](ht
 
 [MIT](LICENSE)
 
-likha is an independent project. It is not affiliated with or endorsed by Anthropic. It starts your own
-`claude` program, and has no login of its own. Check that your use follows the terms of your account.
+likha is an independent project. It is not affiliated with or endorsed by Anthropic or OpenAI. It starts your own
+`claude` and `codex` programs, and has no login of its own. Check that your use follows the terms of your account.

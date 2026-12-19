@@ -237,22 +237,22 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 
 | # | Step | Done when | Status |
 |---|---|---|---|
-| 10 | UI/UX: the small items below | app tests for each | |
+| 10 | UI/UX: the small items below | app tests for each | ✓ done 2026-12-20 (10a–10d below) |
 | 11 | `/` commands: typing `/` in the composer lists the agent's commands; Tab or Enter picks one | app test with the mock's commands; probe: Claude's list shows | ✓ built 2026-12-19; probe pending |
 | 12 | Image pasting: a pasted image goes in the prompt as an ACP `image` block | fake-agent test: the block reaches the agent; probe: Claude describes the image || ✓ built 2026-12-19, probe pending |
-| 13 | Saved sessions: open an earlier Claude Code session in a new thread (`session/list`, then load it) | fake-agent test; probe: the old messages show | ✓ built 2026-12-20, probe pending |
-| 14 | The harness's questionnaire tool (Claude's AskUserQuestion): show its questions as a form, send the answers back | fake-agent test with a form elicitation; probe: Claude asks, the answer reaches it | ✓ built 2026-12-19, probe pending |
+| 13 | Saved sessions: open an earlier Claude Code session in a new thread (`session/list`, then load it) | fake-agent test; probe: the old messages show | ✓ built 2026-12-20 (e6a391d), probe pending |
+| 14 | The harness's questionnaire tool (Claude's AskUserQuestion): show its questions as a form, send the answers back | fake-agent test with a form elicitation; probe: Claude asks, the answer reaches it | ✓ built 2026-12-19 (09d36f3), probe pending |
 | 15 | Notify when a turn ends or an approval waits, in a thread that is not shown | app test: the notifier gets one call each; live check by the user | |
-| 16 | Context and usage: the context window, tokens used and the limit reset time | fake-agent and reducer tests; probe: Claude's usage shows | ✓ built 2026-12-20, probe pending |
-| 17 | `@` file mentions: typing `@` in the composer lists the project's files | app test with a fixture folder | ✓ built 2026-12-20; probe pending |
-| 18 | Model and effort picker for each thread (pulled forward from SPEC-v2 step 3) | fake-agent and app tests; probe: Claude lists its models | ✓ built 2026-12-20, probe pending |
-| 19 | A large paste (32 KiB or more) becomes an attachment, not composer text | app test | ✓ built 2026-12-20 |
-| 20 | Quit guard: while a turn runs, quit needs a second press | app test | ✓ built 2026-12-19 |
-| 21 | Undo a sidebar action (delete, move) for 5 seconds | reducer and app tests | |
-| 22 | Pin threads to the top of the sidebar; saved | reducer, `db.test.ts` and app tests | ✓ built 2026-12-20 |
-| 23 | Command palette: one key opens a filtered list of every action in `keyHelp` | app test | ✓ built 2026-12-20 |
-| 24 | Links in agent replies open on Cmd+click (macOS) or Ctrl+click | app test with `mockMouse`; live check by the user in Ghostty | ✓ built 2026-12-19 (Ctrl+click; Cmd is not reported); live check pending |
-| 25 | Context handoff: switch a thread to another agent in place; the new agent gets the earlier conversation | fake-agent test: the handoff block reaches the new agent; reducer, `db.test.ts` and app tests; probe: Codex answers about what Claude did | ✓ built 2026-12-20, probe pending |
+| 16 | Context and usage: the context window, tokens used and the limit reset time | fake-agent and reducer tests; probe: Claude's usage shows | ✓ built 2026-12-20 (f1c692f), probe pending |
+| 17 | `@` file mentions: typing `@` in the composer lists the project's files | app test with a fixture folder | ✓ built 2026-12-20 (11d5631); probe pending |
+| 18 | Model and effort picker for each thread (pulled forward from SPEC-v2 step 3) | fake-agent and app tests; probe: Claude lists its models | ✓ built 2026-12-20 (b28026c), probe pending |
+| 19 | A large paste (32 KiB or more) becomes an attachment, not composer text | app test | ✓ built 2026-12-20 (3b363f4) |
+| 20 | Quit guard: while a turn runs, quit needs a second press | app test | ✓ built 2026-12-19 (920ce35) |
+| 21 | Undo a sidebar action (delete, move) for 5 seconds | reducer and app tests | ✓ built 2026-12-20 (d13dd47) |
+| 22 | Pin threads to the top of the sidebar; saved | reducer, `db.test.ts` and app tests | ✓ built 2026-12-20 (2316c95) |
+| 23 | Command palette: one key opens a filtered list of every action in `keyHelp` | app test | ✓ built 2026-12-20 (e9a73b9) |
+| 24 | Links in agent replies open on Cmd+click (macOS) or Ctrl+click | app test with `mockMouse`; live check by the user in Ghostty | ✓ built 2026-12-19 (2483b09) (Ctrl+click; Cmd is not reported); live check pending |
+| 25 | Context handoff: switch a thread to another agent in place; the new agent gets the earlier conversation | fake-agent test: the handoff block reaches the new agent; reducer, `db.test.ts` and app tests; probe: Codex answers about what Claude did | ✓ built 2026-12-20 (0020d71), probe pending |
 | 26 | Collapse the sidebar: Ctrl+B hides it, and the main pane takes its width; Ctrl+B shows it again. Ctrl+B no longer moves the focus (Tab does) | reducer and app tests; saved in settings | |
 | 27 | Git diff pane: Ctrl+G opens the project's `git diff` in a pane at the right side of the terminal, each changed file in full | app test with a fixture repo; live check by the user | |
 
@@ -292,13 +292,15 @@ Step 10, UI/UX items (found while the user tested steps 12 and 13 of SPEC-v1; th
 - 10b: ✓ done 2026-12-20: already built in 1e47de1 (SPEC-v1 step 13; `QueueList` steers, `Thread.steers`,
   test "steer: Enter steers by default…" in `app.test.tsx`). A steer that waits to be read shows above the
   composer, next to the queue rows; when the agent reads it, it moves into the transcript.
-- 10c: ✓ built 2026-12-20: each 30 ms tick gives at most an eighth of the waiting reply text (8 characters at
+- 10c: ✓ built 2026-12-20 (291b3f8): each 30 ms tick gives at most an eighth of the waiting reply text (8 characters at
   least), so a burst shows over about 8 ticks; later events wait behind it; done, error and approvals flush at
   once (`buffer.ts`). Thinking is not paced (it shows one line). 10c was: streamed text shows steadily: Claude sends bursts (about 220 characters in 8 ms), so the 30 ms buffer
   (`src/agents/buffer.ts`) shows a whole reply at once. Release the text at an even rate instead.
 - 10a: ✓ fixed 2026-12-19: a second Send now in the same turn lost the first prompt. NOTE: the first prompt now goes
   back to the front of the queue, so it runs after the second (T3 Code sends one prompt at a time and drops none).
-- 10d: the README is out of date (saved threads, settings path, keys table, queue and steer).
+- 10d: ✓ done 2026-12-20 (the commit "docs: the README describes phase 2 (SPEC-phase2 10d)"): Codex, saved
+  threads and `~/.likha`, the main keys (F1 has all), queue and steer, and what a thread can do. 10d was: the
+  README is out of date (saved threads, settings path, keys table, queue and steer).
 
 Step 26, collapse the sidebar (asked for by the user on 2026-12-20):
 - Ctrl+B hides the sidebar and gives its width to the main pane; Ctrl+B shows it again. Open or closed is
