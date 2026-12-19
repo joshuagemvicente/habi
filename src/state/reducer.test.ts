@@ -565,3 +565,8 @@ describe("pin (SPEC-phase2 step 22)", () => {
     expect(sidebarRows(s).flatMap((r) => (r.kind === "thread" ? [r.thread.id] : []))).toEqual(["t1", "t2", "t3"]);
   });
 });
+
+test("a usage event sets the thread's context use (SPEC-phase2 step 16)", () => {
+  const s = reducer(start(), { type: "agent-events", threadId: "t1", events: [{ type: "usage", used: 50_000, size: 200_000, cost: 0.42 }], at: 1 });
+  expect(s.threads[0]!.usage).toEqual({ used: 50_000, size: 200_000, cost: 0.42 });
+});

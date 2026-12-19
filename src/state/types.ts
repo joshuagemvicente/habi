@@ -58,7 +58,8 @@ export type Thread = {
   // SPEC-phase2 step 25: the sessions of the agents the thread used before, and how many messages each had seen.
   agentSessions?: Record<AgentId, { sessionId?: string; seen: number }>;
   handoffFrom?: number;
-  pinned?: boolean; // first in its group's rows, marked ▴ (SPEC-phase2 step 22) // after a switch: the next prompt hands off messages[handoffFrom..] to the new agent
+  pinned?: boolean; // first in its group's rows, marked ▴ (SPEC-phase2 step 22)
+  usage?: { used: number; size: number; cost?: number }; // the last usage event (SPEC-phase2 step 16); not saved // after a switch: the next prompt hands off messages[handoffFrom..] to the new agent
   steers?: { text: string; at: number }[]; // steered prompts waiting to be read, shown above the composer; not saved
 };
 

@@ -1,3 +1,4 @@
+import { usageText } from "./components/StatusBar";
 import { PaletteScreen } from "./screens/PaletteScreen";
 import type { PaletteAction } from "./keys";
 import { OpenUrlContext, openInBrowser } from "./hooks/useOpenUrl";
@@ -479,6 +480,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
         return thread.model ? (models.find((m) => m.id === thread.model)?.name ?? thread.model) : "default model";
       })()}
       onPickModel={pickModel}
+      usage={usageText(thread.usage, props.agents.find((a) => a.id === thread.agentId)?.limits)}
       onClear={() => createThread(thread.projectId, thread.agentId)}
     />
   );

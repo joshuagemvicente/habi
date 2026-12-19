@@ -142,6 +142,8 @@ export function mapUpdate(
       };
     case "current_mode_update":
       return modeEvent(update.currentModeId, modes);
+    case "usage_update":
+      return { type: "usage", used: update.used, size: update.size, ...(update.cost?.currency === "USD" ? { cost: update.cost.amount } : {}) };
     default:
       return undefined;
   }

@@ -20,7 +20,7 @@ import {
 import { imageBlock } from "./images";
 import type { ToolServer } from "./likha-mcp";
 import { isPastedText } from "./types";
-import type { Agent, AgentEvent, AgentId, ApprovalRequest, FormAnswer, Model, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "./types";
+import type { Agent, AgentEvent, AgentId, ApprovalRequest, FormAnswer, Limit, Model, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "./types";
 
 /** The @path words of a prompt that name a file in its folder, as ACP resource links (SPEC-phase2 step 17). */
 async function mentionLinks(text: string, cwd: string) {
@@ -81,6 +81,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   const stderr: string[] = [];
   let commands: SlashCommand[] = [];
   let models: Model[] = []; // the last list a session gave
+  let limits: Limit[] = []; // quota/status_update: the account's, not a session's
   const listeners = new Set<() => void>(); // onChange: commands or models changed
   const changed = () => listeners.forEach((listener) => listener());
   const opening = new Map<string, Promise<Session>>(); // by thread: a session setup in flight (open, or a prompt)
@@ -190,6 +191,10 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     });
 
     const connection = client()
+      .onNotification("quota/status_update", ({ params }) => {
+        limits = params.pools.flatMap((pool) => pool.meters.map((m) => ({ label: m.label ?? pool.label ?? m.meterId, ...(m.usedPercent != null ? { usedPercent: m.usedPercent } : {}), ...(m.resetsAt ? { resetsAt: m.resetsAt } : {}) })));
+        changed();
+      })
       .onNotification("session/update", ({ params }) => {
         if (params.update.sessionUpdate === "available_commands_update") (commands = toCommands(params.update.availableCommands)), changed();
         if (params.update.sessionUpdate === "current_mode_update") {
@@ -390,6 +395,9 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     },
     get models() {
       return models;
+    },
+    get limits() {
+      return limits;
     },
     get canSteer() {
       return canSteer !== false; // before initialize: try, and queue if the agent cannot

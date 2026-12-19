@@ -53,9 +53,9 @@ test("a prompt streams the answer and ends with done", async () => {
 test("each update kind reaches the turn; commands are kept; usage is dropped", async () => {
   const agent = make();
   const events = await turn(agent, "updates");
-  expect(events.map((e) => e.type)).toEqual(["thought", "plan", "image", "tool-call", "tool-call", "text", "done"]);
-  expect(events[3]).toMatchObject({ type: "tool-call", call: { id: "e1", kind: "edit", status: "running", diff: "--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,1 @@\n-a\n+b" } });
-  expect(events[4]).toMatchObject({ call: { id: "e1", title: "Edit a.ts", status: "done" } });
+  expect(events.map((e) => e.type)).toEqual(["usage", "thought", "plan", "image", "tool-call", "tool-call", "text", "done"]);
+  expect(events[4]).toMatchObject({ type: "tool-call", call: { id: "e1", kind: "edit", status: "running", diff: "--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,1 @@\n-a\n+b" } });
+  expect(events[5]).toMatchObject({ call: { id: "e1", title: "Edit a.ts", status: "done" } });
   expect(agent.commands).toEqual([{ name: "review", description: "Review", hint: "[pr]" }]);
 });
 
@@ -572,4 +572,16 @@ test("a pasted text attachment goes as an embedded text resource (SPEC-phase2 st
   const images = [{ name: "pasted text 1", text: "z".repeat(40_000) }];
   await make().prompt({ threadId: "t1", cwd: process.cwd(), text: "resources?", images, permission: "supervised", plan: false }, (e) => events.push(e));
   expect(said(events)).toBe("resources: likha:paste/1 40000");
+});
+
+test("quota/status_update: the agent keeps each limit's use and reset time, and says it changed (SPEC-phase2 step 16)", async () => {
+  const agent = make();
+  let seen = 0; // the limits a listener sees: commands also signal a change
+  agent.onChange?.(() => (seen = agent.limits?.length ?? 0));
+  await turn(agent, "quota");
+  expect(agent.limits).toEqual([
+    { label: "Current session", usedPercent: 62, resetsAt: "2026-12-20T18:00:00Z" },
+    { label: "Week", usedPercent: 20, resetsAt: "2026-12-24T00:00:00Z" },
+  ]);
+  expect(seen).toBe(2);
 });

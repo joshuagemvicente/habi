@@ -63,9 +63,13 @@ export type AgentEvent =
   | { type: "session"; sessionId: string } // the thread has a new agent session; saved, so a restart can resume it
   | { type: "model"; model: string } // the session's model, when it is not the one the request asked for
   | { type: "notice"; text: string } // a line in the transcript; does not end the turn
+  | { type: "usage"; used: number; size: number; cost?: number } // context tokens used of size; cost: the session's USD so far
   // NOTE: on "done" and "error" the UI marks tool calls still pending or running as failed, so no spinner outlives the turn.
   | { type: "done"; reason: "end" | "cancelled" }
   | { type: "error"; message: string; kind: "usage-limit" | "auth" | "other" }; // ends the turn; no "done" follows
+
+/** One usage limit of the account, as T3 Code's rate-limit row (SPEC-phase2 step 16). */
+export type Limit = { label: string; usedPercent?: number; resetsAt?: string };
 
 export type PromptRequest = {
   threadId: string;
@@ -94,7 +98,9 @@ export interface Agent {
   readonly canSteer: boolean;
   /** Sets up the thread's session without a prompt, so its commands and models are known before the first turn. Never rejects. */
   open?(request: Omit<PromptRequest, "text">): Promise<void>;
-  /** Calls listener when commands or models change; returns the unsubscribe. */
+  /** The account's limits (ACP quota/status_update), for every thread of the agent; empty until the agent reports them. */
+  readonly limits?: Limit[];
+  /** Calls listener when commands, models or limits change; returns the unsubscribe. */
   onChange?(listener: () => void): () => void;
   /** Runs one turn. Emits events, the last one is "done" or "error", then the promise resolves. Never rejects. */
   prompt(request: PromptRequest, emit: (event: AgentEvent) => void): Promise<void>;

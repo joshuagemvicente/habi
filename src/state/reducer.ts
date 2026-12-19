@@ -425,6 +425,8 @@ function applyEvent(t: Thread, event: AgentEvent, at: number): Thread {
       return { ...t, sessionId: event.sessionId };
     case "model":
       return { ...t, model: event.model };
+    case "usage":
+      return { ...t, usage: { used: event.used, size: event.size, ...(event.cost !== undefined ? { cost: event.cost } : {}) } };
     case "notice":
       return add(t, at, { role: "notice", text: event.text });
     case "approval-request":

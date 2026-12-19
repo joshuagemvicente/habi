@@ -93,6 +93,14 @@ const app = agent()
     const update = (u: SessionUpdate) => client.notify("session/update", { sessionId, update: u });
     if (text === "sessions?") return await say(String(made)), { stopReason: "end_turn" };
     if (text === "context?") return await say(`${texts.length} text blocks; first: ${texts[0]!.slice(0, 40)}`), { stopReason: "end_turn" };
+    if (text === "quota") {
+      // As claude-agent-acp's quota-status.js: a push with no client capability needed.
+      await client.notify("quota/status_update", { pools: [{ poolId: "plan", label: "Plan usage", meters: [
+        { meterId: "five_hour", label: "Current session", usedPercent: 62, resetsAt: "2026-12-20T18:00:00Z" },
+        { meterId: "seven_day", label: "Week", usedPercent: 20, resetsAt: "2026-12-24T00:00:00Z" },
+      ] }] });
+      return await say("ok"), { stopReason: "end_turn" };
+    }
     if (text === "resources?") {
       const rs = params.prompt.flatMap((b) => (b.type === "resource" && "text" in b.resource ? [`${b.resource.uri} ${b.resource.text.length}`] : []));
       return await say(`resources: ${rs.join(", ") || "none"}`), { stopReason: "end_turn" };

@@ -64,11 +64,15 @@ describe("session/update", () => {
   test("updates likha does not show give no event", () => {
     const ignored: SessionUpdate[] = [
       { sessionUpdate: "available_commands_update", availableCommands: [] },
-      { sessionUpdate: "usage_update", used: 1, size: 2 },
       { sessionUpdate: "session_info_update", title: "Ping pong" },
       { sessionUpdate: "user_message_chunk", content: { type: "text", text: "hi" } },
     ];
     for (const update of ignored) expect(map(update)).toBeUndefined();
+  });
+
+  test("usage: the context used, its size and the cost (SPEC-phase2 step 16)", () => {
+    expect(map({ sessionUpdate: "usage_update", used: 50_000, size: 200_000, cost: { amount: 0.42, currency: "USD" } })).toEqual({ type: "usage", used: 50_000, size: 200_000, cost: 0.42 });
+    expect(map({ sessionUpdate: "usage_update", used: 1, size: 2 })).toEqual({ type: "usage", used: 1, size: 2 });
   });
 });
 

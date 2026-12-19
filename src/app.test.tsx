@@ -2698,3 +2698,15 @@ test("p pins a thread to the top of its group, with ▴; p again unpins (SPEC-ph
   expect(order(frame)).toBe(false);
   renderer.destroy();
 });
+
+test("the status bar shows the thread's context use and cost, and the agent's busiest limit with its reset time (SPEC-phase2 step 16)", async () => {
+  const s = sampleState();
+  const t1 = { ...s.threads[0]!, usage: { used: 50_000, size: 200_000, cost: 0.42 } };
+  const agent = Object.assign(createMockAgent({ tickMs: 1 }), { limits: [{ label: "Current session", usedPercent: 62, resetsAt: new Date(Date.now() + 90 * 60_000).toISOString() }, { label: "Week", usedPercent: 20 }] });
+  const { renderOnce, captureCharFrame, renderer } = await testRender(<RealApp agents={[agent]} initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} skillNames={noSkills} />, { width: 160, height: 32 });
+  await renderOnce();
+  const last = captureCharFrame().trimEnd().split("\n").at(-1)!;
+  expect(last).toContain("ctx 25% · $0.42");
+  expect(last).toContain("limit 62% · resets in 1h 30m");
+  renderer.destroy();
+});
