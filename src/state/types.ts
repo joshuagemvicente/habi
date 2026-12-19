@@ -119,7 +119,7 @@ export type Action =
   | { type: "user-message"; threadId: string; text: string; at: number; images?: AgentImage[] } // also sets status "running", the title and turnStartedAt
   | { type: "user-steer"; threadId: string; text: string; at: number } // a prompt the agent took into the running turn; the turn goes on
   | { type: "approval-resolved"; threadId: string }
-  | { type: "queue-add"; threadId: string; text: string }
+  | { type: "queue-add"; threadId: string; text: string; front?: boolean } // front: an earlier Send now's prompt goes back first
   | { type: "queue-remove"; threadId: string; index: number }
   | { type: "settings"; settings: Settings } // the store also saves them to the file
   | { type: "agent-events"; threadId: string; events: AgentEvent[]; at: number }; // at: when the batch arrived, for durations

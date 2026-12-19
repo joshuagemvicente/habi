@@ -1863,6 +1863,31 @@ test("E2: after a restart the queue shows and sends nothing by itself; ↑ Enter
   renderer.destroy();
 });
 
+test("SPEC-phase2 10a: a second Send now before the cancelled turn ends keeps the first prompt (back at the queue's front)", async () => {
+  const agent = createMockAgent({ tickMs: 20 });
+  const cancel = agent.cancel.bind(agent);
+  agent.cancel = (threadId) => void setTimeout(() => cancel(threadId), 150); // the turn ends a while after the cancel
+  const s0 = sampleState({ ...defaultSettings, followUp: "queue" });
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp agents={[agent]} initialState={{ ...s0, queues: {} }} skillNames={noSkills} />, { width: 120, height: 40 });
+  const frame = async () => (await Bun.sleep(20), await renderOnce(), captureCharFrame());
+  await renderOnce();
+  await mockInput.typeText("long job");
+  mockInput.pressEnter();
+  await frame();
+  for (const text of ["alpha", "bravo"]) (await mockInput.typeText(text), mockInput.pressEnter(), await frame());
+  expect(await frame()).toContain("queued 2  bravo");
+  mockInput.pressArrow("up"), await frame(); // picks the last row: bravo
+  mockInput.pressEnter(); // Send now: bravo
+  await frame();
+  mockInput.pressArrow("up"), await frame(); // picks alpha, now the only row
+  mockInput.pressEnter(); // a second Send now before the turn ended: alpha
+  let f = "";
+  for (let i = 0; i < 60 && !(f = await frame()).includes("┃ alpha"); i++) await Bun.sleep(20);
+  expect(f).toContain("┃ alpha"); // the second Send now is sent
+  expect(f).toContain("queued 1  bravo"); // the first is not lost: it waits at the queue's front
+  renderer.destroy();
+});
+
 describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Esc, the card, the folder", () => {
   /** A parent thread (t1) on the fake ACP agent with likha's server, and the mock agent for children. */
   async function delegating({ waitMs = 45_000, permission = "auto" as const as "auto" | "supervised", settings = defaultSettings } = {}) {

@@ -444,6 +444,7 @@ test("queue: add keeps the order, a blank prompt is ignored, remove takes one, d
   s = reducer(s, { type: "queue-add", threadId: "t1", text: "b" });
   s = reducer(s, { type: "queue-add", threadId: "t2", text: "c" });
   expect(s.queues).toEqual({ t1: ["a", "b"], t2: ["c"] });
+  expect(reducer(s, { type: "queue-add", threadId: "t1", text: "z", front: true }).queues.t1).toEqual(["z", "a", "b"]); // an earlier Send now
   s = reducer(s, { type: "queue-remove", threadId: "t1", index: 0 });
   expect(s.queues.t1).toEqual(["b"]);
   s = reducer(s, { type: "thread-delete", threadId: "t2" });

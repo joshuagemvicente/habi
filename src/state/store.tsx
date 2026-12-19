@@ -298,7 +298,10 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
         if (text === undefined) return;
         dispatch({ type: "queue-remove", threadId, index });
         if (!turns.current.has(threadId)) return void start(threadId, text);
-        afterCancel.current.set(threadId, text); // a second Send now before the turn ends replaces the first
+        // A second Send now before the turn ends: the first prompt goes back to the queue's front, so it runs next.
+        const earlier = afterCancel.current.get(threadId);
+        if (earlier !== undefined) dispatch({ type: "queue-add", threadId, text: earlier, front: true });
+        afterCancel.current.set(threadId, text);
         find(threadId).agent?.cancel(threadId);
       },
       cancel(threadId) {

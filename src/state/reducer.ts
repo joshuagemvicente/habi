@@ -263,10 +263,9 @@ function apply(state: AppState, action: Action): AppState {
         ...state,
         queues: {
           ...state.queues,
-          [action.threadId]: [
-            ...(state.queues[action.threadId] ?? []),
-            action.text,
-          ],
+          [action.threadId]: action.front
+            ? [action.text, ...(state.queues[action.threadId] ?? [])]
+            : [...(state.queues[action.threadId] ?? []), action.text],
         },
       };
     case "queue-remove": {

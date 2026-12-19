@@ -287,7 +287,8 @@ Step 10, UI/UX items (found while the user tested steps 12 and 13 of SPEC-v1; th
   it, it moves into the transcript.
 - 10c: streamed text shows steadily: Claude sends bursts (about 220 characters in 8 ms), so the 30 ms buffer
   (`src/agents/buffer.ts`) shows a whole reply at once. Release the text at an even rate instead.
-- 10a, FIX: a second Send now in the same turn loses the first prompt (`afterCancel` in `src/state/store.tsx`).
+- 10a: ✓ fixed 2026-12-19: a second Send now in the same turn lost the first prompt. NOTE: the first prompt now goes
+  back to the front of the queue, so it runs after the second (T3 Code sends one prompt at a time and drops none).
 - 10d: the README is out of date (saved threads, settings path, keys table, queue and steer).
 
 Step 11, `/` commands:
