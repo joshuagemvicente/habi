@@ -2,7 +2,7 @@ import type { FollowUp } from "../state/settings";
 import { ApprovalBar } from "../components/ApprovalBar";
 import type { TextareaRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { Composer } from "../components/Composer";
 import { QueueList } from "../components/QueueList";
 import { Sidebar } from "../components/Sidebar";
@@ -10,6 +10,7 @@ import { StatusBar } from "../components/StatusBar";
 import { Transcript } from "../components/Transcript";
 import { agentCatalog } from "../agents/catalog";
 import type { SlashCommand } from "../agents/types";
+import type { PullRequest } from "../state/pulls";
 import { diffStat } from "../state/transcript";
 import type { SidebarRow } from "../state/sidebar";
 import type { Action, FocusPane, Project, SidebarCursor, Thread } from "../state/types";
@@ -60,6 +61,7 @@ export function MainScreen(props: {
   onTogglePlan: () => void;
   model: string; // the thread's model name, shown in the status bar
   onPickModel: () => void;
+  pulls?: (cwd: string) => Promise<PullRequest[]>; // the # popup's loader
 }) {
   const thread = props.threads[props.activeIndex]!;
   const input = useRef<TextareaRenderable>(null);
@@ -68,6 +70,8 @@ export function MainScreen(props: {
   const showSidebar = wide || props.focus === "sidebar";
   const showMain = wide || props.focus !== "sidebar";
   const project = props.projects.find((p) => p.id === thread.projectId);
+  const { pulls } = props;
+  const loadPulls = useMemo(() => (pulls && project ? () => pulls(project.path) : undefined), [pulls, project?.path]); // stable: Composer loads when it changes
   // Enter does the setting's follow-up, Cmd/Ctrl+Enter the other; an agent that cannot steer always queues.
   const steers = (other: boolean) => props.canSteer && (props.followUp === "steer") !== other;
   // This thread's approval first, then its children's, in a list; the bar shows the first (SPEC-v2 section 7).
@@ -180,6 +184,7 @@ export function MainScreen(props: {
                 commands={props.commands}
                 agentLabel={agentCatalog.find((a) => a.id === thread.agentId)?.label}
                 onSlashOpen={props.onSlashOpen}
+                loadPulls={loadPulls}
               />
               </>
             )}

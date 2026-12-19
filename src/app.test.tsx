@@ -1257,6 +1257,34 @@ describe("/ commands", () => {
     renderer.destroy();
   });
 
+  test("# lists the open pull requests; typing filters by number or title; Enter puts the number in", async () => {
+    let asked = "";
+    const pulls = async (cwd: string) => ((asked = cwd), [{ number: 41, title: "Fix login" }, { number: 7, title: "Add dark mode" }]);
+    const ui = await testRender(<App pulls={pulls} />, { width: 120, height: 40 });
+    const show = async () => (await Bun.sleep(20), await ui.renderOnce(), ui.captureCharFrame());
+    await ui.mockInput.typeText("see #");
+    let frame = await show();
+    for (const text of ["#41", "Fix login", "#7", "2 of 2"]) expect(frame).toContain(text);
+    expect(asked).not.toBe(""); // the thread's project folder
+    await ui.mockInput.typeText("dark");
+    frame = await show();
+    expect(frame).not.toContain("Fix login");
+    ui.mockInput.pressEnter(); // picks
+    await show();
+    await ui.mockInput.typeText("please");
+    ui.mockInput.pressEnter();
+    expect(await show()).toContain("┃ see #7 please");
+    ui.renderer.destroy();
+  });
+
+  test("# says why when the pull requests cannot load", async () => {
+    const ui = await testRender(<App pulls={async () => { throw new Error("not a git repository"); }} />, { width: 120, height: 40 });
+    await ui.mockInput.typeText("#");
+    await Bun.sleep(20), await ui.renderOnce();
+    expect(ui.captureCharFrame()).toContain("No pull requests: not a git repository");
+    ui.renderer.destroy();
+  });
+
   test("↓ then Tab picks the second command, and Tab does not leave the prompt", async () => {
     const { mockInput, show, renderer } = await start();
     await mockInput.typeText("/");

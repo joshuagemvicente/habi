@@ -3,6 +3,7 @@ import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { SlashCommand } from "../agents/types";
 import { useTheme } from "../hooks/useTheme";
+import { matchPulls, type PullRequest } from "../state/pulls";
 import { Clickable } from "./Clickable";
 import { Pane } from "./Pane";
 
@@ -29,6 +30,7 @@ export function Composer(props: {
   commands?: SlashCommand[]; // the agent's / commands (SPEC-phase2 step 11)
   agentLabel?: string;
   onSlashOpen?: (open: boolean) => void; // while true, the popup owns Tab and Esc (app.tsx skips them)
+  loadPulls?: () => Promise<PullRequest[]>; // the # popup: the project's open pull requests
 }) {
   const theme = useTheme();
   const own = useRef<TextareaRenderable>(null);
@@ -46,16 +48,30 @@ export function Composer(props: {
   const [closed, setClosed] = useState(false); // Esc closed it; typing opens it again
   const query = /^\/(\S*)$/.exec(text)?.[1]?.toLowerCase();
   const commands = props.commands ?? [];
-  const matches = query === undefined ? [] : commands.filter((c) => c.name.toLowerCase().includes(query)).sort((a, b) => Number(!a.name.toLowerCase().startsWith(query)) - Number(!b.name.toLowerCase().startsWith(query)));
+  const slash = query === undefined ? [] : commands.filter((c) => c.name.toLowerCase().includes(query)).sort((a, b) => Number(!a.name.toLowerCase().startsWith(query)) - Number(!b.name.toLowerCase().startsWith(query)));
+  // The # popup: while the last word is "#word", the open pull requests that match it. Loaded each time a # word starts.
+  const hash = /(?:^|\s)#(\S*)$/.exec(text)?.[1];
+  const [pulls, setPulls] = useState<PullRequest[] | string>(); // a string: why they could not load
+  const { loadPulls } = props;
+  const hashing = hash !== undefined && Boolean(loadPulls);
+  useEffect(() => {
+    if (!hashing) return setPulls(undefined);
+    let live = true;
+    loadPulls!().then((prs) => live && setPulls(prs), (e: Error) => live && setPulls(e.message));
+    return () => void (live = false);
+  }, [hashing, loadPulls]);
+  type Item = { key: string; label: string; hint?: string; description: string; text: string };
+  const matches: Item[] = hashing
+    ? Array.isArray(pulls) ? matchPulls(pulls, hash!).map((pr) => ({ key: `#${pr.number}`, label: `#${pr.number}`, description: pr.title, text: text.replace(/#\S*$/, `#${pr.number} `) })) : []
+    : slash.map((c) => ({ key: c.name, label: `/${c.name}`, hint: c.hint, description: c.description, text: `/${c.name} ` })); // the next Enter sends it, with any arguments typed after it
   const open = props.focused && !closed && matches.length > 0;
   const at = Math.min(sel, matches.length - 1);
   const { onSlashOpen } = props;
   useEffect(() => onSlashOpen?.(open), [open, onSlashOpen]);
-  const pick = (command: SlashCommand) => {
-    const text = `/${command.name} `; // the next Enter sends it, with any arguments typed after it
+  const pick = (item: Item) => {
     ref.current?.clear();
-    ref.current?.insertText(text);
-    setText((draft.current = text));
+    ref.current?.insertText(item.text);
+    setText((draft.current = item.text));
   };
 
   const submit = (other: boolean) => {
@@ -88,15 +104,22 @@ export function Composer(props: {
       {open && (
         <box flexDirection="column" flexShrink={0} paddingLeft={1} paddingRight={1}>
           {shown.map((c) => (
-            <Clickable key={c.name} onClick={() => pick(c)} backgroundColor={c === matches[at] ? theme.bg.overlay : undefined}>
+            <Clickable key={c.key} onClick={() => pick(c)} backgroundColor={c === matches[at] ? theme.bg.overlay : undefined}>
               <text wrapMode="none" truncate>
-                <span fg={theme.text.accent}>{`/${c.name}`}</span>
+                <span fg={theme.text.accent}>{c.label}</span>
                 {c.hint ? ` ${c.hint}` : ""}
                 <span attributes={TextAttributes.DIM}>{`  ${c.description}`}</span>
               </text>
             </Clickable>
           ))}
-          <text attributes={TextAttributes.DIM}>{`↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${commands.length}`}</text>
+          <text attributes={TextAttributes.DIM}>{`↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${hashing ? (pulls as PullRequest[]).length : commands.length}`}</text>
+        </box>
+      )}
+      {props.focused && !closed && hashing && !open && (
+        <box flexShrink={0} paddingLeft={1}>
+          <text attributes={TextAttributes.DIM}>
+            {pulls === undefined ? "Loading open pull requests…" : typeof pulls === "string" ? `No pull requests: ${pulls}` : pulls.length ? `No open pull request matches #${hash}.` : "No open pull requests."}
+          </text>
         </box>
       )}
       {props.focused && !closed && query !== undefined && commands.length === 0 && (
