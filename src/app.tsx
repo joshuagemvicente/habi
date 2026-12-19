@@ -126,6 +126,8 @@ function Screens(props: { agents: Agent[] }) {
       // A child counts while its task runs, also when it still waits for its folder (SPEC-v2 step 10).
       const stop = [...(thread.status === "running" || thread.task?.status === "running" ? [thread] : []), ...children.filter((t) => t.task?.status === "running")];
       if (stop.length) return (handled(), stop.forEach((t) => cancel(t.id)));
+      // Nothing to stop in a subagent's thread: Esc goes back to its parent (PLAN-inline-subagents phase 2).
+      if (thread.parentId) return (handled(), dispatch({ type: "thread-select", threadId: thread.parentId }));
     }
     if (key.name === "tab") return (handled(), dispatch({ type: "focus-cycle", dir: key.shift ? -1 : 1 }));
     if (key.ctrl && key.name === "b") return (handled(), dispatch({ type: "focus", pane: "sidebar" }));

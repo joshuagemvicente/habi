@@ -3,11 +3,13 @@ import { useKeyboard } from "@opentui/react";
 import { homedir } from "node:os";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
+import { useTheme } from "../hooks/useTheme";
 import { agentCatalog } from "../agents/catalog";
 import { permissionModes } from "../agents/types";
 import { clock, diffCallId, foldedByDefault, isFoldable, shortenMiddle, toolCalls, transcriptBlocks } from "../state/transcript";
 import type { Thread } from "../state/types";
 import { glyph } from "../theme";
+import { Clickable } from "./Clickable";
 import { MessageView } from "./MessageView";
 import { Pane } from "./Pane";
 import { Welcome } from "./Welcome";
@@ -25,9 +27,12 @@ export function Transcript(props: {
   tasks?: Thread[]; // this thread's children, for their cards (SPEC-v2 step 9)
   onOpenTask?: (threadId: string) => void;
   onCursorDiff?: (toolCallId: string | undefined) => void;
+  parent?: Thread; // a subagent's thread: the row back to its parent (PLAN-inline-subagents phase 2)
+  onOpenParent?: () => void;
 }) {
   const { thread } = props;
   const syntaxStyle = useSyntaxStyle();
+  const theme = useTheme();
   const blocks = useMemo(() => transcriptBlocks(thread.messages), [thread.messages]);
   const foldable = blocks.filter(isFoldable);
   const [folds, setFolds] = useState<Record<number, boolean>>({}); // block index → folded, when changed by hand
@@ -76,6 +81,11 @@ export function Transcript(props: {
       focused={props.focused}
       onFocus={props.onFocus}
     >
+      {props.parent && (
+        <Clickable flexShrink={0} onClick={props.onOpenParent}>
+          <text fg={theme.text.accent}>{`‹ back to ${props.parent.title}`}<span attributes={TextAttributes.DIM}>{"  Esc when nothing runs"}</span></text>
+        </Clickable>
+      )}
       {blocks.length === 0 ? (
         <Welcome
           title={props.projectName}

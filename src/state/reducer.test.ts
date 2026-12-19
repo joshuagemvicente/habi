@@ -3,7 +3,7 @@ import { createMockAgent } from "../agents/mock";
 import type { AgentEvent, ToolCall } from "../agents/types";
 import { reducer } from "./reducer";
 import { defaultSettings } from "./settings";
-import { sidebarRows } from "./sidebar";
+import { cursorIndex, sidebarRows } from "./sidebar";
 import type { AppState, Thread } from "./types";
 
 const thread = (id: string, extra: Partial<Thread> = {}): Thread => ({
@@ -247,11 +247,13 @@ describe("groups", () => {
     expect(labels(grouped())).toEqual(["[ui 2 ◐1 ◆1]", "a", "b", "[auth 2 ◐0 ◆0]", "c", "e", "[Ungrouped 1 ◐0 ◆0]", "d"]);
   });
 
-  test("SPEC-v2 step 9: a child follows its parent in the group; a child whose parent is elsewhere stands alone", () => {
+  test("PLAN-inline-subagents phase 2: a child has no row; it still counts as running; its cursor is its parent's row", () => {
     const s = grouped();
-    const tree = { ...s, threads: s.threads.map((t) => (t.id === "c" ? { ...t, parentId: "e" } : t.id === "d" ? { ...t, parentId: "a" } : t)) };
-    const rows = sidebarRows(tree).map((r) => (r.kind === "group" ? `[${r.group?.name ?? "Ungrouped"}]` : `${r.child ? "└" : ""}${r.thread.id}`));
-    expect(rows).toEqual(["[ui]", "a", "b", "[auth]", "e", "└c", "[Ungrouped]", "d"]);
+    const tree = { ...s, threads: s.threads.map((t) => (t.id === "c" ? { ...t, parentId: "e", status: "running" as const } : t.id === "d" ? { ...t, parentId: "a" } : t)) };
+    const rows = sidebarRows(tree);
+    expect(rows.map((r) => (r.kind === "group" ? `[${r.group?.name ?? "Ungrouped"}]` : r.thread.id))).toEqual(["[ui]", "a", "b", "[auth]", "e", "[Ungrouped]"]);
+    expect(rows.find((r) => r.kind === "group" && r.group?.name === "auth")).toMatchObject({ count: 1, running: 1 });
+    expect(cursorIndex(rows, { kind: "thread", threadId: "c" }, tree.threads)).toBe(rows.findIndex((r) => r.kind === "thread" && r.thread.id === "e"));
   });
 
   test("a collapsed group shows only its header, still with running and waiting counts", () => {

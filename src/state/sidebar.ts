@@ -3,7 +3,7 @@ import type { AppState, Group, SidebarCursor, Thread } from "./types";
 
 export type SidebarRow =
   | { kind: "group"; group: Group | null; count: number; running: number; waiting: number; collapsed: boolean } // null = Ungrouped
-  | { kind: "thread"; thread: Thread; child?: boolean }; // child: drawn under its parent (SPEC-v2 step 9)
+  | { kind: "thread"; thread: Thread };
 
 /** Groups in order, then Ungrouped (always shown). A collapsed group gives only its header row,
  * which still counts its running and waiting threads, so an approval is never hidden.
@@ -15,26 +15,28 @@ export function sidebarRows(state: AppState): SidebarRow[] {
   const project = (t: Thread) => state.projects.find((p) => p.id === t.projectId)?.name ?? "";
   const matches = (t: Thread) => !q || `${t.title}\n${project(t)}`.toLowerCase().includes(q);
   const add = (group: Group | null, collapsed: boolean) => {
-    const threads = state.threads.filter((t) => t.groupId === (group?.id ?? null) && matches(t));
+    const inGroup = state.threads.filter((t) => t.groupId === (group?.id ?? null));
+    // A subagent's thread (parentId) has no row: it opens from its card in the parent (as T3 Code and OpenCode).
+    const threads = inGroup.filter((t) => !t.parentId && matches(t));
     if (q && !threads.length) return;
     if (q) collapsed = false;
-    const count = (status: Thread["status"]) => threads.filter((t) => t.status === status).length;
+    // The counts take the children of the rows too, so a child that runs or waits for approval is never hidden.
+    const counted = inGroup.filter((t) => threads.some((row) => row.id === (t.parentId ?? t.id)));
+    const count = (status: Thread["status"]) => counted.filter((t) => t.status === status).length;
     rows.push({ kind: "group", group, count: threads.length, running: count("running"), waiting: count("waiting"), collapsed });
     if (collapsed) return;
-    // A child follows its parent; a child whose parent is not in this list (moved, or filtered out) stands alone.
-    const listed = new Set(threads.map((t) => t.id));
-    for (const thread of threads.filter((t) => !t.parentId || !listed.has(t.parentId))) {
-      rows.push({ kind: "thread", thread });
-      for (const child of threads.filter((t) => t.parentId === thread.id)) rows.push({ kind: "thread", thread: child, child: true });
-    }
+    for (const thread of threads) rows.push({ kind: "thread", thread });
   };
   for (const group of state.groups) add(group, group.collapsed);
   add(null, state.ungroupedCollapsed);
   return rows;
 }
 
-/** The index of the cursor's row; a thread hidden in a collapsed group gives its header. -1 if none. */
+/** The index of the cursor's row; a child gives its parent's row, a thread hidden in a collapsed group its header. -1 if none. */
 export function cursorIndex(rows: SidebarRow[], cursor: SidebarCursor, threads: Thread[]): number {
+  const own = cursor.kind === "thread" ? cursor.threadId : undefined;
+  const parentId = own && threads.find((t) => t.id === own)?.parentId;
+  if (parentId) cursor = { kind: "thread", threadId: parentId };
   const at = rows.findIndex((r) =>
     cursor.kind === "thread"
       ? r.kind === "thread" && r.thread.id === cursor.threadId

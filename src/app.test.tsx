@@ -736,7 +736,7 @@ test("SPEC-v2 step 4: deleting a parent stops its running child's turn, and the 
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
     <RealApp agents={[agent]} initialState={{ ...s, threads: [...s.threads, child] }} />, { width: 120, height: 40 });
   await renderOnce();
-  expect(captureCharFrame()).toContain("child task");
+  expect(captureCharFrame()).not.toContain("child task"); // a subagent's thread has no row (PLAN-inline-subagents phase 2)
   mockInput.pressTab(); // prompt → threads, on design demo (t1)
   await renderOnce();
   mockInput.pressKey("x");
@@ -745,7 +745,6 @@ test("SPEC-v2 step 4: deleting a parent stops its running child's turn, and the 
   mockInput.pressKey("y");
   await renderOnce();
   expect(stopped).toEqual(["forget t1", "cancel c1", "forget c1"]);
-  expect(captureCharFrame()).not.toContain("child task");
   renderer.destroy();
 });
 
@@ -1698,7 +1697,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     const frame = await ui.until('read: Task "Add the toggle" on Mock/default model finished: The toggle is in.');
     expect(frame).toContain('read: Task "Add the toggle" on Mock/default model finished: The toggle is in.');
     expect(frame).toMatch(/\{"taskId":"[0-9a-f-]+","status":"running"\}/);
-    expect(frame).toContain("Add the toggle"); // the child thread is in the list
+    expect(frame).toContain("Add the toggle"); // the child's card
     await ui.done();
   });
 
@@ -1801,13 +1800,15 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.done();
   });
 
-  test("step 9: the parent shows the child as a live card, the child sits under it in the list, and a click opens it", async () => {
+  // PLAN-inline-subagents phase 2: the child has no row in the list; it opens from its card and goes back.
+  test("step 9: the parent shows the child as a live card, not as a row in the list; a click opens it, and back returns", async () => {
     const ui = await delegating();
     await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Add the toggle","prompt":"edit the settings page","mode":"edit"}');
     ui.mockInput.pressEnter();
     let frame = await ui.until("⧉ task Add the toggle");
     expect(frame).toContain("⧉ task Add the toggle  Mock/default model · edit");
-    expect(frame).toMatch(/└ . Add the toggle/); // under design demo, its parent
+    const sidebar = frame.split("\n").map((line) => line.slice(0, 30)).join("\n");
+    expect(sidebar).not.toContain("Add the toggle");
     frame = await ui.until("The toggle is in.");
     const lines = frame.split("\n");
     const y = lines.findIndex((line) => line.includes("⧉ task"));
@@ -1815,7 +1816,18 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     expect(lines[y + 2]).toContain("The toggle is in."); // the result's first line
     await ui.mockMouse.click(40, y);
     await ui.renderOnce();
-    expect((await ui.frame())).toContain("▸ Add the toggle · mock · likha"); // the child thread is open (and focused)
+    frame = await ui.frame();
+    expect(frame).toContain("▸ Add the toggle · mock · likha"); // the child thread is open (and focused)
+    const back = frame.split("\n").findIndex((line) => line.includes("‹ back to design demo"));
+    expect(back).toBeGreaterThan(-1);
+    await ui.mockMouse.click(40, back);
+    expect(await ui.until("design demo · claude")).toContain("design demo · claude"); // the parent again
+    // Esc in the child, which has nothing to stop, goes back too (the first Esc moves focus to the prompt).
+    const card = (await ui.frame()).split("\n").findIndex((line) => line.includes("⧉ task"));
+    await ui.mockMouse.click(40, card);
+    await ui.until("‹ back to design demo");
+    for (const _ of [1, 2]) (ui.mockInput.pressEscape(), await Bun.sleep(50), await ui.renderOnce());
+    expect(await ui.frame()).not.toContain("‹ back to design demo");
     await ui.done();
   });
 
@@ -1871,9 +1883,11 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await Bun.sleep(50), await ui.renderOnce();
     ui.mockInput.pressEscape();
     await Bun.sleep(50), await ui.renderOnce();
-    // Back to the parent (its row in the list): its card says cancelled.
-    await ui.mockMouse.click(8, (await ui.frame()).split("\n").findIndex((line) => line.includes(" design demo")));
+    // Nothing runs in the child now, so Esc goes back to the parent: its card says cancelled.
+    ui.mockInput.pressEscape();
+    await Bun.sleep(50), await ui.renderOnce();
     expect(await ui.until("⊘ cancelled")).toContain("  ⊘ cancelled");
+    expect(await ui.frame()).not.toContain("‹ back to");
     await ui.done();
   });
 

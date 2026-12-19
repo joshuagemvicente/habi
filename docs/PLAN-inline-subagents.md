@@ -54,6 +54,8 @@ Anti-pattern guards: no prompt in `open`; no `session` event from `open`.
 
 ## Phase 2: delegated children leave the sidebar
 
+Status: done 2026-12-19.
+
 > **How this serves the primary goal:** the sidebar shows only the user's threads; a child opens from its
 > card and goes back to its parent.
 

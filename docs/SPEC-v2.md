@@ -231,7 +231,9 @@ Step 8 as built:
 - The delete confirm names the child threads: "Delete this thread, its messages and its N child threads?
   Running children are stopped."
 
-Step 9 as built:
+Step 9 as built (changed 2026-12-19 by PLAN-inline-subagents phase 2: a child has no row in the list, as in
+T3 Code and OpenCode; it opens from its card, and its transcript starts with `‹ back to <parent>`; Esc in a
+child with nothing to stop goes back; the group counts still take children, so their ◐ and ◆ show):
 - `task-start` also adds a `{ role: "task", threadId }` message to the parent, so the card sits where the
   child started. The card reads the child thread live: `⧉ task <title>  <Agent>/<model> · <mode>`, then
   its state (running with a timer, waiting for approval, done, failed, cancelled), then the first line of

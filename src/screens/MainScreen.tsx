@@ -141,6 +141,8 @@ export function MainScreen(props: {
               tasks={props.threads.filter((t) => t.parentId === thread.id)}
               onOpenTask={(threadId) => props.onSidebarAction({ type: "thread-select", threadId })}
               onCursorDiff={props.onCursorDiff}
+              parent={props.threads.find((t) => t.id === thread.parentId)}
+              onOpenParent={() => thread.parentId && props.onSidebarAction({ type: "thread-select", threadId: thread.parentId })}
             />
             {asker && approval ? (
               <ApprovalBar
