@@ -4,7 +4,7 @@ import {
   useTerminalDimensions,
 } from "@opentui/react";
 import type { Database } from "bun:sqlite";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { TaskHost } from "./agents/likha-mcp";
@@ -100,6 +100,21 @@ function Screens(props: ScreensProps) {
   const [provider, setProvider] = useState<AgentId | null>(null);
   const [adding, setAdding] = useState(false);
   const agent = props.agents.find((a) => a.id === provider && a.auth);
+  // F2 › Providers shows each agent's sign-in, checked when the screen opens and after each dialog closes.
+  const [statuses, setStatuses] = useState<Record<string, string>>({});
+  const onSettings = state.route.name === "settings" && !provider && !adding;
+  useEffect(() => {
+    if (!onSettings) return;
+    let live = true;
+    for (const a of props.agents) {
+      if (!a.auth) continue;
+      void Promise.all([a.auth.status().catch(() => null), a.apiKey?.saved().catch(() => false)]).then(
+        ([s, key]) => live && setStatuses((old) => ({ ...old, [a.id]: !s ? "Enter: sign in" : !s.installed ? "not installed" : s.signedIn ? "● signed in" : key ? "● API key" : "Enter: sign in" })),
+      );
+    }
+    return () => void (live = false);
+  }, [onSettings, props.agents, state.settings.providers]);
+  const providerValues = Object.fromEntries(Object.entries(statuses).map(([id, v]) => [id, isEnabled(state.settings, id) ? v : "○ off"]));
 
   const add = (instance: AgentInstance, signIn: boolean) => {
     if (instance.configDir) mkdirSync(expandHome(instance.configDir), { recursive: true }); // the dialog makes a folder that is not there
@@ -126,7 +141,7 @@ function Screens(props: ScreensProps) {
 
   return (
     <>
-      <Routed {...props} openProvider={setProvider} onAddProvider={() => setAdding(true)} onDeleteProvider={remove} dialogOpen={Boolean(agent) || adding} />
+      <Routed {...props} providerValues={providerValues} openProvider={setProvider} onAddProvider={() => setAdding(true)} onDeleteProvider={remove} dialogOpen={Boolean(agent) || adding} />
       {adding && <AddProviderDialog taken={[...agentCatalog.map((a) => a.id), ...state.settings.providers.map((p) => p.id)]} onAdd={add} onClose={() => setAdding(false)} width={width} />}
       {agent?.auth && (
         <ProviderDialog
@@ -148,7 +163,7 @@ function Screens(props: ScreensProps) {
 }
 
 // Routed owns the global keys and picks the screen. Screens and components only display.
-function Routed(props: ScreensProps & { openProvider: (id: AgentId) => void; onAddProvider: () => void; onDeleteProvider: (id: string) => string | undefined; dialogOpen: boolean }) {
+function Routed(props: ScreensProps & { providerValues: Record<string, string>; openProvider: (id: AgentId) => void; onAddProvider: () => void; onDeleteProvider: (id: string) => string | undefined; dialogOpen: boolean }) {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
   const state = useAppState();
@@ -243,7 +258,7 @@ function Routed(props: ScreensProps & { openProvider: (id: AgentId) => void; onA
     );
   }
 
-  if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} onOpenProvider={(id: string) => props.openProvider(id as AgentId)} inactive={props.dialogOpen} onAddProvider={props.onAddProvider} onDeleteProvider={props.onDeleteProvider} />;
+  if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} onOpenProvider={(id: string) => props.openProvider(id as AgentId)} inactive={props.dialogOpen} providerValues={props.providerValues} onAddProvider={props.onAddProvider} onDeleteProvider={props.onDeleteProvider} />;
   if (route.name === "help") return <HelpScreen width={width} />;
   if (route.name === "image") return <ImageScreen image={route.image} width={width} height={height} />;
   if (route.name === "diff") {

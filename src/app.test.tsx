@@ -2434,6 +2434,25 @@ describe("provider dialog", () => {
     renderer.destroy();
   });
 
+  test("F2 › Providers rows show each agent's sign-in: signed in, then off", async () => {
+    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[withAuth(true)]} />, { width: 120, height: 32 });
+    const frame = async () => (await Bun.sleep(30), await renderOnce(), captureCharFrame());
+    await renderOnce();
+    mockInput.pressKey("F2"), await frame();
+    mockInput.pressArrow("down");
+    const row = (f: string) => f.split("\n").find((l) => / Mock /.test(l)) ?? "";
+    expect(row(await frame())).toContain("● signed in");
+    mockInput.pressEnter(), await frame(); // into the rows
+    mockInput.pressArrow("down"), await frame();
+    mockInput.pressArrow("down"), await frame(); // Mock
+    mockInput.pressEnter(), await frame(); // its dialog
+    mockInput.pressKey("o"), await frame();
+    mockInput.pressEscape();
+    await Bun.sleep(60);
+    expect(row(await frame())).toContain("○ off");
+    renderer.destroy();
+  });
+
   test("F2 › Providers: Enter on an agent's row opens its dialog; keys go to the dialog, not to settings", async () => {
     const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[withAuth()]} />, { width: 120, height: 32 });
     await renderOnce();

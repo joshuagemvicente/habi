@@ -34,6 +34,7 @@ export function SettingsScreen(props: {
   onAddProvider?: () => void; // a in Providers (SPEC-providers step 8)
   onDeleteProvider?: (agentId: string) => string | undefined; // d on an agent's row: why it cannot, or nothing
   inactive?: boolean; // a provider dialog over the screen has the keys
+  providerValues?: Record<string, string>; // agent id → its row's live status, e.g. "● signed in"
 }) {
   const theme = useTheme();
   const { settings, onChange } = props;
@@ -165,7 +166,7 @@ export function SettingsScreen(props: {
                           <text fg={on ? theme.text.accent : undefined}>{def.title}</text>
                           <text attributes={DIM}>{def.description}</text>
                         </box>
-                        <Control def={def} settings={settings} />
+                        <Control def={def} settings={settings} value={props.providerValues?.[def.key.replace(/^provider-/, "")]} />
                       </Clickable>
                     );
                   })}
@@ -183,10 +184,10 @@ export function SettingsScreen(props: {
 }
 
 /** The value on the right of a setting: a switch, or the chosen option between arrows. */
-function Control(props: { def: SettingDef; settings: Settings }) {
+function Control(props: { def: SettingDef; settings: Settings; value?: string }) {
   const theme = useTheme();
   const { def, settings } = props;
-  if (def.kind === "info") return <text flexShrink={0} attributes={DIM}>{def.value}</text>;
+  if (def.kind === "info") return <text flexShrink={0} attributes={DIM}>{props.value ?? def.value}</text>;
   if (def.kind === "switch") {
     const value = settings[def.key];
     return value ? (
