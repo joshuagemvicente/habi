@@ -4,7 +4,7 @@ import type { Database } from "bun:sqlite";
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import { bufferEvents } from "../agents/buffer";
 import type { TaskHost, TaskState } from "../agents/likha-mcp";
-import type { Agent, AgentEvent, AgentImage } from "../agents/types";
+import type { Agent, AgentEvent, AgentImage, FormAnswer } from "../agents/types";
 import { saveState } from "./db";
 import { reducer } from "./reducer";
 import { saveSettings, type Settings, isEnabled } from "./settings";
@@ -29,7 +29,7 @@ export type Actions = {
   /** Applies new settings and saves them to the settings file. */
   changeSettings: (settings: Settings) => void;
   /** agent.respond, then approval-resolved. */
-  respond: (threadId: string, optionId: string) => void;
+  respond: (threadId: string, optionId: string, answer?: FormAnswer) => void; // answer: a questionnaire's
   /** The single exit path: flushes the buffers, stops every agent, restores the terminal. */
   quit: () => Promise<void>; // stops the agents, then closes the screen
 };
@@ -329,11 +329,11 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
       togglePlan(threadId) {
         if (find(threadId).agent?.planMode) dispatch({ type: "plan-toggle", threadId });
       },
-      respond(threadId, optionId) {
+      respond(threadId, optionId, answer) {
         const { thread, agent } = find(threadId);
         const request = thread?.approval;
         if (!thread || !request) return;
-        agent?.respond(threadId, request.id, optionId);
+        agent?.respond(threadId, request.id, optionId, answer);
         dispatch({ type: "approval-resolved", threadId });
       },
       async quit() {

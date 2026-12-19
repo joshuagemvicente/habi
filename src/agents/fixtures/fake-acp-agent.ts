@@ -1,7 +1,7 @@
 // A fake ACP agent on stdio, for tests and for checking scripts/probe-claude.ts without a real `claude`.
 // It answers like claude-agent-acp in shape only: a "pong" reply, and an approval before "touch probe.txt".
 // Test prompts: "updates" (one of each update kind), "stop:<reason>", "fail:<code>", "mode?", "session?", "leave:<mode>" (change its own mode), "wait", "two" (two approvals open at once),
-// "sleep:<ms>" (says "slept" after that long), "crash" (exit 3 with a stderr line), "child" (start a `sleep` in the process group, say "<own pid> <sleep pid>").
+// "sleep:<ms>" (says "slept" after that long), "ask" (a form elicitation as AskUserQuestion; says the response), "crash" (exit 3 with a stderr line), "child" (start a `sleep` in the process group, say "<own pid> <sleep pid>").
 // _session/steering (claude-agent-acp's extension): steers a "wait" turn, which says "steered: <text>" and ends; else promptRequired.
 // session/resume: an id that starts with "bad" fails; any other id becomes a known session (then "session?" says it).
 // SPEC-v2 step 5: "tools?" lists the tools of the session's "likha" server and calls list_agents, as Claude Code does over
@@ -36,16 +36,17 @@ const noteServers = (sessionId: string, servers: McpServer[]) => {
 /** As claude-agent-acp: the command list right after a session setup answers, before any prompt. */
 const sendCommands = (client: { notify: (method: "session/update", params: { sessionId: string; update: SessionUpdate }) => unknown }, sessionId: string) =>
   setTimeout(() => client.notify("session/update", { sessionId, update: { sessionUpdate: "available_commands_update", availableCommands: [{ name: "init", description: "Set up the project" }] } }), 0);
+let formOk = false; // the client said it shows form elicitations (claude-agent-acp then offers AskUserQuestion)
 let made = 0; // session/new calls: the "sessions?" prompt says it
 const sessionModes = new Map<string, string>(); // a new claude-agent-acp session can start in auto (session-mode.js)
 
 const app = agent()
-  .onRequest("initialize", () => process.env.FAKE_NO_INIT === "1" ? new Promise<never>(() => {}) : ({
+  .onRequest("initialize", ({ params }) => (formOk = Boolean(params.clientCapabilities?.elicitation?.form), process.env.FAKE_NO_INIT === "1" ? new Promise<never>(() => {}) : ({
     protocolVersion: PROTOCOL_VERSION,
     agentCapabilities: { sessionCapabilities: { resume: {} } },
     authMethods: [],
     _meta: { steering: { supported: true } },
-  }))
+  })))
   .onRequest("_session/steering", (p: unknown) => p as { sessionId: string; prompt: { text?: string }[] }, async ({ params }) => {
     const steer = steers.get(params.sessionId);
     if (!steer) return { outcome: "promptRequired", reason: "noRunningTurn" };
@@ -198,6 +199,26 @@ const app = agent()
     if (text === "child") {
       const child = spawn("sleep", ["30"], { stdio: "ignore" });
       await say(`${process.pid} ${child.pid}`);
+      return { stopReason: "end_turn" };
+    }
+    if (text === "ask") {
+      // As claude-agent-acp's AskUserQuestion (elicitation.js askUserQuestionsToCreateRequest); says the response.
+      if (!formOk) return await say("no form"), { stopReason: "end_turn" };
+      await update({ sessionUpdate: "tool_call", toolCallId: "q1", title: "AskUserQuestion", kind: "other", status: "pending" });
+      const response = client.request("elicitation/create", {
+        mode: "form", sessionId, toolCallId: "q1", message: "Please answer the following questions.",
+        requestedSchema: {
+          type: "object",
+          properties: {
+            question_0: { type: "string", title: "Stack", description: "Which runtime?", oneOf: [{ const: "Bun", title: "Bun", description: "fast" }, { const: "Node", title: "Node" }] },
+            question_0_custom: { type: "string", title: "Other", description: "Type your own answer (optional)." },
+            question_1: { type: "array", title: "Extras", description: "Add what?", items: { anyOf: [{ const: "Tests", title: "Tests" }, { const: "Docs", title: "Docs" }] } },
+          },
+        },
+      });
+      const outcome = await Promise.race([response, cancelled]);
+      if (outcome === "cancelled") return { stopReason: "cancelled" };
+      await say(JSON.stringify(outcome));
       return { stopReason: "end_turn" };
     }
     if (text === "two") {

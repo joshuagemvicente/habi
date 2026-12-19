@@ -2498,3 +2498,34 @@ test("a Ctrl+click on a link in an agent reply opens it; a plain click and a non
   expect(opened).toEqual(["https://opentui.dev/docs"]);
   renderer.destroy();
 });
+
+test("an agent's questionnaire shows in place of the composer; the picks reach the agent (SPEC-phase2 step 14)", async () => {
+  const mock = createMockAgent({ tickMs: 1 });
+  const got: unknown[][] = [];
+  let finish!: () => void;
+  const request = {
+    id: "approval-9", toolCallId: "q1", title: "Which stack?",
+    options: [{ id: "accept", label: "Send", kind: "allow" as const }, { id: "decline", label: "Skip", kind: "reject" as const }],
+    form: [{ key: "question_0", kind: "single" as const, title: "Stack", options: [{ value: "Bun", label: "Bun" }, { value: "Node", label: "Node" }] }],
+  };
+  const agent = {
+    ...mock,
+    prompt: (_r: Parameters<typeof mock.prompt>[0], emit: Parameters<typeof mock.prompt>[1]) => (emit({ type: "approval-request", request }), new Promise<void>((done) => (finish = done))),
+    respond: (...args: unknown[]) => (got.push(args), finish()),
+  };
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[agent]} />, { width: 120, height: 40 });
+  await renderOnce();
+  await mockInput.typeText("pick one");
+  await renderOnce();
+  mockInput.pressEnter();
+  await Bun.sleep(50);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("( ) Node");
+  for (const key of ["down", "enter", "enter"] as const) {
+    key === "down" ? mockInput.pressArrow("down") : mockInput.pressEnter();
+    await Bun.sleep(30);
+    await renderOnce();
+  }
+  expect(got).toEqual([[expect.any(String), "approval-9", "accept", { question_0: "Node" }]]);
+  renderer.destroy();
+});

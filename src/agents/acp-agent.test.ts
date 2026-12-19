@@ -518,3 +518,33 @@ describe("SPEC-v2 step 5: the likha MCP server over ACP", () => {
     expect(said(await turn(agent, "tools?", { threadId: "a", tools: false }))).toContain("rejected sessionId");
   });
 });
+
+// SPEC-phase2 step 14: AskUserQuestion comes as a form elicitation, shown in the approval queue.
+describe("questionnaire form", () => {
+  test("the form's fields reach the UI, and the picks go back to the agent", async () => {
+    const agent = make();
+    const events = await answering(agent, "ask", (r) => {
+      agent.respond("t1", r.id, "accept", { question_0: "Bun", question_0_custom: "with tests", question_1: ["Docs"] });
+      return undefined;
+    });
+    expect(events.find((e) => e.type === "approval-request")).toMatchObject({
+      request: {
+        toolCallId: "q1",
+        title: "Please answer the following questions.",
+        options: [{ id: "accept", kind: "allow" }, { id: "decline", kind: "reject" }],
+        form: [
+          { key: "question_0", kind: "single", title: "Stack", description: "Which runtime?", options: [{ value: "Bun", label: "Bun", description: "fast" }, { value: "Node", label: "Node" }] },
+          { key: "question_0_custom", kind: "text", title: "Other" },
+          { key: "question_1", kind: "multi", title: "Extras", options: [{ value: "Tests", label: "Tests" }, { value: "Docs", label: "Docs" }] },
+        ],
+      },
+    });
+    expect(JSON.parse(said(events))).toEqual({ action: "accept", content: { question_0: "Bun", question_0_custom: "with tests", question_1: ["Docs"] } });
+  });
+
+  test("Esc (decline) tells the agent the user skipped; the turn goes on", async () => {
+    const events = await answering(make(), "ask", () => "decline");
+    expect(JSON.parse(said(events))).toEqual({ action: "decline" });
+    expect(events.at(-1)).toEqual({ type: "done", reason: "end" });
+  });
+});

@@ -2,7 +2,7 @@
 // One process for all threads, one ACP session per thread. The mappings are in ./acp.
 import { spawn, type ChildProcess } from "node:child_process";
 import { Readable, Writable } from "node:stream";
-import { errorEvent, mapUpdate, modelOption, parentToolUseId, sessionMode, stopEvent, toApprovalRequest, toCommands, type ModeIds } from "./acp";
+import { errorEvent, mapUpdate, modelOption, parentToolUseId, sessionMode, stopEvent, toApprovalRequest, toCommands, toFormRequest, type ModeIds } from "./acp";
 // NOTE: the unstable entry: its types have mcp/message and "acp" MCP servers (SPEC-v2 section 5). WARN: re-check on an SDK update.
 import {
   client,
@@ -10,13 +10,14 @@ import {
   ndJsonStream,
   PROTOCOL_VERSION,
   type ClientConnection,
+  type CreateElicitationResponse,
   type McpServer,
   type RequestPermissionResponse,
   type SessionConfigOption,
 } from "@agentclientprotocol/sdk/unstable";
 import { imageBlock } from "./images";
 import type { ToolServer } from "./likha-mcp";
-import type { Agent, AgentEvent, AgentId, ApprovalRequest, Model, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "./types";
+import type { Agent, AgentEvent, AgentId, ApprovalRequest, FormAnswer, Model, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "./types";
 
 export type AcpAgentOptions = {
   id: AgentId;
@@ -31,7 +32,8 @@ export type AcpAgentOptions = {
   startEnv?: () => Promise<Record<string, string>>; // read at each start, e.g. Claude's API key from the keychain
 };
 
-type Approval = { request: ApprovalRequest; answer: (response: RequestPermissionResponse) => void };
+// optionId null: cancelled (the turn stopped). form: a questionnaire's answer, with "accept".
+type Approval = { request: ApprovalRequest; answer: (optionId: string | null, form?: FormAnswer) => void };
 type Turn = {
   threadId: string;
   emit: (event: AgentEvent) => void;
@@ -108,9 +110,16 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     turn.emit({ type: "tool-call", call: changed });
   }
 
+  /** Queues a request; the first one is shown. */
+  function ask(turn: Turn, request: ApprovalRequest, answer: Approval["answer"]) {
+    turn.approvals.push({ request, answer });
+    setStatus(turn, request.toolCallId, "pending");
+    if (turn.approvals.length === 1) turn.emit({ type: "approval-request", request });
+  }
+
   /** Answers every open request with "cancelled": on cancel, at the end of a turn, on dispose. */
   function dropApprovals(turn: Turn) {
-    for (const approval of turn.approvals.splice(0)) approval.answer(cancelledOutcome);
+    for (const approval of turn.approvals.splice(0)) approval.answer(null);
   }
 
   /** Stops a process group: SIGTERM, up to 500 ms to go, then SIGKILL. */
@@ -201,10 +210,19 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         const turn = bySession.get(params.sessionId);
         if (!turn || turn.cancelled) return cancelledOutcome; // NOTE: likha never answers yes by itself
         const request = toApprovalRequest(params, `approval-${++nextRequest}`);
-        return new Promise<RequestPermissionResponse>((answer) => {
-          turn.approvals.push({ request, answer });
-          setStatus(turn, request.toolCallId, "pending");
-          if (turn.approvals.length === 1) turn.emit({ type: "approval-request", request });
+        return new Promise<RequestPermissionResponse>((resolve) => {
+          ask(turn, request, (optionId) => resolve(optionId ? { outcome: { outcome: "selected", optionId } } : cancelledOutcome));
+        });
+      })
+      // Claude's AskUserQuestion (SPEC-phase2 step 14): decline = the user skipped, cancel = the turn stopped.
+      .onRequest("elicitation/create", ({ params }) => {
+        const turn = "sessionId" in params && typeof params.sessionId === "string" ? bySession.get(params.sessionId) : undefined;
+        if (!turn || turn.cancelled || params.mode !== "form") return { action: "cancel" as const };
+        const request = toFormRequest(params, `approval-${++nextRequest}`);
+        return new Promise<CreateElicitationResponse>((resolve) => {
+          ask(turn, request, (optionId, form) =>
+            resolve(optionId === "accept" ? { action: "accept", content: form ?? {} } : optionId ? { action: "decline" } : { action: "cancel" }),
+          );
         });
       })
       .connect(ndJsonStream(Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout!) as unknown as ReadableStream<Uint8Array>));
@@ -222,7 +240,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     const proc = { connection, child, exited, canResume: false, canClose: false, canSteer: false, servers };
     // An adapter that exits before it answers ends the startup too, so no prompt waits for ever.
     const stopped = exited.then((exit) => Promise.reject(new Error(`The agent stopped before it started (${exit.code ?? exit.signal ?? exit.error?.message}).`)));
-    return Promise.race([connection.agent.request("initialize", { protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} }), stopped])
+    return Promise.race([connection.agent.request("initialize", { protocolVersion: PROTOCOL_VERSION, clientCapabilities: { elicitation: { form: {} } } }), stopped])
       .then((init) => {
         // claude-agent-acp's steering extension: initialize's top-level _meta (v1/acp-agent.js:608-628).
         canSteer = (init._meta?.steering as { supported?: boolean } | undefined)?.supported === true;
@@ -400,14 +418,14 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       }
     },
 
-    respond(threadId, requestId, optionId) {
+    respond(threadId, requestId, optionId, form) {
       const turn = turns.get(threadId);
       const approval = turn?.approvals[0];
       if (!turn || approval?.request.id !== requestId) return;
       const option = approval.request.options.find((o) => o.id === optionId);
       if (!option) return;
       turn.approvals.shift();
-      approval.answer({ outcome: { outcome: "selected", optionId } });
+      approval.answer(optionId, form);
       setStatus(turn, approval.request.toolCallId, option.kind === "reject" ? "rejected" : "running");
       // NOTE: a microtask, because the store clears Thread.approval right after respond() returns.
       const next = turn.approvals[0];

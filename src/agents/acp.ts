@@ -14,6 +14,7 @@ import type {
   AgentEvent,
   AgentImage,
   ApprovalRequest,
+  FormField,
   Model,
   PermissionMode,
   PlanEntry,
@@ -176,6 +177,29 @@ export function toApprovalRequest(
       label: o.name,
       kind: o.kind.startsWith("allow") ? "allow" : "reject",
     })),
+  };
+}
+
+/** A form elicitation as an approval in the queue. Only string fields (single, multi or free text) are shown. */
+export function toFormRequest(params: { message: string; toolCallId?: string | null; requestedSchema?: { properties?: Record<string, unknown> } }, requestId: string): ApprovalRequest {
+  type Opt = { const: string; title?: string; description?: string };
+  type Prop = { type?: string; title?: string; description?: string; oneOf?: Opt[]; enum?: string[]; items?: { anyOf?: Opt[]; enum?: string[] } };
+  const options = (opts?: Opt[], values?: string[]) =>
+    opts?.map((o) => ({ value: o.const, label: o.title ?? o.const, ...(o.description ? { description: o.description } : {}) })) ??
+    values?.map((v) => ({ value: v, label: v })) ?? [];
+  const form = Object.entries((params.requestedSchema?.properties ?? {}) as Record<string, Prop>).flatMap(([key, p]): FormField[] => {
+    const head = { key, ...(p.title ? { title: p.title } : {}), ...(p.description ? { description: p.description } : {}) };
+    if (p.type === "array") return [{ ...head, kind: "multi", options: options(p.items?.anyOf, p.items?.enum) }];
+    if (p.type !== "string") return []; // shortcut: number and boolean fields are not shown; add them when an agent asks one
+    const opts = options(p.oneOf, p.enum);
+    return [{ ...head, kind: opts.length ? "single" : "text", options: opts }];
+  });
+  return {
+    id: requestId,
+    toolCallId: params.toolCallId ?? "",
+    title: params.message,
+    options: [{ id: "accept", label: "Send", kind: "allow" }, { id: "decline", label: "Skip", kind: "reject" }],
+    form,
   };
 }
 

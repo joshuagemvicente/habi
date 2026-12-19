@@ -241,7 +241,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 11 | `/` commands: typing `/` in the composer lists the agent's commands; Tab or Enter picks one | app test with the mock's commands; probe: Claude's list shows | ✓ built 2026-12-19; probe pending |
 | 12 | Image pasting: a pasted image goes in the prompt as an ACP `image` block | fake-agent test: the block reaches the agent; probe: Claude describes the image || ✓ built 2026-12-19, probe pending |
 | 13 | Saved sessions: open an earlier Claude Code session in a new thread (`session/list`, then load it) | fake-agent test; probe: the old messages show | |
-| 14 | The harness's questionnaire tool (Claude's AskUserQuestion): show its questions as a form, send the answers back | fake-agent test with a form elicitation; probe: Claude asks, the answer reaches it | |
+| 14 | The harness's questionnaire tool (Claude's AskUserQuestion): show its questions as a form, send the answers back | fake-agent test with a form elicitation; probe: Claude asks, the answer reaches it | ✓ built 2026-12-19, probe pending |
 | 15 | Notify when a turn ends or an approval waits, in a thread that is not shown | app test: the notifier gets one call each; live check by the user | |
 | 16 | Context and usage: the context window, tokens used and the limit reset time | fake-agent and reducer tests; probe: Claude's usage shows | |
 | 17 | `@` file mentions: typing `@` in the composer lists the project's files | app test with a fixture folder | |
@@ -326,6 +326,14 @@ Step 14, the questionnaire tool:
   (`acp-agent.ts`), so today the question comes as a normal approval and its options are lost.
 - likha must send that capability, answer `createElicitation` with a form (single or multi select, and
   a free-text answer), and treat Esc as a withdrawn form.
+- As built (2026-12-19): likha sends `elicitation: { form: {} }` and answers `elicitation/create`. Any form
+  schema shows (`toFormRequest` in `acp.ts`): a string with `oneOf` or `enum` is a single pick, an array with
+  `items.anyOf` a multi pick, a plain string a text row; number and boolean fields are not shown yet. The form
+  waits in the approval queue and shows in place of the composer: Enter picks (a single pick goes on to the
+  next question) or toggles, the Send row sends. NOTE: Esc answers `decline`, which claude-agent-acp turns into
+  "the user skipped" and the turn goes on (`cancel` would stop the tool call); a stopped turn answers
+  `cancel`. NOTE: no Ctrl+Enter to send: most terminals send it as a plain Enter. TEST: the live probe:
+  Claude asks with AskUserQuestion, and the picked answer reaches it.
 
 Steps 15 to 23 (the source of each idea, then what likha must find out):
 - 15, notifications (Orca, Warp): the terminal bell, or an OSC 9 / OSC 777 desktop notification.

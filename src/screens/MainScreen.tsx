@@ -9,7 +9,7 @@ import { Sidebar } from "../components/Sidebar";
 import { StatusBar } from "../components/StatusBar";
 import { Transcript } from "../components/Transcript";
 import { agentCatalog } from "../agents/catalog";
-import type { AgentImage, SlashCommand } from "../agents/types";
+import type { AgentImage, FormAnswer, SlashCommand } from "../agents/types";
 import type { PullRequest } from "../state/pulls";
 import { diffStat } from "../state/transcript";
 import type { SidebarRow } from "../state/sidebar";
@@ -57,7 +57,7 @@ export function MainScreen(props: {
   onSendNow: (index: number) => void;
   onDeleteQueued: (index: number) => void;
   /** threadId: the thread the shown approval belongs to, this thread or one of its children. */
-  onRespond: (threadId: string, optionId: string) => void;
+  onRespond: (threadId: string, optionId: string, answer?: FormAnswer) => void;
   onCyclePermission: () => void;
   onTogglePlan: () => void;
   model: string; // the thread's model name, shown in the status bar
@@ -164,7 +164,7 @@ export function MainScreen(props: {
                 summary={approvalCall?.role === "tool" && approvalCall.call.diff ? diffStat(approvalCall.call.diff) : ""}
                 focused={props.focus === "prompt"}
                 onFocus={() => props.onFocus("prompt")}
-                onRespond={(optionId) => props.onRespond(asker.id, optionId)}
+                onRespond={(optionId, answer) => props.onRespond(asker.id, optionId, answer)}
               />
             ) : (
               <>

@@ -33,7 +33,11 @@ export const permissionModes: { id: PermissionMode; label: string; short: string
 ];
 
 export type ApprovalOption = { id: string; label: string; kind: "allow" | "reject" };
-export type ApprovalRequest = { id: string; toolCallId: string; title: string; options: ApprovalOption[] };
+/** A form an agent asks the user to fill (ACP form elicitation, e.g. Claude's AskUserQuestion; SPEC-phase2 step 14). */
+export type FormField = { key: string; kind: "single" | "multi" | "text"; title?: string; description?: string; options: { value: string; label: string; description?: string }[] };
+export type FormAnswer = Record<string, string | string[]>;
+/** form: set for a questionnaire; then options are "accept" (send the answer) and "decline" (the user skipped). */
+export type ApprovalRequest = { id: string; toolCallId: string; title: string; options: ApprovalOption[]; form?: FormField[] };
 
 /** One step of the agent's plan (ACP's "plan" update). */
 export type PlanEntry = { text: string; status: "pending" | "running" | "done" };
@@ -92,7 +96,7 @@ export interface Agent {
    */
   steer(threadId: string, text: string): Promise<boolean>;
   /** Answers the pending approval request of a thread. Ignored if requestId is not the pending one. */
-  respond(threadId: string, requestId: string, optionId: string): void;
+  respond(threadId: string, requestId: string, optionId: string, answer?: FormAnswer): void; // answer: a form's, with "accept"
   /**
    * Stops the running turn of a thread; the turn then emits { type: "done", reason: "cancelled" }.
    * Safe at any time, also before the agent has registered the prompt (an early ACP cancel can strand a session).
