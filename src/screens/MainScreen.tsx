@@ -9,6 +9,7 @@ import { Sidebar } from "../components/Sidebar";
 import { StatusBar } from "../components/StatusBar";
 import { Transcript } from "../components/Transcript";
 import { agentCatalog } from "../agents/catalog";
+import type { SlashCommand } from "../agents/types";
 import { diffStat } from "../state/transcript";
 import type { SidebarRow } from "../state/sidebar";
 import type { Action, FocusPane, Project, SidebarCursor, Thread } from "../state/types";
@@ -41,6 +42,8 @@ export function MainScreen(props: {
   onSidebarAction: (action: Action) => void;
   onFocus: (pane: FocusPane) => void;
   onCursorDiff: (toolCallId: string | undefined) => void; // the edit under the transcript's block cursor, for F3
+  commands: SlashCommand[]; // the thread's agent's / commands
+  onSlashOpen: (open: boolean) => void;
   onNewThread: () => void;
   onDraftChange: (threadId: string, text: string) => void;
   onSend: (text: string) => boolean;
@@ -171,6 +174,9 @@ export function MainScreen(props: {
                 onDraftChange={(text) => props.onDraftChange(thread.id, text)}
                 inputRef={input}
                 onSubmit={(text, other) => (thread.status === "running" ? ((steers(other) ? props.onSteer : props.onQueue)(text), true) : props.onSend(text))}
+                commands={props.commands}
+                agentLabel={agentCatalog.find((a) => a.id === thread.agentId)?.label}
+                onSlashOpen={props.onSlashOpen}
               />
               </>
             )}

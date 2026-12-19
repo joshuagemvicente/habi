@@ -73,6 +73,8 @@ function Screens(props: { agents: Agent[] }) {
   const drafts = useRef<Record<string, string>>({}); // thread id → unsent prompt; not state, so typing never re-renders
   const cursorDiff = useRef<string | undefined>(undefined); // the edit under the transcript's block cursor
   const onCursorDiff = useCallback((id: string | undefined) => void (cursorDiff.current = id), []);
+  const slashOpen = useRef(false); // the / popup takes Tab and Esc
+  const onSlashOpen = useCallback((open: boolean) => void (slashOpen.current = open), []);
   const { route, threads, projects } = state;
   const active = Math.max(0, threads.findIndex((t) => t.id === state.activeThreadId));
   const thread = threads[active];
@@ -111,6 +113,7 @@ function Screens(props: { agents: Agent[] }) {
       return key.name === "escape"
         ? (handled(), dispatch({ type: "route", route: { name: "main" } }))
         : undefined;
+    if (slashOpen.current && (key.name === "tab" || key.name === "escape")) return; // Composer's / popup has them
     // Esc rules 4 and 5 of spec section 5.4; rule 3 (reject an approval) is in ApprovalBar.
     if (key.name === "escape" && state.sidebarMenu) return (handled(), dispatch({ type: "sidebar-menu", at: null }));
     if (key.name === "escape" && state.queuePick !== null) return (handled(), dispatch({ type: "queue-pick", index: null }));
@@ -255,6 +258,8 @@ function Screens(props: { agents: Agent[] }) {
       onSidebarAction={dispatch}
       onFocus={(pane) => dispatch({ type: "focus", pane })}
       onCursorDiff={onCursorDiff}
+      commands={props.agents.find((a) => a.id === thread.agentId)?.commands ?? []}
+      onSlashOpen={onSlashOpen}
       onNewThread={newThread}
       onDraftChange={(id, text) => (drafts.current[id] = text)}
       onSend={(text) => send(thread.id, text)}

@@ -1210,6 +1210,89 @@ test("F3 in a thread that waits for approval opens the edit the bar asks about",
   renderer.destroy();
 });
 
+// SPEC-phase2 step 11: the / commands popup above the prompt (the mock has /compact and /review [branch]).
+describe("/ commands", () => {
+  const start = async (agents?: Agent[]) => {
+    const ui = await testRender(<App agents={agents} />, { width: 120, height: 40 });
+    await ui.renderOnce();
+    const show = async () => (await ui.renderOnce(), ui.captureCharFrame());
+    return { ...ui, show };
+  };
+
+  test("/ lists the agent's commands; typing filters; Enter picks; the next Enter sends", async () => {
+    const { mockInput, show, renderer } = await start();
+    await mockInput.typeText("/");
+    let frame = await show();
+    for (const text of ["/compact", "Summarise the conversation", "/review [branch]", "2 of 2"]) expect(frame).toContain(text);
+    await mockInput.typeText("rev");
+    frame = await show();
+    expect(frame).not.toContain("/compact");
+    expect(frame).toContain("1 of 2");
+    mockInput.pressEnter(); // picks: the prompt holds "/review "
+    frame = await show();
+    expect(frame).not.toContain("Tab or Enter pick");
+    expect(frame).not.toContain("┃ /review");
+    await mockInput.typeText("main");
+    mockInput.pressEnter(); // sends
+    expect(await show()).toContain("┃ /review main");
+    renderer.destroy();
+  });
+
+  test("↓ then Tab picks the second command, and Tab does not leave the prompt", async () => {
+    const { mockInput, show, renderer } = await start();
+    await mockInput.typeText("/");
+    await show();
+    mockInput.pressArrow("down");
+    await show();
+    mockInput.pressTab();
+    const frame = await show();
+    expect(frame).toContain("▸ Prompt");
+    expect(frame).toMatch(/┃\/review /);
+    renderer.destroy();
+  });
+
+  // After a thread switch the composer mounts again, so its key handler runs after app.tsx's: app.tsx must skip Tab.
+  test("after a thread switch, Tab still picks and does not leave the prompt", async () => {
+    const { mockInput, show, renderer } = await start();
+    mockInput.pressTab(); // threads
+    await show();
+    // Down to "bump deps": idle, no approval bar (group header rows take the cursor too).
+    for (let i = 0; i < 8 && !(await show()).includes("─bump deps · mock"); i++) mockInput.pressArrow("down");
+    expect(await show()).toContain("─bump deps · mock");
+    mockInput.pressTab({ shift: true }); // back to the prompt
+    await show();
+    await mockInput.typeText("/");
+    await show();
+    mockInput.pressTab();
+    const frame = await show();
+    expect(frame).toContain("▸ Prompt");
+    expect(frame).toMatch(/┃\/compact /);
+    renderer.destroy();
+  });
+
+  test("Esc closes the popup and keeps the text; typing opens it again", async () => {
+    const { mockInput, show, renderer } = await start();
+    await mockInput.typeText("/c");
+    expect(await show()).toContain("/compact");
+    mockInput.pressEscape();
+    await Bun.sleep(50); // a lone Esc byte is held briefly in case an escape sequence follows
+    let frame = await show();
+    expect(frame).not.toContain("Tab or Enter pick");
+    expect(frame).toMatch(/┃\/c /);
+    await mockInput.typeText("o");
+    frame = await show();
+    expect(frame).toContain("Tab or Enter pick");
+    renderer.destroy();
+  });
+
+  test("an agent with no commands yet says when they come", async () => {
+    const { mockInput, show, renderer } = await start([{ ...createMockAgent(), commands: [] }]);
+    await mockInput.typeText("/");
+    expect(await show()).toContain("Mock lists its / commands after its first answer.");
+    renderer.destroy();
+  });
+});
+
 test("settings: Default agent → Mock is saved, and Ctrl+N then starts with Mock", async () => {
   const path = join(mkdtempSync(join(tmpdir(), "likha-settings-")), "settings.json");
   const agents = [createMockAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createMockAgent({ tickMs: 1 })];

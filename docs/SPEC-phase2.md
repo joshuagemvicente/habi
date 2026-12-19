@@ -238,7 +238,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | # | Step | Done when | Status |
 |---|---|---|---|
 | 10 | UI/UX: the small items below | app tests for each | |
-| 11 | `/` commands: typing `/` in the composer lists the agent's commands; Tab or Enter picks one | app test with the mock's commands; probe: Claude's list shows | |
+| 11 | `/` commands: typing `/` in the composer lists the agent's commands; Tab or Enter picks one | app test with the mock's commands; probe: Claude's list shows | ✓ built 2026-12-19; probe pending |
 | 12 | Image pasting: a pasted image goes in the prompt as an ACP `image` block | fake-agent test: the block reaches the agent; probe: Claude describes the image | |
 | 13 | Saved sessions: open an earlier Claude Code session in a new thread (`session/list`, then load it) | fake-agent test; probe: the old messages show | |
 | 14 | The harness's questionnaire tool (Claude's AskUserQuestion): show its questions as a form, send the answers back | fake-agent test with a form elicitation; probe: Claude asks, the answer reaches it | |
@@ -295,6 +295,12 @@ Step 11, `/` commands:
   (`toCommands` in `acp.ts`), and the mock has commands. Only the composer UI is missing.
 - The adapter also serves its own commands (`adapter-command.js`, `/mcp`, `/plugin`). WARN: which of
   them work through ACP is unverified.
+- As built: the popup shows while the prompt is one `/word`; it lists the commands whose name holds the
+  word (those that start with it first), at most 6 rows. ↑↓ choose, Tab or Enter fill in `/name ` (the
+  next Enter sends it with its arguments), Esc closes it until the text changes, a click picks a row. An
+  agent with no commands yet says that it lists them after its first answer (Claude sends
+  `available_commands_update` once a session starts). TEST: the live probe: Claude's list shows, and
+  `/compact` runs.
 
 Step 12, image pasting:
 - The adapter accepts images: `promptCapabilities.image: true` (`v1/acp-agent.js:574`).

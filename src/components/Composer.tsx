@@ -1,7 +1,9 @@
-import type { KeyBinding, TextareaRenderable } from "@opentui/core";
+import { TextAttributes, type KeyBinding, type TextareaRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
+import type { SlashCommand } from "../agents/types";
 import { useTheme } from "../hooks/useTheme";
+import { Clickable } from "./Clickable";
 import { Pane } from "./Pane";
 
 // The textarea's own default is Enter = new line; these put submit on Enter (spec section 5).
@@ -24,6 +26,9 @@ export function Composer(props: {
   onFocus: () => void;
   onSubmit: (text: string, other: boolean) => boolean; // other: Cmd+Enter or Ctrl+Enter; false when the prompt was not sent
   onDraftChange: (text: string) => void; // called on unmount, saves the draft
+  commands?: SlashCommand[]; // the agent's / commands (SPEC-phase2 step 11)
+  agentLabel?: string;
+  onSlashOpen?: (open: boolean) => void; // while true, the popup owns Tab and Esc (app.tsx skips them)
 }) {
   const theme = useTheme();
   const own = useRef<TextareaRenderable>(null);
@@ -35,21 +40,70 @@ export function Composer(props: {
   // NOTE: the renderable may be gone by cleanup time, so the latest text is kept in a ref.
   useEffect(() => () => save.current(draft.current), []);
 
+  // The / popup: while the prompt is one "/word", the agent's commands that hold the word, those that start with it first.
+  const [text, setText] = useState(props.initialDraft);
+  const [sel, setSel] = useState(0);
+  const [closed, setClosed] = useState(false); // Esc closed it; typing opens it again
+  const query = /^\/(\S*)$/.exec(text)?.[1]?.toLowerCase();
+  const commands = props.commands ?? [];
+  const matches = query === undefined ? [] : commands.filter((c) => c.name.toLowerCase().includes(query)).sort((a, b) => Number(!a.name.toLowerCase().startsWith(query)) - Number(!b.name.toLowerCase().startsWith(query)));
+  const open = props.focused && !closed && matches.length > 0;
+  const at = Math.min(sel, matches.length - 1);
+  const { onSlashOpen } = props;
+  useEffect(() => onSlashOpen?.(open), [open, onSlashOpen]);
+  const pick = (command: SlashCommand) => {
+    const text = `/${command.name} `; // the next Enter sends it, with any arguments typed after it
+    ref.current?.clear();
+    ref.current?.insertText(text);
+    setText((draft.current = text));
+  };
+
   const submit = (other: boolean) => {
     const text = ref.current?.plainText ?? "";
     if (!text.trim() || !props.onSubmit(text, other)) return;
     ref.current?.clear();
     draft.current = "";
+    setText("");
     setLines(1);
   };
   // Cmd+Enter (super) or Ctrl+Enter: only with the kitty keyboard protocol; other terminals send a plain Enter.
   useKeyboard((key) => {
+    if (open) {
+      // preventDefault keeps the key from the textarea; app.tsx skips Tab and Esc while onSlashOpen said open.
+      const take = (run: () => void) => (key.preventDefault(), run());
+      if (key.name === "up") return take(() => setSel((at - 1 + matches.length) % matches.length));
+      if (key.name === "down") return take(() => setSel((at + 1) % matches.length));
+      if ((key.name === "tab" || key.name === "return") && !key.shift && !key.super && !key.ctrl) return take(() => pick(matches[at]!));
+      if (key.name === "escape") return take(() => setClosed(true));
+    }
     if (!props.focused || key.name !== "return" || !(key.super || key.ctrl)) return;
     key.preventDefault();
     submit(true);
   });
 
+  const start = Math.max(0, Math.min(at - 2, matches.length - 6)); // at most 6 rows, the chosen one in view
+  const shown = matches.slice(start, start + 6);
   return (
+    <>
+      {open && (
+        <box flexDirection="column" flexShrink={0} paddingLeft={1} paddingRight={1}>
+          {shown.map((c) => (
+            <Clickable key={c.name} onClick={() => pick(c)} backgroundColor={c === matches[at] ? theme.bg.overlay : undefined}>
+              <text wrapMode="none" truncate>
+                <span fg={theme.text.accent}>{`/${c.name}`}</span>
+                {c.hint ? ` ${c.hint}` : ""}
+                <span attributes={TextAttributes.DIM}>{`  ${c.description}`}</span>
+              </text>
+            </Clickable>
+          ))}
+          <text attributes={TextAttributes.DIM}>{`↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${commands.length}`}</text>
+        </box>
+      )}
+      {props.focused && !closed && query !== undefined && commands.length === 0 && (
+        <box flexShrink={0} paddingLeft={1}>
+          <text attributes={TextAttributes.DIM}>{`${props.agentLabel ?? "The agent"} lists its / commands after its first answer.`}</text>
+        </box>
+      )}
     <Pane title={props.busy ? `Prompt · agent is working · ${props.busy} · Esc cancel` : "Prompt"} height={Math.min(6, Math.max(1, lines)) + 2} focused={props.focused} onFocus={props.onFocus}>
       <textarea
         ref={ref}
@@ -62,10 +116,14 @@ export function Composer(props: {
         onContentChange={() => {
           draft.current = ref.current?.plainText ?? "";
           setLines(rows(draft.current, ref.current?.width ?? 80));
+          setText(draft.current);
+          setClosed(false);
+          setSel(0);
         }}
         onSubmit={() => submit(false)}
       />
     </Pane>
+    </>
   );
 }
 
