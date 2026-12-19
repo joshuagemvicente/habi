@@ -120,7 +120,7 @@ One commit each. Each step is tested with fake CLIs (scripts that answer like `c
 | 1 | Probe: `claude auth status --json` and `codex app-server` `account/read`, no sign-in | `bun scripts/probe-auth.ts`, run by the user | script written 2026-12-19; run pending |
 | 2 | `src/agents/auth.ts`: status, methods, sign in, sign out, for both agents | tests with fake CLIs | ✓ built 2026-12-19 |
 | 3 | Claude's API key: `Bun.secrets`, `ANTHROPIC_API_KEY` at start; restart after a change | tests with a fake secrets store | ✓ built 2026-12-19 (`src/agents/claude-key.ts`, `Agent.restart`) |
-| 4 | The dialog: status, methods, the link, the code and key fields, on/off, Esc | app tests |
+| 4 | The dialog: status, methods, the link, the code and key fields, on/off, Esc | app tests | ✓ built 2026-12-19 (`src/components/ProviderDialog.tsx`; NOTE: with a Claude key in the keychain the status says so, as `claude auth status` cannot see it) |
 | 5 | Open from F2 › Providers and from an `auth` error | app tests |
 | 6 | Agents that are off: hidden on the new-thread screen and in `list_agents` | reducer and app tests |
 | 7 | Instances: `AgentId` becomes a string; `providers` in `settings.json`; one agent process per instance with its config folder, binary and env | settings and fake-agent tests |
