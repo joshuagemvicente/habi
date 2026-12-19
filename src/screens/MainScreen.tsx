@@ -62,6 +62,7 @@ export function MainScreen(props: {
   model: string; // the thread's model name, shown in the status bar
   onPickModel: () => void;
   pulls?: (cwd: string) => Promise<PullRequest[]>; // the # popup's loader
+  skillNames?: (cwd: string) => Set<string>; // state/skills.ts
 }) {
   const thread = props.threads[props.activeIndex]!;
   const input = useRef<TextareaRenderable>(null);
@@ -71,6 +72,9 @@ export function MainScreen(props: {
   const showMain = wide || props.focus !== "sidebar";
   const project = props.projects.find((p) => p.id === thread.projectId);
   const { pulls } = props;
+  // PERF: the first thread of a project scans the skill folders (about 30 ms); later ones use the cache.
+  const { skillNames } = props;
+  const skills = useMemo(() => (project && skillNames ? skillNames(project.path) : undefined), [skillNames, project?.path]);
   const loadPulls = useMemo(() => (pulls && project ? () => pulls(project.path) : undefined), [pulls, project?.path]); // stable: Composer loads when it changes
   // Enter does the setting's follow-up, Cmd/Ctrl+Enter the other; an agent that cannot steer always queues.
   const steers = (other: boolean) => props.canSteer && (props.followUp === "steer") !== other;
@@ -185,6 +189,7 @@ export function MainScreen(props: {
                 agentLabel={agentCatalog.find((a) => a.id === thread.agentId)?.label}
                 onSlashOpen={props.onSlashOpen}
                 loadPulls={loadPulls}
+                skills={skills}
               />
               </>
             )}

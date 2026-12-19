@@ -14,7 +14,8 @@ import { sampleState } from "./state/fixtures/sample";
 import { defaultSettings } from "./state/settings";
 
 // Most tests start from the sample threads; likha itself starts empty (see the empty-start test).
-const App = (props: Parameters<typeof RealApp>[0]) => <RealApp initialState={sampleState(props.settings)} {...props} />;
+const noSkills = () => new Set<string>(); // the tests do not read this machine's skill folders
+const App = (props: Parameters<typeof RealApp>[0]) => <RealApp initialState={sampleState(props.settings)} skillNames={noSkills} {...props} />;
 
 test("typing a prompt shows it and streams a reply", async () => {
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 24 });
@@ -1271,6 +1272,25 @@ describe("/ commands", () => {
     mockInput.pressEnter();
     expect(await show()).toContain("┃ /review and /compact now");
     renderer.destroy();
+  });
+
+  test("a skill shows as /skill:name; typing skill finds it; a pick puts /name in the prompt", async () => {
+    const ui = await testRender(<App skillNames={() => new Set(["review"])} />, { width: 120, height: 40 });
+    const show = async () => (await ui.renderOnce(), ui.captureCharFrame());
+    await ui.mockInput.typeText("/");
+    let frame = await show();
+    expect(frame).toContain("/skill:review [branch]");
+    expect(frame).toContain("/compact"); // not a skill
+    expect(frame).not.toContain("/skill:compact");
+    await ui.mockInput.typeText("skill");
+    frame = await show();
+    expect(frame).toContain("1 of 2");
+    ui.mockInput.pressEnter(); // picks
+    await show();
+    await ui.mockInput.typeText("main");
+    ui.mockInput.pressEnter();
+    expect(await show()).toContain("┃ /review main");
+    ui.renderer.destroy();
   });
 
   test("# lists the open pull requests; typing filters by number or title; Enter puts the number in", async () => {

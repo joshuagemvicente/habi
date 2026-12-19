@@ -1,9 +1,14 @@
-import { TextAttributes, type KeyBinding, type TextareaRenderable } from "@opentui/core";
+import {
+  TextAttributes,
+  type KeyBinding,
+  type TextareaRenderable,
+} from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { SlashCommand } from "../agents/types";
 import { useTheme } from "../hooks/useTheme";
 import { matchPulls, type PullRequest } from "../state/pulls";
+import { isSkill } from "../state/skills";
 import { Clickable } from "./Clickable";
 import { Pane } from "./Pane";
 
@@ -31,6 +36,7 @@ export function Composer(props: {
   agentLabel?: string;
   onSlashOpen?: (open: boolean) => void; // while true, the popup owns Tab and Esc (app.tsx skips them)
   loadPulls?: () => Promise<PullRequest[]>; // the # popup: the project's open pull requests
+  skills?: Set<string>; // skill names (state/skills.ts): the popup shows these as /skill:name
 }) {
   const theme = useTheme();
   const own = useRef<TextareaRenderable>(null);
@@ -48,8 +54,22 @@ export function Composer(props: {
   const [sel, setSel] = useState(0);
   const [closed, setClosed] = useState(false); // Esc closed it; typing opens it again
   const query = /(?:^|\s)\/(\S*)$/.exec(text)?.[1]?.toLowerCase();
+  // A skill shows as /skill:name, and typing "skill" finds them; a pick still puts /name in the prompt.
+  const shownName = (c: SlashCommand) =>
+    props.skills && isSkill(props.skills, c.name) ? `skill:${c.name}` : c.name;
   const commands = props.commands ?? [];
-  const slash = query === undefined ? [] : commands.filter((c) => c.name.toLowerCase().includes(query)).sort((a, b) => Number(!a.name.toLowerCase().startsWith(query)) - Number(!b.name.toLowerCase().startsWith(query)));
+  const named = commands.map((c) => ({ c, name: shownName(c).toLowerCase() }));
+  const slash =
+    query === undefined
+      ? []
+      : named
+          .filter((n) => n.name.includes(query))
+          .sort(
+            (a, b) =>
+              Number(!a.name.startsWith(query)) -
+              Number(!b.name.startsWith(query)),
+          )
+          .map((n) => n.c);
   // The # popup: while the last word is "#word", the open pull requests that match it. Loaded each time a # word starts.
   const hash = /(?:^|\s)#(\S*)$/.exec(text)?.[1];
   const [pulls, setPulls] = useState<PullRequest[] | string>(); // a string: why they could not load
@@ -58,13 +78,35 @@ export function Composer(props: {
   useEffect(() => {
     if (!hashing) return setPulls(undefined);
     let live = true;
-    loadPulls!().then((prs) => live && setPulls(prs), (e: Error) => live && setPulls(e.message));
+    loadPulls!().then(
+      (prs) => live && setPulls(prs),
+      (e: Error) => live && setPulls(e.message),
+    );
     return () => void (live = false);
   }, [hashing, loadPulls]);
-  type Item = { key: string; label: string; hint?: string; description: string; text: string };
+  type Item = {
+    key: string;
+    label: string;
+    hint?: string;
+    description: string;
+    text: string;
+  };
   const matches: Item[] = hashing
-    ? Array.isArray(pulls) ? matchPulls(pulls, hash!).map((pr) => ({ key: `#${pr.number}`, label: `#${pr.number}`, description: pr.title, text: text.replace(/#\S*$/, `#${pr.number} `) })) : []
-    : slash.map((c) => ({ key: c.name, label: `/${c.name}`, hint: c.hint, description: c.description, text: text.replace(/\/\S*$/, `/${c.name} `) })); // the next Enter sends it, with any arguments typed after it
+    ? Array.isArray(pulls)
+      ? matchPulls(pulls, hash!).map((pr) => ({
+          key: `#${pr.number}`,
+          label: `#${pr.number}`,
+          description: pr.title,
+          text: text.replace(/#\S*$/, `#${pr.number} `),
+        }))
+      : []
+    : slash.map((c) => ({
+        key: c.name,
+        label: `/${shownName(c)}`,
+        hint: c.hint,
+        description: c.description,
+        text: text.replace(/\/\S*$/, `/${c.name} `),
+      })); // the next Enter sends it, with any arguments typed after it
   const open = props.focused && !closed && matches.length > 0;
   const at = Math.min(sel, matches.length - 1);
   const { onSlashOpen } = props;
@@ -88,12 +130,21 @@ export function Composer(props: {
     if (open) {
       // preventDefault keeps the key from the textarea; app.tsx skips Tab and Esc while onSlashOpen said open.
       const take = (run: () => void) => (key.preventDefault(), run());
-      if (key.name === "up") return take(() => setSel((at - 1 + matches.length) % matches.length));
-      if (key.name === "down") return take(() => setSel((at + 1) % matches.length));
-      if ((key.name === "tab" || key.name === "return") && !key.shift && !key.super && !key.ctrl) return take(() => pick(matches[at]!));
+      if (key.name === "up")
+        return take(() => setSel((at - 1 + matches.length) % matches.length));
+      if (key.name === "down")
+        return take(() => setSel((at + 1) % matches.length));
+      if (
+        (key.name === "tab" || key.name === "return") &&
+        !key.shift &&
+        !key.super &&
+        !key.ctrl
+      )
+        return take(() => pick(matches[at]!));
       if (key.name === "escape") return take(() => setClosed(true));
     }
-    if (!props.focused || key.name !== "return" || !(key.super || key.ctrl)) return;
+    if (!props.focused || key.name !== "return" || !(key.super || key.ctrl))
+      return;
     key.preventDefault();
     submit(true);
   });
@@ -103,50 +154,83 @@ export function Composer(props: {
   return (
     <>
       {open && (
-        <box flexDirection="column" flexShrink={0} paddingLeft={1} paddingRight={1}>
+        <box
+          flexDirection="column"
+          flexShrink={0}
+          paddingLeft={1}
+          paddingRight={1}
+        >
           {shown.map((c) => (
-            <Clickable key={c.key} onClick={() => pick(c)} backgroundColor={c === matches[at] ? theme.bg.overlay : undefined}>
+            <Clickable
+              key={c.key}
+              onClick={() => pick(c)}
+              backgroundColor={c === matches[at] ? theme.bg.overlay : undefined}
+            >
               <text wrapMode="none" truncate>
                 <span fg={theme.text.accent}>{c.label}</span>
                 {c.hint ? ` ${c.hint}` : ""}
-                <span attributes={TextAttributes.DIM}>{`  ${c.description}`}</span>
+                <span
+                  attributes={TextAttributes.DIM}
+                >{`  ${c.description}`}</span>
               </text>
             </Clickable>
           ))}
-          <text attributes={TextAttributes.DIM}>{`↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${hashing ? (pulls as PullRequest[]).length : commands.length}`}</text>
+          <text
+            attributes={TextAttributes.DIM}
+          >{`↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${hashing ? (pulls as PullRequest[]).length : commands.length}`}</text>
         </box>
       )}
       {props.focused && !closed && hashing && !open && (
         <box flexShrink={0} paddingLeft={1}>
           <text attributes={TextAttributes.DIM}>
-            {pulls === undefined ? "Loading open pull requests…" : typeof pulls === "string" ? `No pull requests: ${pulls}` : pulls.length ? `No open pull request matches #${hash}.` : "No open pull requests."}
+            {pulls === undefined
+              ? "Loading open pull requests…"
+              : typeof pulls === "string"
+                ? `No pull requests: ${pulls}`
+                : pulls.length
+                  ? `No open pull request matches #${hash}.`
+                  : "No open pull requests."}
           </text>
         </box>
       )}
-      {props.focused && !closed && query !== undefined && commands.length === 0 && (
-        <box flexShrink={0} paddingLeft={1}>
-          <text attributes={TextAttributes.DIM}>{`${props.agentLabel ?? "The agent"} lists its / commands after its first answer.`}</text>
-        </box>
-      )}
-    <Pane title={props.busy ? `Prompt · agent is working · ${props.busy} · Esc cancel` : "Prompt"} height={Math.min(6, Math.max(1, lines)) + 2} focused={props.focused} onFocus={props.onFocus}>
-      <textarea
-        ref={ref}
-        initialValue={props.initialDraft}
-        placeholder="Ask the agent…  (Shift+Enter new line)"
-        placeholderColor={theme.text.muted}
-        wrapMode="word"
-        keyBindings={KEYS}
+      {props.focused &&
+        !closed &&
+        query !== undefined &&
+        commands.length === 0 && (
+          <box flexShrink={0} paddingLeft={1}>
+            <text
+              attributes={TextAttributes.DIM}
+            >{`${props.agentLabel ?? "The agent"} lists its / commands after its first answer.`}</text>
+          </box>
+        )}
+      <Pane
+        title={
+          props.busy
+            ? `Prompt · agent is working · ${props.busy} · Esc cancel`
+            : "Prompt"
+        }
+        height={Math.min(6, Math.max(1, lines)) + 2}
         focused={props.focused}
-        onContentChange={() => {
-          draft.current = ref.current?.plainText ?? "";
-          setLines(rows(draft.current, ref.current?.width ?? 80));
-          setText(draft.current);
-          setClosed(false);
-          setSel(0);
-        }}
-        onSubmit={() => submit(false)}
-      />
-    </Pane>
+        onFocus={props.onFocus}
+      >
+        <textarea
+          ref={ref}
+          initialValue={props.initialDraft}
+          placeholder="Ask the agent…  (Shift+Enter new line)"
+          placeholderColor={theme.text.muted}
+          wrapMode="word"
+          keyBindings={KEYS}
+          focused={props.focused}
+          onContentChange={() => {
+            draft.current = ref.current?.plainText ?? "";
+            setLines(rows(draft.current, ref.current?.width ?? 80));
+            setText(draft.current);
+            setClosed(false);
+            setSel(0);
+          }}
+          onSubmit={() => submit(false)}
+        />
+      </Pane>
     </>
   );
 }
@@ -156,5 +240,10 @@ export function Composer(props: {
  * shortcut: counts characters, not word wraps, so a wrapped line can be one row short; fine for sizing the box.
  */
 export function rows(text: string, width: number) {
-  return text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / Math.max(1, width))), 0);
+  return text
+    .split("\n")
+    .reduce(
+      (n, line) => n + Math.max(1, Math.ceil(line.length / Math.max(1, width))),
+      0,
+    );
 }

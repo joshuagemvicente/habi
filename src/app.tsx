@@ -26,6 +26,7 @@ import { ThemeProvider } from "./hooks/useTheme";
 import { AppProvider, useActions, useAppState } from "./state/store";
 import type { AppState } from "./state/types";
 import { openPullRequests, type PullRequest } from "./state/pulls";
+import { skillNames } from "./state/skills";
 
 /** A first start: no threads; the folder likha was started in is the first project (spec decision 2). */
 export const emptyState = (settings: Settings): AppState => ({
@@ -48,7 +49,7 @@ export const emptyState = (settings: Settings): AppState => ({
  * index.tsx passes the loaded settings and the settings file. Tests pass a fast mock (tickMs: 1) or
  * their own state, and no settingsPath or db, so they never write the user's files.
  */
-export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; pulls?: (cwd: string) => Promise<PullRequest[]> }) {
+export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; pulls?: (cwd: string) => Promise<PullRequest[]>; skillNames?: (cwd: string) => Set<string> }) {
   const agents = useRef(props.agents ?? [createMockAgent()]).current;
   return (
     <AppProvider
@@ -59,14 +60,14 @@ export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: 
       tasks={props.tasks}
     >
       <ThemeProvider>
-        <Screens agents={agents} pulls={props.pulls ?? openPullRequests} />
+        <Screens agents={agents} pulls={props.pulls ?? openPullRequests} skillNames={props.skillNames ?? skillNames} />
       </ThemeProvider>
     </AppProvider>
   );
 }
 
 // Screens owns the global keys and picks the screen. Screens and components only display.
-function Screens(props: { agents: Agent[]; pulls: (cwd: string) => Promise<PullRequest[]> }) {
+function Screens(props: { agents: Agent[]; pulls: (cwd: string) => Promise<PullRequest[]>; skillNames: (cwd: string) => Set<string> }) {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
   const state = useAppState();
@@ -264,6 +265,7 @@ function Screens(props: { agents: Agent[]; pulls: (cwd: string) => Promise<PullR
       commands={props.agents.find((a) => a.id === thread.agentId)?.commands ?? []}
       onSlashOpen={onSlashOpen}
       pulls={props.pulls}
+      skillNames={props.skillNames}
       onNewThread={newThread}
       onDraftChange={(id, text) => (drafts.current[id] = text)}
       onSend={(text) => send(thread.id, text)}
