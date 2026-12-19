@@ -365,4 +365,35 @@ describe("SPEC-v2 step 5: the likha MCP server over ACP", () => {
     expect(said(await turn(agent, "tools:nosession", { tools: true }))).toContain("needs to know which ACP session the request is for");
     expect(said(await turn(agent, "tools:other", { tools: true }))).toContain('rejected sessionId "other"');
   });
+
+  // REVIEW-acp X4: a session's permission to call tools ends with the session, the process, or its tools.
+  const sessionOf = async (agent: Agent, threadId: string) => said(await turn(agent, "session?", { threadId, tools: true }));
+
+  test("X4: after forget, a call that names the old session is rejected", async () => {
+    const agent = withServer();
+    const old = await sessionOf(agent, "a");
+    expect(said(await turn(agent, `tools:as:${old}`, { threadId: "b", tools: true }))).toContain(listAgents); // still live
+    agent.forget("a");
+    expect(said(await turn(agent, `tools:as:${old}`, { threadId: "b", tools: true }))).toContain(`rejected sessionId "${old}"`);
+  });
+
+  test("X4: after the process exits, a call that names a session of the old process is rejected", async () => {
+    const agent = withServer();
+    const old = await sessionOf(agent, "a");
+    await turn(agent, "crash", { threadId: "c" });
+    expect(said(await turn(agent, `tools:as:${old}`, { threadId: "b", tools: true }))).toContain(`rejected sessionId "${old}"`);
+  });
+
+  test("X4: a session made without the servers gets no permission from a later prompt with tools", async () => {
+    const agent = withServer();
+    const child = said(await turn(agent, "session?", { threadId: "a", tools: false }));
+    await turn(agent, "ping", { threadId: "a", tools: true });
+    expect(said(await turn(agent, `tools:as:${child}`, { threadId: "b", tools: true }))).toContain(`rejected sessionId "${child}"`);
+  });
+
+  test("X4: a session prompted again with tools: false loses its permission", async () => {
+    const agent = withServer();
+    await sessionOf(agent, "a");
+    expect(said(await turn(agent, "tools?", { threadId: "a", tools: false }))).toContain("rejected sessionId");
+  });
 });

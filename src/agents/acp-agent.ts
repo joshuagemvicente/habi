@@ -53,7 +53,7 @@ type Process = {
 };
 
 export function createAcpAgent(options: AcpAgentOptions): Agent {
-  type Session = { sessionId: string; mode?: string; model?: string; modelConfig?: string };
+  type Session = { sessionId: string; mode?: string; model?: string; modelConfig?: string; tools: boolean }; // tools: declared the servers when made
   const sessions = new Map<string, Session>(); // by thread
   const turns = new Map<string, Turn>(); // by thread
   const bySession = new Map<string, Turn>();
@@ -74,7 +74,9 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   let nextRequest = 0;
   let canSteer: boolean | undefined; // undefined until initialize answers
   const mcp = new McpOverAcpProvider();
-  const withTools = new Set<string>(); // the sessions that were declared the servers: only they may call a tool
+  // The live sessions of this process that may call a tool now: declared the servers, and prompted with tools.
+  // forget, a prompt without tools, and the process's exit take a session out (REVIEW-acp X4).
+  const withTools = new Set<string>();
 
   /** If the process has stopped (or stops soon), the error names the exit and the last stderr lines. */
   async function crashed(proc: Process, error: unknown): Promise<unknown> {
@@ -118,6 +120,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     void exited.then(() => {
       started = undefined; // the next prompt starts a new process
       sessions.clear();
+      withTools.clear();
     });
 
     const connection = client()
@@ -206,7 +209,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       if (proc.canResume) {
         try {
           const resumed = await agent.request("session/resume", { sessionId: saved, cwd, mcpServers });
-          session = { sessionId: saved, mode: resumed.modes?.currentModeId };
+          session = { sessionId: saved, mode: resumed.modes?.currentModeId, tools: mcpServers.length > 0 };
           noteModels(session, resumed.configOptions);
           sessions.set(turn.threadId, session);
         } catch (error) {
@@ -217,7 +220,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     }
     if (!session) {
       const made = await agent.request("session/new", { cwd, mcpServers });
-      session = { sessionId: made.sessionId, mode: made.modes?.currentModeId };
+      session = { sessionId: made.sessionId, mode: made.modes?.currentModeId, tools: mcpServers.length > 0 };
       noteModels(session, made.configOptions);
       sessions.set(turn.threadId, session);
     }
@@ -238,7 +241,8 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     if (session.model && session.model !== model) turn.emit({ type: "model", model: session.model });
     if (turn.cancelled) return { type: "done", reason: "cancelled" }; // never prompted, so nothing to cancel
     turn.sessionId = session.sessionId;
-    if (mcpServers.length) withTools.add(session.sessionId);
+    if (session.tools && tools) withTools.add(session.sessionId);
+    else withTools.delete(session.sessionId);
     bySession.set(session.sessionId, turn);
     // Only now: Claude Code keeps a session from its first prompt, so an unprompted id could not be resumed.
     if (session.sessionId !== saved) turn.emit({ type: "session", sessionId: session.sessionId });
@@ -342,6 +346,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     forget(threadId) {
       const session = sessions.get(threadId);
       sessions.delete(threadId);
+      if (session) withTools.delete(session.sessionId);
       if (!session || !started) return;
       void started
         .then((proc) => (proc.canClose ? proc.connection.agent.request("session/close", { sessionId: session.sessionId }) : undefined))

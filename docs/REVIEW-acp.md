@@ -8,6 +8,7 @@ No one has checked the findings against the code. Confirm each one before you fi
 Each finding below says what was done (2026-12-19), with the commit.
 
 - C1: fixed (see C1).
+- X4: fixed (see X4).
 
 ## Codex's findings: src/agents/acp-agent.ts
 
@@ -39,6 +40,9 @@ its earlier permission.
 - Fix: tie permission to the live process and session. Remove it on forget and on exit, and either make a session's
   tool setting fixed or recreate the session when it changes.
 - Test: an MCP call that uses an old, once-valid session ID.
+- Confirmed: all three cases passed the admission check before the fix. Fixed: a session records whether it was
+  declared the servers; it may call a tool only while it is prompted with tools; `forget`, a prompt without tools,
+  and the process's exit take it out. Tests: the four X4 tests in `acp-agent.test.ts` (fake prompt `tools:as:<id>`).
 
 ### X5. Low: tests that depend on timing (acp-agent.test.ts:130, :291)
 Fixed 300 ms sleeps, and a wall-clock limit on how long shutdown takes. Both can fail on a slow machine.

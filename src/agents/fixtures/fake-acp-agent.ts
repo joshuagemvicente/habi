@@ -6,7 +6,7 @@
 // session/resume: an id that starts with "bad" fails; any other id becomes a known session (then "session?" says it).
 // SPEC-v2 step 5: "tools?" lists the tools of the session's "likha" server and calls list_agents, as Claude Code does over
 // MCP-over-ACP; "delegate:<json>" calls delegate_task, and "delegate:<json>;status" or ";cancel" then calls task_status or
-// cancel_task on its taskId ("@<ms>" after it: wait first), ";again" delegates the same task a second time, and ";hold" keeps the turn open until a steer, as "wait" (";hold@<ms>": that long, then it ends); "tool:<name>:<json>" calls any likha tool; a 'Task "…' prompt (a child's report) gets "read: <prompt>"; "tools:nosession" and "tools:other" call list_agents naming no session or another one. No server: "no likha server".
+// cancel_task on its taskId ("@<ms>" after it: wait first), ";again" delegates the same task a second time, and ";hold" keeps the turn open until a steer, as "wait" (";hold@<ms>": that long, then it ends); "tool:<name>:<json>" calls any likha tool; a 'Task "…' prompt (a child's report) gets "read: <prompt>"; "tools:nosession", "tools:other" and "tools:as:<id>" call list_agents naming no session, another one, or that one. No server: "no likha server".
 // FAKE_STUBBORN=1: ignore stdin EOF and SIGTERM, so only SIGKILL stops it.
 import { agent, McpOverAcpCaller, ndJsonStream, PROTOCOL_VERSION, RequestError, type McpServer, type SessionUpdate, type StopReason } from "@agentclientprotocol/sdk/unstable";
 import { spawn } from "node:child_process";
@@ -105,7 +105,7 @@ const app = agent()
       if (!serverId) return await say("no likha server"), { stopReason: "end_turn" };
       const list = await caller.request(client, serverId, "tools/list", {});
       const names = "result" in list ? (list.result as { tools: { name: string }[] }).tools.map((t) => t.name).join(",") : "list failed";
-      const as = text === "tools:nosession" ? {} : { sessionId: text === "tools:other" ? "other" : sessionId };
+      const as = text === "tools:nosession" ? {} : { sessionId: text === "tools:other" ? "other" : text.startsWith("tools:as:") ? text.slice(9) : sessionId };
       try {
         const call = await caller.request(client, serverId, "tools/call", { name: "list_agents", arguments: {} }, as);
         const result = "result" in call ? (call.result as { content: { text: string }[] }).content[0]!.text : JSON.stringify(call.error);
