@@ -396,7 +396,10 @@ Steps 15 to 23 (the source of each idea, then what likha must find out):
   waits, the first press shows "Press Ctrl+C again to quit · N agents running" in the status bar for 3 s.
 - 21, undo (T3 Code undoes a sidebar action within 5 s): the delete confirmation stays for a thread with
   messages; undo is for the cases without one. Keep the deleted thread in memory for 5 s before the
-  database row goes.
+  database row goes. As built (2026-12-20): x on an empty thread (no messages, no children) deletes it at once;
+  a group delete and a move are undoable too. The status bar shows "Deleted "…" · u undo" for 5 s; u (outside
+  the prompt) runs the `undo` action, which puts back only the named groups and threads. NOTE: no delayed
+  database delete: an undo writes the thread (and its messages) again.
 - 22, pin (T3 Code): `Thread.pinned`, a new column in the threads table.
 - 23, command palette (T3 Code `mod+K`): built from `keyHelp` in `src/keys.ts`, so a new key shows in F1
   and in the palette. NOTE: checked 2026-12-20: Ctrl+K is the textarea's "delete to line end" (OpenTUI's default

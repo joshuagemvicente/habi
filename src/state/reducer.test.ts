@@ -525,3 +525,31 @@ describe("thread-agent (SPEC-phase2 step 25)", () => {
     expect(reducer(s, { type: "handoff-sent", threadId: "t1" }).threads[0]!.handoffFrom).toBeUndefined();
   });
 });
+
+describe("undo (SPEC-phase2 step 21)", () => {
+  const withGroup = (): AppState => {
+    const s = start();
+    return { ...s, groups: [{ id: "g1", name: "ui", collapsed: false }], threads: [thread("t1", { groupId: "g1" }), thread("t2"), thread("c1", { parentId: "t1" })], queues: { t1: ["later"] } };
+  };
+  test("a deleted thread comes back where it was, with its children and its queue", () => {
+    const before = withGroup();
+    const after = reducer(reducer(before, { type: "thread-delete", threadId: "t1" }), { type: "undo", before, ids: ["t1"] });
+    expect(after.threads.map((t) => t.id)).toEqual(["t1", "t2", "c1"]);
+    expect(after.queues.t1).toEqual(["later"]);
+    expect(after.activeThreadId).toBe("t1");
+  });
+  test("a deleted group comes back, and its threads go back into it", () => {
+    const before = withGroup();
+    const after = reducer(reducer(before, { type: "group-delete", groupId: "g1" }), { type: "undo", before, ids: ["g1", "t1"] });
+    expect(after.groups.map((g) => g.id)).toEqual(["g1"]);
+    expect(after.threads.find((t) => t.id === "t1")!.groupId).toBe("g1");
+  });
+  test("a moved thread goes back to its group; other changes since then stay", () => {
+    const before = withGroup();
+    let s = reducer(before, { type: "thread-move", threadId: "t1", groupId: null });
+    s = reducer(s, { type: "thread-rename", threadId: "t2", title: "kept" });
+    const after = reducer(s, { type: "undo", before, ids: ["t1"] });
+    expect(after.threads.find((t) => t.id === "t1")!.groupId).toBe("g1");
+    expect(after.threads.find((t) => t.id === "t2")!.title).toBe("kept");
+  });
+});

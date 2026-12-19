@@ -119,6 +119,9 @@ export type Action =
   | { type: "plan-toggle"; threadId: string }
   | { type: "thread-agent"; threadId: string; agentId: AgentId; model?: string; from: string; to: string } // from, to: the agents' labels; only while idle
   | { type: "handoff-sent"; threadId: string }
+  // SPEC-phase2 step 21: puts back the groups and threads named in ids as they were in before (a deleted thread with its
+  // children and queue; a thread's group). Everything else keeps its changes since then.
+  | { type: "undo"; before: AppState; ids: string[] }
   | { type: "thread-model"; threadId: string; model: string } // the user's pick (Ctrl+L); the next turn uses it
   | { type: "task-start"; thread: Thread; at: number } // a child thread from delegate_task (SPEC-v2 step 6); not selected; its card goes in the parent
   | { type: "task-end"; threadId: string; status: TaskStatus; result: string }

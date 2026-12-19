@@ -226,6 +226,21 @@ function apply(state: AppState, action: Action): AppState {
           messages: [...t.messages, { role: "notice", text: `Switched agent: ${action.from} -> ${action.to}` }],
         };
       });
+    case "undo": {
+      const { before } = action;
+      const want = new Set(action.ids);
+      const groups = [...state.groups];
+      before.groups.forEach((g, i) => want.has(g.id) && !groups.some((x) => x.id === g.id) && groups.splice(i, 0, g));
+      const threads = state.threads.map((t) => {
+        const old = before.threads.find((b) => b.id === t.id);
+        return old && want.has(t.id) ? { ...t, groupId: old.groupId } : t;
+      });
+      const missing = before.threads.filter((t) => (want.has(t.id) || (t.parentId && want.has(t.parentId))) && !threads.some((x) => x.id === t.id));
+      for (const t of missing) threads.splice(Math.min(before.threads.indexOf(t), threads.length), 0, t);
+      const queues = { ...state.queues };
+      for (const t of missing) if (before.queues[t.id]) queues[t.id] = before.queues[t.id]!;
+      return { ...state, groups, threads, queues, activeThreadId: missing.length ? before.activeThreadId : state.activeThreadId };
+    }
     case "handoff-sent":
       return update(state, action.threadId, (t) => ({ ...t, handoffFrom: undefined }));
     case "thread-model":

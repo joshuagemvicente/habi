@@ -867,7 +867,7 @@ test("groups: the sidebar shows groups; Enter folds one; a adds, m moves, r rena
 
   await step(() => mockInput.pressKey("x"));
   frame = captureCharFrame();
-  expect(frame).not.toContain("notes");
+  expect(frame).not.toContain("▾ notes"); // the status bar's undo notice still names it
   expect(frame).toContain("▾ Ungrouped (2)"); // design demo is kept, now ungrouped
   expect(frame).toContain("design demo");
   renderer.destroy();
@@ -2639,5 +2639,42 @@ test("F5 opens the command palette: every action with its key; typing filters; E
   frame = await show();
   expect(frame).toContain("Settings");
   expect(frame).not.toContain("Command palette");
+  renderer.destroy();
+});
+
+test("x on an empty thread deletes it at once; u brings it back within 5 s (SPEC-phase2 step 21)", async () => {
+  const s = sampleState();
+  const empty = { ...s.threads[0]!, id: "e1", title: "scratch thread", messages: [], status: "idle" as const, approval: null, groupId: null };
+  const initial = { ...s, threads: [...s.threads, empty], activeThreadId: "e1", sidebarCursor: { kind: "thread" as const, threadId: "e1" }, focus: "sidebar" as const };
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={initial} skillNames={noSkills} />, { width: 120, height: 32 });
+  const show = async () => (await Bun.sleep(20), await renderOnce(), captureCharFrame());
+  await renderOnce();
+  expect(captureCharFrame()).toContain("scratch thread");
+  mockInput.pressKey("x");
+  let frame = await show();
+  expect(frame).not.toContain("scratch thread ");
+  expect(frame).not.toContain("Keep"); // no confirmation screen (its choices are Keep and Delete)
+  expect(frame).toContain('Deleted "scratch thread" · u undo');
+  mockInput.pressKey("u");
+  frame = await show();
+  expect(frame).toContain("scratch thread");
+  expect(frame).not.toContain("u undo");
+  renderer.destroy();
+});
+
+test("x on a group deletes it with an undo; u puts the group and its threads back (SPEC-phase2 step 21)", async () => {
+  const s = sampleState();
+  const auth = s.groups.find((g) => g.name === "auth")!;
+  const initial = { ...s, sidebarCursor: { kind: "group" as const, groupId: auth.id }, focus: "sidebar" as const };
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={initial} skillNames={noSkills} />, { width: 120, height: 32 });
+  const show = async () => (await Bun.sleep(20), await renderOnce(), captureCharFrame());
+  await renderOnce();
+  mockInput.pressKey("x");
+  let frame = await show();
+  expect(frame).not.toContain("▾ auth (1)");
+  expect(frame).toContain('Deleted group "auth" · u undo');
+  mockInput.pressKey("u");
+  frame = await show();
+  expect(frame).toContain("▾ auth (1)");
   renderer.destroy();
 });

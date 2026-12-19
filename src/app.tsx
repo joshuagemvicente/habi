@@ -33,7 +33,7 @@ import { defaultSettings, instances, isEnabled, withEnabled, type Settings } fro
 import { sidebarRows } from "./state/sidebar";
 import { ThemeProvider } from "./hooks/useTheme";
 import { AppProvider, useActions, useAppState } from "./state/store";
-import type { AppState } from "./state/types";
+import type { Action, AppState } from "./state/types";
 import { openPullRequests, type PullRequest } from "./state/pulls";
 import { projectFiles } from "./state/files";
 import { skillNames } from "./state/skills";
@@ -181,6 +181,36 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   const [quitWarning, setQuitWarning] = useState("");
   const quitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(quitTimer.current), []);
+  // SPEC-phase2 step 21, as T3 Code: a delete without a confirmation, or a move, can be undone for 5 s (u).
+  const [undo, setUndo] = useState<{ label: string; before: AppState; ids: string[] } | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(undoTimer.current), []);
+  const undoable = (label: string, ids: string[], run: () => void) => {
+    const before = state;
+    run();
+    clearTimeout(undoTimer.current);
+    setUndo({ label, before, ids });
+    undoTimer.current = setTimeout(() => setUndo(null), 5000);
+  };
+  const sidebarAction = (action: Action) => {
+    if (action.type === "route" && action.route.name === "thread-delete") {
+      const { threadId } = action.route;
+      const t = state.threads.find((x) => x.id === threadId);
+      // A thread with messages (or children) still asks first; an empty one goes at once.
+      if (t && !t.messages.length && !state.threads.some((x) => x.parentId === threadId))
+        return undoable(`Deleted "${t.title}"`, [threadId], () => deleteThread(threadId));
+    }
+    if (action.type === "group-delete") {
+      const g = state.groups.find((x) => x.id === action.groupId);
+      const inside = state.threads.filter((t) => t.groupId === action.groupId).map((t) => t.id);
+      if (g) return undoable(`Deleted group "${g.name}"`, [g.id, ...inside], () => dispatch(action));
+    }
+    if (action.type === "thread-move") {
+      const t = state.threads.find((x) => x.id === action.threadId);
+      if (t) return undoable(`Moved "${t.title}"`, [t.id], () => dispatch(action));
+    }
+    dispatch(action);
+  };
   const onSlashOpen = useCallback((open: boolean) => void (slashOpen.current = open), []);
   const { route, threads, projects } = state;
   const active = Math.max(0, threads.findIndex((t) => t.id === state.activeThreadId));
@@ -228,6 +258,11 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   // HACK: keys inline until keys.ts (spec step 4) holds both keymaps.
   useKeyboard((key) => {
     const handled = () => key.preventDefault();
+    if (undo && key.name === "u" && state.focus !== "prompt" && route.name === "main") {
+      handled();
+      dispatch({ type: "undo", before: undo.before, ids: undo.ids });
+      return setUndo(null);
+    }
     if (key.ctrl && key.name === "c") {
       const busy = state.threads.filter((t) => t.status === "running" || t.status === "waiting").length;
       if (!busy || quitWarning) return void quit();
@@ -376,7 +411,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
         verb="move"
         choices={[...state.groups.map((g) => ({ id: g.id as string | null, name: g.name })), { id: null, name: "Ungrouped" }]}
         current={target.groupId}
-        onPick={(groupId) => (dispatch({ type: "thread-move", threadId, groupId }), toMain())}
+        onPick={(groupId) => (sidebarAction({ type: "thread-move", threadId, groupId }), toMain())}
       />
     );
   }
@@ -405,7 +440,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       activeIndex={active}
       focus={props.dialogOpen ? null : state.focus} // a provider dialog over it has the keys
       agentOff={!isEnabled(state.settings, thread.agentId)}
-      alert={quitWarning}
+      alert={quitWarning || (undo ? `${undo.label} · u undo` : "")}
       drafts={drafts.current}
       queue={state.queues[thread.id] ?? []}
       sidebarRows={sidebarRows(state)}
@@ -413,7 +448,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       sidebarFilter={state.sidebarFilter}
       sidebarMenu={state.sidebarMenu}
       queuePick={state.queuePick}
-      onSidebarAction={dispatch}
+      onSidebarAction={sidebarAction}
       onFocus={(pane) => dispatch({ type: "focus", pane })}
       onCursorDiff={onCursorDiff}
       commands={withLikhaCommands(props.agents.find((a) => a.id === thread.agentId)?.commands ?? [])}
