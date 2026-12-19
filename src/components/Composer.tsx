@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import type { SlashCommand } from "../agents/types";
 import { useTheme } from "../hooks/useTheme";
 import { matchPulls, type PullRequest } from "../state/pulls";
-import { isSkill } from "../state/skills";
+import { shownName as showAs } from "../state/skills";
 import { Clickable } from "./Clickable";
 import { Pane } from "./Pane";
 
@@ -36,7 +36,7 @@ export function Composer(props: {
   agentLabel?: string;
   onSlashOpen?: (open: boolean) => void; // while true, the popup owns Tab and Esc (app.tsx skips them)
   loadPulls?: () => Promise<PullRequest[]>; // the # popup: the project's open pull requests
-  skills?: Set<string>; // skill names (state/skills.ts): the popup shows these as /skill:name
+  skills?: Set<string>; // skill names (state/skills.ts): the popup shows these as /skill:name, a plugin's as /plugin:p:name
 }) {
   const theme = useTheme();
   const own = useRef<TextareaRenderable>(null);
@@ -54,9 +54,9 @@ export function Composer(props: {
   const [sel, setSel] = useState(0);
   const [closed, setClosed] = useState(false); // Esc closed it; typing opens it again
   const query = /(?:^|\s)\/(\S*)$/.exec(text)?.[1]?.toLowerCase();
-  // A skill shows as /skill:name, and typing "skill" finds them; a pick still puts /name in the prompt.
-  const shownName = (c: SlashCommand) =>
-    props.skills && isSkill(props.skills, c.name) ? `skill:${c.name}` : c.name;
+  // A skill shows as /skill:name, a plugin's command as /plugin:p:name, and typing "skill" or "plugin" finds them;
+  // a pick still puts the command's own name in the prompt.
+  const shownName = (c: SlashCommand) => showAs(props.skills, c.name);
   const commands = props.commands ?? [];
   const named = commands.map((c) => ({ c, name: shownName(c).toLowerCase() }));
   const slash =
@@ -70,6 +70,7 @@ export function Composer(props: {
               Number(!b.name.startsWith(query)),
           )
           .map((n) => n.c);
+
   // The # popup: while the last word is "#word", the open pull requests that match it. Loaded each time a # word starts.
   const hash = /(?:^|\s)#(\S*)$/.exec(text)?.[1];
   const [pulls, setPulls] = useState<PullRequest[] | string>(); // a string: why they could not load

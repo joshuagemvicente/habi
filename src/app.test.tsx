@@ -1274,17 +1274,20 @@ describe("/ commands", () => {
     renderer.destroy();
   });
 
-  test("a skill shows as /skill:name; typing skill finds it; a pick puts /name in the prompt", async () => {
-    const ui = await testRender(<App skillNames={() => new Set(["review"])} />, { width: 120, height: 40 });
+  test("a skill shows as /skill:name, a plugin's as /plugin:p:name; typing skill finds it; a pick puts /name in the prompt", async () => {
+    const mock = createMockAgent({ tickMs: 1 });
+    const agent = { ...mock, commands: [...mock.commands, { name: "tools:lint", description: "Lint it" }] };
+    const ui = await testRender(<App agents={[agent]} skillNames={() => new Set(["review"])} />, { width: 120, height: 40 });
     const show = async () => (await ui.renderOnce(), ui.captureCharFrame());
     await ui.mockInput.typeText("/");
     let frame = await show();
     expect(frame).toContain("/skill:review [branch]");
     expect(frame).toContain("/compact"); // not a skill
     expect(frame).not.toContain("/skill:compact");
+    expect(frame).toContain("/plugin:tools:lint");
     await ui.mockInput.typeText("skill");
     frame = await show();
-    expect(frame).toContain("1 of 2");
+    expect(frame).toContain("1 of 3");
     ui.mockInput.pressEnter(); // picks
     await show();
     await ui.mockInput.typeText("main");
