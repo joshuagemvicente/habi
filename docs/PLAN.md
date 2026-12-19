@@ -142,8 +142,10 @@ one reply.
 - **Claude login terms (highest priority, since Claude Code is our first agent).** Anthropic does not allow third-party apps to offer Claude.ai login or
   route requests through subscription plans on users' behalf; the Agent SDK docs say to use API
   keys unless approved. Running the user's own unmodified, signed-in `claude` binary is a grey area.
-  Do not build any Claude login flow, and do not name a feature "Claude Code". Re-read
-  code.claude.com/docs/en/legal-and-compliance before shipping Claude support.
+  Do not name a feature "Claude Code". Re-read code.claude.com/docs/en/legal-and-compliance before
+  shipping Claude support. Decided 2026-12-19 (docs/SPEC-providers.md): sign-in follows T3 Code, which
+  runs the unmodified `claude auth login` and never reads, stores or sends Claude's credentials. This
+  replaces the earlier rule "Do not build any Claude login flow"; the terms risk stays.
 - **Other subscription terms** (ChatGPT login for Codex, Google login for agy/Gemini) are unconfirmed.
 - **pi has no built-in approvals**; it runs tools without asking. Show that clearly in the UI.
 - **opencode v2** is new and its ACP `session/resume` does not replay history.

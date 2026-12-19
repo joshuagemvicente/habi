@@ -1,35 +1,55 @@
 # likha spec: provider connection (a dialog)
 
-Written 2026-12-19. Decided by the user on 2026-12-19. Built after SPEC-v2 step 11.
+Written 2026-12-19. Decided by the user on 2026-12-19, after a read of T3 Code's source. Built after
+SPEC-v2 step 11.
 
 Goal: for each agent, the user sees whether it is installed and signed in. The user turns it on or off,
 and signs in with the methods the agent offers. All of this happens in one dialog over the current
-view, not on a separate screen. T3 Code's Settings › Providers is the model (the version, "Authenticated ·
-<plan>", the account, sign out), cut down to what a terminal dialog needs.
+view, not on a separate screen. T3 Code's Settings › Providers is the model.
 
-## 1. Decisions
+## 1. How T3 Code does it (read in `pingdotgg/t3code` `main`, 2026-12-19)
+
+| | Claude (`apps/server/src/provider/ClaudeAuth.ts`) | Codex (`apps/server/src/provider/CodexCliAuth.ts`) |
+|---|---|---|
+| Methods | `claudeai` (subscription), `console` (Anthropic Console), `sso` | `chatgpt` (default), `apiKey` |
+| Sign in | runs the unmodified `claude auth login --<method>`, shows the link the CLI prints, passes the one-time code to its stdin | a short-lived `codex app-server`: `account/login/start` with `chatgpt` (browser callback) or `chatgptDeviceCode` (no callback), or `apiKey` with the key |
+| Status | `claude auth status --json` (`loggedIn`) | `account/read` |
+| Sign out | `claude auth logout` | `account/logout` |
+| Credentials | never read, stored or sent by T3 Code ("success is the CLI's exit code plus `claude auth status`") | Codex keeps them in its own `auth.json`; T3 Code stores nothing |
+| API key | in the provider's environment variables | given to Codex, which saves it |
+
+- After a sign-in change, `ProviderAuthService.ts` stops the provider's running sessions ("Provider
+  sign-in changed"), so the next turn uses the new account.
+- The on/off switch only allows or blocks the provider for new sessions; it is not a sign-in.
+- "Add provider" adds a second instance of a provider (`AddProviderInstanceDialog.tsx`). Not in this spec.
+
+## 2. Decisions
 
 - Decided: a dialog (an absolute box with a `zIndex`, like the sidebar menu), not a route. Esc closes it.
   It opens from F2 › Providers (Enter on an agent row), and from a thread whose turn failed with error
   kind `auth` ("Not signed in. Press … to sign in.").
-- Decided: Claude Code shows its status and takes an Anthropic API key. likha offers no Claude login
-  (PLAN.md, Risks: "Do not build any Claude login flow"). For a subscription, the dialog tells the user
-  to run `claude auth login` in their own terminal, then press r to check again.
-- Decided: Codex offers all three of its ACP methods: ChatGPT (opens the browser through the user's own
-  Codex), ChatGPT with a device code, and an OpenAI API key. WARN: the terms for ChatGPT login inside a
-  third-party app are unconfirmed (PLAN.md, Risks).
-- Decided: likha keeps an API key in the OS keychain with `Bun.secrets` (service `likha`, name
-  `<agent>-api-key`), never in a file. It passes the key to the agent process as an environment
-  variable when it starts the process.
+- Decided: Claude follows T3 Code. likha runs the user's unmodified `claude auth login --claudeai`,
+  `--console` or `--sso`, shows the link, and passes the one-time code to its stdin. likha never reads,
+  stores or sends Claude's credentials. The status is `claude auth status --json`; sign out is
+  `claude auth logout`. This replaces PLAN.md's earlier rule "Do not build any Claude login flow".
+  WARN: Anthropic's terms for third-party apps still apply (PLAN.md, Risks).
+- Decided: Codex follows T3 Code. likha runs a short-lived `codex app-server` with the user's `codex` and
+  uses `account/login/start` (ChatGPT in the browser, a device code, or an API key), `account/read` and
+  `account/logout`. Codex keeps the credentials, also an API key. WARN: the terms for ChatGPT login inside
+  a third-party app are unconfirmed (PLAN.md, Risks).
+- Decided: Claude has no key login, so likha keeps a Claude API key in the OS keychain with `Bun.secrets`
+  (service `likha`, name `claude-api-key`), never in a file, and passes it as `ANTHROPIC_API_KEY` when it
+  starts the Claude agent. This is likha's only stored secret.
+- Decided: after a sign-in change, likha restarts that agent's process, as T3 Code stops its sessions.
+  When a turn of that agent runs, the dialog asks first.
 - An agent that is off is hidden on the new-thread screen and in `list_agents`. Its threads stay, and
   each one says the agent is off.
 
-## 2. The dialog
+## 3. The dialog
 
 ```
 ╭ Codex  v0.177.4 ─────────────────────────────── on ●─╮
 │ Status   Signed in · ChatGPT Plus                    │
-│ Account  (from auth/status)                          │
 │                                                      │
 │ Sign in  ▸ ChatGPT (browser)                         │
 │            ChatGPT (device code)                     │
@@ -40,41 +60,32 @@ view, not on a separate screen. T3 Code's Settings › Providers is the model (t
 ╰──────────────────────────────────────────────────────╯
 ```
 
-- The status line comes from ACP `auth/status`, and the dialog follows `_auth/status_update`.
-- "API key …" opens a one-line masked field. Enter saves the key, restarts that agent's process, and
-  checks the status again.
-- s (sign out) sends ACP `logout`. For a key from likha, it also deletes the key from the keychain.
+- The browser and SSO methods show the link and open it (`open` on macOS). The device code shows the
+  link and the code. Claude's methods then show a one-line field for the code from claude.ai.
+- "API key …" opens a one-line masked field. Enter gives the key to Codex, or saves Claude's key in the
+  keychain, then restarts the agent and checks the status again.
+- s (sign out) runs the agent's sign-out. For Claude, it also deletes the key from the keychain.
 - The version comes from the CLI (`claude --version`, `codex --version`), as the probe reads it today.
-
-## 3. What the adapters offer (read in source, not run)
-
-| | claude-agent-acp 0.118.1 | codex-acp 2.16.1 |
-|---|---|---|
-| `authMethods` | terminal logins only, when the client says it can run them (`auth-methods.js`); likha does not say so | `chat-gpt`, `chat-gpt-device-code`, `api-key`, `gateway` (`dist/index.js:35786-35815`) |
-| Status | `auth/status`, `_auth/status_update` (`v1/acp-agent.js:1136`) | `auth/status`, `_auth/status_update` (`dist/index.js:58050`) |
-| Sign out | `logout` (`v1/acp-agent.js:1220`) | `logout` |
-| API key | `ANTHROPIC_API_KEY` in the process env. WARN: not checked with the adapter | `CODEX_API_KEY` (wins) or `OPENAI_API_KEY`, then `authenticate` with `api-key` |
-
-- WARN: the shape of the `auth/status` answer, and whether it needs a session, are not checked. The
-  first step probes it on both agents.
-- WARN: `Bun.secrets` is experimental in Bun. Linux needs libsecret.
 
 ## 4. Steps
 
-One commit each. Each step is tested without a real `claude` or `codex` (fake ACP agent, mock), except the
-probes.
+One commit each. Each step is tested with fake CLIs (scripts that answer like `claude auth …` and
+`codex app-server`) and the mock, except the probe and the live check.
 
 | # | Step | Done when |
 |---|---|---|
-| 1 | Probe: `auth/status`, `authMethods` and `logout` on both agents | `bun scripts/probe-claude.ts --auth` (and `--codex --auth`), run by the user |
-| 2 | `Agent.auth()`: status, methods, sign in, sign out; fake agent answers them | fake-agent tests |
-| 3 | Keys in `Bun.secrets`; the env at process start; a restart after a change | tests with a fake secrets store |
-| 4 | The dialog: open, status, methods, the key field, on/off, Esc | app tests with the mock |
+| 1 | Probe: `claude auth status --json` and `codex app-server` `account/read`, no sign-in | `bun scripts/probe-auth.ts`, run by the user |
+| 2 | `src/agents/auth.ts`: status, methods, sign in, sign out, for both agents | tests with fake CLIs |
+| 3 | Claude's API key: `Bun.secrets`, `ANTHROPIC_API_KEY` at start; restart after a change | tests with a fake secrets store |
+| 4 | The dialog: status, methods, the link, the code and key fields, on/off, Esc | app tests |
 | 5 | Open from F2 › Providers and from an `auth` error | app tests |
 | 6 | Agents that are off: hidden on the new-thread screen and in `list_agents` | reducer and app tests |
-| 7 | Live check by the user: Codex ChatGPT sign-in, an API key for each agent, sign out | user |
+| 7 | Live check by the user: each method of each agent, sign out | user |
+
+- WARN: `codex app-server`'s account methods are read in T3 Code's source, not run by likha. Step 1 checks them.
+- WARN: `Bun.secrets` is experimental in Bun. Linux needs libsecret.
 
 ## 5. Not in this spec
 
-A second account per agent, a gateway (codex-acp `gateway`), usage and quota (`quota/status`; Phase 2
-step 16), updating an agent's CLI from likha, and agents of Phase 4 (OpenCode, Antigravity).
+A second instance of an agent ("Add provider"), a second account per agent, a gateway, usage and quota
+(Phase 2 step 16), updating an agent's CLI from likha, and the agents of Phase 4.
