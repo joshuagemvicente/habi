@@ -30,6 +30,7 @@ import type { Action, FocusPane, Project, SidebarCursor, Thread } from "../state
 export function MainScreen(props: {
   width: number;
   agentOff?: boolean; // the open thread's agent is off
+  alert?: string; // shown in the status bar in place of the key hints, e.g. the quit warning
   projects: Project[];
   threads: Thread[];
   activeIndex: number;
@@ -217,6 +218,7 @@ export function MainScreen(props: {
         model={props.model}
         onPickModel={props.onPickModel}
         agentOff={props.agentOff}
+        alert={props.alert}
       />
     </box>
   );

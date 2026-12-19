@@ -247,7 +247,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 17 | `@` file mentions: typing `@` in the composer lists the project's files | app test with a fixture folder | |
 | 18 | Model and effort picker for each thread (pulled forward from SPEC-v2 step 3) | fake-agent and app tests; probe: Claude lists its models | |
 | 19 | A large paste (32 KiB or more) becomes an attachment, not composer text | app test | |
-| 20 | Quit guard: while a turn runs, quit needs a second press | app test | |
+| 20 | Quit guard: while a turn runs, quit needs a second press | app test | ✓ built 2026-12-19 |
 | 21 | Undo a sidebar action (delete, move) for 5 seconds | reducer and app tests | |
 | 22 | Pin threads to the top of the sidebar; saved | reducer, `db.test.ts` and app tests | |
 | 23 | Command palette: one key opens a filtered list of every action in `keyHelp` | app test | |
@@ -350,7 +350,8 @@ Steps 15 to 23 (the source of each idea, then what likha must find out):
 - 19, large paste (T3 Code: pastes of 32 KiB or more become file attachments): shares the attachment row
   of step 12.
 - 20, quit guard (T3 Code holds or double-presses Cmd+Q): Ctrl+C or q while any thread runs shows
-  "Press again to quit; N agents are running".
+  "Press again to quit; N agents are running". NOTE: built 2026-12-19 for Ctrl+C only (likha has no q key): while a thread runs or
+  waits, the first press shows "Press Ctrl+C again to quit · N agents running" in the status bar for 3 s.
 - 21, undo (T3 Code undoes a sidebar action within 5 s): the delete confirmation stays for a thread with
   messages; undo is for the cases without one. Keep the deleted thread in memory for 5 s before the
   database row goes.

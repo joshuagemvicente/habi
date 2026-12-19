@@ -8,6 +8,7 @@ import { Clickable } from "./Clickable";
 export function StatusBar(props: {
   agentOff?: boolean; // the thread's agent is turned off (SPEC-providers section 2): its threads still work
   hints: string;
+  alert?: string; // in place of the hints, in the warning colour
   running: number;
   waiting: number;
   width: number;
@@ -28,10 +29,14 @@ export function StatusBar(props: {
       : `${glyph.running} ${props.running} · ${glyph.waiting} ${props.waiting} `;
   return (
     <box height={1} flexShrink={0} flexDirection="row">
-      <text attributes={TextAttributes.DIM} flexGrow={1} flexShrink={1}>
-        {" likha │ "}
-        {props.hints}
-      </text>
+      {props.alert ? (
+        <text fg={theme.status.warning} flexGrow={1} flexShrink={1}>{` ${props.alert}`}</text>
+      ) : (
+        <text attributes={TextAttributes.DIM} flexGrow={1} flexShrink={1}>
+          {" likha │ "}
+          {props.hints}
+        </text>
+      )}
       {props.agentOff && <text flexShrink={0} fg={theme.status.warning}>{"agent off (F4) · "}</text>}
       <Clickable flexShrink={0} onClick={props.onPickModel}>
         <text>{`${props.model} · `}</text>

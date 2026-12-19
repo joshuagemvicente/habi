@@ -173,6 +173,10 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   const cursorDiff = useRef<string | undefined>(undefined); // the edit under the transcript's block cursor
   const onCursorDiff = useCallback((id: string | undefined) => void (cursorDiff.current = id), []);
   const slashOpen = useRef(false); // the / popup takes Tab and Esc
+  // SPEC-phase2 step 20, as T3 Code's double press: while agents work, the first Ctrl+C warns for 3 s.
+  const [quitWarning, setQuitWarning] = useState("");
+  const quitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(quitTimer.current), []);
   const onSlashOpen = useCallback((open: boolean) => void (slashOpen.current = open), []);
   const { route, threads, projects } = state;
   const active = Math.max(0, threads.findIndex((t) => t.id === state.activeThreadId));
@@ -196,7 +200,13 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   // HACK: keys inline until keys.ts (spec step 4) holds both keymaps.
   useKeyboard((key) => {
     const handled = () => key.preventDefault();
-    if (key.ctrl && key.name === "c") return void quit();
+    if (key.ctrl && key.name === "c") {
+      const busy = state.threads.filter((t) => t.status === "running" || t.status === "waiting").length;
+      if (!busy || quitWarning) return void quit();
+      setQuitWarning(`Press Ctrl+C again to quit · ${busy} agent${busy === 1 ? "" : "s"} running`);
+      quitTimer.current = setTimeout(() => setQuitWarning(""), 3000);
+      return;
+    }
     if (props.dialogOpen) return; // the provider dialog has the keys
     // F4: sign in to this thread's agent (SPEC-providers step 5).
     if (key.name === "f4" && thread && route.name === "main") return (handled(), props.openProvider(thread.agentId));
@@ -354,6 +364,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       activeIndex={active}
       focus={props.dialogOpen ? null : state.focus} // a provider dialog over it has the keys
       agentOff={!isEnabled(state.settings, thread.agentId)}
+      alert={quitWarning}
       drafts={drafts.current}
       queue={state.queues[thread.id] ?? []}
       sidebarRows={sidebarRows(state)}

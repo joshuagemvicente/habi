@@ -1093,7 +1093,7 @@ test("Ctrl+C during a running turn stops every agent before the screen closes", 
   let disposeCalls = 0;
   const dispose = agent.dispose.bind(agent);
   agent.dispose = async () => (disposeCalls++, await dispose(), await disposed); // like a child process that takes time to exit
-  const { mockInput, renderOnce, renderer } = await testRender(<App agents={[agent]} />, {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[agent]} />, {
     width: 120,
     height: 32,
     exitOnCtrlC: false, // as in src/index.tsx: the app quits, not the renderer
@@ -1102,6 +1102,12 @@ test("Ctrl+C during a running turn stops every agent before the screen closes", 
   await mockInput.typeText("hello");
   mockInput.pressEnter();
   await renderOnce();
+  mockInput.pressKey("c", { ctrl: true });
+  await Bun.sleep(20);
+  await renderOnce();
+  // SPEC-phase2 step 20: a turn runs, so the first Ctrl+C only warns.
+  expect(disposeCalls).toBe(0);
+  expect(captureCharFrame()).toContain("Press Ctrl+C again to quit · 3 agents running"); // the sample has 2 more busy threads
   mockInput.pressKey("c", { ctrl: true });
   await Bun.sleep(20);
   expect(disposeCalls).toBe(1);
@@ -2528,4 +2534,18 @@ test("an agent's questionnaire shows in place of the composer; the picks reach t
   }
   expect(got).toEqual([[expect.any(String), "approval-9", "accept", { question_0: "Node" }]]);
   renderer.destroy();
+});
+
+test("Ctrl+C with no agent at work quits at once (SPEC-phase2 step 20)", async () => {
+  const s = sampleState();
+  const idle = { ...s, threads: s.threads.map((t) => ({ ...t, status: "idle" as const, approval: null })) };
+  const agent = createMockAgent({ tickMs: 1 });
+  let disposed = 0;
+  agent.dispose = async () => void disposed++;
+  const { mockInput, renderOnce, renderer } = await testRender(<RealApp agents={[agent]} initialState={idle} skillNames={noSkills} />, { width: 120, height: 32, exitOnCtrlC: false });
+  await renderOnce();
+  mockInput.pressKey("c", { ctrl: true });
+  await Bun.sleep(20);
+  expect(disposed).toBe(1);
+  expect(renderer.isDestroyed).toBe(true);
 });
