@@ -4,6 +4,8 @@
 // "sleep:<ms>" (says "slept" after that long), "ask" (a form elicitation as AskUserQuestion; says the response), "crash" (exit 3 with a stderr line), "child" (start a `sleep` in the process group, say "<own pid> <sleep pid>").
 // _session/steering (claude-agent-acp's extension): steers a "wait" turn, which says "steered: <text>" and ends; else promptRequired.
 // session/resume: an id that starts with "bad" fails; any other id becomes a known session (then "session?" says it).
+// session/list (SPEC-phase2 step 13): two earlier sessions of the cwd, as claude-agent-acp's listSessions; session/load replays
+// one (a user message in two chunks, a reply) before it answers, as its loadAndReplay; an id that starts with "bad" fails.
 // SPEC-v2 step 5: "tools?" lists the tools of the session's "likha" server and calls list_agents, as Claude Code does over
 // MCP-over-ACP; "delegate:<json>" calls delegate_task, and "delegate:<json>;status" or ";cancel" then calls task_status or
 // cancel_task on its taskId ("@<ms>" after it: wait first), ";again" delegates the same task a second time, and ";hold" keeps the turn open until a steer, as "wait" (";hold@<ms>": that long, then it ends); "tool:<name>:<json>" calls any likha tool; a 'Task "…' prompt (a child's report) gets "read: <prompt>"; "tools:nosession", "tools:other" and "tools:as:<id>" call list_agents naming no session, another one, or that one. No server: "no likha server".
@@ -49,7 +51,7 @@ const sessionModes = new Map<string, string>(); // a new claude-agent-acp sessio
 const app = agent()
   .onRequest("initialize", ({ params }) => (formOk = Boolean(params.clientCapabilities?.elicitation?.form), process.env.FAKE_NO_INIT === "1" ? new Promise<never>(() => {}) : ({
     protocolVersion: PROTOCOL_VERSION,
-    agentCapabilities: { sessionCapabilities: { resume: {} } },
+    agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {}, list: {} } },
     authMethods: [],
     _meta: { steering: { supported: true } },
   })))
@@ -69,6 +71,23 @@ const app = agent()
     sessionModes.set(sessionId, "auto");
     sessionModels.set(sessionId, "fake-a");
     return { sessionId, modes: { currentModeId: "auto", availableModes: modes }, configOptions: modelConfig(sessionId) };
+  })
+  .onRequest("session/list", ({ params }) => ({
+    sessions: [
+      { sessionId: "old-1", cwd: params.cwd ?? "/", title: "fix the build", updatedAt: "2026-12-19T10:00:00Z" },
+      { sessionId: "old-2", cwd: params.cwd ?? "/", title: null, updatedAt: "2026-12-18T10:00:00Z" },
+    ],
+  }))
+  .onRequest("session/load", async ({ params, client }) => {
+    if (params.sessionId.startsWith("bad")) throw RequestError.resourceNotFound(params.sessionId);
+    const update = (u: SessionUpdate) => client.notify("session/update", { sessionId: params.sessionId, update: u });
+    await update({ sessionUpdate: "user_message_chunk", content: { type: "text", text: "why does " } });
+    await update({ sessionUpdate: "user_message_chunk", content: { type: "text", text: "the build fail?" } });
+    await update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "A missing import." } });
+    noteServers(params.sessionId, params.mcpServers ?? []);
+    sessionModes.set(params.sessionId, "auto");
+    sessionModels.set(params.sessionId, "fake-a");
+    return { modes: { currentModeId: "auto", availableModes: modes }, configOptions: modelConfig(params.sessionId) };
   })
   .onRequest("session/resume", ({ params, client }) => {
     if (params.sessionId.startsWith("bad")) throw RequestError.resourceNotFound(params.sessionId);

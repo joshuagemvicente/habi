@@ -80,7 +80,8 @@ export type Route =
   | { name: "thread-name"; threadId: string }
   | { name: "thread-delete"; threadId: string } // asks first
   | { name: "model-pick"; threadId: string } // Ctrl+L: the thread's model
-  | { name: "effort-pick"; threadId: string }; // /effort: the thread's reasoning effort (SPEC-phase2 step 18)
+  | { name: "effort-pick"; threadId: string } // /effort: the thread's reasoning effort (SPEC-phase2 step 18)
+  | { name: "session-pick"; threadId: string }; // /resume: the agent's earlier sessions of the thread's folder (step 13)
 
 export type AppState = {
   projects: Project[];

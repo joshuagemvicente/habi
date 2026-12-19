@@ -63,10 +63,15 @@ export type AgentEvent =
   | { type: "session"; sessionId: string } // the thread has a new agent session; saved, so a restart can resume it
   | { type: "model"; model: string } // the session's model, when it is not the one the request asked for
   | { type: "notice"; text: string } // a line in the transcript; does not end the turn
+  | { type: "user"; text: string } // a loaded session's replayed user message (a chunk of it); only from load()
   | { type: "usage"; used: number; size: number; cost?: number } // context tokens used of size; cost: the session's USD so far
   // NOTE: on "done" and "error" the UI marks tool calls still pending or running as failed, so no spinner outlives the turn.
   | { type: "done"; reason: "end" | "cancelled" }
   | { type: "error"; message: string; kind: "usage-limit" | "auth" | "other" }; // ends the turn; no "done" follows
+
+/** An agent session that likha may not have started (SPEC-phase2 step 13). */
+export type SavedSession = { sessionId: string; title?: string; updatedAt?: string };
+export const sessionTitle = (s: SavedSession) => s.title ?? "Untitled session";
 
 /** One usage limit of the account, as T3 Code's rate-limit row (SPEC-phase2 step 16). */
 export type Limit = { label: string; usedPercent?: number; resetsAt?: string };
@@ -103,6 +108,13 @@ export interface Agent {
   readonly efforts?: Model[];
   /** The account's limits (ACP quota/status_update), for every thread of the agent; empty until the agent reports them. */
   readonly limits?: Limit[];
+  /** The folder's earlier sessions, also ones started outside likha (ACP session/list); [] when the agent cannot list them (SPEC-phase2 step 13). Never rejects. */
+  listSessions?(cwd: string): Promise<SavedSession[]>;
+  /**
+   * Opens the request's sessionId in the thread (ACP session/load): emits its replayed history, then resolves; the next prompt
+   * goes on in it. A failure emits one "error" event. Never rejects.
+   */
+  load?(request: Omit<PromptRequest, "text">, emit: (event: AgentEvent) => void): Promise<void>;
   /** Calls listener when commands, models or limits change; returns the unsubscribe. */
   onChange?(listener: () => void): () => void;
   /** Runs one turn. Emits events, the last one is "done" or "error", then the promise resolves. Never rejects. */

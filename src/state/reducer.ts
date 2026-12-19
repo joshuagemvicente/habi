@@ -431,6 +431,9 @@ function applyEvent(t: Thread, event: AgentEvent, at: number): Thread {
       return { ...t, usage: { used: event.used, size: event.size, ...(event.cost !== undefined ? { cost: event.cost } : {}) } };
     case "notice":
       return add(t, at, { role: "notice", text: event.text });
+    case "user": // a replay sends a message in chunks
+      if (last?.role === "user") return withLast(t, { ...last, text: last.text + event.text });
+      return add(t, at, { role: "user", text: event.text, at });
     case "approval-request":
       return {
         ...t,

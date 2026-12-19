@@ -575,3 +575,15 @@ test("thread-effort sets the thread's effort (SPEC-phase2 step 18)", () => {
   const s = reducer(start(), { type: "thread-effort", threadId: "t1", effort: "high" });
   expect(s.threads[0]!.effort).toBe("high");
 });
+
+test("user events (a loaded session's replay) join into one user message; a reply after them is its own message (SPEC-phase2 step 13)", () => {
+  const s = reducer(start(), { type: "agent-events", threadId: "t1", at: 5, events: [
+    { type: "user", text: "why does " }, { type: "user", text: "the build fail?" }, { type: "text", delta: "A missing import." }, { type: "user", text: "thanks" },
+  ] });
+  const tail = s.threads[0]!.messages.slice(-3);
+  expect(tail).toEqual([
+    { role: "user", text: "why does the build fail?", at: 5 },
+    { role: "agent", text: "A missing import.", streaming: false, at: 5 },
+    { role: "user", text: "thanks", at: 5 },
+  ]);
+});

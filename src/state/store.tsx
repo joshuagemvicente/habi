@@ -4,7 +4,7 @@ import type { Database } from "bun:sqlite";
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import { bufferEvents } from "../agents/buffer";
 import type { TaskHost, TaskState } from "../agents/likha-mcp";
-import type { Agent, AgentEvent, AgentImage, Attachment, FormAnswer } from "../agents/types";
+import { sessionTitle, type Agent, type AgentEvent, type AgentId, type AgentImage, type Attachment, type FormAnswer, type SavedSession } from "../agents/types";
 import { handoffText } from "./handoff";
 import { saveState } from "./db";
 import { reducer } from "./reducer";
@@ -31,6 +31,8 @@ export type Actions = {
   changeSettings: (settings: Settings) => void;
   /** agent.respond, then approval-resolved. */
   respond: (threadId: string, optionId: string, answer?: FormAnswer) => void; // answer: a questionnaire's
+  /** Opens an earlier agent session in a new thread with its history (SPEC-phase2 step 13); the thread is selected. */
+  openSession: (projectId: string, agentId: AgentId, session: SavedSession) => void;
   /** The single exit path: flushes the buffers, stops every agent, restores the terminal. */
   quit: () => Promise<void>; // stops the agents, then closes the screen
 };
@@ -317,6 +319,28 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
       },
       cancel(threadId) {
         if (!dropWaiting(threadId)) find(threadId).agent?.cancel(threadId);
+      },
+      openSession(projectId, agentId, saved) {
+        const agent = props.agents.find((a) => a.id === agentId);
+        if (!agent?.load) return;
+        const threadId = crypto.randomUUID();
+        dispatch({ type: "thread-create", id: threadId, projectId, agentId });
+        dispatch({ type: "thread-rename", threadId, title: sessionTitle(saved) });
+        dispatch({ type: "agent-events", threadId, events: [{ type: "session", sessionId: saved.sessionId }], at: Date.now() });
+        sessionThreads.current.set(saved.sessionId, threadId);
+        const { settings, projects } = latest.current;
+        const cwd = projects.find((p) => p.id === projectId)?.path ?? process.cwd();
+        // No prompt while it loads; the replay goes in at once (one dispatch), not paced as a live reply.
+        turns.current.set(threadId, { push: () => {}, stop: () => {} });
+        const events: AgentEvent[] = [];
+        void agent
+          .load({ threadId, cwd, permission: settings.defaultPermission, plan: settings.defaultPlan && agent.planMode, sessionId: saved.sessionId, tools: true }, (e) => events.push(e))
+          .then(() => {
+            turns.current.delete(threadId);
+            const failed = events.some((e) => e.type === "error");
+            if (!failed) events.push({ type: "notice", text: "The earlier session goes on here." });
+            dispatch({ type: "agent-events", threadId, events, at: Date.now() });
+          });
       },
       deleteThread(threadId) {
         if (!find(threadId).thread) return;

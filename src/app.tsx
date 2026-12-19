@@ -1,3 +1,4 @@
+import { SessionPickScreen } from "./screens/SessionPickScreen";
 import { usageText } from "./components/StatusBar";
 import { PaletteScreen } from "./screens/PaletteScreen";
 import type { PaletteAction } from "./keys";
@@ -84,6 +85,7 @@ const likhaCommands: SlashCommand[] = [
   { name: "clear", description: "Start a fresh thread on this folder and agent (likha)" },
   { name: "model", description: "Pick the thread's model (likha)" },
   { name: "effort", description: "Pick the thread's reasoning effort (likha)" },
+  { name: "resume", description: "Open an earlier session of this folder (likha)" },
 ];
 // Not before the agent's own list comes, so the popup can still say when that comes; a typed /clear works anyway.
 const withLikhaCommands = (commands: SlashCommand[]) =>
@@ -174,7 +176,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
   const state = useAppState();
-  const { dispatch, send, queue, steer, sendNow, respond, cancel, deleteThread, togglePlan, changeSettings, quit } = useActions();
+  const { dispatch, send, queue, steer, sendNow, respond, cancel, deleteThread, togglePlan, changeSettings, quit, openSession } = useActions();
   const drafts = useRef<Record<string, string>>({}); // thread id → unsent prompt; not state, so typing never re-renders
   const cursorDiff = useRef<string | undefined>(undefined); // the edit under the transcript's block cursor
   const onCursorDiff = useCallback((id: string | undefined) => void (cursorDiff.current = id), []);
@@ -232,6 +234,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   const cyclePermission = () => thread && dispatch({ type: "permission-cycle", threadId: thread.id });
   const pickModel = () => thread && dispatch({ type: "route", route: { name: "model-pick", threadId: thread.id } });
   const pickEffort = () => thread && dispatch({ type: "route", route: { name: "effort-pick", threadId: thread.id } });
+  const resume = () => thread && dispatch({ type: "route", route: { name: "session-pick", threadId: thread.id } });
   const openDiff = () => {
     if (!thread) return;
     const target = diffTarget(thread, threads.filter((t) => t.parentId === thread.id), cursorDiff.current);
@@ -254,6 +257,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       plan: () => thread && togglePlan(thread.id),
       model: pickModel,
       effort: pickEffort,
+      resume,
     };
     run[action]();
   };
@@ -360,7 +364,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       />
     );
   }
-  if (route.name === "move-thread" || route.name === "thread-name" || route.name === "thread-delete" || route.name === "model-pick" || route.name === "effort-pick") {
+  if (route.name === "move-thread" || route.name === "thread-name" || route.name === "thread-delete" || route.name === "model-pick" || route.name === "effort-pick" || route.name === "session-pick") {
     const { threadId } = route;
     const target = threads.find((t) => t.id === threadId);
     if (!target) return <text>The thread no longer exists. Press Esc.</text>;
@@ -380,6 +384,14 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       );
     if (route.name === "thread-delete")
       return <DeleteThreadScreen title={target.title} childCount={state.threads.filter((t) => t.parentId === threadId).length} onDelete={() => (deleteThread(threadId), toMain())} onKeep={toMain} />;
+    if (route.name === "session-pick") {
+      const agent = props.agents.find((a) => a.id === target.agentId);
+      const cwd = projects.find((p) => p.id === target.projectId)?.path ?? process.cwd();
+      const open = new Set(threads.map((t) => t.sessionId));
+      // Sessions open in a thread already are left out: a second thread on one session would fight over it.
+      const load = async () => ((await agent?.listSessions?.(cwd)) ?? []).filter((s) => !open.has(s.sessionId));
+      return <SessionPickScreen load={load} onPick={(session) => openSession(target.projectId, target.agentId, session)} />;
+    }
     if (route.name === "effort-pick") {
       const efforts = props.agents.find((a) => a.id === target.agentId)?.efforts ?? [];
       if (!efforts.length) return <text>The agent lists no effort levels for this model (yet: they come with the first turn). Press Esc.</text>;
@@ -499,6 +511,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       })()}
       onPickModel={pickModel}
       onPickEffort={pickEffort}
+      onResume={resume}
       usage={usageText(thread.usage, props.agents.find((a) => a.id === thread.agentId)?.limits)}
       onClear={() => createThread(thread.projectId, thread.agentId)}
     />

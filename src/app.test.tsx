@@ -8,7 +8,7 @@ import { createAcpAgent } from "./agents/acp-agent";
 import { likhaServer, startingHost } from "./agents/likha-mcp";
 import { createMockAgent } from "./agents/mock";
 import { agentCatalog } from "./agents/catalog";
-import type { Agent } from "./agents/types";
+import type { Agent, AgentEvent } from "./agents/types";
 import { App as RealApp } from "./app";
 import { loadState, openDb, saveState } from "./state/db";
 import { sampleState } from "./state/fixtures/sample";
@@ -1321,7 +1321,7 @@ test("the mouse wheel moves the highlight in a long folder list", async () => {
 });
 
 test("F1 opens help with the real keys; F1 and Esc close it", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 48 });
   await renderOnce();
   expect(captureCharFrame()).toContain("F1 help");
   for (const close of [() => mockInput.pressKey("F1"), () => mockInput.pressEscape()]) {
@@ -1425,11 +1425,11 @@ describe("/ commands", () => {
     const { mockInput, show, renderer } = await start();
     await mockInput.typeText("/");
     let frame = await show();
-    for (const text of ["/compact", "Summarise the conversation", "/review [branch]", "5 of 5"]) expect(frame).toContain(text);
+    for (const text of ["/compact", "Summarise the conversation", "/review [branch]", "6 of 6"]) expect(frame).toContain(text);
     await mockInput.typeText("rev");
     frame = await show();
     expect(frame).not.toContain("/compact");
-    expect(frame).toContain("1 of 5");
+    expect(frame).toContain("1 of 6");
     mockInput.pressEnter(); // picks: the prompt holds "/review "
     frame = await show();
     expect(frame).not.toContain("Tab or Enter pick");
@@ -1447,7 +1447,7 @@ describe("/ commands", () => {
     mockInput.pressEnter(); // picks "/review "
     await show();
     await mockInput.typeText("and /comp");
-    expect(await show()).toContain("1 of 5");
+    expect(await show()).toContain("1 of 6");
     mockInput.pressEnter(); // picks: "/review and /compact "
     await show();
     await mockInput.typeText("now");
@@ -1469,7 +1469,7 @@ describe("/ commands", () => {
     expect(frame).toContain("/plugin:tools:lint");
     await ui.mockInput.typeText("skill");
     frame = await show();
-    expect(frame).toContain("1 of 6");
+    expect(frame).toContain("1 of 7");
     ui.mockInput.pressEnter(); // picks
     await show();
     await ui.mockInput.typeText("main");
@@ -2733,5 +2733,35 @@ test("/effort opens the effort picker; a pick sets the thread's effort, shown af
   mockInput.pressEnter();
   await Bun.sleep(100);
   expect(sent).toEqual(["high"]);
+  renderer.destroy();
+});
+
+test("/resume lists the agent's earlier sessions of the folder; a pick opens one in a new thread with its history (SPEC-phase2 step 13)", async () => {
+  const mock = createMockAgent({ tickMs: 1 });
+  const loaded: (string | undefined)[] = [];
+  const agent = {
+    ...mock,
+    listSessions: async () => [{ sessionId: "old-1", title: "fix the build", updatedAt: "2026-12-19T10:00:00Z" }, { sessionId: "old-2" }],
+    load: async (r: { sessionId?: string }, emit: (e: AgentEvent) => void) => {
+      loaded.push(r.sessionId);
+      emit({ type: "user", text: "why does the build fail?" });
+      emit({ type: "text", delta: "A missing import." });
+    },
+  };
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[agent]} />, { width: 140, height: 32 });
+  const show = async () => (await Bun.sleep(30), await renderOnce(), captureCharFrame());
+  await renderOnce();
+  await mockInput.typeText("/resume");
+  mockInput.pressEnter();
+  let frame = await show();
+  expect(frame).toContain("Earlier sessions");
+  expect(frame).toContain("fix the build");
+  expect(frame).toContain("Untitled session");
+  mockInput.pressEnter();
+  frame = await show();
+  expect(loaded).toEqual(["old-1"]);
+  expect(frame).toContain("why does the build fail?");
+  expect(frame).toContain("A missing import.");
+  expect(frame).toContain("fix the build"); // the new thread's title
   renderer.destroy();
 });

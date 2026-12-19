@@ -593,3 +593,32 @@ test("effort: the agent lists its levels; the thread's effort is set before the 
   const events = await allEvents(agent, "effort?", { effort: "max" });
   expect(events).toContainEqual({ type: "notice", text: "The agent does not offer the effort max; this turn uses high." });
 });
+
+describe("sessions started outside likha (SPEC-phase2 step 13)", () => {
+  test("listSessions gives the folder's earlier sessions", async () => {
+    const agent = make();
+    expect(await agent.listSessions?.("/work")).toEqual([
+      { sessionId: "old-1", title: "fix the build", updatedAt: "2026-12-19T10:00:00Z" },
+      { sessionId: "old-2", updatedAt: "2026-12-18T10:00:00Z" },
+    ]);
+  });
+  test("load replays the history as events (user chunks as user events); the next prompt goes on in that session", async () => {
+    const agent = make();
+    const events: AgentEvent[] = [];
+    await agent.load?.({ threadId: "t9", cwd: process.cwd(), permission: "supervised", plan: false, sessionId: "old-1" }, (e) => events.push(e));
+    expect(events).toEqual([
+      { type: "user", text: "why does " },
+      { type: "user", text: "the build fail?" },
+      { type: "text", delta: "A missing import." },
+    ]);
+    // No saved id: only the session that load kept for the thread can answer old-1 (not a resume).
+    expect(said(await turn(agent, "session?", { threadId: "t9" }))).toBe("old-1");
+  });
+  test("a load that fails gives an error event", async () => {
+    const agent = make();
+    const events: AgentEvent[] = [];
+    await agent.load?.({ threadId: "t9", cwd: process.cwd(), permission: "supervised", plan: false, sessionId: "bad-1" }, (e) => events.push(e));
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ type: "error" });
+  });
+});

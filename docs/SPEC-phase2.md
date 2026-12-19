@@ -240,7 +240,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 10 | UI/UX: the small items below | app tests for each | |
 | 11 | `/` commands: typing `/` in the composer lists the agent's commands; Tab or Enter picks one | app test with the mock's commands; probe: Claude's list shows | ✓ built 2026-12-19; probe pending |
 | 12 | Image pasting: a pasted image goes in the prompt as an ACP `image` block | fake-agent test: the block reaches the agent; probe: Claude describes the image || ✓ built 2026-12-19, probe pending |
-| 13 | Saved sessions: open an earlier Claude Code session in a new thread (`session/list`, then load it) | fake-agent test; probe: the old messages show | |
+| 13 | Saved sessions: open an earlier Claude Code session in a new thread (`session/list`, then load it) | fake-agent test; probe: the old messages show | ✓ built 2026-12-20, probe pending |
 | 14 | The harness's questionnaire tool (Claude's AskUserQuestion): show its questions as a form, send the answers back | fake-agent test with a form elicitation; probe: Claude asks, the answer reaches it | ✓ built 2026-12-19, probe pending |
 | 15 | Notify when a turn ends or an approval waits, in a thread that is not shown | app test: the notifier gets one call each; live check by the user | |
 | 16 | Context and usage: the context window, tokens used and the limit reset time | fake-agent and reducer tests; probe: Claude's usage shows | ✓ built 2026-12-20, probe pending |
@@ -351,7 +351,17 @@ Step 13, saved sessions:
 - Resume of likha's own threads is done (SPEC-v1 step 4). This step is about sessions that likha did not
   start, for example ones from the `claude` CLI.
 - The adapter has `listSessions` (`v1/acp-agent.js:1061`, from the Agent SDK) and `sessionCapabilities`
-  (`:546`). WARN: which list and load methods it advertises in v1 is unverified.
+  (`:546`). Checked 2026-12-20: v1 advertises `loadSession: true` and `sessionCapabilities.list`; `session/list`
+  gives `{sessionId, cwd, title, updatedAt}` (50 a page, only that cwd's sessions), and `session/load` replays the
+  history as `session/update` notifications (user chunks too) before it answers (`loadAndReplay`).
+- As built (2026-12-20), as Claude Code's `/resume`: a bare `/resume` (or the palette) lists the agent's earlier
+  sessions of the thread's folder, newest first as the agent gives them, without the ones a thread has open. A pick
+  makes a new thread with the session's title, loads the session (`Agent.load`) and shows the replay at once (one
+  dispatch, not paced); replayed user chunks become `user` events only during a load, so a live turn's echo is not
+  doubled. Then "The earlier session goes on here." and the next prompt goes on in that session. No prompt is taken
+  while it loads. NOTE: the first page only (50 sessions). NOTE: the replay's tool calls show as the agent sends
+  them; a replayed image is not kept (it never was in likha's own history either).
+- WARN: codex-acp's list and load support is unverified; the probe checks both agents.
 
 Step 14, the questionnaire tool:
 - The adapter shows AskUserQuestion as an ACP form elicitation only when the client says it can

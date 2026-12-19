@@ -57,6 +57,7 @@ type Turn = {
   approvals: Approval[]; // open requests; the first one is shown (Thread.approval holds one)
   sessionId?: string;
   cancelled: boolean;
+  loading?: boolean; // a session/load: its replayed user chunks become "user" events
   prompted: Promise<void>; // resolves when session/prompt is sent, or when the turn ends without it
   markPrompted: () => void;
 };
@@ -67,6 +68,8 @@ type Process = {
   child: ChildProcess;
   exited: Promise<Exit>;
   canResume: boolean;
+  canLoad?: boolean;
+  canList?: boolean;
   canClose: boolean;
   canSteer: boolean;
   servers: McpServer[]; // declared in the mcpServers of a session with tools
@@ -219,6 +222,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         if (!turn) return; // NOTE: updates for a thread with no live turn are dropped
         // A subagent's own text is its Task call's output, not the reply (PLAN-inline-subagents phase 3); its thinking is dropped.
         const u = params.update;
+        if (turn.loading && u.sessionUpdate === "user_message_chunk") return void (u.content.type === "text" && turn.emit({ type: "user", text: u.content.text }));
         const parent = (u.sessionUpdate === "agent_message_chunk" || u.sessionUpdate === "agent_thought_chunk") && parentToolUseId(u);
         if (parent) {
           const call = turn.calls.get(parent);
@@ -274,6 +278,8 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         return {
           ...proc,
           canResume: Boolean(init.agentCapabilities?.sessionCapabilities?.resume),
+          canLoad: Boolean(init.agentCapabilities?.loadSession),
+          canList: Boolean(init.agentCapabilities?.sessionCapabilities?.list),
           canClose: Boolean(init.agentCapabilities?.sessionCapabilities?.close),
           canSteer,
         };
@@ -452,6 +458,40 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         if (turn.sessionId) bySession.delete(turn.sessionId);
       }
       emit(last);
+    },
+
+    async listSessions(cwd) {
+      if (disposed) return [];
+      try {
+        const proc = await (started ??= start());
+        if (!proc.canList) return [];
+        // shortcut: the first page only (claude-agent-acp's page is 50 sessions), follow nextCursor if that is too few.
+        const { sessions: found } = await proc.connection.agent.request("session/list", { cwd });
+        return found.map((s) => ({ sessionId: s.sessionId, ...(s.title ? { title: s.title } : {}), ...(s.updatedAt ? { updatedAt: s.updatedAt } : {}) }));
+      } catch {
+        return [];
+      }
+    },
+
+    async load(request, outer) {
+      if (disposed) return;
+      const emit = (event: AgentEvent) => void (disposed || outer(event));
+      const sessionId = request.sessionId!;
+      const turn: Turn = { threadId: request.threadId, emit, calls: new Map(), approvals: [], cancelled: false, loading: true, sessionId, prompted: Promise.resolve(), markPrompted: () => {} };
+      try {
+        const proc = await (started ??= start());
+        if (!proc.canLoad) return emit({ type: "error", message: "The agent cannot open earlier sessions.", kind: "other" });
+        const mcpServers = request.tools ? proc.servers : [];
+        bySession.set(sessionId, turn);
+        const loaded = await proc.connection.agent.request("session/load", { sessionId, cwd: request.cwd, mcpServers });
+        const session: Session = { sessionId, mode: loaded.modes?.currentModeId, tools: mcpServers.length > 0 };
+        noteModels(session, loaded.configOptions);
+        sessions.set(request.threadId, session);
+      } catch (error) {
+        emit(errorEvent(error, options.signIn));
+      } finally {
+        if (bySession.get(sessionId) === turn) bySession.delete(sessionId);
+      }
     },
 
     async steer(threadId, text) {
