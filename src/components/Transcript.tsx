@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
 import { agentCatalog } from "../agents/catalog";
 import { permissionModes } from "../agents/types";
-import { clock, foldedByDefault, isFoldable, shortenMiddle, transcriptBlocks } from "../state/transcript";
+import { clock, diffCallId, foldedByDefault, isFoldable, shortenMiddle, toolCalls, transcriptBlocks } from "../state/transcript";
 import type { Thread } from "../state/types";
 import { glyph } from "../theme";
 import { MessageView } from "./MessageView";
@@ -24,6 +24,7 @@ export function Transcript(props: {
   onFocus: () => void;
   tasks?: Thread[]; // this thread's children, for their cards (SPEC-v2 step 9)
   onOpenTask?: (threadId: string) => void;
+  onCursorDiff?: (toolCallId: string | undefined) => void;
 }) {
   const { thread } = props;
   const syntaxStyle = useSyntaxStyle();
@@ -45,6 +46,12 @@ export function Transcript(props: {
     // WARN: unverified that scrollChildIntoView keeps the row visible with stickyScroll on.
     scroll.current?.scrollChildIntoView(`block-${next.index}`);
   };
+
+  // F3 opens the edit under the cursor while the transcript is focused (DESIGN-transcript section 4).
+  const cursorBlock = props.focused ? blocks.find((b) => b.index === cursor) : undefined;
+  const cursorDiff = cursorBlock && diffCallId(cursorBlock.kind === "run" ? cursorBlock.calls : toolCalls([cursorBlock.message]));
+  const { onCursorDiff } = props;
+  useEffect(() => onCursorDiff?.(cursorDiff), [cursorDiff, onCursorDiff]);
 
   useKeyboard((key) => {
     if (!props.focused) return;

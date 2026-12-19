@@ -81,7 +81,8 @@ the old `output` in place.
 - Fixed: every diff is kept, one patch per file. An update's `content` replaces the collection (ACP v1), so `output`
   and `diff` come from it alone. `unifiedDiff` now uses the `diff` package (9.0.0, already installed through OpenTUI
   and both adapters; now pinned): a real line diff with 3 lines of context, in place of the shortcut. The view part
-  (one `<diff>` per file, because OpenTUI draws only a patch's first file) comes with the F3 diff screen.
+  (one `<diff>` per file, because OpenTUI draws only a patch's first file) is in the F3 commit: the unfolded edit
+  and the F3 diff screen show each file under its name.
 
 ### C4. Small issues
 - :111: the image file extension comes from the MIME type as is, so `image/svg+xml` becomes `image.svg+xml`.

@@ -4,7 +4,7 @@ import {
   useTerminalDimensions,
 } from "@opentui/react";
 import type { Database } from "bun:sqlite";
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { TaskHost } from "./agents/likha-mcp";
@@ -17,8 +17,9 @@ import { DeleteThreadScreen } from "./screens/DeleteThreadScreen";
 import { PickScreen } from "./screens/PickScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { HelpScreen } from "./screens/HelpScreen";
+import { DiffScreen } from "./screens/DiffScreen";
 import { Welcome } from "./components/Welcome";
-import { shortenMiddle } from "./state/transcript";
+import { diffTarget, shortenMiddle, toolCalls } from "./state/transcript";
 import { defaultSettings, type Settings } from "./state/settings";
 import { sidebarRows } from "./state/sidebar";
 import { ThemeProvider } from "./hooks/useTheme";
@@ -70,6 +71,8 @@ function Screens(props: { agents: Agent[] }) {
   const state = useAppState();
   const { dispatch, send, queue, steer, sendNow, respond, cancel, deleteThread, togglePlan, changeSettings, quit } = useActions();
   const drafts = useRef<Record<string, string>>({}); // thread id → unsent prompt; not state, so typing never re-renders
+  const cursorDiff = useRef<string | undefined>(undefined); // the edit under the transcript's block cursor
+  const onCursorDiff = useCallback((id: string | undefined) => void (cursorDiff.current = id), []);
   const { route, threads, projects } = state;
   const active = Math.max(0, threads.findIndex((t) => t.id === state.activeThreadId));
   const thread = threads[active];
@@ -96,6 +99,13 @@ function Screens(props: { agents: Agent[] }) {
     if (key.name === "f12") return (handled(), renderer.console.toggle());
     if (key.name === "f1") return (handled(), dispatch({ type: "route", route: { name: route.name === "help" ? "main" : "help" } }));
     if (key.name === "f2") return (handled(), dispatch({ type: "route", route: { name: route.name === "settings" ? "main" : "settings" } }));
+    if (key.name === "f3" && route.name === "diff") return (handled(), dispatch({ type: "route", route: { name: "main" } }));
+    if (key.name === "f3" && route.name === "main" && thread) {
+      handled();
+      const target = diffTarget(thread, threads.filter((t) => t.parentId === thread.id), cursorDiff.current);
+      if (target) dispatch({ type: "route", route: { name: "diff", ...target } });
+      return;
+    }
     // Every route other than main goes back to main on Esc (spec section 5.4, rule 1).
     if (route.name !== "main")
       return key.name === "escape"
@@ -144,6 +154,11 @@ function Screens(props: { agents: Agent[] }) {
 
   if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} />;
   if (route.name === "help") return <HelpScreen width={width} />;
+  if (route.name === "diff") {
+    const { threadId, toolCallId } = route;
+    const call = toolCalls(threads.find((t) => t.id === threadId)?.messages ?? []).find((c) => c.id === toolCallId);
+    return <DiffScreen call={call} />;
+  }
 
   const toMain = () => dispatch({ type: "route", route: { name: "main" } });
   if (route.name === "group-name") {
@@ -239,6 +254,7 @@ function Screens(props: { agents: Agent[] }) {
       queuePick={state.queuePick}
       onSidebarAction={dispatch}
       onFocus={(pane) => dispatch({ type: "focus", pane })}
+      onCursorDiff={onCursorDiff}
       onNewThread={newThread}
       onDraftChange={(id, text) => (drafts.current[id] = text)}
       onSend={(text) => send(thread.id, text)}

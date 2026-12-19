@@ -1,7 +1,7 @@
 // How a thread's messages become transcript blocks (docs/DESIGN-transcript.md). No React.
 import { FILE_HEADERS_ONLY, formatPatch, parsePatch } from "diff";
 import type { ToolCall } from "../agents/types";
-import type { Message } from "./types";
+import type { Message, Thread } from "./types";
 
 /** One block of the transcript. index: the first message's index, a stable key for folding. */
 export type Block =
@@ -72,13 +72,44 @@ export function patchesOf(diff: string) {
   }
 }
 
-/** One diff per file, as OpenTUI's `diff` draws only a patch's first file. rows: its height in the unified view. */
-export function fileDiffs(diff: string): { path: string; diff: string; rows: number }[] {
+/** One diff per file, as OpenTUI's `diff` draws only a patch's first file. rows, splitRows: its height in each view. */
+export function fileDiffs(diff: string): { path: string; diff: string; rows: number; splitRows: number }[] {
   return patchesOf(diff).map((p) => ({
     path: (p.newFileName ?? p.oldFileName ?? "").replace(/^b\//, ""),
     diff: formatPatch(p, FILE_HEADERS_ONLY).replace(/\n$/, ""),
     rows: p.hunks.reduce((n, h) => n + 1 + h.lines.length, 0),
+    // Split puts a change's removed and added lines side by side: a run of them takes the longer side's rows.
+    splitRows: p.hunks.reduce((n, h) => {
+      let rows = 1;
+      let [del, add] = [0, 0];
+      for (const line of [...h.lines, " "]) {
+        if (line[0] === "-") del++;
+        else if (line[0] === "+") add++;
+        else if (line[0] === " ") (rows += Math.max(del, add) + 1), ([del, add] = [0, 0]);
+      }
+      return n + rows - 1; // the " " sentinel is no row
+    }, 0),
   }));
+}
+
+/** The tool calls of a thread, in order. */
+export const toolCalls = (messages: Message[]) => messages.flatMap((m) => (m.role === "tool" ? [m.call] : []));
+
+/** F3's edit: the one at the block cursor, else the one the approval bar shows (also a child's), else the thread's latest. */
+export function diffTarget(thread: Thread, children: Thread[], cursor: string | undefined): { threadId: string; toolCallId: string } | undefined {
+  if (cursor) return { threadId: thread.id, toolCallId: cursor };
+  for (const t of [thread, ...children]) {
+    const asked = t.approval && diffCallId(toolCalls(t.messages), t.approval.toolCallId);
+    if (asked) return { threadId: t.id, toolCallId: asked };
+  }
+  const latest = diffCallId(toolCalls(thread.messages));
+  return latest ? { threadId: thread.id, toolCallId: latest } : undefined;
+}
+
+/** For F3: the id of the call named, if it has a diff; with no name, the latest call with a diff. */
+export function diffCallId(calls: ToolCall[], id?: string): string | undefined {
+  const withDiff = calls.filter((c) => c.diff);
+  return (id === undefined ? withDiff.at(-1) : withDiff.find((c) => c.id === id))?.id;
 }
 
 export function diffStat(diff: string): string {
@@ -89,12 +120,13 @@ export function diffStat(diff: string): string {
   return `+${add} −${del}`;
 }
 
-/** The first change of a unified diff with its new-file line numbers, at most max rows. */
+/** The first change of a diff's first file with its line numbers, at most max rows; hidden counts every other row. */
 export function diffPreview(diff: string, max: number) {
   const rows: { n: number; sign: " " | "+" | "-"; text: string }[] = [];
   let oldLine = 0;
   let newLine = 0;
-  for (const hunk of patchesOf(diff).flatMap((p) => p.hunks)) {
+  const [file, ...others] = patchesOf(diff);
+  for (const hunk of file?.hunks ?? []) {
     [oldLine, newLine] = [hunk.oldStart, hunk.newStart];
     for (const line of hunk.lines) {
       if (line[0] === "+") rows.push({ n: newLine++, sign: "+", text: line.slice(1) });
@@ -106,5 +138,6 @@ export function diffPreview(diff: string, max: number) {
   const first = Math.max(0, rows.findIndex((r) => r.sign !== " "));
   const start = max > 1 ? Math.max(0, first - 1) : first;
   const shown = rows.slice(start, start + max);
-  return { rows: shown, hidden: rows.length - shown.length };
+  const otherRows = others.reduce((n, p) => n + p.hunks.reduce((m, h) => m + h.lines.filter((l) => l[0] !== "\\").length, 0), 0);
+  return { rows: shown, hidden: rows.length - shown.length + otherRows };
 }

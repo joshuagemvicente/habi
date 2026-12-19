@@ -1137,6 +1137,79 @@ test("F1 opens help with the real keys; F1 and Esc close it", async () => {
   renderer.destroy();
 });
 
+// F3 (SPEC-phase1 5.1, F-37): the full diff of one tool call, each file on its own (REVIEW-acp C3).
+test("F3 opens the latest edit with each of its files; ←→ switches to split; F3 and Esc close it", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  await renderOnce();
+  for (const close of [() => mockInput.pressKey("F3"), () => mockInput.pressEscape()]) {
+    mockInput.pressKey("F3");
+    await renderOnce();
+    let frame = captureCharFrame();
+    for (const text of ["Diff · rounded corners · +2 −1", "[Unified]", "src/theme.ts", "export const rounded = true;", "src/glyphs.ts", 'export const corner = "╭";', "F3 or Esc close"])
+      expect(frame).toContain(text);
+    mockInput.pressArrow("right");
+    await renderOnce();
+    frame = captureCharFrame();
+    expect(frame).toContain("[Split]");
+    expect(frame).toMatch(/export const rounded = false;\s*│?\s*\d*\s*\+?\s*export const rounded = true;/); // side by side
+    close();
+    await Bun.sleep(50); // a lone Esc byte is held briefly in case an escape sequence follows
+    await renderOnce();
+    expect(captureCharFrame()).not.toContain("Diff · ");
+    expect(captureCharFrame()).toContain("Prompt");
+  }
+  renderer.destroy();
+});
+
+test("F3 with the block cursor on an edit opens that edit, not the latest", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 100 });
+  await renderOnce();
+  mockInput.pressTab();
+  mockInput.pressTab(); // prompt → threads → transcript
+  await renderOnce();
+  // [ from no cursor goes to the last foldable block; back up until the Pane.tsx edit has the cursor.
+  for (let i = 0; i < 10 && !captureCharFrame().split("\n").some((l) => l.includes("▶") && l.includes("Pane.tsx")); i++) {
+    mockInput.pressKey("[");
+    await renderOnce();
+  }
+  mockInput.pressKey("F3");
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Diff · src/components/Pane.tsx · +3 −2");
+  renderer.destroy();
+});
+
+test("an unfolded edit of two files shows each file under its name", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 100 });
+  await renderOnce();
+  mockInput.pressTab();
+  mockInput.pressTab(); // prompt → threads → transcript
+  await renderOnce();
+  mockInput.pressKey("["); // the last foldable block: the two-file edit
+  await renderOnce();
+  mockInput.pressEnter();
+  await renderOnce();
+  const frame = captureCharFrame();
+  for (const text of ["src/theme.ts", "src/glyphs.ts", 'export const corner = "╭";']) expect(frame).toContain(text);
+  renderer.destroy();
+});
+
+test("F3 in a thread that waits for approval opens the edit the bar asks about", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  await renderOnce();
+  mockInput.pressTab(); // threads
+  await renderOnce();
+  mockInput.pressArrow("down"); // add dark mode, waiting
+  await renderOnce();
+  mockInput.pressTab({ shift: true }); // back to the prompt, now the approval bar
+  await renderOnce();
+  expect(captureCharFrame()).toContain("F3 view diff");
+  mockInput.pressKey("F3");
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Diff · src/settings/page.tsx · +1 −0");
+  expect(captureCharFrame()).toContain("Dark mode");
+  renderer.destroy();
+});
+
 test("settings: Default agent → Mock is saved, and Ctrl+N then starts with Mock", async () => {
   const path = join(mkdtempSync(join(tmpdir(), "likha-settings-")), "settings.json");
   const agents = [createMockAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createMockAgent({ tickMs: 1 })];

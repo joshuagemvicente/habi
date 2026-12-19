@@ -4,7 +4,7 @@ import { agentCatalog } from "../agents/catalog";
 import type { ToolCall } from "../agents/types";
 import type { Thread } from "../state/types";
 import { useTheme } from "../hooks/useTheme";
-import { clock, diffPreview, diffStat, shortenMiddle, tail, timeOfDay, type Block } from "../state/transcript";
+import { clock, diffPreview, diffStat, fileDiffs, shortenMiddle, tail, timeOfDay, type Block } from "../state/transcript";
 import { glyph, type AppTheme } from "../theme";
 
 // One transcript block (docs/DESIGN-transcript.md section 3). Every block but your prompt has a
@@ -248,10 +248,17 @@ function Preview(props: RowProps & { call: ToolCall; folded: boolean }) {
   const bar = <span attributes={DIM}>│ </span>;
   if (call.diff) {
     if (!folded) {
-      const rows = call.diff.split("\n").filter((l) => !l.startsWith("---") && !l.startsWith("+++")).length;
+      const files = fileDiffs(call.diff);
       return (
-        <box paddingLeft={4} height={rows}>
-          <diff diff={call.diff} view="unified" showLineNumbers filetype={call.title.split(".").pop()} syntaxStyle={props.syntaxStyle} />
+        <box paddingLeft={4} flexDirection="column">
+          {files.map((f) => (
+            <box key={f.path} flexDirection="column">
+              {files.length > 1 && <text attributes={DIM}>{f.path}</text>}
+              <box height={f.rows}>
+                <diff diff={f.diff} view="unified" showLineNumbers filetype={f.path.split(".").pop()} syntaxStyle={props.syntaxStyle} />
+              </box>
+            </box>
+          ))}
         </box>
       );
     }

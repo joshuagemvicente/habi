@@ -62,6 +62,17 @@ const settingsDiff = `--- a/src/settings/page.tsx
    );
 `;
 
+// One edit of two files (REVIEW-acp C3; F3 shows each file).
+const twoFilesDiff = `--- a/src/theme.ts
++++ b/src/theme.ts
+@@ -1,1 +1,1 @@
+-export const rounded = false;
++export const rounded = true;
+--- a/src/glyphs.ts
++++ b/src/glyphs.ts
+@@ -0,0 +1,1 @@
++export const corner = "╭";`;
+
 const demoReply = `## What the transcript draws
 
 Every block has its own look, so you can scan a long thread:
@@ -126,6 +137,7 @@ export const seedThreads: Thread[] = [
       tool("e0", "edit", "src/components/Pane.tsx", { diff: paneDiff }),
       { role: "image", image: { name: "sample.png", source: new URL("../agents/fixtures/sample.png", import.meta.url).pathname, width: 64, height: 32 } },
       { role: "agent", text: "Done. The focused pane keeps its heavy border; the others are rounded.", streaming: false, at: ago(258) },
+      tool("e2", "edit", "rounded corners", { diff: twoFilesDiff }),
       { role: "turn-end", reason: "end", ms: 42_000 },
     ],
   },

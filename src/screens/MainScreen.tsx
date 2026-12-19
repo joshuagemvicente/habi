@@ -40,6 +40,7 @@ export function MainScreen(props: {
   queue: string[]; // the active thread's queued prompts
   onSidebarAction: (action: Action) => void;
   onFocus: (pane: FocusPane) => void;
+  onCursorDiff: (toolCallId: string | undefined) => void; // the edit under the transcript's block cursor, for F3
   onNewThread: () => void;
   onDraftChange: (threadId: string, text: string) => void;
   onSend: (text: string) => boolean;
@@ -136,6 +137,7 @@ export function MainScreen(props: {
               onFocus={() => props.onFocus("transcript")}
               tasks={props.threads.filter((t) => t.parentId === thread.id)}
               onOpenTask={(threadId) => props.onSidebarAction({ type: "thread-select", threadId })}
+              onCursorDiff={props.onCursorDiff}
             />
             {asker && approval ? (
               <ApprovalBar

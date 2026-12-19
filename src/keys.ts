@@ -10,6 +10,7 @@ export const keyHelp: KeyHint[] = [
   { scope: "Global", keys: "Esc", label: "back to the prompt; close a screen" },
   { scope: "Global", keys: "F1", label: "this help" },
   { scope: "Global", keys: "F2", label: "settings" },
+  { scope: "Global", keys: "F3", label: "diff of the edit at the cursor, waiting for approval, or the latest" },
   { scope: "Global", keys: "F12", label: "logs" },
   { scope: "Global", keys: "Ctrl+C", label: "quit" },
   { scope: "Prompt", keys: "Enter", label: "send; while the agent works, steer or queue it (F2 › Threads › Follow-up)" },

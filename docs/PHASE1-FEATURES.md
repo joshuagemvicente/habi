@@ -116,7 +116,7 @@ The step column shows the build step in section 11 of the specification.
 
 | ID | Feature | Step | Status |
 |---|---|---|---|
-| F-37 | F3 shows the diff of the last edit, in unified or split view. | 9 | To do |
+| F-37 | F3 shows the diff of the last edit, in unified or split view. | 9 | Done (2026-12-19: the edit at the block cursor, else the one waiting for approval, also a child's, else the latest; one view per file; ←→ or Tab switch the view) |
 | F-38 | F1 shows the help screen with all keys. | 9 | To do |
 | F-39 | Esc on any screen goes back to the main screen. | 9 | To do |
 
