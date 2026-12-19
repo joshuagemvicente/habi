@@ -9,7 +9,7 @@ import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { TaskHost } from "./agents/likha-mcp";
 import { createMockAgent } from "./agents/mock";
-import type { Agent, AgentId } from "./agents/types";
+import type { Agent, AgentId, SlashCommand } from "./agents/types";
 import { MainScreen } from "./screens/MainScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
 import { NameScreen } from "./screens/NameScreen";
@@ -66,6 +66,15 @@ export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: 
     </AppProvider>
   );
 }
+
+// The commands likha runs itself (MainScreen), listed when the agent does not list them (the adapter hides /clear).
+const likhaCommands: SlashCommand[] = [
+  { name: "clear", description: "Start a fresh thread on this folder and agent (likha)" },
+  { name: "model", description: "Pick the thread's model (likha)" },
+];
+// Not before the agent's own list comes, so the popup can still say when that comes; a typed /clear works anyway.
+const withLikhaCommands = (commands: SlashCommand[]) =>
+  commands.length ? [...commands, ...likhaCommands.filter((l) => !commands.some((c) => c.name === l.name))] : [];
 
 // Screens owns the global keys and picks the screen. Screens and components only display.
 function Screens(props: { agents: Agent[]; pulls: (cwd: string) => Promise<PullRequest[]>; skillNames: (cwd: string) => Set<string> }) {
@@ -264,7 +273,7 @@ function Screens(props: { agents: Agent[]; pulls: (cwd: string) => Promise<PullR
       onSidebarAction={dispatch}
       onFocus={(pane) => dispatch({ type: "focus", pane })}
       onCursorDiff={onCursorDiff}
-      commands={props.agents.find((a) => a.id === thread.agentId)?.commands ?? []}
+      commands={withLikhaCommands(props.agents.find((a) => a.id === thread.agentId)?.commands ?? [])}
       onSlashOpen={onSlashOpen}
       pulls={props.pulls}
       skillNames={props.skillNames}
@@ -291,6 +300,7 @@ function Screens(props: { agents: Agent[]; pulls: (cwd: string) => Promise<PullR
         return thread.model ? (models.find((m) => m.id === thread.model)?.name ?? thread.model) : "default model";
       })()}
       onPickModel={pickModel}
+      onClear={() => createThread(thread.projectId, thread.agentId)}
     />
   );
 }

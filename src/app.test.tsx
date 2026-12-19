@@ -514,6 +514,28 @@ test("a bare /model opens the model picker and is not sent; /model with an argum
   renderer.destroy();
 });
 
+test("a bare /clear starts a fresh thread on the same folder and agent and is not sent; the old thread stays", async () => {
+  const mock = createMockAgent({ tickMs: 1 });
+  const sent: string[] = [];
+  const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push(r.text), mock.prompt(r, e)) }];
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
+  await renderOnce();
+  const before = captureCharFrame();
+  expect(before).toContain("design demo · mock · likha");
+  await mockInput.typeText("/cle");
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Start a fresh thread on this folder and agent (likha)"); // listed, though the agent does not list it
+  mockInput.pressEnter(); // picks "/clear "
+  await renderOnce();
+  mockInput.pressEnter(); // runs it
+  await Bun.sleep(50), await renderOnce();
+  const after = captureCharFrame();
+  expect(sent).toEqual([]);
+  expect(after).toContain("New thread · mock · likha"); // the fresh thread is open
+  expect(after).toContain("design demo"); // the old one is still in the list
+  renderer.destroy();
+});
+
 test("SPEC-v2 step 3: Ctrl+L before the agent lists models says so; Esc goes back", async () => {
   const agents = [{ ...createMockAgent({ tickMs: 1 }), models: [] }];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
@@ -1336,11 +1358,11 @@ describe("/ commands", () => {
     const { mockInput, show, renderer } = await start();
     await mockInput.typeText("/");
     let frame = await show();
-    for (const text of ["/compact", "Summarise the conversation", "/review [branch]", "2 of 2"]) expect(frame).toContain(text);
+    for (const text of ["/compact", "Summarise the conversation", "/review [branch]", "4 of 4"]) expect(frame).toContain(text);
     await mockInput.typeText("rev");
     frame = await show();
     expect(frame).not.toContain("/compact");
-    expect(frame).toContain("1 of 2");
+    expect(frame).toContain("1 of 4");
     mockInput.pressEnter(); // picks: the prompt holds "/review "
     frame = await show();
     expect(frame).not.toContain("Tab or Enter pick");
@@ -1358,7 +1380,7 @@ describe("/ commands", () => {
     mockInput.pressEnter(); // picks "/review "
     await show();
     await mockInput.typeText("and /comp");
-    expect(await show()).toContain("1 of 2");
+    expect(await show()).toContain("1 of 4");
     mockInput.pressEnter(); // picks: "/review and /compact "
     await show();
     await mockInput.typeText("now");
@@ -1380,7 +1402,7 @@ describe("/ commands", () => {
     expect(frame).toContain("/plugin:tools:lint");
     await ui.mockInput.typeText("skill");
     frame = await show();
-    expect(frame).toContain("1 of 3");
+    expect(frame).toContain("1 of 5");
     ui.mockInput.pressEnter(); // picks
     await show();
     await ui.mockInput.typeText("main");

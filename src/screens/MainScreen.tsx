@@ -61,6 +61,7 @@ export function MainScreen(props: {
   onTogglePlan: () => void;
   model: string; // the thread's model name, shown in the status bar
   onPickModel: () => void;
+  onClear: () => void; // a bare /clear: a fresh thread on the same folder and agent (as T3 Code); the old one stays
   pulls?: (cwd: string) => Promise<PullRequest[]>; // the # popup's loader
   skillNames?: (cwd: string) => Set<string>; // state/skills.ts
 }) {
@@ -184,9 +185,11 @@ export function MainScreen(props: {
                 onFocus={() => props.onFocus("prompt")}
                 onDraftChange={(text) => props.onDraftChange(thread.id, text)}
                 inputRef={input}
-                // A bare /model opens likha's picker: Claude Code draws its own picker only in its terminal, so over ACP it shows nothing.
+                // As T3 Code, likha runs two commands itself: a bare /model opens its picker (with no argument the SDK shows
+                // nothing), and /clear starts a fresh thread (the adapter refuses /clear: it would change the session id).
                 onSubmit={(text, other, images) =>
                   !images.length && text.trim() === "/model" ? (props.onPickModel(), true)
+                  : !images.length && text.trim() === "/clear" ? (props.onClear(), true)
                   // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
                   : thread.status === "running" ? !images.length && ((steers(other) ? props.onSteer : props.onQueue)(text), true)
                   : props.onSend(text, images)}
