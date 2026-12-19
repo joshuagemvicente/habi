@@ -9,6 +9,7 @@ Each finding below says what was done (2026-12-19), with the commit.
 
 - C1: fixed (see C1).
 - X1, X2: fixed (see X1).
+- X3: fixed (see X3).
 - X4: fixed (see X4).
 
 ## Codex's findings: src/agents/acp-agent.ts
@@ -36,6 +37,9 @@ be found, and a new adapter can then run next to it.
 cancelled, a session setup still in progress can go on to send a prompt, and `prompt()` after dispose starts a new
 process.
 - Fix: refuse new work after dispose, mark existing turns cancelled, and block every emit during shutdown.
+- Confirmed: a prompt after dispose started a new adapter. Fixed: `prompt()` after dispose does nothing, and each
+  turn's emit drops events once dispose has begun (updates too). Not done: marking turns cancelled. Dispose closes
+  the adapter's stdin at once, so a turn still in its setup cannot send its prompt anyway. Test: "X3: …".
 
 ### X4. Medium (security): tool permission outlives its session (acp-agent.ts:240, :341)
 `withTools` only grows. Forgetting a session or restarting the adapter never removes its entry, so an MCP call that

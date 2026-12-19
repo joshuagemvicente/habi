@@ -10,8 +10,12 @@ import type { Agent, AgentEvent, PermissionMode } from "./types";
 
 const fake = `${import.meta.dir}/fixtures/fake-acp-agent.ts`;
 const agents: Agent[] = [];
+const pidFiles: string[] = [];
+/** A fresh path for the fake's FAKE_PID_FILE; deleted after the test, also when it fails. */
+const pidFile = () => pidFiles[pidFiles.push(join(tmpdir(), `likha-fake-${crypto.randomUUID()}.pid`)) - 1]!;
 afterEach(async () => {
   await Promise.all(agents.splice(0).map((a) => a.dispose()));
+  await Promise.all(pidFiles.splice(0).map((f) => Bun.file(f).delete().catch(() => {})));
 });
 
 function make(extra: Partial<Parameters<typeof createAcpAgent>[0]> = {}) {
@@ -189,6 +193,15 @@ test("dispose during a turn resolves the prompt without more events", async () =
   expect(await waiting).toEqual([]);
 });
 
+test("X3: a prompt after dispose starts no process and gives no event", async () => {
+  const file = pidFile();
+  const agent = make({ env: { FAKE_PID_FILE: file } });
+  await agent.dispose();
+  expect(await allEvents(agent, "ping")).toEqual([]);
+  await Bun.sleep(300);
+  expect(await Bun.file(file).exists()).toBe(false);
+});
+
 // Phase 2, step 5: approvals and cancel.
 /** Starts a turn and answers each approval request with answer(request); returns the events. */
 function answering(agent: Agent, text: string, answer: (r: Extract<AgentEvent, { type: "approval-request" }>["request"]) => string | undefined) {
@@ -309,7 +322,7 @@ const pidsOf = async (file: string) => {
 };
 
 test("X1: dispose stops an adapter that never answers initialize, and its prompt ends", async () => {
-  const file = join(tmpdir(), `likha-fake-${crypto.randomUUID()}.pid`);
+  const file = pidFile();
   const agent = make({ env: { FAKE_NO_INIT: "1", FAKE_PID_FILE: file } });
   const events: AgentEvent[] = [];
   const prompt = agent.prompt({ threadId: "t1", cwd: process.cwd(), text: "ping", permission: "supervised", plan: false }, (e) => events.push(e));
@@ -322,7 +335,6 @@ test("X1: dispose stops an adapter that never answers initialize, and its prompt
   expect(events).toEqual([]); // disposed: no event
   await Bun.sleep(100);
   expect([alive(adapter!), alive(child!)]).toEqual([false, false]);
-  await Bun.file(file).delete();
 });
 
 test("X2: when the adapter crashes, its own children are stopped too", async () => {

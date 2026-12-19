@@ -306,7 +306,9 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       return canSteer !== false; // before initialize: try, and queue if the agent cannot
     },
 
-    async prompt(request, emit) {
+    async prompt(request, outer) {
+      if (disposed) return; // REVIEW-acp X3: likha is quitting; no new process, no event
+      const emit = (event: AgentEvent) => void (disposed || outer(event)); // no event after dispose, also from updates
       if (turns.has(request.threadId)) return emit({ type: "error", message: "A turn is already running in this thread.", kind: "other" });
       let markPrompted!: () => void;
       const prompted = new Promise<void>((resolve) => (markPrompted = resolve));
@@ -323,7 +325,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         turns.delete(request.threadId);
         if (turn.sessionId) bySession.delete(turn.sessionId);
       }
-      if (!disposed) emit(last);
+      emit(last);
     },
 
     async steer(threadId, text) {
