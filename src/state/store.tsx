@@ -133,9 +133,11 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
           claims.current.delete(threadId);
           claim?.({ taskId: threadId, status, result });
           const child = find(threadId).thread ?? thread; // the model event may have named the model by now
-          // A tool call that waited has the result, unless the parent's turn ended meanwhile (Esc): then nobody read it.
-          // A cancel (Esc, cancel_task) wakes no thread: the user or the parent stopped it; the child thread keeps the result.
-          if (status !== "cancelled" && (!claim || !turns.current.has(thread.parentId))) wake(thread.parentId, taskReport({ ...child, task: { ...thread.task, status, result } }));
+          // Someone stopped it on purpose (Esc, cancel_task): no wake-up; the child's card and thread show "cancelled".
+          const cancelled = status === "cancelled";
+          // A waiting tool call (wait, cancel_task) got the result, if the parent's turn still runs to read it.
+          const readByToolCall = claim && turns.current.has(thread.parentId);
+          if (!cancelled && !readByToolCall) wake(thread.parentId, taskReport({ ...child, task: { ...thread.task, status, result } }));
         }
         // Send now's prompt goes first; else a turn that ended well sends the queue's first. Esc or an error keeps the queue.
         const next = afterCancel.current.get(threadId);
