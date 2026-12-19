@@ -1,7 +1,7 @@
 // A fake ACP agent on stdio, for tests and for checking scripts/probe-claude.ts without a real `claude`.
 // It answers like claude-agent-acp in shape only: a "pong" reply, and an approval before "touch probe.txt".
 // Test prompts: "updates" (one of each update kind), "stop:<reason>", "fail:<code>", "mode?", "session?", "leave:<mode>" (change its own mode), "wait", "two" (two approvals open at once),
-// "crash" (exit 3 with a stderr line), "child" (start a `sleep` in the process group, say "<own pid> <sleep pid>").
+// "sleep:<ms>" (says "slept" after that long), "crash" (exit 3 with a stderr line), "child" (start a `sleep` in the process group, say "<own pid> <sleep pid>").
 // _session/steering (claude-agent-acp's extension): steers a "wait" turn, which says "steered: <text>" and ends; else promptRequired.
 // session/resume: an id that starts with "bad" fails; any other id becomes a known session (then "session?" says it).
 // SPEC-v2 step 5: "tools?" lists the tools of the session's "likha" server and calls list_agents, as Claude Code does over
@@ -126,7 +126,10 @@ const app = agent()
         const result = "result" in call ? (call.result as { content: { text: string }[]; isError?: boolean }) : undefined;
         return result ? `${result.isError ? "error: " : ""}${result.content[0]!.text}` : JSON.stringify(call);
       };
-      const said = [named ? await callTool(named[1]!, JSON.parse(named[2]!)) : await callTool("delegate_task", JSON.parse(delegated![1]!))];
+      // A cancel ends the turn while a tool call waits, as Claude Code does.
+      const first = await Promise.race([named ? callTool(named[1]!, JSON.parse(named[2]!)) : callTool("delegate_task", JSON.parse(delegated![1]!)), cancelled]);
+      if (first === "cancelled") return { stopReason: "cancelled" };
+      const said = [first];
       const then = delegated?.[2];
       if (delegated?.[3]) await Bun.sleep(Number(delegated[3]));
       if (then === "again") said.push(await callTool("delegate_task", JSON.parse(delegated![1]!)));
@@ -159,6 +162,10 @@ const app = agent()
       const stopReason = await Promise.race([cancelled, steered]);
       steers.delete(sessionId);
       return { stopReason };
+    }
+    if (text.startsWith("sleep:")) {
+      await Bun.sleep(Number(text.slice(6)));
+      return await say("slept"), { stopReason: "end_turn" };
     }
     if (text === "crash") {
       console.error("fake agent: something broke");

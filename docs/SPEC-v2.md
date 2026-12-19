@@ -195,8 +195,8 @@ Step 7 as built:
   store fills them (and in the probe and tests).
 - A waiting call (`wait`, `cancel_task`) "claims" the child's end: it gets the result, and the parent
   gets no wake-up. When the wait ends at the limit, the claim goes, so a later end wakes the parent (also
-  into a turn that still runs). When the parent's turn has ended before the child (Esc), the parent is
-  woken anyway, because no tool call is left to read the result.
+  into a turn that still runs). When the parent's turn ends during the wait (Send now, an error), its
+  claims go too, so the child's later end wakes the parent, also into the next turn.
 - `cancel_task` cancels the child's turn and waits for its end (at most 10 s) before it answers.
 - `task_status` reads the state as rendered, so a status asked in the same moment as the end can still
   say `running`.

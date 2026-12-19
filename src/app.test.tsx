@@ -1504,15 +1504,24 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     );
     const s = sampleState();
     const initial = { ...s, threads: s.threads.map((t) => (t.id === "t1" ? { ...t, agentId: "claude" as const, permission } : t)) };
-    const ui = await testRender(<RealApp agents={agents} tasks={tasks} initialState={initial} />, { width: 180, height: 50 });
+    const ui = await testRender(<RealApp agents={agents} tasks={tasks} initialState={initial} />, { width: 180, height: 50, kittyKeyboard: true }); // kitty: Ctrl+Enter is its own key
     await ui.renderOnce();
     ui.renderer.triggerNotification = () => true; // a child ends in a thread that is not open: likha notifies
+    // A live turn makes the renderer draw on its own; a capture during that draw throws OutputBusy, so render, then read.
+    const captureCharFrame = async (): Promise<string> => {
+      await ui.renderOnce();
+      try {
+        return ui.captureCharFrame();
+      } catch {
+        return (await Bun.sleep(10), captureCharFrame());
+      }
+    };
     const until = async (text: string) => {
-      for (let i = 0; i < 100 && !ui.captureCharFrame().includes(text); i++) await Bun.sleep(30), await ui.renderOnce();
-      return ui.captureCharFrame();
+      for (let i = 0; i < 100 && !(await captureCharFrame()).includes(text); i++) await Bun.sleep(30);
+      return captureCharFrame();
     };
     const done = async () => (ui.renderer.destroy(), await Promise.all(agents.map((a) => a.dispose())));
-    return { ...ui, until, done, agents };
+    return { ...ui, until, done, agents, frame: captureCharFrame };
   }
 
   test("starts a child on another agent; the child's last reply wakes the parent", async () => {
@@ -1551,7 +1560,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     const frame = await ui.until('"status":"done","result":');
     expect(frame).toMatch(/\{"taskId":"[0-9a-f-]+","status":"done","result":"## Dark mode/); // the mock's review reply
     await Bun.sleep(200), await ui.renderOnce();
-    expect(ui.captureCharFrame()).not.toContain('read: Task "Look"');
+    expect((await ui.frame())).not.toContain('read: Task "Look"');
     await ui.done();
   });
 
@@ -1572,6 +1581,22 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.done();
   });
 
+  test("wait: when the parent's turn ends during the wait (Send now), the child's later end wakes it", async () => {
+    const ui = await delegating();
+    await ui.mockInput.typeText('delegate:{"agent":"claude","title":"Nap","prompt":"sleep:2500","mode":"review","wait":true}');
+    ui.mockInput.pressEnter();
+    await ui.until("◐ running 0:0"); // the child's card: the parent waits in the tool call
+    await ui.mockInput.typeText("wait");
+    ui.mockInput.pressEnter({ ctrl: true }); // queue it
+    await Bun.sleep(100), await ui.renderOnce();
+    ui.mockInput.pressArrow("up"); // pick the queued prompt
+    await Bun.sleep(50), await ui.renderOnce();
+    ui.mockInput.pressEnter(); // Send now: cancels the waiting turn, then sends "wait", a turn that runs until steered
+    // The waited call is gone, so the child's end is steered into the new turn, not lost.
+    expect(await ui.until('steered: Task "Nap"')).toContain('steered: Task "Nap" on Claude Code/fake-a finished: slept');
+    await ui.done();
+  });
+
   test("wait with mode edit is a tool error", async () => {
     const ui = await delegating();
     await ui.mockInput.typeText('delegate:{"agent":"mock","title":"x","prompt":"y","mode":"edit","wait":true}');
@@ -1585,12 +1610,12 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.mockInput.typeText('delegate:{"agent":"claude","title":"Hold","prompt":"wait","mode":"review"};status');
     ui.mockInput.pressEnter();
     expect(await ui.until(" / {")).toMatch(/"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"running"\}/);
-    const taskId = /"taskId":"([0-9a-f-]+)"/.exec(ui.captureCharFrame())![1]!;
+    const taskId = /"taskId":"([0-9a-f-]+)"/.exec((await ui.frame()))![1]!;
     await ui.mockInput.typeText(`tool:cancel_task:{"taskId":"${taskId}"}`);
     ui.mockInput.pressEnter();
     expect(await ui.until('"status":"cancelled"')).toContain(`{"taskId":"${taskId}","status":"cancelled","result":""}`);
     await Bun.sleep(200), await ui.renderOnce();
-    expect(ui.captureCharFrame()).not.toContain('read: Task "Hold"');
+    expect((await ui.frame())).not.toContain('read: Task "Hold"');
     await ui.done();
   });
 
@@ -1624,7 +1649,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     expect(lines[y + 2]).toContain("The toggle is in."); // the result's first line
     await ui.mockMouse.click(40, y);
     await ui.renderOnce();
-    expect(ui.captureCharFrame()).toContain("▸ Add the toggle · mock · likha"); // the child thread is open (and focused)
+    expect((await ui.frame())).toContain("▸ Add the toggle · mock · likha"); // the child thread is open (and focused)
     await ui.done();
   });
 
@@ -1650,8 +1675,8 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     };
     await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Edit","prompt":"edit the settings page","mode":"edit"};again');
     ui.mockInput.pressEnter();
-    for (let i = 0; i < 200 && (ui.captureCharFrame().match(/read: Task "Edit"/g) ?? []).length < 2; i++) await Bun.sleep(30), await ui.renderOnce();
-    expect((ui.captureCharFrame().match(/read: Task "Edit"/g) ?? []).length).toBe(2);
+    for (let i = 0; i < 200 && ((await ui.frame()).match(/read: Task "Edit"/g) ?? []).length < 2; i++) await Bun.sleep(30), await ui.renderOnce();
+    expect(((await ui.frame()).match(/read: Task "Edit"/g) ?? []).length).toBe(2);
     expect([runs, most]).toEqual([2, 1]);
     await ui.done();
   });
@@ -1664,7 +1689,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Edit","prompt":"edit the settings page","mode":"edit"}');
     ui.mockInput.pressEnter();
     expect(await ui.until('read: Task "Edit"')).toContain('read: Task "Edit" on Mock/default model finished: The toggle is in.');
-    expect(ui.captureCharFrame()).toContain("◐ running"); // Hold still runs
+    expect((await ui.frame())).toContain("◐ running"); // Hold still runs
     await ui.done();
   });
 
@@ -1674,14 +1699,14 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     ui.mockInput.pressEnter();
     await ui.until("waiting for the folder");
     await Bun.sleep(100), await ui.renderOnce(); // the transcript settles: the card's row must not move under the click
-    await ui.mockMouse.click(40, ui.captureCharFrame().split("\n").findIndex((line) => line.includes("⧉ task"))); // open the child
+    await ui.mockMouse.click(40, (await ui.frame()).split("\n").findIndex((line) => line.includes("⧉ task"))); // open the child
     expect(await ui.until("▸ Edit · mock · likha")).toContain("▸ Edit · mock · likha");
     ui.mockInput.pressEscape(); // focus: the transcript → the prompt
     await Bun.sleep(50), await ui.renderOnce();
     ui.mockInput.pressEscape();
     await Bun.sleep(50), await ui.renderOnce();
     // Back to the parent (its row in the list): its card says cancelled.
-    await ui.mockMouse.click(8, ui.captureCharFrame().split("\n").findIndex((line) => line.includes(" design demo")));
+    await ui.mockMouse.click(8, (await ui.frame()).split("\n").findIndex((line) => line.includes(" design demo")));
     expect(await ui.until("⊘ cancelled")).toContain("  ⊘ cancelled");
     await ui.done();
   });
@@ -1695,12 +1720,12 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     ui.mockInput.pressEnter();
     await ui.until("waiting for the folder");
     ui.mockInput.pressEscape(); // the parent's turn and the waiting child
-    for (let i = 0; i < 100 && ui.captureCharFrame().includes("waiting for the folder"); i++) await Bun.sleep(30), await ui.renderOnce();
-    const frame = ui.captureCharFrame();
+    for (let i = 0; i < 100 && (await ui.frame()).includes("waiting for the folder"); i++) await Bun.sleep(30), await ui.renderOnce();
+    const frame = (await ui.frame());
     expect(frame.match(/⊘ cancelled/g)?.length).toBe(2); // both cards
     expect(frame).not.toContain("read: Task");
     await Bun.sleep(200); // nothing starts later: the line is empty
-    expect(ui.captureCharFrame()).not.toContain("The toggle is in.");
+    expect((await ui.frame())).not.toContain("The toggle is in.");
     await ui.done();
   });
 
@@ -1724,11 +1749,11 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     ui.mockInput.pressEnter();
     expect(await ui.until("1 more waiting")).toContain('Approval needed · Claude Code · "Touch" · 1 more waiting');
     ui.mockInput.pressEnter();
-    for (let i = 0; i < 100 && ui.captureCharFrame().includes("1 more waiting"); i++) await Bun.sleep(30), await ui.renderOnce();
-    expect(ui.captureCharFrame()).toContain('Approval needed · Claude Code · "Touch"'); // the second child's
+    for (let i = 0; i < 100 && (await ui.frame()).includes("1 more waiting"); i++) await Bun.sleep(30), await ui.renderOnce();
+    expect((await ui.frame())).toContain('Approval needed · Claude Code · "Touch"'); // the second child's
     ui.mockInput.pressEnter();
-    for (let i = 0; i < 100 && ui.captureCharFrame().includes("Approval needed"); i++) await Bun.sleep(30), await ui.renderOnce();
-    expect(ui.captureCharFrame()).not.toContain("Approval needed");
+    for (let i = 0; i < 100 && (await ui.frame()).includes("Approval needed"); i++) await Bun.sleep(30), await ui.renderOnce();
+    expect((await ui.frame())).not.toContain("Approval needed");
     await ui.done();
   });
 
@@ -1758,15 +1783,15 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.mockInput.typeText('delegate:{"agent":"claude","title":"Hold","prompt":"wait","mode":"review"}');
     ui.mockInput.pressEnter();
     await ui.until('"status":"running"');
-    const taskId = /"taskId":"([0-9a-f-]+)"/.exec(ui.captureCharFrame())![1]!;
+    const taskId = /"taskId":"([0-9a-f-]+)"/.exec((await ui.frame()))![1]!;
     expect(await ui.until("◐ running 0:0")).toContain("  ◐ running 0:0"); // the card's live state (step 9)
     ui.mockInput.pressEscape();
     await Bun.sleep(300);
     await ui.mockInput.typeText(`tool:task_status:{"taskId":"${taskId}"}`);
     ui.mockInput.pressEnter();
     expect(await ui.until('"status":"cancelled"')).toContain(`{"taskId":"${taskId}","status":"cancelled","result":""}`);
-    expect(ui.captureCharFrame()).not.toContain('read: Task "Hold"');
-    expect(ui.captureCharFrame()).toContain("  ⊘ cancelled");
+    expect((await ui.frame())).not.toContain('read: Task "Hold"');
+    expect((await ui.frame())).toContain("  ⊘ cancelled");
     await ui.done();
   });
 });

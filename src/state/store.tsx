@@ -68,7 +68,8 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
   // Session id → thread, set as the event comes: a tool call can come before the state with the new id has rendered.
   const sessionThreads = useRef(new Map<string, string>());
   // Task id → a tool call (wait, cancel_task) that takes the child's result instead of a wake-up (SPEC-v2 step 7).
-  const claims = useRef(new Map<string, (state: TaskState) => void>());
+  // A parent's turn end drops its claims (null), so a child that ends later wakes the parent.
+  const claims = useRef(new Map<string, (state: TaskState | null) => void>());
   // One turn that can edit per folder (SPEC-v2 step 10): thread id → folder of each running turn that can edit,
   // and the edit children that wait for their folder, in order, with their prompt.
   const editing = useRef(new Map<string, string>());
@@ -124,6 +125,8 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
         buffer.stop();
         turns.current.delete(threadId);
         editing.current.delete(threadId);
+        // This turn's waiting tool calls are gone (Esc, Send now, an error): nobody reads their result.
+        for (const [taskId, take] of claims.current) if (find(taskId).thread?.parentId === threadId) take(null);
         startWaiting();
         if (thread.parentId && thread.task) {
           const status: TaskStatus = ended === "end" ? "done" : ended === "cancelled" ? "cancelled" : "failed";
@@ -135,8 +138,8 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
           const child = find(threadId).thread ?? thread; // the model event may have named the model by now
           // Someone stopped it on purpose (Esc, cancel_task): no wake-up; the child's card and thread show "cancelled".
           const cancelled = status === "cancelled";
-          // A waiting tool call (wait, cancel_task) got the result, if the parent's turn still runs to read it.
-          const readByToolCall = claim && turns.current.has(thread.parentId);
+          // A waiting tool call (wait, cancel_task) got the result. A parent's turn end drops its claims, so a claim is a live call.
+          const readByToolCall = Boolean(claim);
           if (!cancelled && !readByToolCall) wake(thread.parentId, taskReport({ ...child, task: { ...thread.task, status, result } }));
         }
         // Send now's prompt goes first; else a turn that ended well sends the queue's first. Esc or an error keeps the queue.
@@ -203,7 +206,7 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
     const claim = (taskId: string, ms: number) =>
       new Promise<TaskState | null>((resolve) => {
         const timer = setTimeout(() => (claims.current.delete(taskId), resolve(null)), ms);
-        claims.current.set(taskId, (state) => (clearTimeout(timer), resolve(state)));
+        claims.current.set(taskId, (state) => (clearTimeout(timer), claims.current.delete(taskId), resolve(state)));
       });
     if (props.tasks) {
       props.tasks.wait = (taskId, ms) => (turns.current.has(taskId) ? claim(taskId, ms) : Promise.resolve(null));
