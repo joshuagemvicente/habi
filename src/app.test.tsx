@@ -1328,7 +1328,8 @@ test("F1 opens help with the real keys; F1 and Esc close it", async () => {
     mockInput.pressKey("F1");
     await renderOnce();
     const frame = captureCharFrame();
-    for (const text of ["Help · keys", "Global", "Approval", "Ctrl+N", "Shift+Enter, Ctrl+J", "filter the threads", "Esc close"])
+    // The keys of SPEC-phase2 steps 17, 20, 21 and 24 too.
+    for (const text of ["Help · keys", "Global", "Approval", "Ctrl+N", "Shift+Enter, Ctrl+J", "filter the threads", "Esc close", "undo a delete", "Ctrl+click", "a project file,", "twice while"])
       expect(frame).toContain(text);
     close();
     await Bun.sleep(50); // a lone Esc byte is held briefly in case an escape sequence follows
