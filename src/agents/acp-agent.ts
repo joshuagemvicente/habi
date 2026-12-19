@@ -70,6 +70,9 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     session.modelConfig = option.configId;
   }
   let started: Promise<Process> | undefined;
+  // The adapter that runs now, from its spawn on: dispose and a crash stop its process group even before
+  // initialize answers (REVIEW-acp X1, X2).
+  let current: Pick<Process, "child" | "exited"> | undefined;
   let disposed = false;
   let nextRequest = 0;
   let canSteer: boolean | undefined; // undefined until initialize answers
@@ -103,6 +106,21 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     for (const approval of turn.approvals.splice(0)) approval.answer(cancelledOutcome);
   }
 
+  /** Stops a process group: SIGTERM, up to 500 ms to go, then SIGKILL. */
+  async function stopGroup(pid: number) {
+    const signal = (s: NodeJS.Signals | 0) => {
+      try {
+        process.kill(-pid, s);
+        return true;
+      } catch {
+        return false; // ESRCH: no process of the group is left
+      }
+    };
+    signal("SIGTERM");
+    for (let i = 0; i < 10 && signal(0); i++) await Bun.sleep(50);
+    signal("SIGKILL");
+  }
+
   function start(): Promise<Process> {
     const [cmd, ...args] = options.command;
     const child = spawn(cmd!, args, {
@@ -117,10 +135,15 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       child.on("exit", (code, signal) => resolve({ code, signal }));
       child.on("error", (error) => resolve({ code: null, signal: null, error }));
     });
+    const owned = { child, exited };
+    current = owned;
     void exited.then(() => {
       started = undefined; // the next prompt starts a new process
       sessions.clear();
       withTools.clear();
+      if (current === owned) current = undefined; // NOTE: so dispose never signals a group id the OS may give to another process
+      // The adapter is gone, but the agent it started can live on in its group (probe run 2): stop that too.
+      if (!disposed && child.pid) void stopGroup(child.pid);
     });
 
     const connection = client()
@@ -167,8 +190,9 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         }).declaration,
     );
     const proc = { connection, child, exited, canResume: false, canClose: false, canSteer: false, servers };
-    return connection.agent
-      .request("initialize", { protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} })
+    // An adapter that exits before it answers ends the startup too, so no prompt waits for ever.
+    const stopped = exited.then((exit) => Promise.reject(new Error(`The agent stopped before it started (${exit.code ?? exit.signal ?? exit.error?.message}).`)));
+    return Promise.race([connection.agent.request("initialize", { protocolVersion: PROTOCOL_VERSION, clientCapabilities: {} }), stopped])
       .then((init) => {
         // claude-agent-acp's steering extension: initialize's top-level _meta (v1/acp-agent.js:608-628).
         canSteer = (init._meta?.steering as { supported?: boolean } | undefined)?.supported === true;
@@ -356,23 +380,13 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     async dispose() {
       disposed = true;
       for (const turn of turns.values()) dropApprovals(turn);
-      const running = await started?.catch(() => undefined);
-      if (!running) return;
+      // Not `started`: an adapter that never answers initialize must stop too (X1).
+      const running = current;
+      if (!running?.child.pid) return;
       // Stop the whole group: the agent's own child can outlive the adapter (probe run 2). Within quitTimeoutMs.
-      const group = -running.child.pid!;
-      const signal = (s: NodeJS.Signals | 0) => {
-        try {
-          process.kill(group, s);
-          return true;
-        } catch {
-          return false; // ESRCH: no process of the group is left
-        }
-      };
       running.child.stdin!.end(); // the adapter exits on stdin EOF
       await Promise.race([running.exited, Bun.sleep(1000)]);
-      signal("SIGTERM");
-      for (let i = 0; i < 10 && signal(0); i++) await Bun.sleep(50);
-      signal("SIGKILL");
+      await stopGroup(running.child.pid);
     },
   };
 }

@@ -8,6 +8,8 @@
 // MCP-over-ACP; "delegate:<json>" calls delegate_task, and "delegate:<json>;status" or ";cancel" then calls task_status or
 // cancel_task on its taskId ("@<ms>" after it: wait first), ";again" delegates the same task a second time, and ";hold" keeps the turn open until a steer, as "wait" (";hold@<ms>": that long, then it ends); "tool:<name>:<json>" calls any likha tool; a 'Task "…' prompt (a child's report) gets "read: <prompt>"; "tools:nosession", "tools:other" and "tools:as:<id>" call list_agents naming no session, another one, or that one. No server: "no likha server".
 // FAKE_STUBBORN=1: ignore stdin EOF and SIGTERM, so only SIGKILL stops it.
+// FAKE_NO_INIT=1: never answer initialize, and start a `sleep` in the process group (REVIEW-acp X1).
+// FAKE_PID_FILE=<path>: write "<own pid> <sleep pid>" there at start (the sleep only with FAKE_NO_INIT).
 import { agent, McpOverAcpCaller, ndJsonStream, PROTOCOL_VERSION, RequestError, type McpServer, type SessionUpdate, type StopReason } from "@agentclientprotocol/sdk/unstable";
 import { spawn } from "node:child_process";
 import { Readable, Writable } from "node:stream";
@@ -34,7 +36,7 @@ const noteServers = (sessionId: string, servers: McpServer[]) => {
 const sessionModes = new Map<string, string>(); // a new claude-agent-acp session can start in auto (session-mode.js)
 
 const app = agent()
-  .onRequest("initialize", () => ({
+  .onRequest("initialize", () => process.env.FAKE_NO_INIT === "1" ? new Promise<never>(() => {}) : ({
     protocolVersion: PROTOCOL_VERSION,
     agentCapabilities: { sessionCapabilities: { resume: {} } },
     authMethods: [],
@@ -225,6 +227,10 @@ const app = agent()
 const connection = app.connect(
   ndJsonStream(Writable.toWeb(process.stdout) as WritableStream<Uint8Array>, Readable.toWeb(process.stdin) as unknown as ReadableStream<Uint8Array>) // NOTE: node:stream/web and global stream types differ,
 );
+if (process.env.FAKE_PID_FILE) {
+  const sleeper = process.env.FAKE_NO_INIT === "1" ? spawn("sleep", ["30"], { stdio: "ignore" }).pid : "";
+  await Bun.write(process.env.FAKE_PID_FILE, `${process.pid} ${sleeper}`);
+}
 const stubborn = process.env.FAKE_STUBBORN === "1";
 if (stubborn) process.on("SIGTERM", () => {});
 await connection.closed; // the client closed stdin

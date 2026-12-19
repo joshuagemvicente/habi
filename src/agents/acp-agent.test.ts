@@ -1,5 +1,7 @@
 // Phase 2, step 4: createAcpAgent against the fake ACP agent (a real process on stdio).
 import { afterEach, describe, expect, test } from "bun:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { codexModes } from "./acp";
 import { createAcpAgent } from "./acp-agent";
 import { likhaServer, startingHost } from "./likha-mcp";
@@ -297,6 +299,37 @@ test("dispose kills an adapter that ignores stdin EOF and SIGTERM, within the qu
   await agent.dispose();
   expect(Date.now() - start).toBeLessThan(2000); // store.tsx quitTimeoutMs
   await Bun.sleep(100);
+  expect([alive(adapter!), alive(child!)]).toEqual([false, false]);
+});
+
+// REVIEW-acp X1 and X2: likha owns the adapter's process group from the spawn on, not from initialize's answer.
+const pidsOf = async (file: string) => {
+  for (let i = 0; i < 100 && !(await Bun.file(file).exists()); i++) await Bun.sleep(20);
+  return (await Bun.file(file).text()).split(" ").map(Number);
+};
+
+test("X1: dispose stops an adapter that never answers initialize, and its prompt ends", async () => {
+  const file = join(tmpdir(), `likha-fake-${crypto.randomUUID()}.pid`);
+  const agent = make({ env: { FAKE_NO_INIT: "1", FAKE_PID_FILE: file } });
+  const events: AgentEvent[] = [];
+  const prompt = agent.prompt({ threadId: "t1", cwd: process.cwd(), text: "ping", permission: "supervised", plan: false }, (e) => events.push(e));
+  const [adapter, child] = await pidsOf(file);
+  expect([alive(adapter!), alive(child!)]).toEqual([true, true]);
+  const start = Date.now();
+  await agent.dispose();
+  expect(Date.now() - start).toBeLessThan(2000); // store.tsx quitTimeoutMs
+  expect(await Promise.race([prompt.then(() => "ended"), Bun.sleep(1000).then(() => "still waiting")])).toBe("ended");
+  expect(events).toEqual([]); // disposed: no event
+  await Bun.sleep(100);
+  expect([alive(adapter!), alive(child!)]).toEqual([false, false]);
+  await Bun.file(file).delete();
+});
+
+test("X2: when the adapter crashes, its own children are stopped too", async () => {
+  const agent = make();
+  const [adapter, child] = said(await turn(agent, "child")).split(" ").map(Number);
+  await turn(agent, "crash");
+  for (let i = 0; i < 40 && alive(child!); i++) await Bun.sleep(50);
   expect([alive(adapter!), alive(child!)]).toEqual([false, false]);
 });
 

@@ -8,6 +8,7 @@ No one has checked the findings against the code. Confirm each one before you fi
 Each finding below says what was done (2026-12-19), with the commit.
 
 - C1: fixed (see C1).
+- X1, X2: fixed (see X1).
 - X4: fixed (see X4).
 
 ## Codex's findings: src/agents/acp-agent.ts
@@ -18,6 +19,8 @@ the kill step never runs. The store gives up after about 2 s, and the detached a
 - Fix: keep a reference to the child and its process group from the moment it spawns. Let dispose kill it while init
   is still pending, and make pending startup reject.
 - Test: a fixture that never answers `initialize`. Dispose must finish, and the process group must be gone.
+- Confirmed (dispose took 5 s and left the group). Fixed together with X2: `current` holds the adapter from its spawn;
+  dispose stops that group, and a startup ends when the adapter exits before it answers. Test: "X1: …".
 
 ### X2. High: an adapter crash leaves its children running (acp-agent.ts:117)
 The exit handler clears `started` without killing the process group. A child that outlives its adapter can no longer
@@ -26,6 +29,7 @@ be found, and a new adapter can then run next to it.
   unexpectedly.
 - Test: crash an adapter that has a child, then check the child is gone. A restart followed by dispose must leave no
   processes behind.
+- Confirmed (the child lived on). Fixed: an unexpected exit stops the rest of the group (`stopGroup`). Test: "X2: …".
 
 ### X3. Medium: work and events continue after disposal (acp-agent.ts:350, :137)
 `disposed` only blocks the final event. Notification handlers still call `turn.emit`, active turns are not marked
