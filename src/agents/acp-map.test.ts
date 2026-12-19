@@ -1,7 +1,7 @@
 // Phase 2, step 3: one test per row of docs/SPEC-phase2.md, section 4.
 import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
 import { describe, expect, test } from "bun:test";
-import { codexModes, errorEvent, mapUpdate, modelOption, modeEvent, sessionMode, stopEvent, toApprovalRequest, toCommands, unifiedDiff } from "./acp";
+import { codexModes, codexSignIn, errorEvent, mapUpdate, modelOption, modeEvent, sessionMode, stopEvent, toApprovalRequest, toCommands, unifiedDiff } from "./acp";
 import type { ToolCall } from "./types";
 
 const map = (update: SessionUpdate, calls = new Map<string, ToolCall>()) => mapUpdate(update, calls);
@@ -168,7 +168,9 @@ describe("errors", () => {
   });
 
   test("-32000 is auth", () => {
-    expect(errorEvent(new RequestError(-32000, "Authentication required"))).toMatchObject({ type: "error", kind: "auth" });
+    expect(errorEvent(new RequestError(-32000, "Authentication required"))).toEqual({ type: "error", kind: "auth", message: "Not signed in. Run `claude`, then /login, and send again." });
+    // REVIEW-acp C1: Codex's user signs in with codex login, not Claude's /login.
+    expect(errorEvent(new RequestError(-32000, "Authentication required"), codexSignIn)).toEqual({ type: "error", kind: "auth", message: "Not signed in. Run `codex login`, and send again." });
   });
 
   test("-32603 and anything else keep the adapter's message", () => {

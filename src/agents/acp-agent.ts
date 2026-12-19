@@ -26,6 +26,7 @@ export type AcpAgentOptions = {
   planMode: boolean;
   modes?: ModeIds; // the adapter's mode ids; claude-agent-acp's when not given
   servers?: ToolServer[]; // MCP servers likha serves over this connection, to sessions whose request has tools: true
+  signIn?: string; // how this agent's user signs in, for the "Not signed in" error; Claude's when not given
 };
 
 type Approval = { request: ApprovalRequest; answer: (response: RequestPermissionResponse) => void };
@@ -287,7 +288,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       try {
         last = await run(turn, request);
       } catch (error) {
-        last = errorEvent(error);
+        last = errorEvent(error, options.signIn);
       } finally {
         turn.markPrompted(); // a steer that waits for the prompt gives up
         dropApprovals(turn);

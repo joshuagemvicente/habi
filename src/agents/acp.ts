@@ -216,8 +216,11 @@ export function modeEvent(modeId: string, modes: ModeIds = claudeModes): AgentEv
   return permission && { type: "mode", permission, plan: false };
 }
 
-/** Maps a rejected ACP request (a RequestError or any thrown value) to the turn's error event. */
-export function errorEvent(error: unknown): AgentEvent {
+export const claudeSignIn = "Run `claude`, then /login";
+export const codexSignIn = "Run `codex login`";
+
+/** Maps a rejected ACP request (a RequestError or any thrown value) to the turn's error event. signIn: how this agent's user signs in. */
+export function errorEvent(error: unknown, signIn = claudeSignIn): AgentEvent {
   const e = (error ?? {}) as {
     code?: number;
     message?: string;
@@ -240,7 +243,7 @@ export function errorEvent(error: unknown): AgentEvent {
     return {
       type: "error",
       kind: "auth",
-      message: "Not signed in. Run `claude`, then /login, and send again.",
+      message: `Not signed in. ${signIn}, and send again.`,
     };
   return { type: "error", kind: "other", message };
 }

@@ -1,7 +1,7 @@
 // Codex through the pinned codex-acp adapter (docs/SPEC-v2.md, step 2).
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { codexModes } from "./acp";
+import { codexModes, codexSignIn } from "./acp";
 import { createAcpAgent } from "./acp-agent";
 import type { Agent } from "./types";
 
@@ -17,5 +17,6 @@ export function createCodexAgent(): Agent {
     permissions: ["supervised", "auto-edits", "auto", "full"],
     planMode: false,
     modes: codexModes,
+    signIn: codexSignIn,
   });
 }

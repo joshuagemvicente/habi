@@ -12,8 +12,8 @@ afterEach(async () => {
   await Promise.all(agents.splice(0).map((a) => a.dispose()));
 });
 
-function make() {
-  const agent = createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised"], planMode: true });
+function make(extra: Partial<Parameters<typeof createAcpAgent>[0]> = {}) {
+  const agent = createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised"], planMode: true, ...extra });
   agents.push(agent);
   return agent;
 }
@@ -56,6 +56,8 @@ test("errors from the agent: usage limit, auth, other", async () => {
   expect(await turn(agent, "fail:-32003")).toEqual([{ type: "error", kind: "usage-limit", message: "Usage limit reached." }]);
   expect(await turn(agent, "fail:-32000")).toMatchObject([{ type: "error", kind: "auth" }]);
   expect(await turn(agent, "fail:-32603")).toEqual([{ type: "error", kind: "other", message: "failed with -32603" }]);
+  // REVIEW-acp C1: the agent's own sign-in advice.
+  expect(await turn(make({ signIn: "Run `codex login`" }), "fail:-32000")).toEqual([{ type: "error", kind: "auth", message: "Not signed in. Run `codex login`, and send again." }]);
 });
 
 test("models: listed after the first session; a thread with no model learns the session's", async () => {
