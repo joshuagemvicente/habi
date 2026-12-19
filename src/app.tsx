@@ -110,7 +110,8 @@ function Screens(props: { agents: Agent[] }) {
       // A shown approval takes Esc (ApprovalBar rejects it); else Esc stops this turn and its children's (SPEC-v2 section 7).
       const children = state.threads.filter((t) => t.parentId === thread.id);
       if (thread.approval || children.some((t) => t.approval)) return;
-      const stop = [thread, ...children].filter((t) => t.status === "running");
+      // A child counts while its task runs, also when it still waits for its folder (SPEC-v2 step 10).
+      const stop = [...(thread.status === "running" || thread.task?.status === "running" ? [thread] : []), ...children.filter((t) => t.task?.status === "running")];
       if (stop.length) return (handled(), stop.forEach((t) => cancel(t.id)));
     }
     if (key.name === "tab") return (handled(), dispatch({ type: "focus-cycle", dir: key.shift ? -1 : 1 }));

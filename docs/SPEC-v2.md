@@ -30,7 +30,7 @@ except the probes and the live check.
 | 7 | `wait: true` (at most 45 s, `review` only), `task_status`, `cancel_task` | reducer and fake-agent tests; probe by the user: Claude Code's MCP tool timeout is above 45 s | code ✓ (app tests); probe `--wait` waits |
 | 8 | Approvals of a child in the parent thread, in a list (section 7); Esc in the parent cancels its children | app tests with the mock: two approvals at once both reach the user | ✓ (app tests) |
 | 9 | UI: a child card in the parent's transcript; the child under its parent in the thread list | app tests | ✓ (app and reducer tests) |
-| 10 | One editing agent per folder until worktrees exist (section 7) | reducer test: a second `edit` child waits | |
+| 10 | One editing agent per folder until worktrees exist (section 7) | reducer test: a second `edit` child waits | ✓ (app tests: the store holds the line, not the reducer) |
 | 11 | Live check by the user: the prompt above in a real thread | Codex and Claude both work on the fix; quit leaves no process | |
 
 After step 11: provider connection in a dialog (status, sign-in, API keys), `docs/SPEC-providers.md`.
@@ -239,6 +239,19 @@ Step 9 as built:
 - In the thread list a child follows its parent, marked `└`. A child moved to another group, or whose
   parent the filter hides, stands alone.
 - The elapsed time shows while the child runs; an ended card shows no time.
+
+Step 10 as built (`src/state/store.tsx`):
+- The store keeps the folder of each running turn that can edit: a turn not in plan mode and not a
+  `review` child. An `edit` child whose folder is busy waits in a line (no state: its task is `running`
+  and its thread `idle`, and the card says "waiting for the folder"). Each turn end starts the waiting
+  children whose folder is free, in order.
+- A `review` child never waits and never holds the folder, also on an agent without plan mode (Codex
+  runs it `supervised`).
+- The line holds only children. A prompt the user sends to any thread starts at once, as before: the
+  user decides. NOTE: so the parent can still edit while its `edit` child runs, when the user prompts it.
+- `cancel_task`, Esc in the parent, and Esc in the child take a waiting child out of the line; it ends
+  `cancelled` without a turn. A deleted child leaves the line. A child that waits at quit loads as
+  `failed` ("stopped by quit"), as any running task.
 
 ## 8. Risks
 

@@ -1490,7 +1490,7 @@ test("E2: after a restart the queue shows and sends nothing by itself; ↑ Enter
   renderer.destroy();
 });
 
-describe("SPEC-v2 steps 6 to 9: delegate_task, the task tools, a child's approvals and Esc, the card", () => {
+describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Esc, the card, the folder", () => {
   /** A parent thread (t1) on the fake ACP agent with likha's server, and the mock agent for children. */
   async function delegating({ waitMs = 45_000, permission = "auto" as const as "auto" | "supervised" } = {}) {
     const agents: Agent[] = [];
@@ -1499,6 +1499,8 @@ describe("SPEC-v2 steps 6 to 9: delegate_task, the task tools, a child's approva
     agents.push(
       createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised", "auto"], planMode: true, servers: [likhaServer(tasks, { waitMs })] }),
       createMockAgent({ tickMs: 1 }),
+      // An agent without plan mode, as Codex: its review child runs supervised, not in plan mode.
+      createAcpAgent({ id: "codex", label: "Fake C", command: [process.execPath, fake], permissions: ["supervised", "auto"], planMode: false }),
     );
     const s = sampleState();
     const initial = { ...s, threads: s.threads.map((t) => (t.id === "t1" ? { ...t, agentId: "claude" as const, permission } : t)) };
@@ -1510,7 +1512,7 @@ describe("SPEC-v2 steps 6 to 9: delegate_task, the task tools, a child's approva
       return ui.captureCharFrame();
     };
     const done = async () => (ui.renderer.destroy(), await Promise.all(agents.map((a) => a.dispose())));
-    return { ...ui, until, done };
+    return { ...ui, until, done, agents };
   }
 
   test("starts a child on another agent; the child's last reply wakes the parent", async () => {
@@ -1529,7 +1531,7 @@ describe("SPEC-v2 steps 6 to 9: delegate_task, the task tools, a child's approva
     const ui = await delegating();
     await ui.mockInput.typeText('delegate:{"agent":"nope","title":"x","prompt":"y","mode":"review"}');
     ui.mockInput.pressEnter();
-    expect(await ui.until("error: Unknown agent")).toContain('error: Unknown agent "nope". Valid ids: claude, mock.');
+    expect(await ui.until("error: Unknown agent")).toContain('error: Unknown agent "nope". Valid ids: claude, mock, codex.');
     await ui.done();
   });
 
@@ -1595,12 +1597,13 @@ describe("SPEC-v2 steps 6 to 9: delegate_task, the task tools, a child's approva
   test("task_status says waiting-approval while the child waits for the user; an unknown id is a tool error", async () => {
     const ui = await delegating({ permission: "supervised" });
     // The child's approval replaces the parent's composer (step 8), so the fake asks for the status itself, 300 ms on.
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Edit","prompt":"edit the settings page","mode":"edit"};status@300');
+    // A review child: it runs while the parent's turn runs (an edit child would wait for the folder, step 10).
+    await ui.mockInput.typeText('delegate:{"agent":"claude","title":"Touch","prompt":"touch probe.txt","mode":"review"};status@300');
     ui.mockInput.pressEnter();
     const frame = await ui.until('"status":"waiting-');
     expect(frame).toMatch(/"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"waiting-[\s│█]*approval"\}/); // the line wraps
-    ui.mockInput.pressEnter(); // allow the child's edit: the composer comes back
-    await ui.until('read: Task "Edit"');
+    ui.mockInput.pressEnter(); // allow the child's command: the composer comes back
+    await ui.until('read: Task "Touch"');
     await ui.mockInput.typeText('tool:task_status:{"taskId":"nope"}');
     ui.mockInput.pressEnter();
     expect(await ui.until("error: Unknown task")).toContain('error: Unknown task "nope": not a task of this thread.');
@@ -1625,6 +1628,82 @@ describe("SPEC-v2 steps 6 to 9: delegate_task, the task tools, a child's approva
     await ui.done();
   });
 
+  // SPEC-v2 step 10: one turn that can edit per folder. The parent's turn can edit (not plan mode).
+  test("step 10: an edit child waits for the folder while the parent's turn runs, then starts", async () => {
+    const ui = await delegating();
+    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Add the toggle","prompt":"edit the settings page","mode":"edit"};hold@600');
+    ui.mockInput.pressEnter();
+    expect(await ui.until("waiting for the folder")).toContain("  ○ waiting for the folder (another turn edits it)");
+    expect(await ui.until('read: Task "Add the toggle"')).toContain('read: Task "Add the toggle" on Mock/default model finished: The toggle is in.');
+    await ui.done();
+  });
+
+  test("step 10: two edit children in one folder take turns", async () => {
+    const ui = await delegating();
+    const mock = ui.agents.find((a) => a.id === "mock")!;
+    const prompt = mock.prompt.bind(mock);
+    let active = 0, most = 0, runs = 0;
+    mock.prompt = async (request, emit) => {
+      (active++, runs++, (most = Math.max(most, active)));
+      await prompt(request, emit);
+      active--;
+    };
+    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Edit","prompt":"edit the settings page","mode":"edit"};again');
+    ui.mockInput.pressEnter();
+    for (let i = 0; i < 200 && (ui.captureCharFrame().match(/read: Task "Edit"/g) ?? []).length < 2; i++) await Bun.sleep(30), await ui.renderOnce();
+    expect((ui.captureCharFrame().match(/read: Task "Edit"/g) ?? []).length).toBe(2);
+    expect([runs, most]).toEqual([2, 1]);
+    await ui.done();
+  });
+
+  test("step 10: a running review child does not hold the folder, also on an agent without plan mode", async () => {
+    const ui = await delegating();
+    await ui.mockInput.typeText('delegate:{"agent":"codex","title":"Hold","prompt":"wait","mode":"review"}');
+    ui.mockInput.pressEnter();
+    await ui.until("◐ running 0:0"); // the review child runs on
+    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Edit","prompt":"edit the settings page","mode":"edit"}');
+    ui.mockInput.pressEnter();
+    expect(await ui.until('read: Task "Edit"')).toContain('read: Task "Edit" on Mock/default model finished: The toggle is in.');
+    expect(ui.captureCharFrame()).toContain("◐ running"); // Hold still runs
+    await ui.done();
+  });
+
+  test("step 10: Esc in a child that waits for the folder takes it out of the line", async () => {
+    const ui = await delegating();
+    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Edit","prompt":"edit the settings page","mode":"edit"};hold');
+    ui.mockInput.pressEnter();
+    await ui.until("waiting for the folder");
+    await Bun.sleep(100), await ui.renderOnce(); // the transcript settles: the card's row must not move under the click
+    await ui.mockMouse.click(40, ui.captureCharFrame().split("\n").findIndex((line) => line.includes("⧉ task"))); // open the child
+    expect(await ui.until("▸ Edit · mock · likha")).toContain("▸ Edit · mock · likha");
+    ui.mockInput.pressEscape(); // focus: the transcript → the prompt
+    await Bun.sleep(50), await ui.renderOnce();
+    ui.mockInput.pressEscape();
+    await Bun.sleep(50), await ui.renderOnce();
+    // Back to the parent (its row in the list): its card says cancelled.
+    await ui.mockMouse.click(8, ui.captureCharFrame().split("\n").findIndex((line) => line.includes(" design demo")));
+    expect(await ui.until("⊘ cancelled")).toContain("  ⊘ cancelled");
+    await ui.done();
+  });
+
+  test("step 10: cancel_task and Esc take a child out of the folder line; it ends cancelled without a turn", async () => {
+    const ui = await delegating();
+    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Edit","prompt":"edit the settings page","mode":"edit"};cancel');
+    ui.mockInput.pressEnter();
+    expect(await ui.until('"status":"cancelled"')).toMatch(/"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"cancelled",[\s│█]*"result":""\}/); // the line wraps
+    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Other","prompt":"edit the settings page","mode":"edit"};hold');
+    ui.mockInput.pressEnter();
+    await ui.until("waiting for the folder");
+    ui.mockInput.pressEscape(); // the parent's turn and the waiting child
+    for (let i = 0; i < 100 && ui.captureCharFrame().includes("waiting for the folder"); i++) await Bun.sleep(30), await ui.renderOnce();
+    const frame = ui.captureCharFrame();
+    expect(frame.match(/⊘ cancelled/g)?.length).toBe(2); // both cards
+    expect(frame).not.toContain("read: Task");
+    await Bun.sleep(200); // nothing starts later: the line is empty
+    expect(ui.captureCharFrame()).not.toContain("The toggle is in.");
+    await ui.done();
+  });
+
   // SPEC-v2 step 8. The mock's edit script asks one approval when the permission is supervised.
   test("a child's approval shows in the parent, labelled with the child; Enter there answers the child", async () => {
     const ui = await delegating({ permission: "supervised" });
@@ -1639,13 +1718,14 @@ describe("SPEC-v2 steps 6 to 9: delegate_task, the task tools, a child's approva
   });
 
   test("two approvals at once both reach the user, one after the other", async () => {
-    const ui = await delegating({ permission: "supervised" });
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Edit","prompt":"edit the settings page","mode":"edit"};again');
+    const ui = await delegating();
+    // Two review children run in parallel (two edit children would take turns in the folder, step 10).
+    await ui.mockInput.typeText('delegate:{"agent":"claude","title":"Touch","prompt":"touch probe.txt","mode":"review"};again');
     ui.mockInput.pressEnter();
-    expect(await ui.until("1 more waiting")).toContain('Approval needed · Mock · "Edit" · 1 more waiting');
+    expect(await ui.until("1 more waiting")).toContain('Approval needed · Claude Code · "Touch" · 1 more waiting');
     ui.mockInput.pressEnter();
     for (let i = 0; i < 100 && ui.captureCharFrame().includes("1 more waiting"); i++) await Bun.sleep(30), await ui.renderOnce();
-    expect(ui.captureCharFrame()).toContain('Approval needed · Mock · "Edit"'); // the second child's
+    expect(ui.captureCharFrame()).toContain('Approval needed · Claude Code · "Touch"'); // the second child's
     ui.mockInput.pressEnter();
     for (let i = 0; i < 100 && ui.captureCharFrame().includes("Approval needed"); i++) await Bun.sleep(30), await ui.renderOnce();
     expect(ui.captureCharFrame()).not.toContain("Approval needed");
@@ -1663,13 +1743,13 @@ describe("SPEC-v2 steps 6 to 9: delegate_task, the task tools, a child's approva
   });
 
   test("Esc in a running parent with a child's approval shown rejects the approval and keeps the parent's turn", async () => {
-    const ui = await delegating({ permission: "supervised" });
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Edit","prompt":"edit the settings page","mode":"edit"};hold');
+    const ui = await delegating();
+    await ui.mockInput.typeText('delegate:{"agent":"claude","title":"Touch","prompt":"touch probe.txt","mode":"review"};hold');
     ui.mockInput.pressEnter();
-    await ui.until('Approval needed · Mock · "Edit"');
+    await ui.until('Approval needed · Claude Code · "Touch"');
     ui.mockInput.pressEscape();
     // The child's report is steered into the parent's turn, which still runs.
-    expect(await ui.until('steered: Task "Edit"')).toContain('steered: Task "Edit" on Mock/default model finished: OK, I left'); // the line wraps
+    expect(await ui.until('steered: Task "Touch"')).toContain('steered: Task "Touch" on Claude Code/fake-a finished: I did not run it.');
     await ui.done();
   });
 

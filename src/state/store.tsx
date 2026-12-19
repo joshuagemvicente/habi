@@ -69,6 +69,10 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
   const sessionThreads = useRef(new Map<string, string>());
   // Task id → a tool call (wait, cancel_task) that takes the child's result instead of a wake-up (SPEC-v2 step 7).
   const claims = useRef(new Map<string, (state: TaskState) => void>());
+  // One turn that can edit per folder (SPEC-v2 step 10): thread id → folder of each running turn that can edit,
+  // and the edit children that wait for their folder, in order, with their prompt.
+  const editing = useRef(new Map<string, string>());
+  const forFolder = useRef<{ thread: Thread; prompt: string }[]>([]);
 
   const actions = useMemo<Actions>(() => {
     const find = (threadId: string) => {
@@ -97,13 +101,14 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
       const thread = found.thread ?? added;
       const agent = found.agent ?? props.agents.find((a) => a.id === added?.agentId);
       if (!thread || !agent || !text.trim() || turns.current.has(threadId)) return false;
-      const cwd = latest.current.projects.find((p) => p.id === thread.projectId)?.path ?? process.cwd();
+      const cwd = folderOf(thread);
       dispatch({ type: "user-message", threadId, text, at: Date.now() });
       const buffer = bufferEvents((events) => {
         notify(threadId, events);
         dispatch({ type: "agent-events", threadId, events, at: Date.now() });
       });
       turns.current.set(threadId, buffer);
+      if (!thread.plan && thread.task?.mode !== "review") editing.current.set(threadId, cwd);
       let ended: "end" | "cancelled" | "error" = "error"; // a prompt that resolves without done counts as failed
       let reply = ""; // a child's result: its last reply, after its last tool call
       let failure = "";
@@ -118,6 +123,8 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
       void agent.prompt({ threadId, cwd, text, permission: thread.permission, plan: thread.plan, sessionId: thread.sessionId, model: thread.model, tools: !thread.parentId }, emit).then(() => {
         buffer.stop();
         turns.current.delete(threadId);
+        editing.current.delete(threadId);
+        startWaiting();
         if (thread.parentId && thread.task) {
           const status: TaskStatus = ended === "end" ? "done" : ended === "cancelled" ? "cancelled" : "failed";
           const result = ended === "error" ? failure || "The turn failed." : reply.trim();
@@ -139,6 +146,26 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
         dispatch({ type: "queue-remove", threadId, index: 0 });
         start(threadId, queued);
       });
+      return true;
+    };
+    const folderOf = (thread: Thread) => latest.current.projects.find((p) => p.id === thread.projectId)?.path ?? process.cwd();
+    const folderBusy = (thread: Thread) => [...editing.current.values()].includes(folderOf(thread));
+    // Starts each waiting edit child whose folder is free, in order; a deleted one is dropped.
+    function startWaiting() {
+      for (const waiting of [...forFolder.current]) {
+        if (!find(waiting.thread.id).thread) forFolder.current = forFolder.current.filter((w) => w !== waiting);
+        else if (!folderBusy(waiting.thread)) {
+          forFolder.current = forFolder.current.filter((w) => w !== waiting);
+          start(waiting.thread.id, waiting.prompt, waiting.thread);
+        }
+      }
+    }
+    // A waiting edit child that is cancelled leaves the line and ends as cancelled, without a turn.
+    const dropWaiting = (threadId: string) => {
+      const waiting = forFolder.current.find((w) => w.thread.id === threadId);
+      if (!waiting) return false;
+      forFolder.current = forFolder.current.filter((w) => w !== waiting);
+      dispatch({ type: "task-end", threadId, status: "cancelled", result: "" });
       return true;
     };
     // Into the running turn when the agent can steer it, else queued; an idle thread gets it as a prompt.
@@ -185,6 +212,7 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
       props.tasks.cancel = async (sessionId, taskId) => {
         const child = taskOf(sessionId, taskId);
         if ("error" in child) return child;
+        if (dropWaiting(taskId)) return { taskId, status: "cancelled", result: "" };
         if (!turns.current.has(taskId)) return stateOf(child);
         const ended = claim(taskId, 10_000);
         find(taskId).agent?.cancel(taskId);
@@ -223,7 +251,9 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
           task: { title, mode: review ? "review" : "edit", status: "running" },
         };
         dispatch({ type: "task-start", thread: child, at: Date.now() });
-        start(child.id, input.prompt, child);
+        // An edit child waits while another turn edits in its folder (its card says so); review children run at once.
+        if (!review && folderBusy(child)) forFolder.current.push({ thread: child, prompt: input.prompt });
+        else start(child.id, input.prompt, child);
         return { taskId: child.id, status: "running" };
       };
     }
@@ -247,7 +277,7 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
         find(threadId).agent?.cancel(threadId);
       },
       cancel(threadId) {
-        find(threadId).agent?.cancel(threadId);
+        if (!dropWaiting(threadId)) find(threadId).agent?.cancel(threadId);
       },
       deleteThread(threadId) {
         if (!find(threadId).thread) return;

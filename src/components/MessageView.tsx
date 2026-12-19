@@ -142,6 +142,7 @@ export function MessageView(props: {
       const s = c.task.status;
       const [state, fg] =
         s === "running" && c.status === "waiting" ? [`${glyph.waiting} waiting for approval`, theme.status.warning]
+        : s === "running" && c.status === "idle" ? [`${glyph.idle} waiting for the folder (another turn edits it)`, theme.text.muted]
         : s === "running" ? [`${glyph.running} running ${clock(props.now - (c.turnStartedAt ?? props.now))}`, theme.text.accent]
         : s === "done" ? [`${glyph.done} done`, theme.status.success]
         : s === "failed" ? [`${glyph.error} failed`, theme.status.error]
