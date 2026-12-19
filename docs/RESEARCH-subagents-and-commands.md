@@ -15,7 +15,7 @@ Date: 2026-12-19. Two problems the user found in a live run. Research only; no c
   "… lists its / commands after its first answer." That is the "no options" the user saw.
 - The list is kept per agent, not per thread, so once any thread has a session, every thread of that
   agent shows it. After a restart it is empty again.
-- FIX: when the list arrives, likha does not redraw: `acp-agent.ts` stores it and emits no event. The
+- Fixed in PLAN-inline-subagents phase 1 (`Agent.onChange`). Before: when the list arrived, likha did not redraw: `acp-agent.ts` stores it and emits no event. The
   popup changes only at the next unrelated state change.
 
 ### Fix options

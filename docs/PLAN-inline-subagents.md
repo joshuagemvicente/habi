@@ -89,6 +89,8 @@ test of the nesting; app test of the folded and unfolded Task row.
 
 ## Phase 4: verify
 
+Status: done 2026-12-19: 285 pass three times and in a clean worktree; each new rule has a mutation that fails a test.
+
 > **How this serves the primary goal:** it proves the three changes work together and break nothing.
 
 - `bun check` and `bun test` three times, a clean worktree run, and a mutation check per new rule.
