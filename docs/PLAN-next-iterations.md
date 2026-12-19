@@ -25,7 +25,7 @@ Status: done 2026-12-19.
 
 ## 3. Providers (docs/SPEC-providers.md)
 
-Status: not started.
+Status: done 2026-12-19. SPEC-providers steps 3–8 are built (step 1, the live probe, is the user's). Each step is marked in the spec's steps table.
 
 ## 4. Bug sweep
 

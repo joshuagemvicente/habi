@@ -124,7 +124,7 @@ One commit each. Each step is tested with fake CLIs (scripts that answer like `c
 | 5 | Open from F2 › Providers and from an `auth` error | app tests | ✓ built 2026-12-19. NOTE: the `auth` error names F4, which opens the dialog of the thread's agent (a terminal has no clickable button in an error line; T3 Code shows a sign-in button there). The on/off setting is saved as `providers: [{ id, enabled }]` now; step 7 adds the instance fields |
 | 6 | Agents that are off: hidden on the new-thread screen and in `list_agents` | reducer and app tests | ✓ built 2026-12-19. NOTE: `delegate_task` refuses an agent that is off too; open threads of that agent keep working (T3 Code hides a disabled provider from new threads only) |
 | 7 | Instances: `AgentId` becomes a string; `providers` in `settings.json`; one agent process per instance with its config folder, binary and env | settings and fake-agent tests | ✓ built 2026-12-19 (`src/agents/instance.ts`). NOTE: instances start with likha (each its own adapter process); the Default agent setting still offers only the built-in agents |
-| 8 | Add provider: the two-page dialog, the id check, add and sign in, delete | app tests |
+| 8 | Add provider: the two-page dialog, the id check, add and sign in, delete | app tests | ✓ built 2026-12-19 (`src/components/AddProviderDialog.tsx`). NOTE: `a` and `d` work in F2 › Providers (likha's agent list); Env is one line of `KEY=value` words, so a value cannot hold a space; an added instance's `/` command updates redraw only after a restart of likha |
 | 9 | Live check by the user: each method of each agent, sign out, a second Claude account | user |
 
 - WARN: `codex app-server`'s account methods are read in T3 Code's source, not run by likha. Step 1 checks them.

@@ -19,10 +19,14 @@ import { SettingsScreen } from "./screens/SettingsScreen";
 import { HelpScreen } from "./screens/HelpScreen";
 import { ImageScreen } from "./screens/ImageScreen";
 import { ProviderDialog } from "./components/ProviderDialog";
+import { AddProviderDialog } from "./components/AddProviderDialog";
+import { expandHome, type AgentInstance } from "./agents/instance";
+import { agentCatalog } from "./agents/catalog";
+import { mkdirSync } from "node:fs";
 import { DiffScreen } from "./screens/DiffScreen";
 import { Welcome } from "./components/Welcome";
 import { diffTarget, shortenMiddle, toolCalls } from "./state/transcript";
-import { defaultSettings, isEnabled, withEnabled, type Settings } from "./state/settings";
+import { defaultSettings, instances, isEnabled, withEnabled, type Settings } from "./state/settings";
 import { sidebarRows } from "./state/sidebar";
 import { ThemeProvider } from "./hooks/useTheme";
 import { AppProvider, useActions, useAppState } from "./state/store";
@@ -51,7 +55,7 @@ export const emptyState = (settings: Settings): AppState => ({
  * index.tsx passes the loaded settings and the settings file. Tests pass a fast mock (tickMs: 1) or
  * their own state, and no settingsPath or db, so they never write the user's files.
  */
-export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; pulls?: (cwd: string) => Promise<PullRequest[]>; skillNames?: (cwd: string) => Set<string>; openUrl?: (url: string) => void }) {
+export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; pulls?: (cwd: string) => Promise<PullRequest[]>; skillNames?: (cwd: string) => Set<string>; openUrl?: (url: string) => void; makeAgent?: (instance: AgentInstance) => Agent }) {
   const agents = useRef(props.agents ?? [createMockAgent()]).current;
   return (
     <AppProvider
@@ -62,7 +66,7 @@ export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: 
       tasks={props.tasks}
     >
       <ThemeProvider>
-        <Screens agents={agents} pulls={props.pulls ?? openPullRequests} skillNames={props.skillNames ?? skillNames} openUrl={props.openUrl} />
+        <Screens agents={agents} pulls={props.pulls ?? openPullRequests} skillNames={props.skillNames ?? skillNames} openUrl={props.openUrl} makeAgent={props.makeAgent} />
       </ThemeProvider>
     </AppProvider>
   );
@@ -77,7 +81,13 @@ const likhaCommands: SlashCommand[] = [
 const withLikhaCommands = (commands: SlashCommand[]) =>
   commands.length ? [...commands, ...likhaCommands.filter((l) => !commands.some((c) => c.name === l.name))] : [];
 
-type ScreensProps = { agents: Agent[]; pulls: (cwd: string) => Promise<PullRequest[]>; skillNames: (cwd: string) => Set<string>; openUrl?: (url: string) => void };
+type ScreensProps = {
+  agents: Agent[];
+  pulls: (cwd: string) => Promise<PullRequest[]>;
+  skillNames: (cwd: string) => Set<string>;
+  openUrl?: (url: string) => void;
+  makeAgent?: (instance: AgentInstance) => Agent; // an added provider instance (SPEC-providers step 8)
+};
 
 /** Opens a link in the browser (the sign-in pages). */
 const openInBrowser = (url: string) => void Bun.spawn([process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open", url], { stdout: "ignore", stderr: "ignore" });
@@ -88,10 +98,36 @@ function Screens(props: ScreensProps) {
   const { changeSettings } = useActions();
   const { width } = useTerminalDimensions();
   const [provider, setProvider] = useState<AgentId | null>(null);
+  const [adding, setAdding] = useState(false);
   const agent = props.agents.find((a) => a.id === provider && a.auth);
+
+  const add = (instance: AgentInstance, signIn: boolean) => {
+    if (instance.configDir) mkdirSync(expandHome(instance.configDir), { recursive: true }); // the dialog makes a folder that is not there
+    changeSettings({ ...state.settings, providers: [...state.settings.providers, { ...instance, enabled: true }] });
+    // shortcut: pushed into the same array, so the store's agent onChange subscription misses it until likha restarts.
+    const mock = props.agents.findIndex((a) => a.id === "mock"); // instances go before the mock, as at start
+    if (props.makeAgent) props.agents.splice(mock < 0 ? props.agents.length : mock, 0, props.makeAgent(instance));
+    setAdding(false);
+    if (signIn) setProvider(instance.id);
+  };
+  const remove = (id: string): string | undefined => {
+    if (!instances(state.settings).some((p) => p.id === id)) return "A built-in agent cannot be deleted; turn it off with o in its dialog.";
+    const used = state.threads.filter((t) => t.agentId === id).length;
+    if (used) return `${id} has ${used} thread${used > 1 ? "s" : ""}; delete them first, or turn it off.`;
+    changeSettings({ ...state.settings, providers: state.settings.providers.filter((p) => p.id !== id) });
+    const at = props.agents.findIndex((a) => a.id === id);
+    if (at >= 0) {
+      const [gone] = props.agents.splice(at, 1);
+      void gone!.apiKey?.remove(); // its keychain key goes with it
+      void gone!.dispose();
+    }
+    return `Deleted ${id}.`;
+  };
+
   return (
     <>
-      <Routed {...props} openProvider={setProvider} dialogOpen={Boolean(agent)} />
+      <Routed {...props} openProvider={setProvider} onAddProvider={() => setAdding(true)} onDeleteProvider={remove} dialogOpen={Boolean(agent) || adding} />
+      {adding && <AddProviderDialog taken={[...agentCatalog.map((a) => a.id), ...state.settings.providers.map((p) => p.id)]} onAdd={add} onClose={() => setAdding(false)} width={width} />}
       {agent?.auth && (
         <ProviderDialog
           key={agent.id}
@@ -112,7 +148,7 @@ function Screens(props: ScreensProps) {
 }
 
 // Routed owns the global keys and picks the screen. Screens and components only display.
-function Routed(props: ScreensProps & { openProvider: (id: AgentId) => void; dialogOpen: boolean }) {
+function Routed(props: ScreensProps & { openProvider: (id: AgentId) => void; onAddProvider: () => void; onDeleteProvider: (id: string) => string | undefined; dialogOpen: boolean }) {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
   const state = useAppState();
@@ -147,7 +183,7 @@ function Routed(props: ScreensProps & { openProvider: (id: AgentId) => void; dia
     if (key.ctrl && key.name === "c") return void quit();
     if (props.dialogOpen) return; // the provider dialog has the keys
     // F4: sign in to this thread's agent (SPEC-providers step 5).
-    if (key.name === "f4" && thread) return (handled(), props.openProvider(thread.agentId));
+    if (key.name === "f4" && thread && route.name === "main") return (handled(), props.openProvider(thread.agentId));
     if (key.name === "f12") return (handled(), renderer.console.toggle());
     if (key.name === "f1") return (handled(), dispatch({ type: "route", route: { name: route.name === "help" ? "main" : "help" } }));
     if (key.name === "f2") return (handled(), dispatch({ type: "route", route: { name: route.name === "settings" ? "main" : "settings" } }));
@@ -207,7 +243,7 @@ function Routed(props: ScreensProps & { openProvider: (id: AgentId) => void; dia
     );
   }
 
-  if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} onOpenProvider={(id: string) => props.openProvider(id as AgentId)} />;
+  if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} onOpenProvider={(id: string) => props.openProvider(id as AgentId)} inactive={props.dialogOpen} onAddProvider={props.onAddProvider} onDeleteProvider={props.onDeleteProvider} />;
   if (route.name === "help") return <HelpScreen width={width} />;
   if (route.name === "image") return <ImageScreen image={route.image} width={width} height={height} />;
   if (route.name === "diff") {
@@ -300,7 +336,7 @@ function Routed(props: ScreensProps & { openProvider: (id: AgentId) => void; dia
       projects={projects}
       threads={threads}
       activeIndex={active}
-      focus={state.focus}
+      focus={props.dialogOpen ? null : state.focus} // a provider dialog over it has the keys
       drafts={drafts.current}
       queue={state.queues[thread.id] ?? []}
       sidebarRows={sidebarRows(state)}

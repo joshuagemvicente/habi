@@ -37,7 +37,7 @@ export function MainScreen(props: {
   sidebarFilter: string | null;
   sidebarMenu: { x: number; y: number } | null;
   queuePick: number | null; // the queued prompt picked with ↑ from an empty prompt
-  focus: FocusPane;
+  focus: FocusPane | null; // null: a dialog over the screen has the keys
   drafts: Record<string, string>; // thread id → unsent prompt
   queue: string[]; // the active thread's queued prompts
   onSidebarAction: (action: Action) => void;

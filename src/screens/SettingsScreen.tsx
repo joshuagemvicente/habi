@@ -27,7 +27,14 @@ function visibleDefs(section: string, search: string, settings: Settings): Setti
   return all.filter((d) => `${d.section} ${d.group} ${d.title} ${d.description}`.toLowerCase().includes(q));
 }
 
-export function SettingsScreen(props: { settings: Settings; onChange: (settings: Settings) => void; onOpenProvider?: (agentId: string) => void }) {
+export function SettingsScreen(props: {
+  settings: Settings;
+  onChange: (settings: Settings) => void;
+  onOpenProvider?: (agentId: string) => void;
+  onAddProvider?: () => void; // a in Providers (SPEC-providers step 8)
+  onDeleteProvider?: (agentId: string) => string | undefined; // d on an agent's row: why it cannot, or nothing
+  inactive?: boolean; // a provider dialog over the screen has the keys
+}) {
   const theme = useTheme();
   const { settings, onChange } = props;
   const [pane, setPane] = useState<"sections" | "options" | "search">("sections");
@@ -35,6 +42,7 @@ export function SettingsScreen(props: { settings: Settings; onChange: (settings:
   const [cursor, setCursor] = useState(0);
   const [search, setSearch] = useState("");
   const [confirmRestore, setConfirmRestore] = useState(false);
+  const [notice, setNotice] = useState(""); // the last d's answer, until the next key
   const scroll = useRef<ScrollBoxRenderable>(null);
   const defs = visibleDefs(section, search, settings);
   const row = Math.min(cursor, Math.max(0, defs.length - 1));
@@ -52,13 +60,16 @@ export function SettingsScreen(props: { settings: Settings; onChange: (settings:
   };
 
   useKeyboard((key) => {
+    if (props.inactive) return;
     if (pane === "search") {
       // The input gets the letters; these keys leave it for the list.
       if (key.name === "tab" || key.name === "down" || key.name === "return") setPane("options");
       return;
     }
+    setNotice("");
     if (key.name === "r" && key.shift) return restore();
     setConfirmRestore(false);
+    if (key.name === "a" && section === "Providers" && !search) return props.onAddProvider?.();
     if (key.name === "/") return setPane("search");
     if (key.name === "tab") return setPane((p) => (p === "sections" ? "options" : "sections"));
     const step = key.name === "down" || key.name === "j" ? 1 : key.name === "up" || key.name === "k" ? -1 : 0;
@@ -75,6 +86,7 @@ export function SettingsScreen(props: { settings: Settings; onChange: (settings:
     if (step) return setCursor(Math.min(defs.length - 1, Math.max(0, row + step)));
     const def = defs[row];
     if (!def) return;
+    if (key.name === "d" && def.key.startsWith("provider-")) return setNotice(props.onDeleteProvider?.(def.key.slice("provider-".length)) ?? "");
     // Enter on an agent's row opens its sign-in dialog (SPEC-providers step 5).
     if (key.name === "return" && def.kind === "info" && def.key.startsWith("provider-")) return props.onOpenProvider?.(def.key.slice("provider-".length));
     if (key.name === "space" || key.name === "return") return apply(changed(settings, def));
@@ -95,7 +107,7 @@ export function SettingsScreen(props: { settings: Settings; onChange: (settings:
               flexGrow={1}
               value={search}
               placeholder="search"
-              focused={pane === "search"}
+              focused={pane === "search" && !props.inactive}
               onInput={(value) => (setSearch(value), setCursor(0))}
             />
           </box>
@@ -164,7 +176,7 @@ export function SettingsScreen(props: { settings: Settings; onChange: (settings:
         </Pane>
       </box>
       <text attributes={DIM} flexShrink={0}>
-        {" likha │ Tab pane · ↑↓ move · ←→ change · Space toggle · / search · R restore · Esc close"}
+        {notice ? ` ${notice}` : section === "Providers" ? " likha │ Tab pane · ↑↓ move · Enter sign in · a add provider · d delete · / search · Esc close" : " likha │ Tab pane · ↑↓ move · ←→ change · Space toggle · / search · R restore · Esc close"}
       </text>
     </box>
   );

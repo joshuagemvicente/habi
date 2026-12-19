@@ -1,0 +1,119 @@
+import { TextAttributes } from "@opentui/core";
+import { useKeyboard } from "@opentui/react";
+import { useState } from "react";
+import type { AgentInstance } from "../agents/instance";
+import { useTheme } from "../hooks/useTheme";
+import { instanceIdOk } from "../state/settings";
+
+// "Add provider" (docs/SPEC-providers.md, section 4): page 1 picks the agent, page 2 names the instance and
+// sets its config folder, binary and env. Enter adds it; Ctrl+Enter adds it and opens its sign-in. Esc goes back.
+
+export type AddProviderDialogProps = {
+  taken: string[]; // ids in use: the agents and the instances
+  onAdd: (instance: AgentInstance, signIn: boolean) => void;
+  onClose: () => void;
+  width: number;
+};
+
+const AGENTS = [
+  { id: "claude", label: "Claude", dirVar: "CLAUDE_CONFIG_DIR" },
+  { id: "codex", label: "Codex", dirVar: "CODEX_HOME" },
+] as const;
+const FIELDS = ["name", "configDir", "binary", "env"] as const;
+type Field = (typeof FIELDS)[number];
+
+/** The id from the name: lower case, "_" for anything else (T3 Code's instance ids, e.g. claude_personal). */
+export const idFromName = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+/** "A=1 B=2": one KEY=value per word. NOTE: a value cannot hold a space; one line keeps the dialog's inputs single-line. */
+export function parseEnv(text: string): Record<string, string> | string {
+  const env: Record<string, string> = {};
+  for (const word of text.trim().split(/\s+/).filter(Boolean)) {
+    const at = word.indexOf("=");
+    if (at < 1) return `"${word}" is not KEY=value`;
+    env[word.slice(0, at)] = word.slice(at + 1);
+  }
+  return env;
+}
+
+export function AddProviderDialog(props: AddProviderDialogProps) {
+  const theme = useTheme();
+  const [page, setPage] = useState<1 | 2>(1);
+  const [agent, setAgent] = useState(0);
+  const [field, setField] = useState<Field>("name");
+  const [values, setValues] = useState<Record<Field, string>>({ name: "", configDir: "", binary: "", env: "" });
+  const [tried, setTried] = useState(false); // show the errors after the first Enter
+  const pick = AGENTS[agent]!;
+  const id = idFromName(values.name);
+  const env = parseEnv(values.env);
+  const error = !id
+    ? "Give it a name."
+    : props.taken.includes(id)
+      ? `The id ${id} is in use.`
+      : !instanceIdOk(id)
+        ? `The id ${id} must start with a letter.`
+        : typeof env === "string"
+          ? env
+          : "";
+
+  useKeyboard((key) => {
+    if (key.name === "escape") return page === 2 ? setPage(1) : props.onClose();
+    if (page === 1) {
+      if (key.name === "left" || key.name === "right" || key.name === "up" || key.name === "down") return setAgent((agent + 1) % AGENTS.length);
+      if (key.name === "return") return setPage(2);
+      return;
+    }
+    const at = FIELDS.indexOf(field);
+    if (key.name === "tab" || key.name === "down") return setField(FIELDS[(at + (key.shift ? FIELDS.length - 1 : 1)) % FIELDS.length]!);
+    if (key.name === "up") return setField(FIELDS[(at + FIELDS.length - 1) % FIELDS.length]!);
+    if (key.name === "return") {
+      setTried(true);
+      if (error || typeof env === "string") return;
+      const trim = (v: string) => v.trim() || undefined;
+      props.onAdd(
+        { id, agent: pick.id, name: values.name.trim(), configDir: trim(values.configDir), binary: trim(values.binary), env: Object.keys(env).length ? env : undefined },
+        key.ctrl || key.meta,
+      );
+    }
+  });
+
+  const row = (f: Field, label: string, placeholder: string, note = "") => (
+    <box flexDirection="row" flexShrink={0}>
+      <text fg={field === f ? theme.text.accent : undefined}>{label.padEnd(9)}</text>
+      <input
+        flexGrow={1}
+        value={values[f]}
+        placeholder={placeholder}
+        focused={field === f}
+        onInput={(v) => setValues((old) => ({ ...old, [f]: v }))}
+      />
+      {note && <text attributes={TextAttributes.DIM}>{`  ${note}`}</text>}
+    </box>
+  );
+
+  return (
+    <box position="absolute" zIndex={30} left={2} top={1} width={Math.min(72, props.width - 4)} border borderStyle="rounded" borderColor={theme.border.focused} backgroundColor={theme.bg.overlay} flexDirection="column" paddingLeft={1} paddingRight={1} title=" Add provider ">
+      <text>
+        <span fg={page === 1 ? theme.text.accent : undefined}>{"1 Agent    "}</span>
+        {AGENTS.map((a, i) => (i === agent ? `▸ ${a.label}   ` : `  ${a.label}   `)).join("")}
+      </text>
+      {page === 2 && (
+        <box flexDirection="column">
+          {row("name", "2 Name", `${pick.label} Personal`, id ? `id ${id}` : "")}
+          {row("configDir", "  Config", id ? `~/.${id}  (empty: the default folder)` : "empty: the default folder", `(${pick.dirVar})`)}
+          {row("binary", "  Binary", pick.id)}
+          {row("env", "  Env", "KEY=value KEY2=value")}
+          {tried && error && <text fg={theme.status.error}>{error}</text>}
+        </box>
+      )}
+      <text marginTop={1} attributes={TextAttributes.DIM}>
+        {page === 1 ? "←→ choose · Enter next · Esc close" : "Tab next field · Enter add · Ctrl+Enter add and sign in · Esc back"}
+      </text>
+    </box>
+  );
+}

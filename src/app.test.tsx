@@ -7,6 +7,7 @@ import { basename, join } from "node:path";
 import { createAcpAgent } from "./agents/acp-agent";
 import { likhaServer, startingHost } from "./agents/likha-mcp";
 import { createMockAgent } from "./agents/mock";
+import { agentCatalog } from "./agents/catalog";
 import type { Agent } from "./agents/types";
 import { App as RealApp } from "./app";
 import { loadState, openDb, saveState } from "./state/db";
@@ -2262,6 +2263,82 @@ describe("provider dialog", () => {
     frame = captureCharFrame();
     expect(frame).not.toContain("Mock  9.9.9");
     expect(frame).toContain("▸ Prompt"); // the keys are back with the main screen
+    renderer.destroy();
+  });
+
+  test("d on an instance that has threads says so and keeps it", async () => {
+    const settings = { ...defaultSettings, providers: [{ id: "claude_dad", agent: "claude" as const, name: "Claude Dad", enabled: true }] };
+    const s0 = sampleState(settings);
+    const initialState = { ...s0, threads: s0.threads.map((t, i) => (i < 2 ? { ...t, agentId: "claude_dad" } : t)) };
+    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp agents={[withAuth()]} initialState={initialState} skillNames={noSkills} />, { width: 120, height: 32 });
+    const frame = async () => (await Bun.sleep(30), await renderOnce(), captureCharFrame());
+    await renderOnce();
+    mockInput.pressKey("F2"), await frame();
+    mockInput.pressArrow("down"), await frame();
+    mockInput.pressEnter(), await frame();
+    for (const _ of agentCatalog) mockInput.pressArrow("down"), await frame(); // one render per key: the cursor moves from the drawn row
+    mockInput.pressKey("d");
+    expect(await frame()).toContain("claude_dad has 2 threads; delete them first, or turn it off.");
+    renderer.destroy();
+  });
+
+  test("while the dialog is open, typed keys do not reach the prompt below it", async () => {
+    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[withAuth()]} />, { width: 120, height: 32 });
+    await renderOnce();
+    mockInput.pressKey("F4");
+    await Bun.sleep(30), await renderOnce();
+    await mockInput.typeText("rrr");
+    mockInput.pressEscape();
+    await Bun.sleep(60), await renderOnce();
+    expect(captureCharFrame()).not.toContain("rrr");
+    await mockInput.typeText("xyz"); // the prompt has the keys again
+    await renderOnce();
+    expect(captureCharFrame()).toContain("xyz");
+    renderer.destroy();
+  });
+
+  test("Add provider (step 8): a in Providers, a name, Ctrl+Enter: saved, made, and its sign-in opens; d deletes it", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "likha-add-"));
+    const settingsPath = join(dir, "settings.json");
+    const made: string[] = [];
+    const agents: Agent[] = [withAuth()];
+    const makeAgent = (i: { id: string; name: string }) => {
+      made.push(i.id);
+      const agent = Object.assign(createMockAgent({ id: i.id, label: i.name, tickMs: 1 }), { auth: withAuth().auth });
+      return Object.assign(agent, { dispose: () => void made.push(`disposed ${i.id}`) });
+    };
+    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} makeAgent={makeAgent} settingsPath={settingsPath} />, { width: 120, height: 32, kittyKeyboard: true });
+    const frame = async () => (await Bun.sleep(30), await renderOnce(), captureCharFrame());
+    await renderOnce();
+    mockInput.pressKey("F2"), await frame();
+    mockInput.pressArrow("down"), await frame(); // General → Providers
+    mockInput.pressKey("a");
+    expect(await frame()).toContain("Add provider");
+    mockInput.pressEnter(), await frame(); // Claude
+    await mockInput.typeText("Claude Dad"); // a "d" that must not delete a row behind the dialog
+    mockInput.pressTab(), await frame();
+    await mockInput.typeText(join(dir, "claude_dad"));
+    await frame(); // React has the typed text before the key that reads it
+    mockInput.pressEnter({ ctrl: true });
+    let shown = await frame();
+    expect(shown).toContain("Claude Dad  9.9.9"); // its sign-in dialog
+    expect(made).toEqual(["claude_dad"]);
+    expect(agents.map((a) => a.id)).toEqual(["claude_dad", "mock"]); // instances before the mock, as at start
+    expect(existsSync(join(dir, "claude_dad"))).toBe(true); // the dialog made the folder
+    expect((await Bun.file(settingsPath).json()).providers).toEqual([{ id: "claude_dad", agent: "claude", name: "Claude Dad", configDir: join(dir, "claude_dad"), enabled: true }]);
+    mockInput.pressEscape();
+    await Bun.sleep(60);
+    shown = await frame();
+    expect(shown).toContain("Claude Dad"); // its row in Providers
+    mockInput.pressEnter(), await frame(); // into the rows; the cursor is on Claude Code
+    mockInput.pressKey("d");
+    expect(await frame()).toContain("A built-in agent cannot be deleted");
+    for (const _ of agentCatalog) mockInput.pressArrow("down"), await frame(); // past the built-in rows: Claude Dad
+    mockInput.pressKey("d");
+    expect(await frame()).toContain("Deleted claude_dad.");
+    expect((await Bun.file(settingsPath).json()).providers).toEqual([]);
+    expect(agents.map((a) => a.id)).toEqual(["mock"]);
+    expect(made).toEqual(["claude_dad", "disposed claude_dad"]); // its process stops
     renderer.destroy();
   });
 

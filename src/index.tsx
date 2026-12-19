@@ -28,4 +28,4 @@ const tasks = startingHost(() => agents); // AppProvider fills the task tools
 // Instances (SPEC-providers step 7) follow the built-in agents; each is its own process with its own account.
 const instanceAgent = (p: ReturnType<typeof instances>[number]) => (p.agent === "claude" ? createClaudeAgent([likhaServer(tasks)], undefined, p) : createCodexAgent(p));
 agents.push(createClaudeAgent([likhaServer(tasks)]), createCodexAgent(), ...instances(settings).map(instanceAgent), createMockAgent());
-createRoot(renderer).render(<App agents={agents} tasks={tasks} settings={settings} settingsPath={settingsPath} db={db} initialState={initialState} />);
+createRoot(renderer).render(<App agents={agents} makeAgent={(i) => instanceAgent({ ...i, enabled: true })} tasks={tasks} settings={settings} settingsPath={settingsPath} db={db} initialState={initialState} />);
