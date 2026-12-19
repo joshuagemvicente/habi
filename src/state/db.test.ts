@@ -154,7 +154,7 @@ describe("E2: the queue is saved", () => {
     old.run("PRAGMA user_version = 1");
     old.close();
     const db = openDb(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 5 });
     expect(db.query("SELECT count(*) AS n FROM queue").get()).toEqual({ n: 0 });
     db.close();
   });
@@ -179,7 +179,7 @@ describe("SPEC-v2 step 3: the thread's model", () => {
       PRAGMA user_version = 2;`);
     old.close();
     const db = openDb(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 5 });
     const loaded = loadState(db, defaultSettings, cwd);
     expect(thread(loaded, "old")).toMatchObject({ title: "Old", model: undefined });
     saveState(db, loaded, reducer(loaded, { type: "thread-model", threadId: "old", model: "m1" }));
@@ -234,10 +234,18 @@ describe("SPEC-v2 step 4: child threads", () => {
       PRAGMA user_version = 3;`);
     old.close();
     const db = openDb(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 5 });
     const columns = (db.query("PRAGMA table_info(threads)").all() as { name: string }[]).map((c) => c.name);
     expect(columns).toContain("parent_id");
     expect(columns).toContain("task");
     db.close();
   });
+});
+
+test("SPEC-phase2 step 25: the other agents' sessions and a pending handoff are saved and come back", () => {
+  const s = sampleState();
+  const t = { ...s.threads[0]!, agentSessions: { claude: { sessionId: "c-1", seen: 4 } }, handoffFrom: 4 };
+  const after = loadState(saved({ ...s, threads: [t, ...s.threads.slice(1)] }), defaultSettings, cwd);
+  expect(thread(after, t.id)).toMatchObject({ agentSessions: { claude: { sessionId: "c-1", seen: 4 } }, handoffFrom: 4 });
+  expect(after.threads.filter((x) => x.id !== t.id).every((x) => x.agentSessions === undefined && x.handoffFrom === undefined)).toBe(true);
 });

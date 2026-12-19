@@ -212,6 +212,22 @@ function apply(state: AppState, action: Action): AppState {
     }
     case "task-end":
       return update(state, action.threadId, (t) => (t.task ? { ...t, task: { ...t.task, status: action.status, result: action.result } } : t));
+    case "thread-agent":
+      return update(state, action.threadId, (t) => {
+        if (t.agentId === action.agentId || t.status === "running" || t.status === "waiting") return t;
+        const { [action.agentId]: back, ...others } = t.agentSessions ?? {};
+        return {
+          ...t,
+          agentId: action.agentId,
+          model: action.model,
+          sessionId: back?.sessionId,
+          handoffFrom: back ? back.seen : 0,
+          agentSessions: { ...others, [t.agentId]: { sessionId: t.sessionId, seen: t.messages.length } },
+          messages: [...t.messages, { role: "notice", text: `Switched agent: ${action.from} -> ${action.to}` }],
+        };
+      });
+    case "handoff-sent":
+      return update(state, action.threadId, (t) => ({ ...t, handoffFrom: undefined }));
     case "thread-model":
       return update(state, action.threadId, (t) => ({ ...t, model: action.model }));
     case "user-message":

@@ -8,7 +8,7 @@ import { taskReport } from "./tasks";
 import type { AppState, Group, Message, Project, Thread } from "./types";
 
 export const dbPath = join(likhaHome, "likha.db");
-const version = 4; // 2: the queue table (feedback.md E2); 3: threads.model (SPEC-v2 step 3); 4: threads.parent_id and task
+const version = 5; // 2: the queue table (feedback.md E2); 3: threads.model (SPEC-v2 step 3); 4: threads.parent_id and task; 5: threads.handoff (SPEC-phase2 step 25)
 
 export function openDb(path = dbPath): Database {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -26,7 +26,7 @@ export function openDb(path = dbPath): Database {
       group_id TEXT REFERENCES groups(id) ON DELETE SET NULL,
       title TEXT NOT NULL, agent_id TEXT NOT NULL, status TEXT NOT NULL,
       permission TEXT NOT NULL, plan INTEGER NOT NULL, session_id TEXT, updated_at INTEGER NOT NULL, model TEXT,
-      parent_id TEXT, task TEXT); -- NOTE: no foreign key: a child can end and be written before its running parent is
+      parent_id TEXT, task TEXT, handoff TEXT); -- NOTE: no foreign key: a child can end and be written before its running parent is
     CREATE TABLE IF NOT EXISTS messages (
       thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
       seq INTEGER NOT NULL, json TEXT NOT NULL, PRIMARY KEY (thread_id, seq));
@@ -35,9 +35,9 @@ export function openDb(path = dbPath): Database {
       thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
       seq INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (thread_id, seq));
   `);
-  // CREATE TABLE IF NOT EXISTS keeps an older threads table as it is: add the columns of schemas 3 and 4.
+  // CREATE TABLE IF NOT EXISTS keeps an older threads table as it is: add the columns of schemas 3 to 5.
   const columns = (db.query("PRAGMA table_info(threads)").all() as { name: string }[]).map((c) => c.name);
-  for (const column of ["model", "parent_id", "task"]) if (!columns.includes(column)) db.run(`ALTER TABLE threads ADD COLUMN ${column} TEXT`);
+  for (const column of ["model", "parent_id", "task", "handoff"]) if (!columns.includes(column)) db.run(`ALTER TABLE threads ADD COLUMN ${column} TEXT`);
   db.run(`PRAGMA user_version = ${version}`);
   return db;
 }
@@ -79,6 +79,7 @@ export function loadState(db: Database, settings: Settings, cwd: string): AppSta
     model: (r.model as string | null) ?? undefined,
     parentId: (r.parent_id as string | null) ?? undefined,
     task: r.task ? JSON.parse(r.task as string) : undefined,
+    ...(r.handoff ? (JSON.parse(r.handoff as string) as Pick<Thread, "agentSessions" | "handoffFrom">) : {}),
   }));
   const queues: AppState["queues"] = {};
   for (const q of db.query("SELECT thread_id, text FROM queue ORDER BY thread_id, seq").all() as { thread_id: string; text: string }[])
@@ -159,11 +160,12 @@ export function saveState(db: Database, prev: AppState | null, next: AppState, a
 
 function writeThread(db: Database, t: Thread): void {
   db.query(
-    `INSERT INTO threads (id, project_id, group_id, title, agent_id, status, permission, plan, session_id, updated_at, model, parent_id, task) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO threads (id, project_id, group_id, title, agent_id, status, permission, plan, session_id, updated_at, model, parent_id, task, handoff) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, group_id = excluded.group_id, title = excluded.title, agent_id = excluded.agent_id,
        status = excluded.status, permission = excluded.permission, plan = excluded.plan, session_id = excluded.session_id, updated_at = excluded.updated_at, model = excluded.model,
-       parent_id = excluded.parent_id, task = excluded.task`,
-  ).run(t.id, t.projectId, t.groupId, t.title, t.agentId, t.status, t.permission, t.plan ? 1 : 0, t.sessionId ?? null, Date.now(), t.model ?? null, t.parentId ?? null, t.task ? JSON.stringify(t.task) : null);
+       parent_id = excluded.parent_id, task = excluded.task, handoff = excluded.handoff`,
+  ).run(t.id, t.projectId, t.groupId, t.title, t.agentId, t.status, t.permission, t.plan ? 1 : 0, t.sessionId ?? null, Date.now(), t.model ?? null, t.parentId ?? null, t.task ? JSON.stringify(t.task) : null,
+    t.agentSessions || t.handoffFrom !== undefined ? JSON.stringify({ agentSessions: t.agentSessions, handoffFrom: t.handoffFrom }) : null);
   // shortcut: rewrites all messages of the thread, change to append-only if long threads get slow.
   db.query("DELETE FROM messages WHERE thread_id = ?").run(t.id);
   const insert = db.query("INSERT INTO messages (thread_id, seq, json) VALUES (?, ?, ?)");

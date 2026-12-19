@@ -492,3 +492,36 @@ test("queue-pick: a removed last row moves the pick up; an empty queue or anothe
   expect(reducer(s, { type: "focus", pane: s.focus === "sidebar" ? "prompt" : "sidebar" }).queuePick).toBeNull();
   expect(reducer(s, { type: "focus", pane: s.focus }).queuePick).toBe(0);
 });
+
+describe("thread-agent (SPEC-phase2 step 25)", () => {
+  const user = (text: string) => ({ role: "user" as const, text, at: 1 });
+  const switchTo = (s: AppState, agentId: string, model?: string) =>
+    reducer(s, { type: "thread-agent", threadId: "t1", agentId, model, from: s.threads[0]!.agentId === "claude" ? "Claude Code" : "Codex", to: agentId === "claude" ? "Claude Code" : "Codex" });
+  const base = (): AppState => ({ ...start(), threads: [thread("t1", { agentId: "claude", sessionId: "c-1", model: "opus", messages: [user("a"), user("b")] }), thread("t2")] });
+
+  test("a switch keeps the old agent's session, starts the new one fresh with the whole history, and says so", () => {
+    const t = switchTo(base(), "codex", "gpt").threads[0]!;
+    expect(t).toMatchObject({ agentId: "codex", model: "gpt", sessionId: undefined, handoffFrom: 0, agentSessions: { claude: { sessionId: "c-1", seen: 2 } } });
+    expect(t.messages.at(-1)).toEqual({ role: "notice", text: "Switched agent: Claude Code -> Codex" });
+  });
+
+  test("switching back resumes the agent's own session and hands off only what it missed", () => {
+    let s = switchTo(base(), "codex");
+    s = { ...s, threads: [{ ...s.threads[0]!, sessionId: "x-1", messages: [...s.threads[0]!.messages, user("c")] }, s.threads[1]!] };
+    const t = switchTo(s, "claude").threads[0]!;
+    expect(t).toMatchObject({ agentId: "claude", sessionId: "c-1", handoffFrom: 2, agentSessions: { codex: { sessionId: "x-1", seen: 4 } } });
+    expect(t.agentSessions?.claude).toBeUndefined();
+  });
+
+  test("no switch while the thread runs or waits, and none to the same agent", () => {
+    const running = { ...base(), threads: [{ ...base().threads[0]!, status: "running" as const }, thread("t2")] };
+    expect(switchTo(running, "codex").threads[0]).toBe(running.threads[0]);
+    const s = base();
+    expect(switchTo(s, "claude").threads[0]).toBe(s.threads[0]);
+  });
+
+  test("the handoff-sent action clears the pending handoff", () => {
+    const s = switchTo(base(), "codex");
+    expect(reducer(s, { type: "handoff-sent", threadId: "t1" }).threads[0]!.handoffFrom).toBeUndefined();
+  });
+});

@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type
 import { bufferEvents } from "../agents/buffer";
 import type { TaskHost, TaskState } from "../agents/likha-mcp";
 import type { Agent, AgentEvent, AgentImage, FormAnswer } from "../agents/types";
+import { handoffText } from "./handoff";
 import { saveState } from "./db";
 import { reducer } from "./reducer";
 import { saveSettings, type Settings, isEnabled } from "./settings";
@@ -120,6 +121,15 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
       const agent = found.agent ?? props.agents.find((a) => a.id === added?.agentId);
       if (!thread || !agent || (!text.trim() && !images?.length) || turns.current.has(threadId)) return false;
       const cwd = folderOf(thread);
+      // SPEC-phase2 step 25: after a switch, the first prompt carries what the new agent missed. The agent switched
+      // away from last is the one that saw the most messages.
+      let context: string | undefined;
+      if (thread.handoffFrom !== undefined) {
+        const last = Object.entries(thread.agentSessions ?? {}).sort((a, b) => b[1].seen - a[1].seen)[0]?.[0];
+        const label = (id?: string) => props.agents.find((a) => a.id === id)?.label ?? id ?? "another agent";
+        context = handoffText(thread.messages.slice(thread.handoffFrom), { from: label(last), to: agent.label, cwd }) ?? undefined;
+        dispatch({ type: "handoff-sent", threadId });
+      }
       dispatch({ type: "user-message", threadId, text, at: Date.now(), images });
       const buffer = bufferEvents((events) => {
         notify(threadId, events);
@@ -138,7 +148,7 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
         if (event.type === "tool-call" && (event.call.status === "pending" || event.call.status === "running") && reply) reply = "";
         buffer.push(event);
       };
-      void agent.prompt({ threadId, cwd, text, images, permission: thread.permission, plan: thread.plan, sessionId: thread.sessionId, model: thread.model, tools: !thread.parentId }, emit).then(() => {
+      void agent.prompt({ threadId, cwd, text, images, context, permission: thread.permission, plan: thread.plan, sessionId: thread.sessionId, model: thread.model, tools: !thread.parentId }, emit).then(() => {
         buffer.stop();
         turns.current.delete(threadId);
         editing.current.delete(threadId);

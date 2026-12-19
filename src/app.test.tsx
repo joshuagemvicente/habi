@@ -2549,3 +2549,35 @@ test("Ctrl+C with no agent at work quits at once (SPEC-phase2 step 20)", async (
   expect(disposed).toBe(1);
   expect(renderer.isDestroyed).toBe(true);
 });
+
+test("Ctrl+L lists every agent's models; a pick from another agent switches the thread, and its next prompt gets the handoff (SPEC-phase2 step 25)", async () => {
+  const s = sampleState();
+  const idle = { ...s, threads: s.threads.map((t) => ({ ...t, status: "idle" as const, approval: null })) };
+  const codex = createMockAgent({ id: "codex", label: "Codex", tickMs: 1 });
+  const got: { text: string; context?: string; sessionId?: string }[] = [];
+  const agents = [
+    createMockAgent({ tickMs: 1 }),
+    { ...codex, models: [], prompt: (r: Parameters<typeof codex.prompt>[0], e: Parameters<typeof codex.prompt>[1]) => (got.push({ text: r.text, context: r.context, sessionId: r.sessionId }), codex.prompt(r, e)) },
+  ];
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp agents={agents} initialState={idle} skillNames={noSkills} />, { width: 120, height: 32 });
+  await renderOnce();
+  mockInput.pressKey("l", { ctrl: true });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Mock Deep");
+  expect(captureCharFrame()).toContain("Codex · default model");
+  for (let i = 0; i < 2; i++) mockInput.pressArrow("down"), await renderOnce();
+  mockInput.pressEnter();
+  await Bun.sleep(30);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Switched agent: Mock -> Codex");
+  await mockInput.typeText("go on");
+  await renderOnce();
+  mockInput.pressEnter();
+  await Bun.sleep(100);
+  expect(got).toHaveLength(1);
+  expect(got[0]!.text).toBe("go on");
+  expect(got[0]!.sessionId).toBeUndefined();
+  expect(got[0]!.context).toStartWith("<chat-history-summary>\nChat history from this likha conversation before switching from Mock to Codex.");
+  expect(got[0]!.context).toContain("[Switched agent: Mock -> Codex]");
+  renderer.destroy();
+});

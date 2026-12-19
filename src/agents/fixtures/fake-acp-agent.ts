@@ -85,12 +85,14 @@ const app = agent()
   .onNotification("session/cancel", ({ params }) => cancels.get(params.sessionId)?.())
   .onRequest("session/prompt", async ({ params, client }) => {
     const { sessionId } = params;
-    const text = params.prompt.map((b) => (b.type === "text" ? b.text : "")).join("");
+    const texts = params.prompt.flatMap((b) => (b.type === "text" ? [b.text] : []));
+    const text = texts.at(-1) ?? ""; // an earlier text block is context (a handoff, SPEC-phase2 step 25)
     const cancelled = new Promise<"cancelled">((resolve) => cancels.set(sessionId, () => resolve("cancelled")));
     const say = (t: string) =>
       client.notify("session/update", { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: t } } });
     const update = (u: SessionUpdate) => client.notify("session/update", { sessionId, update: u });
     if (text === "sessions?") return await say(String(made)), { stopReason: "end_turn" };
+    if (text === "context?") return await say(`${texts.length} text blocks; first: ${texts[0]!.slice(0, 40)}`), { stopReason: "end_turn" };
     if (text === "key?") return await say(process.env.ANTHROPIC_API_KEY ?? "no key"), { stopReason: "end_turn" };
     const images = params.prompt.flatMap((b) => (b.type === "image" ? [`${b.mimeType} ${Buffer.from(b.data, "base64").length} bytes`] : []));
     if (images.length) return await say(`${params.prompt.length} blocks, text "${text}", images: ${images.join(", ")}`), { stopReason: "end_turn" };

@@ -65,6 +65,7 @@ export type PromptRequest = {
   cwd: string;
   text: string;
   images?: AgentImage[]; // pasted into the prompt: sent as ACP image blocks after the text
+  context?: string; // a handoff from the thread's earlier agent (SPEC-phase2 step 25): its own text block before the text
   permission: PermissionMode;
   plan: boolean; // plan mode: the agent proposes a plan and changes no files
   sessionId?: string; // the thread's saved agent session, resumed when the agent has none in memory

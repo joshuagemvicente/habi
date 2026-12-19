@@ -55,6 +55,9 @@ export type Thread = {
   parentId?: string; // a child thread: the thread that delegated its task (SPEC-v2, depth 1)
   task?: Task; // set on a child thread only
   model?: string; // the thread's model id (Ctrl+L, SPEC-v2 step 3); none = the agent's default until a session names it
+  // SPEC-phase2 step 25: the sessions of the agents the thread used before, and how many messages each had seen.
+  agentSessions?: Record<AgentId, { sessionId?: string; seen: number }>;
+  handoffFrom?: number; // after a switch: the next prompt hands off messages[handoffFrom..] to the new agent
   steers?: { text: string; at: number }[]; // steered prompts waiting to be read, shown above the composer; not saved
 };
 
@@ -113,6 +116,8 @@ export type Action =
   | { type: "thread-delete"; threadId: string } // the store cancels a running turn first; the next visible thread becomes active
   | { type: "permission-cycle"; threadId: string }
   | { type: "plan-toggle"; threadId: string }
+  | { type: "thread-agent"; threadId: string; agentId: AgentId; model?: string; from: string; to: string } // from, to: the agents' labels; only while idle
+  | { type: "handoff-sent"; threadId: string }
   | { type: "thread-model"; threadId: string; model: string } // the user's pick (Ctrl+L); the next turn uses it
   | { type: "task-start"; thread: Thread; at: number } // a child thread from delegate_task (SPEC-v2 step 6); not selected; its card goes in the parent
   | { type: "task-end"; threadId: string; status: TaskStatus; result: string }

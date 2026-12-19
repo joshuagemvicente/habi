@@ -252,7 +252,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 22 | Pin threads to the top of the sidebar; saved | reducer, `db.test.ts` and app tests | |
 | 23 | Command palette: one key opens a filtered list of every action in `keyHelp` | app test | |
 | 24 | Links in agent replies open on Cmd+click (macOS) or Ctrl+click | app test with `mockMouse`; live check by the user in Ghostty | ✓ built 2026-12-19 (Ctrl+click; Cmd is not reported); live check pending |
-| 25 | Context handoff: switch a thread to another agent in place; the new agent gets the earlier conversation | fake-agent test: the handoff block reaches the new agent; reducer, `db.test.ts` and app tests; probe: Codex answers about what Claude did | |
+| 25 | Context handoff: switch a thread to another agent in place; the new agent gets the earlier conversation | fake-agent test: the handoff block reaches the new agent; reducer, `db.test.ts` and app tests; probe: Codex answers about what Claude did | ✓ built 2026-12-20, probe pending |
 | 26 | Collapse the sidebar: one key hides it, and the main pane takes its width; the same key shows it again | reducer and app tests; saved in settings | |
 | 27 | Git diff pane: the project's `git diff` in a pane at the right side of the terminal, next to the transcript | app test with a fixture repo; live check by the user | |
 
@@ -425,3 +425,10 @@ Steps 15 to 23 (the source of each idea, then what likha must find out):
     binding never moves to another session.
   - WARN: claude-agent-acp and codex-acp read the block as plain prompt text; unverified whether they
     keep it out of the visible title. The probe checks it.
+  - As built (2026-12-20): `Thread.agentSessions` and `Thread.handoffFrom` (saved in `threads.handoff`, schema 5);
+    the `thread-agent` action (reducer), `handoffText` (`src/state/handoff.ts`) and `PromptRequest.context`.
+    NOTE: the old agent's process is not stopped: `restart()` would stop every thread of that agent, so its
+    idle session just stays in it. NOTE: while a turn runs, Ctrl+L lists only the thread's own models.
+    NOTE: a child's `delegate_task` card shows the child's current agent (it is drawn from the child's state).
+    TEST: the live probe: switch a Claude thread to Codex, ask "what did we just do?", and Codex answers from
+    the handoff; switch back, and Claude resumes its own session.

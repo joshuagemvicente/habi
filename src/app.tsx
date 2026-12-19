@@ -317,15 +317,31 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     if (route.name === "thread-delete")
       return <DeleteThreadScreen title={target.title} childCount={state.threads.filter((t) => t.parentId === threadId).length} onDelete={() => (deleteThread(threadId), toMain())} onKeep={toMain} />;
     if (route.name === "model-pick") {
-      const models = props.agents.find((a) => a.id === target.agentId)?.models ?? [];
-      if (!models.length) return <text>The agent has not listed its models yet. Press Esc.</text>;
+      // SPEC-phase2 step 25: as T3 Code's picker, every enabled agent's models; another agent's switches the thread (only while idle).
+      const own = props.agents.find((a) => a.id === target.agentId);
+      const idle = target.status !== "running" && target.status !== "waiting";
+      const others = idle ? props.agents.filter((a) => a.id !== target.agentId && isEnabled(state.settings, a.id)) : [];
+      const choices = [
+        ...(own?.models ?? []).map((m) => ({ id: `${target.agentId}\n${m.id}`, name: m.name })),
+        ...others.flatMap((a) =>
+          a.models.length ? a.models.map((m) => ({ id: `${a.id}\n${m.id}`, name: `${a.label} · ${m.name}` })) : [{ id: `${a.id}\n`, name: `${a.label} · default model` }],
+        ),
+      ];
+      if (!choices.length) return <text>The agent has not listed its models yet. Press Esc.</text>;
+      const pick = (id: string | null) => {
+        const [agentId, model] = (id ?? "").split("\n") as [string, string];
+        const to = props.agents.find((a) => a.id === agentId);
+        if (agentId === target.agentId) model && dispatch({ type: "thread-model", threadId, model });
+        else if (to) dispatch({ type: "thread-agent", threadId, agentId, model: model || undefined, from: own?.label ?? target.agentId, to: to.label });
+        toMain();
+      };
       return (
         <PickScreen
-          title={`Model for "${target.title}"`}
+          title={`Model for "${target.title}"${idle ? "" : " (switch agents once the turn ends)"}`}
           verb="pick"
-          choices={models}
-          current={target.model ?? null}
-          onPick={(model) => (model && dispatch({ type: "thread-model", threadId, model }), toMain())}
+          choices={choices}
+          current={`${target.agentId}\n${target.model ?? ""}`}
+          onPick={pick}
         />
       );
     }

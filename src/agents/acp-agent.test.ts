@@ -548,3 +548,9 @@ describe("questionnaire form", () => {
     expect(events.at(-1)).toEqual({ type: "done", reason: "end" });
   });
 });
+
+test("a handoff goes as its own text block before the prompt (SPEC-phase2 step 25)", async () => {
+  const events: AgentEvent[] = [];
+  await make().prompt({ threadId: "t1", cwd: process.cwd(), text: "context?", context: "<chat-history-summary>\nearlier", permission: "supervised", plan: false }, (e) => events.push(e));
+  expect(said(events)).toBe("2 text blocks; first: <chat-history-summary>\nearlier");
+});
