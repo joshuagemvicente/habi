@@ -11,6 +11,8 @@ import { Pane } from "./Pane";
 export function ApprovalBar(props: {
   request: ApprovalRequest;
   summary: string; // e.g. "+12 −3", from the tool call
+  from?: string; // a child's request in its parent: 'Codex · "Run the tests"'
+  more?: number; // approvals waiting after this one
   focused: boolean;
   onFocus: () => void;
   onRespond: (optionId: string) => void;
@@ -27,7 +29,7 @@ export function ApprovalBar(props: {
     if (key.name === "escape" && reject) onRespond(reject.id);
   });
   return (
-    <Pane title={`${glyph.waiting} Approval needed`} height={request.options.length + 3} focused={props.focused} onFocus={props.onFocus}>
+    <Pane title={`${glyph.waiting} Approval needed${props.from ? ` · ${props.from}` : ""}${props.more ? ` · ${props.more} more waiting` : ""}`} height={request.options.length + 3} focused={props.focused} onFocus={props.onFocus}>
       <box flexDirection="row" flexShrink={0}>
         <text flexGrow={1} fg={theme.status.warning}>
           {request.title}

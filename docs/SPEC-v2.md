@@ -28,7 +28,7 @@ except the probes and the live check.
 | 5 | The likha MCP server (section 4), served over the ACP connection (section 5) | in-memory SDK test: the agent lists the tools and calls `list_agents`; both `session/new` and `session/resume` declare the `likha` server (today both pass `mcpServers: []`, `acp-agent.ts`), so a resumed parent keeps its tools | code ✓ (`list_agents`); probe `--tools` waits |
 | 6 | `delegate_task` (async, the default): start a child, stream it; a finished child wakes the parent (section 6) | fake-agent test: parent on fake A, child on fake B, the wake-up prompt reaches A | ✓ (app test: parent on the fake ACP agent, child on the mock) |
 | 7 | `wait: true` (at most 45 s, `review` only), `task_status`, `cancel_task` | reducer and fake-agent tests; probe by the user: Claude Code's MCP tool timeout is above 45 s | code ✓ (app tests); probe `--wait` waits |
-| 8 | Approvals of a child in the parent thread, in a list (section 7); Esc in the parent cancels its children | app tests with the mock: two approvals at once both reach the user | |
+| 8 | Approvals of a child in the parent thread, in a list (section 7); Esc in the parent cancels its children | app tests with the mock: two approvals at once both reach the user | ✓ (app tests) |
 | 9 | UI: a child card in the parent's transcript; the child under its parent in the thread list | app tests | |
 | 10 | One editing agent per folder until worktrees exist (section 7) | reducer test: a second `edit` child waits | |
 | 11 | Live check by the user: the prompt above in a real thread | Codex and Claude both work on the fix; quit leaves no process | |
@@ -187,7 +187,7 @@ Step 6 as built (`src/state/store.tsx`, `src/agents/likha-mcp.ts`):
   `review` children.
 - The result is the child's last reply: the text after its last tool call that started. An error turn's
   result is the error message.
-- Every end wakes the parent, also `cancelled`. NOTE: step 8 decides what Esc in the parent sends.
+- Every end wakes the parent, except `cancelled` (step 8).
 - A child that ends while it is not the open thread gives a desktop notification, like any thread.
 
 Step 7 as built:
@@ -218,6 +218,18 @@ Step 7 as built:
   and its card says "waiting for the folder". `review` children run in parallel.
 - NOTE: when worktrees land, an `edit` child gets its own worktree and branch, and the parent merges or
   reviews its diff. That is the T3 Code and Paseo pattern; it is out of V2.
+
+Step 8 as built:
+- No new state: each thread still holds one approval (the agent asks one at a time per session). The
+  parent's view lists its own approval first, then each child's that waits; the bar shows the first, with
+  the child's agent and task title and "N more waiting", and answers it in the thread it belongs to.
+- While a child's approval shows, the parent's composer is hidden, as for the parent's own approval.
+- Esc in the parent: a shown approval takes it (reject), as before. Else Esc cancels the parent's running
+  turn and each running child.
+- Decided in step 8: a cancelled child wakes no thread, whoever cancelled it (Esc in the parent or in the
+  child, or `cancel_task`). The user or the parent stopped it; its thread keeps the status.
+- The delete confirm names the child threads: "Delete this thread, its messages and its N child threads?
+  Running children are stopped."
 
 ## 8. Risks
 

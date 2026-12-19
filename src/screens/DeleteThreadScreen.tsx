@@ -7,7 +7,7 @@ import { useTheme } from "../hooks/useTheme";
 import { glyph } from "../theme";
 
 /** Asks before a thread and its messages go. y deletes; n or Esc (in app.tsx) keeps it. */
-export function DeleteThreadScreen(props: { title: string; onDelete: () => void; onKeep: () => void }) {
+export function DeleteThreadScreen(props: { title: string; childCount?: number; onDelete: () => void; onKeep: () => void }) {
   const theme = useTheme();
   const choices = [
     { name: "Keep", pick: props.onKeep },
@@ -25,7 +25,11 @@ export function DeleteThreadScreen(props: { title: string; onDelete: () => void;
 
   return (
     <Pane title={`Delete "${props.title}"`} flexGrow={1} focused>
-      <text>Delete this thread and its messages?</text>
+      <text>
+        {props.childCount
+          ? `Delete this thread, its messages and its ${props.childCount} child thread${props.childCount > 1 ? "s" : ""}? Running children are stopped.`
+          : "Delete this thread and its messages?"}
+      </text>
       <text attributes={TextAttributes.DIM}>y yes · n/Esc no · ↑↓ Enter choose</text>
       <box flexDirection="column" flexShrink={0} marginTop={1}>
         {choices.map((c, i) => {

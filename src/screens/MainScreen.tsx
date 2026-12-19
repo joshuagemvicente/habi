@@ -8,6 +8,7 @@ import { QueueList } from "../components/QueueList";
 import { Sidebar } from "../components/Sidebar";
 import { StatusBar } from "../components/StatusBar";
 import { Transcript } from "../components/Transcript";
+import { agentCatalog } from "../agents/catalog";
 import { diffStat } from "../state/transcript";
 import type { SidebarRow } from "../state/sidebar";
 import type { Action, FocusPane, Project, SidebarCursor, Thread } from "../state/types";
@@ -49,7 +50,8 @@ export function MainScreen(props: {
   onSteerQueued: (index: number) => void;
   onSendNow: (index: number) => void;
   onDeleteQueued: (index: number) => void;
-  onRespond: (optionId: string) => void;
+  /** threadId: the thread the shown approval belongs to, this thread or one of its children. */
+  onRespond: (threadId: string, optionId: string) => void;
   onCyclePermission: () => void;
   onTogglePlan: () => void;
   model: string; // the thread's model name, shown in the status bar
@@ -64,7 +66,12 @@ export function MainScreen(props: {
   const project = props.projects.find((p) => p.id === thread.projectId);
   // Enter does the setting's follow-up, Cmd/Ctrl+Enter the other; an agent that cannot steer always queues.
   const steers = (other: boolean) => props.canSteer && (props.followUp === "steer") !== other;
-  const approvalCall = thread.messages.find((m) => m.role === "tool" && m.call.id === thread.approval?.toolCallId);
+  // This thread's approval first, then its children's, in a list; the bar shows the first (SPEC-v2 section 7).
+  const asking = [thread, ...props.threads.filter((t) => t.parentId === thread.id)].filter((t) => t.approval);
+  const asker = asking[0];
+  const approval = asker?.approval ?? null;
+  const approvalCall = asker?.messages.find((m) => m.role === "tool" && m.call.id === approval?.toolCallId);
+  const from = asker && asker !== thread ? `${agentCatalog.find((a) => a.id === asker.agentId)?.label ?? asker.agentId} · "${asker.task?.title ?? asker.title}"` : "";
   const pick = props.queuePick !== null && props.queuePick < props.queue.length ? props.queuePick : null;
   const canSteerQueued = props.canSteer && thread.status === "running";
   const editQueued = (i: number) => {
@@ -75,7 +82,7 @@ export function MainScreen(props: {
   };
   // The queue rows from the keyboard: ↑ from an empty prompt picks the last; the picked row takes these keys.
   useKeyboard((key) => {
-    if (props.focus !== "prompt" || thread.approval || !props.queue.length) return;
+    if (props.focus !== "prompt" || approval || !props.queue.length) return;
     const to = (index: number | null) => (key.preventDefault(), props.onSidebarAction({ type: "queue-pick", index }));
     if (pick === null) return key.name === "up" && !input.current?.plainText ? to(props.queue.length - 1) : undefined;
     if (key.name === "up" || key.name === "k") return to(Math.max(0, pick - 1));
@@ -90,7 +97,7 @@ export function MainScreen(props: {
     ? "↑↓ move · / filter · Enter fold · a group · r rename · m move · x delete · F1 help · Tab pane · ^C quit"
     : pick !== null
     ? `↑↓ move · Enter send now · ${canSteerQueued ? "s steer · " : ""}e edit · x delete · Esc back to the prompt`
-    : thread.approval
+    : approval
     ? wide
       ? "Tab pane · ^B threads · ^N new · F1 help · ^P mode · ↑↓ Enter choose · ^C quit"
       : "Tab pane · ↑↓ Enter choose · F1 help · ^C quit"
@@ -128,14 +135,16 @@ export function MainScreen(props: {
               focused={props.focus === "transcript"}
               onFocus={() => props.onFocus("transcript")}
             />
-            {thread.approval ? (
+            {asker && approval ? (
               <ApprovalBar
-                key={thread.approval.id}
-                request={thread.approval}
+                key={approval.id}
+                request={approval}
+                from={from}
+                more={asking.length - 1}
                 summary={approvalCall?.role === "tool" && approvalCall.call.diff ? diffStat(approvalCall.call.diff) : ""}
                 focused={props.focus === "prompt"}
                 onFocus={() => props.onFocus("prompt")}
-                onRespond={props.onRespond}
+                onRespond={(optionId) => props.onRespond(asker.id, optionId)}
               />
             ) : (
               <>

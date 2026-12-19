@@ -6,7 +6,7 @@
 // session/resume: an id that starts with "bad" fails; any other id becomes a known session (then "session?" says it).
 // SPEC-v2 step 5: "tools?" lists the tools of the session's "likha" server and calls list_agents, as Claude Code does over
 // MCP-over-ACP; "delegate:<json>" calls delegate_task, and "delegate:<json>;status" or ";cancel" then calls task_status or
-// cancel_task on its taskId, and ";hold" keeps the turn open until a steer, as "wait"; "tool:<name>:<json>" calls any likha tool; a 'Task "…' prompt (a child's report) gets "read: <prompt>"; "tools:nosession" and "tools:other" call list_agents naming no session or another one. No server: "no likha server".
+// cancel_task on its taskId ("@<ms>" after it: wait first), ";again" delegates the same task a second time, and ";hold" keeps the turn open until a steer, as "wait"; "tool:<name>:<json>" calls any likha tool; a 'Task "…' prompt (a child's report) gets "read: <prompt>"; "tools:nosession" and "tools:other" call list_agents naming no session or another one. No server: "no likha server".
 // FAKE_STUBBORN=1: ignore stdin EOF and SIGTERM, so only SIGKILL stops it.
 import { agent, McpOverAcpCaller, ndJsonStream, PROTOCOL_VERSION, RequestError, type McpServer, type SessionUpdate, type StopReason } from "@agentclientprotocol/sdk/unstable";
 import { spawn } from "node:child_process";
@@ -115,7 +115,7 @@ const app = agent()
       }
       return { stopReason: "end_turn" };
     }
-    const delegated = /^delegate:(\{.*\})(?:;(status|cancel|hold))?$/.exec(text);
+    const delegated = /^delegate:(\{.*\})(?:;(status|cancel|hold|again)(?:@(\d+))?)?$/.exec(text);
     const named = /^tool:(\w+):(\{.*\})$/.exec(text);
     if (delegated || named) {
       // SPEC-v2 steps 6 and 7: calls likha's tools and says each tool's text, joined by " / ".
@@ -128,6 +128,8 @@ const app = agent()
       };
       const said = [named ? await callTool(named[1]!, JSON.parse(named[2]!)) : await callTool("delegate_task", JSON.parse(delegated![1]!))];
       const then = delegated?.[2];
+      if (delegated?.[3]) await Bun.sleep(Number(delegated[3]));
+      if (then === "again") said.push(await callTool("delegate_task", JSON.parse(delegated![1]!)));
       if (then === "status" || then === "cancel") said.push(await callTool(then === "status" ? "task_status" : "cancel_task", { taskId: JSON.parse(said[0]!).taskId }));
       await say(said.join(" / "));
       if (then !== "hold") return { stopReason: "end_turn" };

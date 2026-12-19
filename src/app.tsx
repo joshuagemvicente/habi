@@ -107,7 +107,11 @@ function Screens(props: { agents: Agent[] }) {
     if (key.name === "escape" && thread) {
       if (state.focus === "sidebar" && state.sidebarFilter !== null) return (handled(), dispatch({ type: "filter", text: null }));
       if (state.focus !== "prompt") return (handled(), dispatch({ type: "focus", pane: "prompt" }));
-      if (thread.status === "running") return (handled(), cancel(thread.id));
+      // A shown approval takes Esc (ApprovalBar rejects it); else Esc stops this turn and its children's (SPEC-v2 section 7).
+      const children = state.threads.filter((t) => t.parentId === thread.id);
+      if (thread.approval || children.some((t) => t.approval)) return;
+      const stop = [thread, ...children].filter((t) => t.status === "running");
+      if (stop.length) return (handled(), stop.forEach((t) => cancel(t.id)));
     }
     if (key.name === "tab") return (handled(), dispatch({ type: "focus-cycle", dir: key.shift ? -1 : 1 }));
     if (key.ctrl && key.name === "b") return (handled(), dispatch({ type: "focus", pane: "sidebar" }));
@@ -177,7 +181,7 @@ function Screens(props: { agents: Agent[] }) {
         />
       );
     if (route.name === "thread-delete")
-      return <DeleteThreadScreen title={target.title} onDelete={() => (deleteThread(threadId), toMain())} onKeep={toMain} />;
+      return <DeleteThreadScreen title={target.title} childCount={state.threads.filter((t) => t.parentId === threadId).length} onDelete={() => (deleteThread(threadId), toMain())} onKeep={toMain} />;
     if (route.name === "model-pick") {
       const models = props.agents.find((a) => a.id === target.agentId)?.models ?? [];
       if (!models.length) return <text>The agent lists its models after the thread's first turn. Press Esc.</text>;
@@ -249,7 +253,7 @@ function Screens(props: { agents: Agent[] }) {
       }}
       onSendNow={(index) => sendNow(thread.id, index)}
       onDeleteQueued={(index) => dispatch({ type: "queue-remove", threadId: thread.id, index })}
-      onRespond={(optionId) => respond(thread.id, optionId)}
+      onRespond={respond}
       onCyclePermission={cyclePermission}
       onTogglePlan={() => togglePlan(thread.id)}
       model={(() => {
