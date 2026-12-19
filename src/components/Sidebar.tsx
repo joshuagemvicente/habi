@@ -17,6 +17,7 @@ function menuItems(row: SidebarRow | undefined): { label: string; action: Action
     return [
       { label: "Rename", action: { type: "route", route: { name: "thread-name", threadId } } },
       { label: "Move to group", action: { type: "route", route: { name: "move-thread", threadId } } },
+      { label: row.thread.pinned ? "Unpin" : "Pin", action: { type: "thread-pin", threadId } },
       { label: "Delete", action: { type: "route", route: { name: "thread-delete", threadId } } },
     ];
   }
@@ -97,6 +98,7 @@ export function Sidebar(props: {
       if (key.name === "return" || key.name === "space") return onAction({ type: "focus", pane: "prompt" });
       if (key.name === "left") return onAction({ type: "sidebar-cursor", cursor: { kind: "group", groupId: thread.groupId } });
       if (key.name === "m") return onAction({ type: "route", route: { name: "move-thread", threadId: thread.id } });
+      if (key.name === "p") return onAction({ type: "thread-pin", threadId: thread.id });
       if (key.name === "r") return onAction({ type: "route", route: { name: "thread-name", threadId: thread.id } });
       if (key.name === "x") return onAction({ type: "route", route: { name: "thread-delete", threadId: thread.id } });
       return;
@@ -174,7 +176,7 @@ export function Sidebar(props: {
               onRightClick={(e) => openMenu(e, { type: "thread-select", threadId: t.id })}
             >
               <text fg={on ? theme.text.accent : undefined}>
-                {`  ${STATUS[t.status]} ${t.title}${t.unread ? ` ${glyph.unread}` : ""}`}
+                {`  ${STATUS[t.status]} ${t.title}${t.pinned ? ` ${glyph.pinned}` : ""}${t.unread ? ` ${glyph.unread}` : ""}`}
               </text>
               <text attributes={TextAttributes.DIM}>
                 {`    ${props.projects.find((p) => p.id === t.projectId)?.name ?? "?"} · ${t.agentId}`}

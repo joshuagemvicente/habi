@@ -553,3 +553,15 @@ describe("undo (SPEC-phase2 step 21)", () => {
     expect(after.threads.find((t) => t.id === "t2")!.title).toBe("kept");
   });
 });
+
+describe("pin (SPEC-phase2 step 22)", () => {
+  test("thread-pin toggles; a pinned thread is first in its group's rows", () => {
+    let s = { ...start(), threads: [thread("t1"), thread("t2"), thread("t3")] };
+    s = reducer(s, { type: "thread-pin", threadId: "t3" });
+    expect(s.threads.find((t) => t.id === "t3")!.pinned).toBe(true);
+    expect(sidebarRows(s).flatMap((r) => (r.kind === "thread" ? [r.thread.id] : []))).toEqual(["t3", "t1", "t2"]);
+    s = reducer(s, { type: "thread-pin", threadId: "t3" });
+    expect(s.threads.find((t) => t.id === "t3")!.pinned).toBe(false);
+    expect(sidebarRows(s).flatMap((r) => (r.kind === "thread" ? [r.thread.id] : []))).toEqual(["t1", "t2", "t3"]);
+  });
+});

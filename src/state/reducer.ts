@@ -241,6 +241,8 @@ function apply(state: AppState, action: Action): AppState {
       for (const t of missing) if (before.queues[t.id]) queues[t.id] = before.queues[t.id]!;
       return { ...state, groups, threads, queues, activeThreadId: missing.length ? before.activeThreadId : state.activeThreadId };
     }
+    case "thread-pin":
+      return update(state, action.threadId, (t) => ({ ...t, pinned: !t.pinned }));
     case "handoff-sent":
       return update(state, action.threadId, (t) => ({ ...t, handoffFrom: undefined }));
     case "thread-model":

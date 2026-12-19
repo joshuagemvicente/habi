@@ -17,7 +17,8 @@ export function sidebarRows(state: AppState): SidebarRow[] {
   const add = (group: Group | null, collapsed: boolean) => {
     const inGroup = state.threads.filter((t) => t.groupId === (group?.id ?? null));
     // A subagent's thread (parentId) has no row: it opens from its card in the parent (as T3 Code and OpenCode).
-    const threads = inGroup.filter((t) => !t.parentId && matches(t));
+    const shown = inGroup.filter((t) => !t.parentId && matches(t));
+    const threads = [...shown.filter((t) => t.pinned), ...shown.filter((t) => !t.pinned)]; // pinned first (SPEC-phase2 step 22)
     if (q && !threads.length) return;
     if (q) collapsed = false;
     // The counts take the children of the rows too, so a child that runs or waits for approval is never hidden.

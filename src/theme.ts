@@ -46,6 +46,7 @@ export const glyph = {
   cursor: "▶",
   permission: "◈",
   task: "⧉",
+  pinned: "▴",
 };
 
 /**

@@ -57,7 +57,8 @@ export type Thread = {
   model?: string; // the thread's model id (Ctrl+L, SPEC-v2 step 3); none = the agent's default until a session names it
   // SPEC-phase2 step 25: the sessions of the agents the thread used before, and how many messages each had seen.
   agentSessions?: Record<AgentId, { sessionId?: string; seen: number }>;
-  handoffFrom?: number; // after a switch: the next prompt hands off messages[handoffFrom..] to the new agent
+  handoffFrom?: number;
+  pinned?: boolean; // first in its group's rows, marked ▴ (SPEC-phase2 step 22) // after a switch: the next prompt hands off messages[handoffFrom..] to the new agent
   steers?: { text: string; at: number }[]; // steered prompts waiting to be read, shown above the composer; not saved
 };
 
@@ -119,6 +120,7 @@ export type Action =
   | { type: "plan-toggle"; threadId: string }
   | { type: "thread-agent"; threadId: string; agentId: AgentId; model?: string; from: string; to: string } // from, to: the agents' labels; only while idle
   | { type: "handoff-sent"; threadId: string }
+  | { type: "thread-pin"; threadId: string } // toggles the pin
   // SPEC-phase2 step 21: puts back the groups and threads named in ids as they were in before (a deleted thread with its
   // children and queue; a thread's group). Everything else keeps its changes since then.
   | { type: "undo"; before: AppState; ids: string[] }

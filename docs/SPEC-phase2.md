@@ -249,7 +249,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 19 | A large paste (32 KiB or more) becomes an attachment, not composer text | app test | ✓ built 2026-12-20 |
 | 20 | Quit guard: while a turn runs, quit needs a second press | app test | ✓ built 2026-12-19 |
 | 21 | Undo a sidebar action (delete, move) for 5 seconds | reducer and app tests | |
-| 22 | Pin threads to the top of the sidebar; saved | reducer, `db.test.ts` and app tests | |
+| 22 | Pin threads to the top of the sidebar; saved | reducer, `db.test.ts` and app tests | ✓ built 2026-12-20 |
 | 23 | Command palette: one key opens a filtered list of every action in `keyHelp` | app test | ✓ built 2026-12-20 |
 | 24 | Links in agent replies open on Cmd+click (macOS) or Ctrl+click | app test with `mockMouse`; live check by the user in Ghostty | ✓ built 2026-12-19 (Ctrl+click; Cmd is not reported); live check pending |
 | 25 | Context handoff: switch a thread to another agent in place; the new agent gets the earlier conversation | fake-agent test: the handoff block reaches the new agent; reducer, `db.test.ts` and app tests; probe: Codex answers about what Claude did | ✓ built 2026-12-20, probe pending |
@@ -400,7 +400,9 @@ Steps 15 to 23 (the source of each idea, then what likha must find out):
   a group delete and a move are undoable too. The status bar shows "Deleted "…" · u undo" for 5 s; u (outside
   the prompt) runs the `undo` action, which puts back only the named groups and threads. NOTE: no delayed
   database delete: an undo writes the thread (and its messages) again.
-- 22, pin (T3 Code): `Thread.pinned`, a new column in the threads table.
+- 22, pin (T3 Code): `Thread.pinned`, a new column in the threads table. As built (2026-12-20): p in the threads pane or the row menu
+  pins or unpins; a pinned thread is first in its group's rows, marked ▴; saved in `threads.pinned` (schema 6).
+  NOTE: pinned threads stay in their group, not in a section of their own, so folding and moving work as before.
 - 23, command palette (T3 Code `mod+K`): built from `keyHelp` in `src/keys.ts`, so a new key shows in F1
   and in the palette. NOTE: checked 2026-12-20: Ctrl+K is the textarea's "delete to line end" (OpenTUI's default
   bindings), so the palette is F5, the next free function key (F1–F4 and F12 are taken). As built: the rows of

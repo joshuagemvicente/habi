@@ -2678,3 +2678,23 @@ test("x on a group deletes it with an undo; u puts the group and its threads bac
   expect(frame).toContain("▾ auth (1)");
   renderer.destroy();
 });
+
+test("p pins a thread to the top of its group, with ▴; p again unpins (SPEC-phase2 step 22)", async () => {
+  const s = sampleState();
+  const second = s.threads.find((t) => t.title === "add dark mode")!;
+  const initial = { ...s, sidebarCursor: { kind: "thread" as const, threadId: second.id }, focus: "sidebar" as const };
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={initial} skillNames={noSkills} />, { width: 120, height: 32 });
+  const show = async () => (await Bun.sleep(20), await renderOnce(), captureCharFrame());
+  // The sidebar rows' lines (the pane title also names the active thread).
+  const order = (frame: string) => { const lines = frame.split("\n"); return lines.findIndex((l) => l.includes(" add dark mode")) < lines.findIndex((l) => l.includes(" design demo ")); };
+  let frame = await show();
+  expect(order(frame)).toBe(false);
+  mockInput.pressKey("p");
+  frame = await show();
+  expect(order(frame)).toBe(true);
+  expect(frame).toContain("add dark mode ▴");
+  mockInput.pressKey("p");
+  frame = await show();
+  expect(order(frame)).toBe(false);
+  renderer.destroy();
+});
