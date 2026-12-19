@@ -6,7 +6,8 @@ export type AuthStatus = {
   installed: boolean;
   version?: string; // the CLI's own version line
   signedIn: boolean;
-  detail?: string; // e.g. "ChatGPT · ann@example.com · plus" or "API key"
+  user?: string; // the account's email, when the CLI tells it
+  method?: string; // how it signed in, e.g. "claude.ai", "ChatGPT · plus" or "API key"
   error?: string; // why the status could not be read
 };
 
@@ -76,8 +77,7 @@ export function claudeAuth(cli: Cli): ProviderAuth {
       try {
         // WARN: only loggedIn is known (T3 Code reads only it); scripts/probe-auth.ts shows the other fields.
         const json = JSON.parse(r.stdout) as { loggedIn?: boolean; email?: string; authMethod?: string };
-        const detail = [json.authMethod, json.email].filter(Boolean).join(" · ") || undefined;
-        return { installed: true, version: v, signedIn: r.code === 0 && json.loggedIn === true, detail };
+        return { installed: true, version: v, signedIn: r.code === 0 && json.loggedIn === true, user: json.email, method: json.authMethod };
       } catch {
         return { installed: true, version: v, signedIn: false, error: firstLine(r.stderr) || "claude auth status gave no JSON" };
       }
@@ -175,8 +175,8 @@ type CodexAccount = { type?: string; email?: string; planType?: string } | null;
 export function codexAuth(cli: Cli): ProviderAuth {
   const read = async (server: Awaited<ReturnType<typeof appServer>>, params: object) =>
     (await server.request<{ account?: CodexAccount }>("account/read", params)).account ?? null;
-  const describe = (account: CodexAccount) =>
-    account?.type === "apiKey" ? "API key" : [account?.type === "chatgpt" ? "ChatGPT" : account?.type, account?.email, account?.planType].filter(Boolean).join(" · ");
+  const method = (account: CodexAccount) =>
+    account?.type === "apiKey" ? "API key" : [account?.type === "chatgpt" ? "ChatGPT" : account?.type, account?.planType].filter(Boolean).join(" · ") || undefined;
   return {
     methods: [
       { id: "chatgpt", label: "ChatGPT (browser)", kind: "link" },
@@ -190,7 +190,7 @@ export function codexAuth(cli: Cli): ProviderAuth {
       try {
         server = await appServer(cli);
         const account = await read(server, {});
-        return { installed: true, version: v, signedIn: Boolean(account), detail: account ? describe(account) : undefined };
+        return { installed: true, version: v, signedIn: Boolean(account), user: account?.email, method: account ? method(account) : undefined };
       } catch (e) {
         return { installed: true, version: v, signedIn: false, error: (e as Error).message };
       } finally {

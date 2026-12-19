@@ -27,6 +27,6 @@ test("a Claude instance: its id, its name, and a sign-in CLI that runs its binar
   expect([agent.id, agent.label]).toEqual(["claude_work", "Claude Work"]);
   const status = await agent.auth!.status();
   expect(status.signedIn).toBe(true);
-  expect(status.detail).toContain("work@example.com");
+  expect(status.user).toBe("work@example.com");
   await agent.dispose();
 });

@@ -114,24 +114,34 @@ export function ProviderDialog(props: ProviderDialogProps) {
   usePaste((event) => phase.name === "key" && setPhase({ ...phase, value: phase.value + new TextDecoder().decode(event.bytes).trim() }));
 
   const width = Math.min(64, props.width - 4);
-  const statusText = !status
+  const userText = !status
     ? "Checking…"
     : !status.installed
       ? `Not installed: ${props.label}'s CLI is not on your PATH.`
       : status.signedIn
-        ? `Signed in${status.detail ? ` · ${status.detail}` : ""}${keySaved ? " · API key in the keychain" : ""}`
+        ? (status.user ?? "Signed in")
         : keySaved
           ? "Uses the API key in the keychain"
           : `Not signed in${status.error ? ` · ${status.error}` : ""}`;
+  const methodText = status?.signedIn ? status.method : keySaved ? "API key (keychain)" : undefined;
   return (
     <Backdrop zIndex={20}>
-      <box width={width} border borderStyle="rounded" borderColor={theme.border.focused} backgroundColor={theme.bg.overlay} flexDirection="column" paddingLeft={1} paddingRight={1}
+      <box width={width} border borderStyle="rounded" borderColor={theme.border.focused} backgroundColor={theme.bg.overlay} flexDirection="column" paddingLeft={2} paddingRight={2} paddingTop={2} paddingBottom={2}
         title={` ${props.label}${status?.version ? `  ${status.version}` : ""} `}>
         <text>
           <span attributes={TextAttributes.DIM}>{"Status   "}</span>
-          {statusText}
-          <span fg={props.enabled ? theme.status.success : theme.text.muted}>{props.enabled ? "   on ●" : "   off ○"}</span>
+          <span fg={props.enabled ? theme.status.success : theme.text.muted}>{props.enabled ? "on ●" : "off ○"}</span>
         </text>
+        <text>
+          <span attributes={TextAttributes.DIM}>{"User     "}</span>
+          {userText}
+        </text>
+        {methodText && (
+          <text>
+            <span attributes={TextAttributes.DIM}>{"Method   "}</span>
+            {methodText}
+          </text>
+        )}
         <text> </text>
         {methods.map((m, i) => (
           <Clickable key={m.id} onClick={() => phase.name === "idle" && (setSel(i), m.kind === "key" ? setPhase({ name: "key", value: "", method: m }) : signIn(m))}>

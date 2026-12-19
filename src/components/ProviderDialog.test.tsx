@@ -12,7 +12,7 @@ function fakeAuth(kind: "claude" | "codex") {
       kind === "claude"
         ? [{ id: "claudeai", label: "Claude subscription (claude.ai)", kind: "link" }, { id: "console", label: "Anthropic Console", kind: "link" }]
         : [{ id: "chatgpt", label: "ChatGPT (browser)", kind: "link" }, { id: "chatgptDeviceCode", label: "ChatGPT (device code)", kind: "device" }, { id: "apiKey", label: "API key", kind: "key" }],
-    status: async (): Promise<AuthStatus> => ({ installed: true, version: "1.2.3", signedIn, detail: signedIn ? "ann@example.com" : undefined }),
+    status: async (): Promise<AuthStatus> => ({ installed: true, version: "1.2.3", signedIn, user: signedIn ? "ann@example.com" : undefined }),
     async signIn(method: string, io: SignInIO) {
       calls.push(`signIn ${method}${io.key ? ` ${io.key}` : ""}`);
       if (method === "chatgptDeviceCode") io.link("https://auth.openai.com/device", "ABCD-1234");
@@ -77,7 +77,7 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
     const frame = await ui.frame();
     expect(calls).toEqual(["signIn chatgptDeviceCode"]);
     expect(ui.log).toContain("open https://auth.openai.com/device");
-    expect(frame).toContain("Signed in · ann@example.com");
+    expect(frame).toContain("User     ann@example.com");
     expect(frame).toContain("Signed in with ChatGPT (device code).");
     expect(ui.log).toContain("restart");
     ui.renderer.destroy();
@@ -132,7 +132,7 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
     await ui.frame();
     await ui.mockInput.typeText("good");
     ui.mockInput.pressEnter();
-    expect(await ui.frame()).toContain("Signed in · ann@example.com");
+    expect(await ui.frame()).toContain("User     ann@example.com");
     expect(calls).toEqual(["signIn claudeai", "signIn claudeai"]);
     ui.renderer.destroy();
   });

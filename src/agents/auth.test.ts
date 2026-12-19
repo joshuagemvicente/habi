@@ -25,11 +25,11 @@ describe("Claude Code", () => {
   test("status, then sign in with the pasted code, then sign out", async () => {
     const c = cli("fake-claude-cli.ts");
     const auth = claudeAuth(c);
-    expect(await auth.status()).toEqual({ installed: true, version: "2.1.300 (Claude Code)", signedIn: false, detail: undefined });
+    expect(await auth.status()).toEqual({ installed: true, version: "2.1.300 (Claude Code)", signedIn: false, user: undefined, method: undefined });
     const links: string[] = [];
     await auth.signIn("console", { link: (url) => links.push(url), code: async () => " good " });
     expect(links).toEqual(["https://claude.ai/oauth/authorize?method=console"]); // the evil.example.com line is skipped
-    expect(await auth.status()).toMatchObject({ signedIn: true, detail: "console · ann@example.com" });
+    expect(await auth.status()).toMatchObject({ signedIn: true, user: "ann@example.com", method: "console" });
     await auth.signOut();
     expect((await auth.status()).signedIn).toBe(false);
   });
@@ -48,16 +48,16 @@ describe("Codex", () => {
     const log = join(temp(), "log");
     const c = cli("fake-codex-cli.ts", { FAKE_LOG: log });
     const auth = codexAuth(c);
-    expect(await auth.status()).toEqual({ installed: true, version: "codex-cli 0.177.4", signedIn: false, detail: undefined });
+    expect(await auth.status()).toEqual({ installed: true, version: "codex-cli 0.177.4", signedIn: false, user: undefined, method: undefined });
     const seen: string[] = [];
     await auth.signIn("chatgpt", { link: (url, code) => seen.push(`${url} ${code ?? ""}`.trim()) });
-    expect(await auth.status()).toMatchObject({ signedIn: true, detail: "ChatGPT · ann@example.com · plus" });
+    expect(await auth.status()).toMatchObject({ signedIn: true, user: "ann@example.com", method: "ChatGPT · plus" });
     await auth.signOut();
     await auth.signIn("chatgptDeviceCode", { link: (url, code) => seen.push(`${url} ${code ?? ""}`.trim()) });
     expect(seen).toEqual(["https://auth.openai.com/oauth?x=1", "https://auth.openai.com/device ABCD-1234"]);
     await auth.signOut();
     await auth.signIn("apiKey", { link: () => {}, key: " sk-test " });
-    expect(await auth.status()).toMatchObject({ signedIn: true, detail: "API key" });
+    expect(await auth.status()).toMatchObject({ signedIn: true, method: "API key" });
     // initialize, then initialized, before any account call (as T3 Code's test asserts)
     expect(readFileSync(log, "utf8").split("\n").slice(0, 3)).toEqual(["initialize", "initialized", "account/read"]);
   });
