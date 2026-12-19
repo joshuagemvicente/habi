@@ -205,7 +205,7 @@ function Screens(props: { agents: Agent[] }) {
       return <DeleteThreadScreen title={target.title} childCount={state.threads.filter((t) => t.parentId === threadId).length} onDelete={() => (deleteThread(threadId), toMain())} onKeep={toMain} />;
     if (route.name === "model-pick") {
       const models = props.agents.find((a) => a.id === target.agentId)?.models ?? [];
-      if (!models.length) return <text>The agent lists its models after the thread's first turn. Press Esc.</text>;
+      if (!models.length) return <text>The agent has not listed its models yet. Press Esc.</text>;
       return (
         <PickScreen
           title={`Model for "${target.title}"`}

@@ -400,13 +400,33 @@ test("SPEC-v2 step 3: Ctrl+L lists the agent's models; the pick shows in the sta
   renderer.destroy();
 });
 
+test("a bare /model opens the model picker and is not sent; /model with an argument is sent", async () => {
+  const mock = createMockAgent({ tickMs: 1 });
+  const sent: string[] = [];
+  const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push(r.text), mock.prompt(r, e)) }];
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
+  await renderOnce();
+  await mockInput.typeText("/model ");
+  mockInput.pressEnter();
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Mock Deep"); // the picker
+  mockInput.pressEscape();
+  await Bun.sleep(50);
+  await renderOnce();
+  await mockInput.typeText("/model opus");
+  mockInput.pressEnter();
+  await Bun.sleep(100);
+  expect(sent).toEqual(["/model opus"]);
+  renderer.destroy();
+});
+
 test("SPEC-v2 step 3: Ctrl+L before the agent lists models says so; Esc goes back", async () => {
   const agents = [{ ...createMockAgent({ tickMs: 1 }), models: [] }];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
   await renderOnce();
   mockInput.pressKey("l", { ctrl: true });
   await renderOnce();
-  expect(captureCharFrame()).toContain("The agent lists its models after the thread's first turn. Press Esc.");
+  expect(captureCharFrame()).toContain("The agent has not listed its models yet. Press Esc.");
   mockInput.pressEscape();
   await Bun.sleep(50);
   await renderOnce();

@@ -175,7 +175,8 @@ export function MainScreen(props: {
                 onFocus={() => props.onFocus("prompt")}
                 onDraftChange={(text) => props.onDraftChange(thread.id, text)}
                 inputRef={input}
-                onSubmit={(text, other) => (thread.status === "running" ? ((steers(other) ? props.onSteer : props.onQueue)(text), true) : props.onSend(text))}
+                // A bare /model opens likha's picker: Claude Code draws its own picker only in its terminal, so over ACP it shows nothing.
+                onSubmit={(text, other) => text.trim() === "/model" ? (props.onPickModel(), true) : (thread.status === "running" ? ((steers(other) ? props.onSteer : props.onQueue)(text), true) : props.onSend(text))}
                 commands={props.commands}
                 agentLabel={agentCatalog.find((a) => a.id === thread.agentId)?.label}
                 onSlashOpen={props.onSlashOpen}
