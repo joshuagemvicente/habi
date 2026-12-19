@@ -50,7 +50,7 @@ export function Transcript(props: {
     const next = stops[at === -1 ? (dir === 1 ? 0 : stops.length - 1) : Math.min(stops.length - 1, Math.max(0, at + dir))];
     if (!next) return;
     setCursor(next.index);
-    // WARN: unverified that scrollChildIntoView keeps the row visible with stickyScroll on.
+    // NOTE: scrollChildIntoView keeps the row visible with stickyScroll on, up and down (app.test.tsx, "a short transcript").
     scroll.current?.scrollChildIntoView(`block-${next.index}`);
   };
 

@@ -237,6 +237,51 @@ test("in the transcript ] moves the block cursor and Enter unfolds thinking and 
   renderer.destroy();
 });
 
+test("a short transcript (sticky to the bottom) scrolls the block under the cursor into view, up and back down", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 26 });
+  await renderOnce();
+  expect(captureCharFrame()).not.toContain("Thought for 3s"); // the top of the thread is out of view
+  mockInput.pressTab();
+  mockInput.pressTab(); // prompt → threads → transcript
+  await renderOnce();
+  mockInput.pressKey("]"); // the first stop: the thought, at the top
+  await renderOnce();
+  await renderOnce();
+  expect(captureCharFrame()).toMatch(/▶ \S+ Thought for 3s/);
+  for (let i = 0; i < 20; i++) mockInput.pressKey("]"), await renderOnce(); // on to the last stop, at the bottom
+  await renderOnce();
+  expect(captureCharFrame()).toMatch(/▶ +✓ edit +rounded corners/);
+  renderer.destroy();
+});
+
+test("the transcript scrolls on the wheel and on ↑ / PgUp / Home when focused (SPEC-phase1 WARNs)", async () => {
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 26 });
+  await renderOnce();
+  expect(captureCharFrame()).not.toContain("Thought for 3s");
+  for (let i = 0; i < 40; i++) await mockMouse.scroll(60, 10, "up");
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Thought for 3s"); // the wheel scrolled it, with no handler of likha's
+  for (let i = 0; i < 40; i++) await mockMouse.scroll(60, 10, "down");
+  await renderOnce();
+  expect(captureCharFrame()).not.toContain("Thought for 3s");
+  mockInput.pressTab();
+  mockInput.pressTab(); // the transcript has focus
+  await renderOnce();
+  const top = async (press: () => void) => {
+    mockInput.pressKey("END");
+    await renderOnce();
+    const atBottom = !captureCharFrame().includes("Thought for 3s");
+    press();
+    await renderOnce();
+    return atBottom && captureCharFrame().includes("Thought for 3s");
+  };
+  const home = await top(() => mockInput.pressKey("HOME"));
+  const up = await top(() => Array.from({ length: 60 }, () => mockInput.pressArrow("up")));
+  const pageUp = await top(() => Array.from({ length: 6 }, () => mockInput.pressKey("\x1b[5~"))); // PageUp: the mock has no name for it
+  expect({ home, up, pageUp }).toEqual({ home: true, up: true, pageUp: true });
+  renderer.destroy();
+});
+
 test("sidebar and status bar show thread status; a waiting thread shows the approval bar", async () => {
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 32 });
   await renderOnce();

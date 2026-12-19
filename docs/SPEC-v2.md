@@ -151,8 +151,8 @@ Verified in the installed packages (read in source, not run):
   `bun scripts/probe-claude.ts --tools` checks the real path (`toolCalled`, `listedMock`).
 - NOTE: `list_agents` lists an agent's models only after it has run a turn in likha (step 3). Step 6
   passes an unknown model to the child, whose session then says it is not offered (a notice).
-- WARN: `fromMcpServer` imports `@modelcontextprotocol/server`, which is not installed (only
-  `@modelcontextprotocol/sdk` 1.32.2 is, as a dependency of the adapter). Step 5 adds it, pinned.
+- NOTE: `fromMcpServer` imports `@modelcontextprotocol/server`, which was not installed. Step 5 added it,
+  pinned at 2.6.0 (package.json); acp-agent.test.ts ("a session with tools lists them and calls list_agents") runs it.
 - WARN: `codex-acp` 2.16.1's README lists MCP-over-ACP ("Client-provided MCP servers over stdio, HTTP,
   or the existing ACP connection"); not run. Codex is a child in V2 and gets no likha tools, so this
   matters only when Codex leads.

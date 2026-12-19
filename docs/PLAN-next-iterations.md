@@ -29,4 +29,7 @@ Status: done 2026-12-19. SPEC-providers steps 3–8 are built (step 1, the live 
 
 ## 4. Bug sweep
 
-Status: not started.
+Status: done 2026-12-19. The one `FIX:` (SPEC-phase2 10a, a second Send now lost the first prompt) is fixed
+with a test. Five `WARN:` tags are settled by tests and are now `NOTE:`s: the transcript's scroll into view with
+sticky scroll, the wheel, the scroll keys, the queue's foreign key, and the pinned MCP server package. The other
+`WARN:` tags need the real CLIs, a real terminal or a later SDK, so a test here cannot settle them.

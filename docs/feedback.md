@@ -55,8 +55,9 @@ Plan:
 - `loadState`: read the rows into `queues`, in `seq` order.
 - After a restart, a loaded queue is never sent by itself: the thread loads as ended, so the user
   sends with Send now (or Enter on a queued row). This is the same rule as after Esc.
-- WARN: the queue row needs its thread row first (foreign key). A thread is written when it is
-  created (idle), so it exists; check this in the test with a thread that has never had a turn.
+- NOTE: the queue row needs its thread row first (foreign key). A thread is written when it is
+  created (idle), so it exists; checked by db.test.ts ("a new thread that never had a turn keeps its
+  queue", and "a queue of a thread not written yet does not stop the save").
 - Not in E2: steers. An unread steer at quit is lost. NOTE: if users ask, turn unread steers into
   queued prompts on load.
 

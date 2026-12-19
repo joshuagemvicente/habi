@@ -306,7 +306,7 @@ them. Tab, Ctrl+B and the mouse always work; help (F1) says how to turn the macO
 | Sidebar | m | Move the thread under the cursor to a group |
 | Sidebar | x | Delete the group under the cursor; its threads become ungrouped |
 | Sidebar | / | Filter threads by title (E-05) |
-| Transcript | ↑ ↓ PgUp PgDn Home End | Scroll (WARN: `scrollbox` has a key handler; exact keys unverified) |
+| Transcript | ↑ ↓ PgUp PgDn Home End | Scroll (NOTE: the focused `scrollbox` takes these keys, also j and k; checked by the same test) |
 | Transcript | c | Copy the last agent reply (E-06) |
 | Transcript | `[` / `]` | Block cursor to the previous / next foldable block (DESIGN-transcript.md 4) |
 | Transcript | Enter or Space | Fold / unfold the block under the cursor |
@@ -369,7 +369,7 @@ hand-built rows.
 | Any pane | Click | Focus that pane (`Pane` gets an `onFocus` prop and dispatches `focus`) |
 | Sidebar thread row | Click | Make it active and focus the sidebar |
 | Sidebar group header | Click | Collapse / expand |
-| Sidebar, transcript, help, diff | Wheel | Scroll (WARN: unverified that `scrollbox` scrolls on the wheel by itself) |
+| Sidebar, transcript, help, diff | Wheel | Scroll (NOTE: `scrollbox` scrolls on the wheel by itself; app.test.tsx "the transcript scrolls on the wheel" checks it) |
 | Tool call row with a diff | Click | Open its diff |
 | Approval bar option | Click | Choose and confirm (`Clickable` rows) |
 | Status bar "F1 help" / "F2 settings" | Click | Open help / settings |
