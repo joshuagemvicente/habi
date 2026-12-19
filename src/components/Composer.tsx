@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { clipboardImage, pastedImagePaths, readImage } from "../agents/images";
 import type { AgentImage, SlashCommand } from "../agents/types";
 import { useTheme } from "../hooks/useTheme";
-import { matchPulls, type PullRequest } from "../state/pulls";
+import { matchPulls, pullReference, type PullRequest } from "../state/pulls";
 import { shownName as showAs } from "../state/skills";
 import { Clickable } from "./Clickable";
 import { Pane } from "./Pane";
@@ -99,7 +99,7 @@ export function Composer(props: {
           key: `#${pr.number}`,
           label: `#${pr.number}`,
           description: pr.title,
-          text: text.replace(/#\S*$/, `#${pr.number} `),
+          text: text.replace(/#\S*$/, `${pullReference(pr)} `),
         }))
       : []
     : slash.map((c) => ({

@@ -1391,7 +1391,7 @@ describe("/ commands", () => {
 
   test("# lists the open pull requests; typing filters by number or title; Enter puts the number in", async () => {
     let asked = "";
-    const pulls = async (cwd: string) => ((asked = cwd), [{ number: 41, title: "Fix login" }, { number: 7, title: "Add dark mode" }]);
+    const pulls = async (cwd: string) => ((asked = cwd), [{ number: 41, title: "Fix login" }, { number: 7, title: "Add dark mode", url: "https://x/7", headRefName: "dark", baseRefName: "main" }]);
     const ui = await testRender(<App pulls={pulls} />, { width: 120, height: 40 });
     const show = async () => (await Bun.sleep(20), await ui.renderOnce(), ui.captureCharFrame());
     await ui.mockInput.typeText("see #");
@@ -1405,7 +1405,7 @@ describe("/ commands", () => {
     await show();
     await ui.mockInput.typeText("please");
     ui.mockInput.pressEnter();
-    expect(await show()).toContain("┃ see #7 please");
+    expect(await show()).toContain("┃ see #7 (Add dark mode · https://x/7 · dark → main) please");
     ui.renderer.destroy();
   });
 
