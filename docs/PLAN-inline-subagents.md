@@ -34,6 +34,8 @@ never send a prompt to warm a session (billed).
 
 ## Phase 1: `/` commands before the first prompt
 
+Status: done 2026-12-19.
+
 > **How this serves the primary goal:** the command list exists as soon as a thread is open, and the popup
 > redraws when it arrives.
 

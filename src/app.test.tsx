@@ -1680,6 +1680,16 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     return { ...ui, until, done, agents, frame: captureCharFrame };
   }
 
+  // PLAN-inline-subagents phase 1: the thread's session opens with no prompt, so its commands are there.
+  test("/ lists an ACP agent's commands before the first prompt", async () => {
+    const ui = await delegating();
+    await ui.mockInput.typeText("/");
+    const frame = await ui.until("/init");
+    expect(frame).toContain("Set up the project");
+    expect(frame).not.toContain("┃ /"); // nothing was sent
+    await ui.done();
+  });
+
   test("starts a child on another agent; the child's last reply wakes the parent", async () => {
     const ui = await delegating();
     // The mock's edit script says "I'll add the toggle.", calls tools, then "The toggle is in.": only the last reply is the result.

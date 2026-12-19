@@ -75,6 +75,23 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
   const editing = useRef(new Map<string, string>());
   const forFolder = useRef<{ thread: Thread; prompt: string }[]>([]);
 
+  // The active thread's session opens with no prompt, so its / commands and models show before the first turn
+  // (PLAN-inline-subagents phase 1). A new list from any agent redraws the screens.
+  const [agentsChanged, bump] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    const offs = props.agents.map((agent) => agent.onChange?.(bump));
+    return () => offs.forEach((off) => off?.());
+  }, [props.agents]);
+  useEffect(() => {
+    const thread = state.threads.find((t) => t.id === state.activeThreadId);
+    const agent = props.agents.find((a) => a.id === thread?.agentId);
+    if (!thread || !agent || turns.current.has(thread.id)) return;
+    const cwd = state.projects.find((p) => p.id === thread.projectId)?.path ?? process.cwd();
+    void agent.open?.({ threadId: thread.id, cwd, permission: thread.permission, plan: thread.plan, sessionId: thread.sessionId, model: thread.model, tools: !thread.parentId });
+  }, [state.activeThreadId, props.agents]); // once per thread switch, not on every state change
+  // NOTE: a new object only when an agent changed, so the screens read agent.commands again; saving still sees `state`.
+  const shown = useMemo(() => (agentsChanged ? { ...state } : state), [state, agentsChanged]);
+
   const actions = useMemo<Actions>(() => {
     const find = (threadId: string) => {
       const thread = latest.current.threads.find((t) => t.id === threadId);
@@ -332,7 +349,7 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
 
   return (
     <ActionsContext.Provider value={actions}>
-      <StateContext.Provider value={state}>{props.children}</StateContext.Provider>
+      <StateContext.Provider value={shown}>{props.children}</StateContext.Provider>
     </ActionsContext.Provider>
   );
 }

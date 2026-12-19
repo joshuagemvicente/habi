@@ -53,18 +53,23 @@ type Process = {
 };
 
 export function createAcpAgent(options: AcpAgentOptions): Agent {
-  type Session = { sessionId: string; mode?: string; model?: string; modelConfig?: string; tools: boolean }; // tools: declared the servers when made
+  // tools: declared the servers when made. notice: why a resume failed, shown by the first prompt (open() has no turn).
+  type Session = { sessionId: string; mode?: string; model?: string; modelConfig?: string; tools: boolean; notice?: string };
   const sessions = new Map<string, Session>(); // by thread
   const turns = new Map<string, Turn>(); // by thread
   const bySession = new Map<string, Turn>();
   const stderr: string[] = [];
   let commands: SlashCommand[] = [];
   let models: Model[] = []; // the last list a session gave
+  const listeners = new Set<() => void>(); // onChange: commands or models changed
+  const changed = () => listeners.forEach((listener) => listener());
+  const opening = new Map<string, Promise<Session>>(); // by thread: a session setup in flight (open, or a prompt)
 
   /** Keeps the session's model and the agent's model list from a configOptions answer or update. */
   function noteModels(session: Session, options: SessionConfigOption[] | null | undefined) {
     const option = modelOption(options);
     if (!option) return;
+    if (JSON.stringify(option.models) !== JSON.stringify(models)) queueMicrotask(changed);
     models = option.models;
     session.model = option.current;
     session.modelConfig = option.configId;
@@ -148,7 +153,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
 
     const connection = client()
       .onNotification("session/update", ({ params }) => {
-        if (params.update.sessionUpdate === "available_commands_update") commands = toCommands(params.update.availableCommands);
+        if (params.update.sessionUpdate === "available_commands_update") (commands = toCommands(params.update.availableCommands)), changed();
         if (params.update.sessionUpdate === "current_mode_update") {
           // Keep the session's mode true, so the next prompt sets the mode again when the thread's mode differs.
           for (const s of sessions.values()) if (s.sessionId === params.sessionId) s.mode = params.update.currentModeId;
@@ -221,33 +226,48 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     }
   }
 
-  async function prompt(proc: Process, turn: Turn, { text, cwd, permission, plan, sessionId: saved, model, tools }: PromptRequest): Promise<AgentEvent> {
-    const { connection } = proc;
-    // Declared on new and on resume: a resumed session has only the servers its setup request names.
-    const mcpServers = tools ? proc.servers : [];
-    const agent = connection.agent;
-    let session = sessions.get(turn.threadId);
-    // After a restart the thread has a saved session but this process does not know it yet.
-    if (!session && saved) {
-      let reason = "the agent cannot resume sessions";
-      if (proc.canResume) {
-        try {
-          const resumed = await agent.request("session/resume", { sessionId: saved, cwd, mcpServers });
-          session = { sessionId: saved, mode: resumed.modes?.currentModeId, tools: mcpServers.length > 0 };
-          noteModels(session, resumed.configOptions);
-          sessions.set(turn.threadId, session);
-        } catch (error) {
-          reason = error instanceof Error ? error.message : String(error);
+  /** The thread's session: known, in setup (open, or another call), or set up now: resume, else new. No prompt. */
+  function sessionFor(proc: Process, threadId: string, { cwd, sessionId: saved, tools }: Omit<PromptRequest, "text">): Promise<Session> {
+    const known = sessions.get(threadId);
+    if (known) return Promise.resolve(known);
+    const pending = opening.get(threadId);
+    if (pending) return pending;
+    const setup = (async () => {
+      // Declared on new and on resume: a resumed session has only the servers its setup request names.
+      const mcpServers = tools ? proc.servers : [];
+      const agent = proc.connection.agent;
+      let reason = "";
+      // After a restart the thread has a saved session but this process does not know it yet.
+      if (saved) {
+        reason = "the agent cannot resume sessions";
+        if (proc.canResume) {
+          try {
+            const resumed = await agent.request("session/resume", { sessionId: saved, cwd, mcpServers });
+            const session: Session = { sessionId: saved, mode: resumed.modes?.currentModeId, tools: mcpServers.length > 0 };
+            noteModels(session, resumed.configOptions);
+            return session;
+          } catch (error) {
+            reason = error instanceof Error ? error.message : String(error);
+          }
         }
       }
-      if (!session) turn.emit({ type: "notice", text: `Could not resume the earlier session (${reason}). This is a new session; the agent does not remember this thread.` });
-    }
-    if (!session) {
       const made = await agent.request("session/new", { cwd, mcpServers });
-      session = { sessionId: made.sessionId, mode: made.modes?.currentModeId, tools: mcpServers.length > 0 };
+      const session: Session = { sessionId: made.sessionId, mode: made.modes?.currentModeId, tools: mcpServers.length > 0 };
+      if (reason) session.notice = `Could not resume the earlier session (${reason}). This is a new session; the agent does not remember this thread.`;
       noteModels(session, made.configOptions);
-      sessions.set(turn.threadId, session);
-    }
+      return session;
+    })();
+    // Kept only while this process runs: an exit clears sessions, and a session of a gone process is no use.
+    const tracked = setup.then((session) => (current?.child === proc.child && sessions.set(threadId, session), session)).finally(() => opening.delete(threadId));
+    opening.set(threadId, tracked);
+    return tracked;
+  }
+
+  async function prompt(proc: Process, turn: Turn, request: PromptRequest): Promise<AgentEvent> {
+    const { text, permission, plan, sessionId: saved, model, tools } = request;
+    const agent = proc.connection.agent;
+    const session = await sessionFor(proc, turn.threadId, request);
+    if (session.notice) turn.emit({ type: "notice", text: session.notice }), delete session.notice;
     // A new session can start in "auto", so the mode is set before the prompt whenever it differs.
     const mode = sessionMode(permission, plan, options.modes);
     if (session.mode !== mode && !turn.cancelled) {
@@ -304,6 +324,18 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     },
     get canSteer() {
       return canSteer !== false; // before initialize: try, and queue if the agent cannot
+    },
+
+    async open(request) {
+      if (disposed || turns.has(request.threadId) || sessions.has(request.threadId)) return;
+      try {
+        await sessionFor(await (started ??= start()), request.threadId, request);
+      } catch {} // the next prompt meets the same error and shows it
+    },
+
+    onChange(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
     },
 
     async prompt(request, outer) {

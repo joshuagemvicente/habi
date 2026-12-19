@@ -33,6 +33,10 @@ const noteServers = (sessionId: string, servers: McpServer[]) => {
   if (likha && "serverId" in likha) likhaServers.set(sessionId, likha.serverId);
   else likhaServers.delete(sessionId);
 };
+/** As claude-agent-acp: the command list right after a session setup answers, before any prompt. */
+const sendCommands = (client: { notify: (method: "session/update", params: { sessionId: string; update: SessionUpdate }) => unknown }, sessionId: string) =>
+  setTimeout(() => client.notify("session/update", { sessionId, update: { sessionUpdate: "available_commands_update", availableCommands: [{ name: "init", description: "Set up the project" }] } }), 0);
+let made = 0; // session/new calls: the "sessions?" prompt says it
 const sessionModes = new Map<string, string>(); // a new claude-agent-acp session can start in auto (session-mode.js)
 
 const app = agent()
@@ -50,15 +54,18 @@ const app = agent()
     return { outcome: "injected" };
   })
   .onNotification("mcp/message", caller.handleNotification)
-  .onRequest("session/new", ({ params }) => {
+  .onRequest("session/new", ({ params, client }) => {
     const sessionId = crypto.randomUUID();
+    made++;
+    sendCommands(client, sessionId);
     noteServers(sessionId, params.mcpServers);
     sessionModes.set(sessionId, "auto");
     sessionModels.set(sessionId, "fake-a");
     return { sessionId, modes: { currentModeId: "auto", availableModes: modes }, configOptions: modelConfig(sessionId) };
   })
-  .onRequest("session/resume", ({ params }) => {
+  .onRequest("session/resume", ({ params, client }) => {
     if (params.sessionId.startsWith("bad")) throw RequestError.resourceNotFound(params.sessionId);
+    sendCommands(client, params.sessionId);
     noteServers(params.sessionId, params.mcpServers ?? []);
     sessionModes.set(params.sessionId, "auto");
     sessionModels.set(params.sessionId, "fake-a");
@@ -82,6 +89,7 @@ const app = agent()
     const say = (t: string) =>
       client.notify("session/update", { sessionId, update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text: t } } });
     const update = (u: SessionUpdate) => client.notify("session/update", { sessionId, update: u });
+    if (text === "sessions?") return await say(String(made)), { stopReason: "end_turn" };
     if (text === "updates") {
       await update({ sessionUpdate: "available_commands_update", availableCommands: [{ name: "review", description: "Review", input: { hint: "[pr]" } }] });
       await update({ sessionUpdate: "usage_update", used: 1, size: 2 });

@@ -210,6 +210,48 @@ test("X3: a prompt after dispose starts no process and gives no event", async ()
   expect(await Bun.file(file).exists()).toBe(false);
 });
 
+// PLAN-inline-subagents phase 1: the session (and its / commands) before the first prompt.
+describe("open: a session with no prompt", () => {
+  const request = { threadId: "t1", cwd: process.cwd(), permission: "supervised" as const, plan: false };
+
+  test("open sets up the session; its commands come with no prompt, and onChange says so", async () => {
+    const agent = make();
+    const seen: number[] = []; // the command count at each onChange
+    const off = agent.onChange!(() => seen.push(agent.commands.length));
+    await agent.open!(request);
+    for (let i = 0; i < 50 && !agent.commands.length; i++) await Bun.sleep(10);
+    expect(agent.commands).toEqual([{ name: "init", description: "Set up the project" }]);
+    expect(seen).toContain(1); // a call once the list is there
+    off();
+  });
+
+  test("a prompt after open uses that session: no second session, and the session event still comes", async () => {
+    const agent = make();
+    const opened = agent.open!(request);
+    const events = await withSession(agent, "session?"); // sent while open is still in flight
+    await opened;
+    const id = said(events);
+    expect(events[0]).toEqual({ type: "session", sessionId: id });
+    expect(said(await turn(agent, "session?"))).toBe(id);
+    expect(said(await turn(agent, "sessions?"))).toBe("1");
+  });
+
+  test("open emits nothing, so an unprompted session id is never saved", async () => {
+    const agent = make();
+    await agent.open!(request);
+    const events = await withSession(agent, "ping");
+    expect(events.filter((e) => e.type === "session")).toHaveLength(1); // only the prompt's
+  });
+
+  test("a resume that fails in open still shows its notice at the first prompt", async () => {
+    const agent = make();
+    await agent.open!({ ...request, sessionId: "bad-1" });
+    const events = await turn(agent, "ping", { sessionId: "bad-1" });
+    expect(events[0]).toMatchObject({ type: "notice" });
+    expect((events[0] as { text: string }).text).toContain("Could not resume");
+  });
+});
+
 // Phase 2, step 5: approvals and cancel.
 /** Starts a turn and answers each approval request with answer(request); returns the events. */
 function answering(agent: Agent, text: string, answer: (r: Extract<AgentEvent, { type: "approval-request" }>["request"]) => string | undefined) {

@@ -76,6 +76,10 @@ export interface Agent {
   readonly models: Model[];
   /** Whether steer() can put a prompt into a running turn (SPEC-v1 step 13). Known once the agent has started. */
   readonly canSteer: boolean;
+  /** Sets up the thread's session without a prompt, so its commands and models are known before the first turn. Never rejects. */
+  open?(request: Omit<PromptRequest, "text">): Promise<void>;
+  /** Calls listener when commands or models change; returns the unsubscribe. */
+  onChange?(listener: () => void): () => void;
   /** Runs one turn. Emits events, the last one is "done" or "error", then the promise resolves. Never rejects. */
   prompt(request: PromptRequest, emit: (event: AgentEvent) => void): Promise<void>;
   /**
