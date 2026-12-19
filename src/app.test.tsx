@@ -2600,3 +2600,27 @@ test("@ lists the project's files; typing filters; Tab puts @path in the prompt 
   expect(await show()).toContain("┃look at @src/state/store.tsx please"); // in the prompt box
   ui.renderer.destroy();
 });
+
+test("a paste of 32 KiB or more becomes an attachment, not prompt text; it goes with the prompt (SPEC-phase2 step 19)", async () => {
+  const mock = createMockAgent({ tickMs: 1 });
+  const sent: { text: string; images?: unknown[] }[] = [];
+  const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push({ text: r.text, images: r.images }), mock.prompt(r, e)) }];
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
+  await renderOnce();
+  const big = "line of log output\n".repeat(2000); // 38 KB
+  await mockInput.pasteBracketedText(big);
+  await Bun.sleep(30);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▤ pasted text 1 · 38 KB");
+  expect(captureCharFrame()).not.toContain("line of log output");
+  const small = `small paste stays text ${"x".repeat(100)}`; // over 32 bytes, under 32 KiB
+  await mockInput.pasteBracketedText(small);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("x".repeat(40)); // in the prompt box, as text
+  mockInput.pressEnter();
+  await Bun.sleep(50);
+  await renderOnce();
+  expect(sent).toEqual([{ text: small, images: [{ name: "pasted text 1", text: big }] }]);
+  expect(captureCharFrame()).toContain("▤ pasted text 1 · 38 KB"); // in the transcript too
+  renderer.destroy();
+});

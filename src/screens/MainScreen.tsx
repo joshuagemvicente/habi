@@ -9,7 +9,7 @@ import { Sidebar } from "../components/Sidebar";
 import { StatusBar } from "../components/StatusBar";
 import { Transcript } from "../components/Transcript";
 import { agentCatalog } from "../agents/catalog";
-import type { AgentImage, FormAnswer, SlashCommand } from "../agents/types";
+import type { AgentImage, Attachment, FormAnswer, SlashCommand } from "../agents/types";
 import type { PullRequest } from "../state/pulls";
 import { diffStat } from "../state/transcript";
 import type { SidebarRow } from "../state/sidebar";
@@ -49,7 +49,7 @@ export function MainScreen(props: {
   onSlashOpen: (open: boolean) => void;
   onNewThread: () => void;
   onDraftChange: (threadId: string, text: string) => void;
-  onSend: (text: string, images?: AgentImage[]) => boolean;
+  onSend: (text: string, images?: Attachment[]) => boolean;
   onQueue: (text: string) => void;
   canSteer: boolean; // the thread's agent can steer a running turn (SPEC-v1 step 13)
   followUp: FollowUp; // the setting: what Enter does while a turn runs

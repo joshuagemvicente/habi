@@ -1,7 +1,7 @@
 import { TextAttributes, type SyntaxStyle } from "@opentui/core";
 import { Clickable } from "./Clickable";
 import { agentCatalog } from "../agents/catalog";
-import type { AgentImage, ToolCall } from "../agents/types";
+import { attachmentName, isPastedText, type AgentImage, type ToolCall } from "../agents/types";
 import type { Thread } from "../state/types";
 import { useTheme } from "../hooks/useTheme";
 import { openable, useOpenUrl } from "../hooks/useOpenUrl";
@@ -72,7 +72,9 @@ export function MessageView(props: {
           <box flexGrow={1} flexDirection="column">
             {m.steer && <text attributes={DIM}>{steerLabel[m.steer]}</text>}
             {m.text.trim() && <text fg={theme.text.primary}>{m.text}</text>}
-            {m.images?.map((image, i) => <ImageView key={i} {...row} image={image} />)}
+            {m.images?.map((image, i) =>
+              isPastedText(image) ? <text key={i}><span fg={theme.text.accent}>▤</span> {attachmentName(image)}</text> : <ImageView key={i} {...row} image={image} />,
+            )}
           </box>
           <text attributes={DIM}> {timeOfDay(m.at)}</text>
         </box>

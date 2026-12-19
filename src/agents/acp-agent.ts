@@ -19,6 +19,7 @@ import {
 } from "@agentclientprotocol/sdk/unstable";
 import { imageBlock } from "./images";
 import type { ToolServer } from "./likha-mcp";
+import { isPastedText } from "./types";
 import type { Agent, AgentEvent, AgentId, ApprovalRequest, FormAnswer, Model, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "./types";
 
 /** The @path words of a prompt that name a file in its folder, as ACP resource links (SPEC-phase2 step 17). */
@@ -341,12 +342,15 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       } else turn.emit({ type: "notice", text: `The agent does not offer the model ${model}; this turn uses ${session.model}.` });
     }
     if (session.model && session.model !== model) turn.emit({ type: "model", model: session.model });
+    let pastes = 0;
     // Built before the cancel check: no await may sit between it and session/prompt, or a cancel in between is lost.
     const prompt = [
       ...(context ? [{ type: "text" as const, text: context }] : []),
       ...(text.trim() ? [{ type: "text" as const, text }] : []),
       ...(await mentionLinks(text, request.cwd)),
-      ...(await Promise.all((images ?? []).map(imageBlock))),
+      ...(await Promise.all(
+        (images ?? []).map((a) => (isPastedText(a) ? { type: "resource" as const, resource: { uri: `likha:paste/${++pastes}`, text: a.text, mimeType: "text/plain" } } : imageBlock(a))),
+      )),
     ];
     if (turn.cancelled) return { type: "done", reason: "cancelled" }; // never prompted, so nothing to cancel
     turn.sessionId = session.sessionId;

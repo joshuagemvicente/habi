@@ -6,7 +6,7 @@ import {
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { clipboardImage, pastedImagePaths, readImage } from "../agents/images";
-import type { AgentImage, SlashCommand } from "../agents/types";
+import { attachmentName, isPastedText, type Attachment, type SlashCommand } from "../agents/types";
 import { useTheme } from "../hooks/useTheme";
 import { matchPulls, pullReference, type PullRequest } from "../state/pulls";
 import { matchFiles } from "../state/files";
@@ -32,7 +32,7 @@ export function Composer(props: {
   inputRef?: RefObject<TextareaRenderable | null>; // lets the parent put text in, e.g. a queued prompt to edit
   focused: boolean;
   onFocus: () => void;
-  onSubmit: (text: string, other: boolean, images: AgentImage[]) => boolean; // other: Cmd+Enter or Ctrl+Enter; false when the prompt was not sent
+  onSubmit: (text: string, other: boolean, images: Attachment[]) => boolean; // other: Cmd+Enter or Ctrl+Enter; false when the prompt was not sent
   onDraftChange: (text: string) => void; // called on unmount, saves the draft
   commands?: SlashCommand[]; // the agent's / commands (SPEC-phase2 step 11)
   agentLabel?: string;
@@ -140,8 +140,8 @@ export function Composer(props: {
   };
 
   // Pasted images (a dropped image file's path, or Ctrl+V on macOS) wait here and go with the next prompt.
-  const [images, setImages] = useState<AgentImage[]>([]);
-  const attach = (added: AgentImage[]) => added.length && setImages((now) => [...now, ...added]);
+  const [images, setImages] = useState<Attachment[]>([]);
+  const attach = (added: Attachment[]) => added.length && setImages((now) => [...now, ...added]);
   const submit = (other: boolean) => {
     const text = ref.current?.plainText ?? "";
     if ((!text.trim() && !images.length) || !props.onSubmit(text, other, images)) return;
@@ -254,7 +254,7 @@ export function Composer(props: {
             {images.map((image, i) => (
               <Clickable key={i} onClick={() => setImages((now) => now.filter((_, j) => j !== i))}>
                 <text>
-                  <span fg={theme.text.accent}>▣</span> {image.name}
+                  <span fg={theme.text.accent}>{isPastedText(image) ? "▤" : "▣"}</span> {attachmentName(image)}
                   <span attributes={TextAttributes.DIM}> ×</span>
                 </text>
               </Clickable>
@@ -281,7 +281,13 @@ export function Composer(props: {
           }}
           onSubmit={() => submit(false)}
           onPaste={(event) => {
-            const paths = pastedImagePaths(new TextDecoder().decode(event.bytes));
+            const text = new TextDecoder().decode(event.bytes);
+            const paths = pastedImagePaths(text);
+            // SPEC-phase2 step 19, as T3 Code: a paste of 32 KiB or more is an attachment, not prompt text.
+            if (!paths.length && event.bytes.length >= 32 * 1024) {
+              event.preventDefault();
+              return void attach([{ name: `pasted text ${images.filter(isPastedText).length + 1}`, text }]);
+            }
             if (!paths.length) return; // text: the textarea inserts it
             event.preventDefault();
             void Promise.all(paths.map(readImage)).then(attach);

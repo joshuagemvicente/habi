@@ -566,3 +566,10 @@ test("an @path of a file in the folder also goes as a resource link; other @word
   await make().prompt({ threadId: "t1", cwd: dir, text, permission: "supervised", plan: false }, (e) => events.push(e));
   expect(said(events)).toBe(`links: README.md file://${join(dir, "README.md")}`);
 });
+
+test("a pasted text attachment goes as an embedded text resource (SPEC-phase2 step 19)", async () => {
+  const events: AgentEvent[] = [];
+  const images = [{ name: "pasted text 1", text: "z".repeat(40_000) }];
+  await make().prompt({ threadId: "t1", cwd: process.cwd(), text: "resources?", images, permission: "supervised", plan: false }, (e) => events.push(e));
+  expect(said(events)).toBe("resources: likha:paste/1 40000");
+});

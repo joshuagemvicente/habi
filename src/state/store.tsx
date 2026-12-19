@@ -4,7 +4,7 @@ import type { Database } from "bun:sqlite";
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import { bufferEvents } from "../agents/buffer";
 import type { TaskHost, TaskState } from "../agents/likha-mcp";
-import type { Agent, AgentEvent, AgentImage, FormAnswer } from "../agents/types";
+import type { Agent, AgentEvent, AgentImage, Attachment, FormAnswer } from "../agents/types";
 import { handoffText } from "./handoff";
 import { saveState } from "./db";
 import { reducer } from "./reducer";
@@ -15,7 +15,7 @@ import type { Action, AppState, TaskStatus, Thread } from "./types";
 export type Actions = {
   dispatch: (action: Action) => void;
   /** user-message, then agent.prompt through bufferEvents. false if the thread cannot take a prompt now. */
-  send: (threadId: string, text: string, images?: AgentImage[]) => boolean;
+  send: (threadId: string, text: string, images?: Attachment[]) => boolean;
   cancel: (threadId: string) => void;
   /** Adds the prompt to the thread's queue; it is sent when a turn ends with "end" (SPEC-v1 step 12). */
   queue: (threadId: string, text: string) => void;
@@ -115,7 +115,7 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
     // send without the status check: after a turn, latest may not have rendered "idle" yet, but the
     // reducer applies the turn's "done" before this user-message, so the reducer's own check still holds.
     // thread: a child that task-start added this moment, before latest has rendered it.
-    const start = (threadId: string, text: string, added?: Thread, images?: AgentImage[]): boolean => {
+    const start = (threadId: string, text: string, added?: Thread, images?: Attachment[]): boolean => {
       const found = find(threadId);
       const thread = found.thread ?? added;
       const agent = found.agent ?? props.agents.find((a) => a.id === added?.agentId);

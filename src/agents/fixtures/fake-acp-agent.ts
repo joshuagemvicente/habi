@@ -93,6 +93,10 @@ const app = agent()
     const update = (u: SessionUpdate) => client.notify("session/update", { sessionId, update: u });
     if (text === "sessions?") return await say(String(made)), { stopReason: "end_turn" };
     if (text === "context?") return await say(`${texts.length} text blocks; first: ${texts[0]!.slice(0, 40)}`), { stopReason: "end_turn" };
+    if (text === "resources?") {
+      const rs = params.prompt.flatMap((b) => (b.type === "resource" && "text" in b.resource ? [`${b.resource.uri} ${b.resource.text.length}`] : []));
+      return await say(`resources: ${rs.join(", ") || "none"}`), { stopReason: "end_turn" };
+    }
     if (text.startsWith("links?")) {
       const links = params.prompt.flatMap((b) => (b.type === "resource_link" ? [`${b.name} ${b.uri}`] : []));
       return await say(`links: ${links.join(", ") || "none"}`), { stopReason: "end_turn" };

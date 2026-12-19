@@ -1,6 +1,6 @@
 // The app's data shapes. Every file imports these from here, so they are defined only once.
 import type { Settings } from "./settings";
-import type { AgentEvent, AgentId, AgentImage, ApprovalRequest, PermissionMode, PlanEntry, ToolCall } from "../agents/types";
+import type { AgentEvent, AgentId, AgentImage, ApprovalRequest, Attachment, PermissionMode, PlanEntry, ToolCall } from "../agents/types";
 
 /** A folder on disk that agents work in. */
 export type Project = { id: string; name: string; path: string };
@@ -13,7 +13,7 @@ export type SidebarCursor = { kind: "group"; groupId: string | null } | { kind: 
 
 // No message id: messages are append-only, so the array index is a stable React key.
 export type Message =
-  | { role: "user"; text: string; at: number; steer?: SteerStatus; images?: AgentImage[] } // at: Date.now() when added (E-01); steer: sent into a running turn
+  | { role: "user"; text: string; at: number; steer?: SteerStatus; images?: Attachment[] } // at: Date.now() when added (E-01); steer: sent into a running turn
   | { role: "thought"; text: string; streaming: boolean; at: number; ms: number | null } // ms: thinking time, null while streaming
   | { role: "agent"; text: string; streaming: boolean; at: number }
   | { role: "tool"; call: ToolCall }
@@ -121,7 +121,7 @@ export type Action =
   | { type: "thread-model"; threadId: string; model: string } // the user's pick (Ctrl+L); the next turn uses it
   | { type: "task-start"; thread: Thread; at: number } // a child thread from delegate_task (SPEC-v2 step 6); not selected; its card goes in the parent
   | { type: "task-end"; threadId: string; status: TaskStatus; result: string }
-  | { type: "user-message"; threadId: string; text: string; at: number; images?: AgentImage[] } // also sets status "running", the title and turnStartedAt
+  | { type: "user-message"; threadId: string; text: string; at: number; images?: Attachment[] } // also sets status "running", the title and turnStartedAt
   | { type: "user-steer"; threadId: string; text: string; at: number } // a prompt the agent took into the running turn; the turn goes on
   | { type: "approval-resolved"; threadId: string }
   | { type: "queue-add"; threadId: string; text: string; front?: boolean } // front: an earlier Send now's prompt goes back first

@@ -21,6 +21,13 @@ export type ToolCall = {
 
 /** An image the agent shows. source is a file path or the image bytes (OpenTUI's ImageSource subset). */
 export type AgentImage = { name: string; source: string | Uint8Array; width?: number; height?: number };
+/** A paste of 32 KiB or more (SPEC-phase2 step 19): an attachment, sent as an embedded text resource. */
+export type PastedText = { name: string; text: string };
+/** What waits in the composer and goes with a prompt; the field is still called images. */
+export type Attachment = AgentImage | PastedText;
+export const isPastedText = (a: Attachment): a is PastedText => "text" in a;
+/** An attachment's row label: a pasted text with its size. */
+export const attachmentName = (a: Attachment) => (isPastedText(a) ? `${a.name} · ${Math.round(new TextEncoder().encode(a.text).length / 1000)} KB` : a.name);
 
 /** How much the agent may do without asking. Passed to the agent session in Phase 2; UI only for now. */
 // TODO: [phase 2] map each mode to the agent's own setting. WARN: which modes each agent supports is unverified ("auto" is provider-dependent).
@@ -64,7 +71,7 @@ export type PromptRequest = {
   threadId: string;
   cwd: string;
   text: string;
-  images?: AgentImage[]; // pasted into the prompt: sent as ACP image blocks after the text
+  images?: Attachment[]; // pasted into the prompt: ACP image blocks (a pasted text: a resource block) after the text
   context?: string; // a handoff from the thread's earlier agent (SPEC-phase2 step 25): its own text block before the text
   permission: PermissionMode;
   plan: boolean; // plan mode: the agent proposes a plan and changes no files
