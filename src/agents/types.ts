@@ -101,4 +101,5 @@ export interface Agent {
   forget(threadId: string): void;
   /** Stops everything, without further events. Called once from quit(). */
   dispose(): void | Promise<void>;
+  restart?(): Promise<void>; // stop the agent's process; the next prompt starts a new one (after a sign-in change)
 }

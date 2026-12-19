@@ -28,6 +28,7 @@ export type AcpAgentOptions = {
   modes?: ModeIds; // the adapter's mode ids; claude-agent-acp's when not given
   servers?: ToolServer[]; // MCP servers likha serves over this connection, to sessions whose request has tools: true
   signIn?: string; // how this agent's user signs in, for the "Not signed in" error; Claude's when not given
+  startEnv?: () => Promise<Record<string, string>>; // read at each start, e.g. Claude's API key from the keychain
 };
 
 type Approval = { request: ApprovalRequest; answer: (response: RequestPermissionResponse) => void };
@@ -127,12 +128,23 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     signal("SIGKILL");
   }
 
-  function start(): Promise<Process> {
+  /** Stops the running adapter and its group. Not `started`: one that never answers initialize must stop too (X1). */
+  async function stopCurrent() {
+    const running = current;
+    if (!running?.child.pid) return;
+    // Stop the whole group: the agent's own child can outlive the adapter (probe run 2). Within quitTimeoutMs.
+    running.child.stdin!.end(); // the adapter exits on stdin EOF
+    await Promise.race([running.exited, Bun.sleep(1000)]);
+    await stopGroup(running.child.pid);
+  }
+
+  async function start(): Promise<Process> {
     const [cmd, ...args] = options.command;
+    const extra = (await options.startEnv?.()) ?? {};
     const child = spawn(cmd!, args, {
       detached: true, // its own process group: dispose() kills the adapter and the agent it starts
       stdio: ["pipe", "pipe", "pipe"], // NOTE: stderr is never inherited, it would draw over the TUI
-      env: { ...process.env, ...options.env },
+      env: { ...process.env, ...options.env, ...extra },
     });
     child.stderr!.on("data", (chunk: Buffer) => stderr.push(...chunk.toString().split("\n").filter(Boolean)) > 20 && stderr.splice(0, stderr.length - 20));
     child.stdin!.on("error", () => {}); // EPIPE when the adapter is gone; the exit reports it
@@ -428,13 +440,9 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     async dispose() {
       disposed = true;
       for (const turn of turns.values()) dropApprovals(turn);
-      // Not `started`: an adapter that never answers initialize must stop too (X1).
-      const running = current;
-      if (!running?.child.pid) return;
-      // Stop the whole group: the agent's own child can outlive the adapter (probe run 2). Within quitTimeoutMs.
-      running.child.stdin!.end(); // the adapter exits on stdin EOF
-      await Promise.race([running.exited, Bun.sleep(1000)]);
-      await stopGroup(running.child.pid);
+      await stopCurrent();
     },
+    // After a sign-in change (SPEC-providers): the next prompt starts a new process, which resumes saved sessions.
+    restart: stopCurrent,
   };
 }

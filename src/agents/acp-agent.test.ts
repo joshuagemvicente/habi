@@ -216,6 +216,17 @@ test("pasted images go after the text as ACP image blocks, with their type; an i
   expect(said(await turn(make(), "", { images: [png] }))).toBe('1 blocks, text "", images: image/png 3 bytes');
 });
 
+test("startEnv is read at each start; restart() makes the next prompt start a new process with the new value", async () => {
+  let key = "sk-1";
+  const agent = make({ startEnv: async () => ({ ANTHROPIC_API_KEY: key }) });
+  expect(said(await turn(agent, "key?"))).toBe("sk-1");
+  key = "sk-2";
+  expect(said(await turn(agent, "key?"))).toBe("sk-1"); // the same process until a restart
+  await agent.restart!();
+  expect(said(await turn(agent, "key?"))).toBe("sk-2");
+  await agent.dispose();
+});
+
 // PLAN-inline-subagents phase 3: Claude's own subagent.
 test("a subagent's calls keep their Task call's id; its text is that call's output, not reply text", async () => {
   const events = await turn(make(), "subagent");
