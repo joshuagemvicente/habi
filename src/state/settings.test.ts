@@ -2,13 +2,20 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { changed, defaultSettings, loadSettings, moveOldSettings, parseSettings, saveSettings, settingDefs } from "./settings";
+import { changed, defaultSettings, isEnabled, loadSettings, moveOldSettings, parseSettings, saveSettings, settingDefs, withEnabled } from "./settings";
 
 const def = (key: string) => settingDefs.find((d) => d.key === key)!;
 
 describe("parseSettings", () => {
+  test("providers: only entries with a string id and a boolean enabled; an agent with no entry is on", () => {
+    const parsed = parseSettings({ providers: [{ id: "codex", enabled: false }, { id: 3, enabled: true }, { id: "x" }, null] });
+    expect(parsed.providers).toEqual([{ id: "codex", enabled: false }]);
+    expect([isEnabled(parsed, "codex"), isEnabled(parsed, "claude")]).toEqual([false, true]);
+    expect(withEnabled(parsed, "codex", true).providers).toEqual([{ id: "codex", enabled: true }]);
+  });
+
   test("keeps valid fields", () => {
-    const raw = { notifyApprovals: false, notifyTurnEnd: false, defaultPermission: "full" as const, defaultPlan: true, defaultAgent: "mock" as const, followUp: "queue" as const };
+    const raw = { notifyApprovals: false, notifyTurnEnd: false, defaultPermission: "full" as const, defaultPlan: true, defaultAgent: "mock" as const, followUp: "queue" as const, providers: [{ id: "codex", enabled: false }] };
     expect(parseSettings(raw)).toEqual(raw);
   });
 

@@ -204,9 +204,9 @@ describe("errors", () => {
   });
 
   test("-32000 is auth", () => {
-    expect(errorEvent(new RequestError(-32000, "Authentication required"))).toEqual({ type: "error", kind: "auth", message: "Not signed in. Run `claude`, then /login, and send again." });
+    expect(errorEvent(new RequestError(-32000, "Authentication required"))).toEqual({ type: "error", kind: "auth", message: "Not signed in. Press F4 to sign in (or run `claude`, then /login), and send again." });
     // REVIEW-acp C1: Codex's user signs in with codex login, not Claude's /login.
-    expect(errorEvent(new RequestError(-32000, "Authentication required"), codexSignIn)).toEqual({ type: "error", kind: "auth", message: "Not signed in. Run `codex login`, and send again." });
+    expect(errorEvent(new RequestError(-32000, "Authentication required"), codexSignIn)).toEqual({ type: "error", kind: "auth", message: "Not signed in. Press F4 to sign in (or run `codex login`), and send again." });
   });
 
   test("-32603 and anything else keep the adapter's message", () => {

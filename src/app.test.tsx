@@ -2198,3 +2198,61 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.done();
   });
 });
+
+// SPEC-providers step 5: the provider dialog opens from F2 › Providers and from F4 (the "Not signed in" error names F4).
+describe("provider dialog", () => {
+  const withAuth = () => {
+    let signedIn = false;
+    const agent = Object.assign(createMockAgent({ tickMs: 1 }), {
+      auth: {
+        methods: [{ id: "apiKey", label: "API key", kind: "key" as const }],
+        status: async () => ({ installed: true, version: "9.9.9", signedIn }),
+        signIn: async () => void (signedIn = true),
+        signOut: async () => void (signedIn = false),
+      },
+    });
+    return agent;
+  };
+
+  test("F4 opens the thread's agent; o turns it off and the setting is saved; Esc closes", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "likha-providers-"));
+    const settingsPath = join(dir, "settings.json");
+    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[withAuth()]} settingsPath={settingsPath} />, { width: 120, height: 32 });
+    await renderOnce();
+    mockInput.pressKey("F4");
+    await Bun.sleep(30), await renderOnce();
+    let frame = captureCharFrame();
+    expect(frame).toContain("Mock  9.9.9");
+    expect(frame).toContain("on ●");
+    mockInput.pressKey("o");
+    await Bun.sleep(30), await renderOnce();
+    expect(captureCharFrame()).toContain("off ○");
+    expect((await Bun.file(settingsPath).json()).providers).toEqual([{ id: "mock", enabled: false }]);
+    mockInput.pressEscape();
+    await Bun.sleep(60), await renderOnce();
+    frame = captureCharFrame();
+    expect(frame).not.toContain("Mock  9.9.9");
+    expect(frame).toContain("▸ Prompt"); // the keys are back with the main screen
+    renderer.destroy();
+  });
+
+  test("F2 › Providers: Enter on an agent's row opens its dialog; keys go to the dialog, not to settings", async () => {
+    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[withAuth()]} />, { width: 120, height: 32 });
+    await renderOnce();
+    mockInput.pressKey("F2");
+    await renderOnce();
+    mockInput.pressArrow("down"); // General → Providers
+    await renderOnce();
+    mockInput.pressEnter(); // into the options: Claude Code, Codex, Mock
+    await renderOnce();
+    mockInput.pressArrow("down"), await renderOnce();
+    mockInput.pressArrow("down"), await renderOnce();
+    mockInput.pressEnter();
+    await Bun.sleep(30), await renderOnce();
+    expect(captureCharFrame()).toContain("Mock  9.9.9");
+    mockInput.pressKey("F2"); // ignored while the dialog is open
+    await renderOnce();
+    expect(captureCharFrame()).toContain("Settings / Providers");
+    renderer.destroy();
+  });
+});

@@ -2,6 +2,7 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { createAcpAgent } from "./acp-agent";
+import { claudeAuth } from "./auth";
 import { claudeKey, type SecretStore } from "./claude-key";
 import type { ToolServer } from "./likha-mcp";
 import type { Agent } from "./types";
@@ -10,7 +11,8 @@ import type { Agent } from "./types";
 export function createClaudeAgent(servers: ToolServer[] = [], secrets?: SecretStore): Agent {
   const adapter = join(dirname(createRequire(import.meta.url).resolve("@agentclientprotocol/claude-agent-acp/package.json")), "dist/index.js");
   const claude = Bun.which("claude"); // the user's own signed-in claude; without it the adapter uses its bundled one
-  return createAcpAgent({
+  const key = claudeKey(secrets);
+  const agent = createAcpAgent({
     id: "claude",
     label: "Claude Code",
     command: [process.execPath, adapter], // the probe showed the adapter runs under bun
@@ -18,6 +20,8 @@ export function createClaudeAgent(servers: ToolServer[] = [], secrets?: SecretSt
     permissions: ["supervised", "auto-edits", "auto", "full"],
     planMode: true,
     servers,
-    startEnv: claudeKey(secrets).env, // an API key saved in the provider dialog (SPEC-providers step 3)
+    startEnv: key.env, // an API key saved in the provider dialog (SPEC-providers step 3)
   });
+  // Object.assign, not a spread: the agent's getters (commands, models) must stay live.
+  return Object.assign(agent, { auth: claudeAuth({ command: [claude ?? "claude"] }), apiKey: { save: key.set, remove: key.delete, saved: key.saved } });
 }

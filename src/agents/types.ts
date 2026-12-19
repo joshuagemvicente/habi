@@ -1,3 +1,4 @@
+import type { ProviderAuth } from "./auth";
 // Coding agents ("harnesses") that likha runs: Codex, Claude Code, Antigravity, opencode, …
 // Phase 1 uses a fake agent; real ones are added here in Phase 2 (see docs/PLAN.md).
 
@@ -101,5 +102,7 @@ export interface Agent {
   forget(threadId: string): void;
   /** Stops everything, without further events. Called once from quit(). */
   dispose(): void | Promise<void>;
+  auth?: ProviderAuth; // sign-in status and methods (SPEC-providers); the mock has none
+  apiKey?: { save: (key: string) => Promise<void>; remove: () => Promise<unknown>; saved: () => Promise<boolean> }; // Claude's keychain key
   restart?(): Promise<void>; // stop the agent's process; the next prompt starts a new one (after a sign-in change)
 }

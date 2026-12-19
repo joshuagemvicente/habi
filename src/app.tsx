@@ -4,7 +4,7 @@ import {
   useTerminalDimensions,
 } from "@opentui/react";
 import type { Database } from "bun:sqlite";
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useState } from "react";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { TaskHost } from "./agents/likha-mcp";
@@ -18,10 +18,11 @@ import { PickScreen } from "./screens/PickScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { HelpScreen } from "./screens/HelpScreen";
 import { ImageScreen } from "./screens/ImageScreen";
+import { ProviderDialog } from "./components/ProviderDialog";
 import { DiffScreen } from "./screens/DiffScreen";
 import { Welcome } from "./components/Welcome";
 import { diffTarget, shortenMiddle, toolCalls } from "./state/transcript";
-import { defaultSettings, type Settings } from "./state/settings";
+import { defaultSettings, isEnabled, withEnabled, type Settings } from "./state/settings";
 import { sidebarRows } from "./state/sidebar";
 import { ThemeProvider } from "./hooks/useTheme";
 import { AppProvider, useActions, useAppState } from "./state/store";
@@ -50,7 +51,7 @@ export const emptyState = (settings: Settings): AppState => ({
  * index.tsx passes the loaded settings and the settings file. Tests pass a fast mock (tickMs: 1) or
  * their own state, and no settingsPath or db, so they never write the user's files.
  */
-export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; pulls?: (cwd: string) => Promise<PullRequest[]>; skillNames?: (cwd: string) => Set<string> }) {
+export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; pulls?: (cwd: string) => Promise<PullRequest[]>; skillNames?: (cwd: string) => Set<string>; openUrl?: (url: string) => void }) {
   const agents = useRef(props.agents ?? [createMockAgent()]).current;
   return (
     <AppProvider
@@ -61,7 +62,7 @@ export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: 
       tasks={props.tasks}
     >
       <ThemeProvider>
-        <Screens agents={agents} pulls={props.pulls ?? openPullRequests} skillNames={props.skillNames ?? skillNames} />
+        <Screens agents={agents} pulls={props.pulls ?? openPullRequests} skillNames={props.skillNames ?? skillNames} openUrl={props.openUrl} />
       </ThemeProvider>
     </AppProvider>
   );
@@ -76,8 +77,42 @@ const likhaCommands: SlashCommand[] = [
 const withLikhaCommands = (commands: SlashCommand[]) =>
   commands.length ? [...commands, ...likhaCommands.filter((l) => !commands.some((c) => c.name === l.name))] : [];
 
-// Screens owns the global keys and picks the screen. Screens and components only display.
-function Screens(props: { agents: Agent[]; pulls: (cwd: string) => Promise<PullRequest[]>; skillNames: (cwd: string) => Set<string> }) {
+type ScreensProps = { agents: Agent[]; pulls: (cwd: string) => Promise<PullRequest[]>; skillNames: (cwd: string) => Set<string>; openUrl?: (url: string) => void };
+
+/** Opens a link in the browser (the sign-in pages). */
+const openInBrowser = (url: string) => void Bun.spawn([process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open", url], { stdout: "ignore", stderr: "ignore" });
+
+// The provider dialog (SPEC-providers section 3) sits over whatever screen is open; while it is open, it has the keys.
+function Screens(props: ScreensProps) {
+  const state = useAppState();
+  const { changeSettings } = useActions();
+  const { width } = useTerminalDimensions();
+  const [provider, setProvider] = useState<AgentId | null>(null);
+  const agent = props.agents.find((a) => a.id === provider && a.auth);
+  return (
+    <>
+      <Routed {...props} openProvider={setProvider} dialogOpen={Boolean(agent)} />
+      {agent?.auth && (
+        <ProviderDialog
+          key={agent.id}
+          label={agent.label}
+          auth={agent.auth}
+          apiKey={agent.apiKey}
+          enabled={isEnabled(state.settings, agent.id)}
+          onToggle={() => changeSettings(withEnabled(state.settings, agent.id, !isEnabled(state.settings, agent.id)))}
+          busy={state.threads.some((t) => t.agentId === agent.id && (t.status === "running" || t.status === "waiting"))}
+          onRestart={async () => agent.restart?.()}
+          openUrl={props.openUrl ?? openInBrowser}
+          onClose={() => setProvider(null)}
+          width={width}
+        />
+      )}
+    </>
+  );
+}
+
+// Routed owns the global keys and picks the screen. Screens and components only display.
+function Routed(props: ScreensProps & { openProvider: (id: AgentId) => void; dialogOpen: boolean }) {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
   const state = useAppState();
@@ -110,6 +145,9 @@ function Screens(props: { agents: Agent[]; pulls: (cwd: string) => Promise<PullR
   useKeyboard((key) => {
     const handled = () => key.preventDefault();
     if (key.ctrl && key.name === "c") return void quit();
+    if (props.dialogOpen) return; // the provider dialog has the keys
+    // F4: sign in to this thread's agent (SPEC-providers step 5).
+    if (key.name === "f4" && thread) return (handled(), props.openProvider(thread.agentId));
     if (key.name === "f12") return (handled(), renderer.console.toggle());
     if (key.name === "f1") return (handled(), dispatch({ type: "route", route: { name: route.name === "help" ? "main" : "help" } }));
     if (key.name === "f2") return (handled(), dispatch({ type: "route", route: { name: route.name === "settings" ? "main" : "settings" } }));
@@ -169,7 +207,7 @@ function Screens(props: { agents: Agent[]; pulls: (cwd: string) => Promise<PullR
     );
   }
 
-  if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} />;
+  if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} onOpenProvider={(id: string) => props.openProvider(id as AgentId)} />;
   if (route.name === "help") return <HelpScreen width={width} />;
   if (route.name === "image") return <ImageScreen image={route.image} width={width} height={height} />;
   if (route.name === "diff") {

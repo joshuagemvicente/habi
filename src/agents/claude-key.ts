@@ -16,6 +16,7 @@ export const claudeKey = (store: SecretStore = Bun.secrets, instance = "claude")
   get: () => store.get({ service: SERVICE, name: name(instance) }),
   set: (value: string) => store.set({ service: SERVICE, name: name(instance), value: value.trim() }),
   delete: () => store.delete({ service: SERVICE, name: name(instance) }),
+  saved: async () => Boolean(await store.get({ service: SERVICE, name: name(instance) }).catch(() => null)),
   /** The agent's start environment: the key as ANTHROPIC_API_KEY, or nothing (then Claude uses its sign-in). */
   env: async (): Promise<Record<string, string>> => {
     const key = await store.get({ service: SERVICE, name: name(instance) }).catch(() => null); // no keychain: no key

@@ -26,7 +26,7 @@ function visibleDefs(section: string, search: string): SettingDef[] {
   return settingDefs.filter((d) => `${d.section} ${d.group} ${d.title} ${d.description}`.toLowerCase().includes(q));
 }
 
-export function SettingsScreen(props: { settings: Settings; onChange: (settings: Settings) => void }) {
+export function SettingsScreen(props: { settings: Settings; onChange: (settings: Settings) => void; onOpenProvider?: (agentId: string) => void }) {
   const theme = useTheme();
   const { settings, onChange } = props;
   const [pane, setPane] = useState<"sections" | "options" | "search">("sections");
@@ -74,6 +74,8 @@ export function SettingsScreen(props: { settings: Settings; onChange: (settings:
     if (step) return setCursor(Math.min(defs.length - 1, Math.max(0, row + step)));
     const def = defs[row];
     if (!def) return;
+    // Enter on an agent's row opens its sign-in dialog (SPEC-providers step 5).
+    if (key.name === "return" && def.kind === "info" && def.key.startsWith("provider-")) return props.onOpenProvider?.(def.key.slice("provider-".length));
     if (key.name === "space" || key.name === "return") return apply(changed(settings, def));
     if (def.kind === "choice" && (key.name === "left" || key.name === "right")) apply(changed(settings, def, key.name === "left" ? -1 : 1));
     else if (key.name === "left" || key.name === "h") setPane("sections");

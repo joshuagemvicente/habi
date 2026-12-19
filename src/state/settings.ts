@@ -12,7 +12,17 @@ export type Settings = {
   defaultPlan: boolean; // plan mode for a new thread
   defaultAgent: AgentId; // the agent the new-thread screen starts with
   followUp: FollowUp; // what Enter does while a turn runs; Cmd/Ctrl+Enter does the other (SPEC-v1 step 13)
+  providers: ProviderSetting[]; // SPEC-providers: on/off per agent (more fields come with step 7's instances)
 };
+
+/** One agent's provider settings. An agent with no entry is on. No secret is kept here. */
+export type ProviderSetting = { id: string; enabled: boolean };
+
+export const isEnabled = (settings: Settings, id: string) => settings.providers.find((p) => p.id === id)?.enabled ?? true;
+export const withEnabled = (settings: Settings, id: string, enabled: boolean): Settings => ({
+  ...settings,
+  providers: [...settings.providers.filter((p) => p.id !== id), { id, enabled }],
+});
 
 /** A prompt sent while a turn runs: steer it into the turn (agents that can), or queue it for after (T3 Code's names). */
 export type FollowUp = "steer" | "queue";
@@ -24,6 +34,7 @@ export const defaultSettings: Settings = {
   defaultPlan: false,
   defaultAgent: "claude",
   followUp: "steer", // as T3 Code
+  providers: [],
 };
 
 /** All of likha's files (SPEC-v1 section 3). LIKHA_HOME replaces it, for tests and a second likha. */
@@ -80,7 +91,7 @@ export const settingDefs: SettingDef[] = [
     kind: "info",
     title: a.label,
     description: a.how,
-    value: a.phase <= 2 ? "● active" : `Phase ${a.phase}`, // NOTE: 2 = the phase likha is in
+    value: a.id === "claude" || a.id === "codex" ? "Enter: sign in" : a.phase <= 2 ? "● active" : `Phase ${a.phase}`, // NOTE: 2 = the phase likha is in
   })),
   {
     section: "Providers",
@@ -144,6 +155,11 @@ export function parseSettings(raw: unknown): Settings {
     if (def.kind === "switch" && typeof value === "boolean") settings[def.key] = value;
     if (def.kind === "choice" && def.options.some((o) => o.value === value)) Object.assign(settings, { [def.key]: value });
   }
+  if (Array.isArray(file.providers))
+    settings.providers = file.providers.flatMap((p: unknown) => {
+      const { id, enabled } = (p ?? {}) as Record<string, unknown>;
+      return typeof id === "string" && typeof enabled === "boolean" ? [{ id, enabled }] : [];
+    });
   return settings;
 }
 
