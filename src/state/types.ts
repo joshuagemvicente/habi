@@ -21,7 +21,8 @@ export type Message =
   | { role: "plan"; entries: PlanEntry[] } // the agent's latest plan in this turn
   | { role: "error"; text: string }
   | { role: "notice"; text: string } // e.g. the agent's session could not be resumed
-  | { role: "turn-end"; reason: "end" | "cancelled" | "error"; ms: number }; // the turn footer
+  | { role: "turn-end"; reason: "end" | "cancelled" | "error"; ms: number } // the turn footer
+  | { role: "task"; threadId: string }; // a child thread's card, drawn from the child's live state (SPEC-v2 step 9)
 
 /**
  * A steered prompt (SPEC-v1 step 13). claude-agent-acp tells the client nothing when Claude Code reads it, so likha
@@ -112,7 +113,7 @@ export type Action =
   | { type: "permission-cycle"; threadId: string }
   | { type: "plan-toggle"; threadId: string }
   | { type: "thread-model"; threadId: string; model: string } // the user's pick (Ctrl+L); the next turn uses it
-  | { type: "task-start"; thread: Thread } // a child thread from delegate_task (SPEC-v2 step 6); not selected
+  | { type: "task-start"; thread: Thread; at: number } // a child thread from delegate_task (SPEC-v2 step 6); not selected; its card goes in the parent
   | { type: "task-end"; threadId: string; status: TaskStatus; result: string }
   | { type: "user-message"; threadId: string; text: string; at: number } // also sets status "running", the title and turnStartedAt
   | { type: "user-steer"; threadId: string; text: string; at: number } // a prompt the agent took into the running turn; the turn goes on

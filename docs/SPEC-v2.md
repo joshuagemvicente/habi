@@ -29,7 +29,7 @@ except the probes and the live check.
 | 6 | `delegate_task` (async, the default): start a child, stream it; a finished child wakes the parent (section 6) | fake-agent test: parent on fake A, child on fake B, the wake-up prompt reaches A | ✓ (app test: parent on the fake ACP agent, child on the mock) |
 | 7 | `wait: true` (at most 45 s, `review` only), `task_status`, `cancel_task` | reducer and fake-agent tests; probe by the user: Claude Code's MCP tool timeout is above 45 s | code ✓ (app tests); probe `--wait` waits |
 | 8 | Approvals of a child in the parent thread, in a list (section 7); Esc in the parent cancels its children | app tests with the mock: two approvals at once both reach the user | ✓ (app tests) |
-| 9 | UI: a child card in the parent's transcript; the child under its parent in the thread list | app tests | |
+| 9 | UI: a child card in the parent's transcript; the child under its parent in the thread list | app tests | ✓ (app and reducer tests) |
 | 10 | One editing agent per folder until worktrees exist (section 7) | reducer test: a second `edit` child waits | |
 | 11 | Live check by the user: the prompt above in a real thread | Codex and Claude both work on the fix; quit leaves no process | |
 
@@ -230,6 +230,15 @@ Step 8 as built:
   child, or `cancel_task`). The user or the parent stopped it; its thread keeps the status.
 - The delete confirm names the child threads: "Delete this thread, its messages and its N child threads?
   Running children are stopped."
+
+Step 9 as built:
+- `task-start` also adds a `{ role: "task", threadId }` message to the parent, so the card sits where the
+  child started. The card reads the child thread live: `⧉ task <title>  <Agent>/<model> · <mode>`, then
+  its state (running with a timer, waiting for approval, done, failed, cancelled), then the first line of
+  its result. A click on the card opens the child thread. A card whose child was deleted says so.
+- In the thread list a child follows its parent, marked `└`. A child moved to another group, or whose
+  parent the filter hides, stands alone.
+- The elapsed time shows while the child runs; an ended card shows no time.
 
 ## 8. Risks
 

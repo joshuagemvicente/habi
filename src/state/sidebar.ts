@@ -3,7 +3,7 @@ import type { AppState, Group, SidebarCursor, Thread } from "./types";
 
 export type SidebarRow =
   | { kind: "group"; group: Group | null; count: number; running: number; waiting: number; collapsed: boolean } // null = Ungrouped
-  | { kind: "thread"; thread: Thread };
+  | { kind: "thread"; thread: Thread; child?: boolean }; // child: drawn under its parent (SPEC-v2 step 9)
 
 /** Groups in order, then Ungrouped (always shown). A collapsed group gives only its header row,
  * which still counts its running and waiting threads, so an approval is never hidden.
@@ -20,7 +20,13 @@ export function sidebarRows(state: AppState): SidebarRow[] {
     if (q) collapsed = false;
     const count = (status: Thread["status"]) => threads.filter((t) => t.status === status).length;
     rows.push({ kind: "group", group, count: threads.length, running: count("running"), waiting: count("waiting"), collapsed });
-    if (!collapsed) for (const thread of threads) rows.push({ kind: "thread", thread });
+    if (collapsed) return;
+    // A child follows its parent; a child whose parent is not in this list (moved, or filtered out) stands alone.
+    const listed = new Set(threads.map((t) => t.id));
+    for (const thread of threads.filter((t) => !t.parentId || !listed.has(t.parentId))) {
+      rows.push({ kind: "thread", thread });
+      for (const child of threads.filter((t) => t.parentId === thread.id)) rows.push({ kind: "thread", thread: child, child: true });
+    }
   };
   for (const group of state.groups) add(group, group.collapsed);
   add(null, state.ungroupedCollapsed);

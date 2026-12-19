@@ -1490,7 +1490,7 @@ test("E2: after a restart the queue shows and sends nothing by itself; ↑ Enter
   renderer.destroy();
 });
 
-describe("SPEC-v2 steps 6 to 8: delegate_task, the task tools, a child's approvals and Esc", () => {
+describe("SPEC-v2 steps 6 to 9: delegate_task, the task tools, a child's approvals and Esc, the card", () => {
   /** A parent thread (t1) on the fake ACP agent with likha's server, and the mock agent for children. */
   async function delegating({ waitMs = 45_000, permission = "auto" as const as "auto" | "supervised" } = {}) {
     const agents: Agent[] = [];
@@ -1607,6 +1607,24 @@ describe("SPEC-v2 steps 6 to 8: delegate_task, the task tools, a child's approva
     await ui.done();
   });
 
+  test("step 9: the parent shows the child as a live card, the child sits under it in the list, and a click opens it", async () => {
+    const ui = await delegating();
+    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Add the toggle","prompt":"edit the settings page","mode":"edit"}');
+    ui.mockInput.pressEnter();
+    let frame = await ui.until("⧉ task Add the toggle");
+    expect(frame).toContain("⧉ task Add the toggle  Mock/default model · edit");
+    expect(frame).toMatch(/└ . Add the toggle/); // under design demo, its parent
+    frame = await ui.until("The toggle is in.");
+    const lines = frame.split("\n");
+    const y = lines.findIndex((line) => line.includes("⧉ task"));
+    expect(lines[y + 1]).toContain("✓ done"); // the card's state
+    expect(lines[y + 2]).toContain("The toggle is in."); // the result's first line
+    await ui.mockMouse.click(40, y);
+    await ui.renderOnce();
+    expect(ui.captureCharFrame()).toContain("▸ Add the toggle · mock · likha"); // the child thread is open (and focused)
+    await ui.done();
+  });
+
   // SPEC-v2 step 8. The mock's edit script asks one approval when the permission is supervised.
   test("a child's approval shows in the parent, labelled with the child; Enter there answers the child", async () => {
     const ui = await delegating({ permission: "supervised" });
@@ -1614,6 +1632,7 @@ describe("SPEC-v2 steps 6 to 8: delegate_task, the task tools, a child's approva
     ui.mockInput.pressEnter();
     const frame = await ui.until('Approval needed · Mock · "Edit"');
     expect(frame).toContain("Edit src/settings.tsx  +2 −0");
+    expect(frame).toContain("  ◆ waiting for approval"); // the child's card (step 9)
     ui.mockInput.pressEnter(); // Yes
     expect(await ui.until('read: Task "Edit"')).toContain('read: Task "Edit" on Mock/default model finished: The toggle is in.');
     await ui.done();
@@ -1660,13 +1679,14 @@ describe("SPEC-v2 steps 6 to 8: delegate_task, the task tools, a child's approva
     ui.mockInput.pressEnter();
     await ui.until('"status":"running"');
     const taskId = /"taskId":"([0-9a-f-]+)"/.exec(ui.captureCharFrame())![1]!;
-    await Bun.sleep(100);
+    expect(await ui.until("◐ running 0:0")).toContain("  ◐ running 0:0"); // the card's live state (step 9)
     ui.mockInput.pressEscape();
     await Bun.sleep(300);
     await ui.mockInput.typeText(`tool:task_status:{"taskId":"${taskId}"}`);
     ui.mockInput.pressEnter();
     expect(await ui.until('"status":"cancelled"')).toContain(`{"taskId":"${taskId}","status":"cancelled","result":""}`);
     expect(ui.captureCharFrame()).not.toContain('read: Task "Hold"');
+    expect(ui.captureCharFrame()).toContain("  ⊘ cancelled");
     await ui.done();
   });
 });

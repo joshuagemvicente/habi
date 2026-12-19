@@ -185,9 +185,10 @@ describe("agent-events", () => {
 
   test("SPEC-v2 step 6: task-start adds a child without selecting it; task-end sets its status and result", () => {
     const child = { ...t1(start()), id: "c1", parentId: "t1", task: { title: "x", mode: "review" as const, status: "running" as const } };
-    const s = reducer(start(), { type: "task-start", thread: child });
+    const s = reducer(start(), { type: "task-start", thread: child, at: 5 });
     expect(s.activeThreadId).toBe(start().activeThreadId);
     expect(s.threads.at(-1)!.id).toBe("c1");
+    expect(s.threads.find((t) => t.id === "t1")!.messages.at(-1)).toEqual({ role: "task", threadId: "c1" }); // step 9: the card
     const ended = reducer(s, { type: "task-end", threadId: "c1", status: "done", result: "ok" });
     expect(ended.threads.at(-1)!.task).toEqual({ title: "x", mode: "review", status: "done", result: "ok" });
     expect(reducer(ended, { type: "task-end", threadId: "t1", status: "done", result: "ok" }).threads[0]!.task).toBeUndefined(); // not a child
@@ -244,6 +245,13 @@ describe("groups", () => {
 
   test("rows: groups in order, their threads, then Ungrouped; a group can mix projects", () => {
     expect(labels(grouped())).toEqual(["[ui 2 ◐1 ◆1]", "a", "b", "[auth 2 ◐0 ◆0]", "c", "e", "[Ungrouped 1 ◐0 ◆0]", "d"]);
+  });
+
+  test("SPEC-v2 step 9: a child follows its parent in the group; a child whose parent is elsewhere stands alone", () => {
+    const s = grouped();
+    const tree = { ...s, threads: s.threads.map((t) => (t.id === "c" ? { ...t, parentId: "e" } : t.id === "d" ? { ...t, parentId: "a" } : t)) };
+    const rows = sidebarRows(tree).map((r) => (r.kind === "group" ? `[${r.group?.name ?? "Ungrouped"}]` : `${r.child ? "└" : ""}${r.thread.id}`));
+    expect(rows).toEqual(["[ui]", "a", "b", "[auth]", "e", "└c", "[Ungrouped]", "d"]);
   });
 
   test("a collapsed group shows only its header, still with running and waiting counts", () => {

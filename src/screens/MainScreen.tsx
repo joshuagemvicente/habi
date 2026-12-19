@@ -134,6 +134,8 @@ export function MainScreen(props: {
               width={props.width - (wide ? 30 : 0) - 2}
               focused={props.focus === "transcript"}
               onFocus={() => props.onFocus("transcript")}
+              tasks={props.threads.filter((t) => t.parentId === thread.id)}
+              onOpenTask={(threadId) => props.onSidebarAction({ type: "thread-select", threadId })}
             />
             {asker && approval ? (
               <ApprovalBar

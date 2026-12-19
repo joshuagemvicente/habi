@@ -1,6 +1,8 @@
 import { TextAttributes, type SyntaxStyle } from "@opentui/core";
 import { Clickable } from "./Clickable";
+import { agentCatalog } from "../agents/catalog";
 import type { ToolCall } from "../agents/types";
+import type { Thread } from "../state/types";
 import { useTheme } from "../hooks/useTheme";
 import { clock, diffPreview, diffStat, shortenMiddle, tail, timeOfDay, type Block } from "../state/transcript";
 import { glyph, type AppTheme } from "../theme";
@@ -31,6 +33,8 @@ export function MessageView(props: {
   now: number; // for the live thinking timer
   syntaxStyle: SyntaxStyle;
   onToggle?: () => void; // set when the block folds
+  task?: Thread; // a "task" block's child thread, live
+  onOpenTask?: () => void; // a click on a task card opens the child thread
 }) {
   const theme = useTheme();
   const { block, folded } = props;
@@ -131,6 +135,31 @@ export function MessageView(props: {
           <text attributes={DIM}>{m.text}</text>
         </Gutter>
       );
+    case "task": {
+      // A child's card (SPEC-v2 step 9): what it is, and how it stands now.
+      const c = props.task;
+      if (!c?.task) return <Gutter {...row}><text attributes={DIM}>{glyph.task} task: its thread was deleted</text></Gutter>;
+      const s = c.task.status;
+      const [state, fg] =
+        s === "running" && c.status === "waiting" ? [`${glyph.waiting} waiting for approval`, theme.status.warning]
+        : s === "running" ? [`${glyph.running} running ${clock(props.now - (c.turnStartedAt ?? props.now))}`, theme.text.accent]
+        : s === "done" ? [`${glyph.done} done`, theme.status.success]
+        : s === "failed" ? [`${glyph.error} failed`, theme.status.error]
+        : [`${glyph.rejected} cancelled`, undefined];
+      const agent = agentCatalog.find((a) => a.id === c.agentId)?.label ?? c.agentId;
+      const result = c.task.result?.split("\n").find((line) => line.trim()) ?? "";
+      return (
+        <Gutter {...row} onToggle={props.onOpenTask}>
+          <text>
+            <span fg={theme.text.accent}>{glyph.task} task </span>
+            <span attributes={TextAttributes.BOLD}>{c.task.title}</span>
+            <span attributes={DIM}>{`  ${agent}/${c.model ?? "default model"} · ${c.task.mode}`}</span>
+          </text>
+          <text fg={fg}>{`  ${state}`}</text>
+          {result && <text attributes={DIM}>{`  ${shortenMiddle(result, Math.max(20, props.width - 6))}`}</text>}
+        </Gutter>
+      );
+    }
     case "turn-end": {
       const [g, word] =
         m.reason === "end" ? [glyph.done, ""] : m.reason === "cancelled" ? [glyph.rejected, "cancelled after "] : [glyph.error, "error after "];

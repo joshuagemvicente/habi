@@ -206,8 +206,10 @@ function apply(state: AppState, action: Action): AppState {
       });
     case "plan-toggle":
       return update(state, action.threadId, (t) => ({ ...t, plan: !t.plan }));
-    case "task-start":
-      return { ...state, threads: [...state.threads, action.thread] };
+    case "task-start": {
+      const card: Message = { role: "task", threadId: action.thread.id };
+      return { ...state, threads: [...state.threads.map((t) => (t.id === action.thread.parentId ? add(t, action.at, card) : t)), action.thread] };
+    }
     case "task-end":
       return update(state, action.threadId, (t) => (t.task ? { ...t, task: { ...t.task, status: action.status, result: action.result } } : t));
     case "thread-model":

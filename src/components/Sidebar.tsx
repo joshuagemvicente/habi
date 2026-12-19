@@ -174,10 +174,10 @@ export function Sidebar(props: {
               onRightClick={(e) => openMenu(e, { type: "thread-select", threadId: t.id })}
             >
               <text fg={on ? theme.text.accent : undefined}>
-                {`  ${STATUS[t.status]} ${t.title}${t.unread ? ` ${glyph.unread}` : ""}`}
+                {`  ${r.child ? "└ " : ""}${STATUS[t.status]} ${t.title}${t.unread ? ` ${glyph.unread}` : ""}`}
               </text>
               <text attributes={TextAttributes.DIM}>
-                {`    ${props.projects.find((p) => p.id === t.projectId)?.name ?? "?"} · ${t.agentId}`}
+                {`    ${r.child ? "  " : ""}${props.projects.find((p) => p.id === t.projectId)?.name ?? "?"} · ${t.agentId}`}
               </text>
             </Clickable>
           );

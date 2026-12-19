@@ -222,7 +222,7 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
           parentId: parent.id,
           task: { title, mode: review ? "review" : "edit", status: "running" },
         };
-        dispatch({ type: "task-start", thread: child });
+        dispatch({ type: "task-start", thread: child, at: Date.now() });
         start(child.id, input.prompt, child);
         return { taskId: child.id, status: "running" };
       };

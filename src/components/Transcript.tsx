@@ -22,6 +22,8 @@ export function Transcript(props: {
   width: number; // inner width
   focused: boolean;
   onFocus: () => void;
+  tasks?: Thread[]; // this thread's children, for their cards (SPEC-v2 step 9)
+  onOpenTask?: (threadId: string) => void;
 }) {
   const { thread } = props;
   const syntaxStyle = useSyntaxStyle();
@@ -31,7 +33,7 @@ export function Transcript(props: {
   const [cursor, setCursor] = useState<number | null>(null); // block index of the block cursor
   const scroll = useRef<ScrollBoxRenderable>(null);
   const live = thread.status === "running" || thread.status === "waiting";
-  const now = useNow(live);
+  const now = useNow(live || Boolean(props.tasks?.some((t) => t.task?.status === "running"))); // a card's timer ticks too
 
   const isFolded = (index: number) => folds[index] ?? foldedByDefault(blocks.find((b) => b.index === index)!);
   const toggle = (index: number) => setFolds((f) => ({ ...f, [index]: !isFolded(index) }));
@@ -99,6 +101,8 @@ export function Transcript(props: {
               now={now}
               syntaxStyle={syntaxStyle}
               onToggle={isFoldable(block) ? () => (setCursor(block.index), toggle(block.index)) : undefined}
+              task={taskOf(block) ? props.tasks?.find((t) => t.id === taskOf(block)) : undefined}
+              onOpenTask={taskOf(block) ? () => props.onOpenTask?.(taskOf(block)!) : undefined}
             />
           </box>
         ))}
@@ -116,6 +120,10 @@ export function Transcript(props: {
     </Pane>
   );
 }
+
+/** A task card's child thread id. */
+const taskOf = (block: ReturnType<typeof transcriptBlocks>[number]) =>
+  block.kind === "message" && block.message.role === "task" ? block.message.threadId : undefined;
 
 /** A tool row right after another tool row, or a turn footer, sits without an empty row. */
 function stacks(prev: ReturnType<typeof transcriptBlocks>[number], block: ReturnType<typeof transcriptBlocks>[number]) {
