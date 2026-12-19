@@ -255,6 +255,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 25 | Context handoff: switch a thread to another agent in place; the new agent gets the earlier conversation | fake-agent test: the handoff block reaches the new agent; reducer, `db.test.ts` and app tests; probe: Codex answers about what Claude did | ✓ built 2026-12-20 (0020d71), probe pending |
 | 26 | Collapse the sidebar: Ctrl+B hides it, and the main pane takes its width; Ctrl+B shows it again. Ctrl+B no longer moves the focus (Tab does) | reducer and app tests; saved in settings | |
 | 27 | Git diff pane: Ctrl+G opens the project's `git diff` in a pane at the right side of the terminal, each changed file in full | app test with a fixture repo; live check by the user | |
+| 28 | Context window preview: the composer's bottom border shows, at the right, how full the thread's context window is | app test with a usage event; probe: Claude's and Codex's numbers show | |
 
 ### Build order (proposed 2026-12-18; the user can change it)
 
@@ -327,6 +328,26 @@ Step 27, git diff pane (asked for by the user on 2026-12-20):
 - A folder that is not a git repo shows "Not a git repository" in the pane.
 - NOTE: F3 stays: it shows one tool call's edit; this pane shows the whole working tree.
 - TODO: [phase 2] pick the pane width, and unified or split view inside the pane.
+
+Step 28, context window preview (asked for by the user on 2026-12-20):
+- The composer's bottom border shows the context window at the right, for example
+  `context 25% · 50k / 200k`, as T3 Code shows a context meter next to its composer. The data is there
+  since step 16: the agent's `usage_update {used, size}` sets `Thread.usage`.
+- Build it with OpenTUI's `bottomTitle` and `bottomTitleAlignment: "right"` on the box (`Box.d.ts`), passed
+  through `Pane` (`src/components/Pane.tsx`); no new component and no new dependency.
+- The status bar then stops showing the context (`ctx 25%`), so it does not show twice; it keeps the cost
+  and the busiest limit (`usageText` in `StatusBar.tsx`).
+- Before the first usage event (a new thread, or an agent that sends none) the border shows nothing.
+- Numbers: tokens in thousands (`50k`), one decimal under 10k (`9.5k`), and `M` for a million or more.
+- TODO: [phase 2] decide the warning: the text in the warning colour from 80%, and in the error colour from
+  95%, is the proposal (T3 Code colours its meter as it fills).
+- TODO: [phase 2] decide what a narrow terminal drops first: the token counts, then the whole preview.
+- WARN: whether codex-acp sends `usage_update` is unverified (step 16's probe); without it a Codex thread
+  shows no preview.
+- WARN: after a compaction claude-agent-acp sends the smaller `used` at once (`compaction.finish`); check
+  that the preview drops then.
+- TEST: app test: a thread with `usage {used: 50_000, size: 200_000}` shows `context 25% · 50k / 200k` on
+  the composer's bottom border at the right, and the status bar no longer says `ctx`.
 
 Step 11, `/` commands:
 - likha already keeps the list: `acp-agent.ts` reads `available_commands_update` into `agent.commands`
