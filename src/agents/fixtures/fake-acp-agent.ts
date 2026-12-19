@@ -19,7 +19,13 @@ const modes = (process.env.FAKE_MODES?.split(",") ?? ["default", "acceptEdits", 
 const cancels = new Map<string, () => void>();
 const steers = new Map<string, (text: string) => Promise<void>>(); // a "wait" turn that a steer can end
 const sessionModels = new Map<string, string>(); // as both adapters: a "model" select config option
+const sessionEfforts = new Map<string, string>();
 const modelConfig = (sessionId: string) => [
+  {
+    id: "effort", name: "Effort", category: "thought_level", type: "select" as const,
+    currentValue: sessionEfforts.get(sessionId) ?? "default",
+    options: [{ value: "default", name: "Default" }, { value: "low", name: "Low" }, { value: "high", name: "High" }],
+  },
   {
     id: "model", name: "Model", category: "model", type: "select" as const,
     currentValue: sessionModels.get(sessionId)!,
@@ -78,8 +84,8 @@ const app = agent()
     return {};
   })
   .onRequest("session/set_config_option", ({ params }) => {
-    if (params.configId !== "model" || typeof params.value !== "string") throw RequestError.invalidParams(undefined, `no option ${params.configId}`);
-    sessionModels.set(params.sessionId, params.value);
+    if ((params.configId !== "model" && params.configId !== "effort") || typeof params.value !== "string") throw RequestError.invalidParams(undefined, `no option ${params.configId}`);
+    (params.configId === "model" ? sessionModels : sessionEfforts).set(params.sessionId, params.value);
     return { configOptions: modelConfig(params.sessionId) };
   })
   .onNotification("session/cancel", ({ params }) => cancels.get(params.sessionId)?.())
@@ -188,6 +194,7 @@ const app = agent()
       await say(`read: ${text}`); // a child's report woke this thread
       return { stopReason: "end_turn" };
     }
+    if (text === "effort?") return await say(sessionEfforts.get(sessionId) ?? "default"), { stopReason: "end_turn" };
     if (text.startsWith("switch:")) {
       // The agent changes its own model, as after a fallback.
       sessionModels.set(sessionId, text.slice(7));

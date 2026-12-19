@@ -245,7 +245,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 15 | Notify when a turn ends or an approval waits, in a thread that is not shown | app test: the notifier gets one call each; live check by the user | |
 | 16 | Context and usage: the context window, tokens used and the limit reset time | fake-agent and reducer tests; probe: Claude's usage shows | ✓ built 2026-12-20, probe pending |
 | 17 | `@` file mentions: typing `@` in the composer lists the project's files | app test with a fixture folder | ✓ built 2026-12-20; probe pending |
-| 18 | Model and effort picker for each thread (pulled forward from SPEC-v2 step 3) | fake-agent and app tests; probe: Claude lists its models | |
+| 18 | Model and effort picker for each thread (pulled forward from SPEC-v2 step 3) | fake-agent and app tests; probe: Claude lists its models | ✓ built 2026-12-20, probe pending |
 | 19 | A large paste (32 KiB or more) becomes an attachment, not composer text | app test | ✓ built 2026-12-20 |
 | 20 | Quit guard: while a turn runs, quit needs a second press | app test | ✓ built 2026-12-19 |
 | 21 | Undo a sidebar action (delete, move) for 5 seconds | reducer and app tests | |
@@ -389,8 +389,16 @@ Steps 15 to 23 (the source of each idea, then what likha must find out):
   `acp-agent.ts`). NOTE: found on the way: an `await` between the session event and `session/prompt` (the image
   blocks) could lose a cancel that came in between; the blocks are now built before the cancel check.
 - 18, model and effort (T3 Code model and reasoning-effort pickers): SPEC-v2 step 3 is the same work;
-  when it is done here, that step is done. WARN: the ACP method (session config options or models) that
-  claude-agent-acp 0.118.1 uses is unverified.
+  when it is done here, that step is done. Checked in the adapter's dist/ (2026-12-20): both are session config
+  options, the model a select of category "model" and the effort a select of category "thought_level"
+  (claude-agent-acp's `session-effort.js`: id "effort", "Default" then the model's levels low to max). The model
+  picker was built in SPEC-v2 step 3 (Ctrl+L). As built: `/effort` (and the palette) opens the effort picker of
+  the levels the agent last listed; `Thread.effort` is saved (`threads.effort`, schema 7) and set with
+  `session/set_config_option` after the model, before each prompt; an effort the model does not offer gives a
+  notice and the turn keeps the session's. The status bar shows "Model · Effort". A child task takes its
+  parent's effort, as it takes its model.
+  NOTE: no key for effort (the free Ctrl keys are few): `/effort`, as `/model`, and the palette.
+  WARN: codex-acp's effort option is unverified; the probe checks both agents.
 - 19, large paste (T3 Code: pastes of 32 KiB or more become file attachments): shares the attachment row
   of step 12. As built (2026-12-20): a paste of 32 KiB or more becomes "▤ pasted text N · size" in the
   attachment row (`PastedText`, `Attachment` in `types.ts`); the prompt sends it as an embedded text `resource`

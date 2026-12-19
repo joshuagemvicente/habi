@@ -74,7 +74,7 @@ type Process = {
 
 export function createAcpAgent(options: AcpAgentOptions): Agent {
   // tools: declared the servers when made. notice: why a resume failed, shown by the first prompt (open() has no turn).
-  type Session = { sessionId: string; mode?: string; model?: string; modelConfig?: string; tools: boolean; notice?: string };
+  type Session = { sessionId: string; mode?: string; model?: string; modelConfig?: string; effort?: string; effortConfig?: string; tools: boolean; notice?: string };
   const sessions = new Map<string, Session>(); // by thread
   const turns = new Map<string, Turn>(); // by thread
   const bySession = new Map<string, Turn>();
@@ -82,12 +82,18 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   let commands: SlashCommand[] = [];
   let models: Model[] = []; // the last list a session gave
   let limits: Limit[] = []; // quota/status_update: the account's, not a session's
+  let efforts: Model[] = []; // the last session's model's effort levels
   const listeners = new Set<() => void>(); // onChange: commands or models changed
   const changed = () => listeners.forEach((listener) => listener());
   const opening = new Map<string, Promise<Session>>(); // by thread: a session setup in flight (open, or a prompt)
 
   /** Keeps the session's model and the agent's model list from a configOptions answer or update. */
   function noteModels(session: Session, options: SessionConfigOption[] | null | undefined) {
+    const effort = modelOption(options, "thought_level");
+    if (JSON.stringify(effort?.models ?? []) !== JSON.stringify(efforts)) queueMicrotask(changed);
+    efforts = effort?.models ?? [];
+    session.effort = effort?.current;
+    session.effortConfig = effort?.configId;
     const option = modelOption(options);
     if (!option) return;
     if (JSON.stringify(option.models) !== JSON.stringify(models)) queueMicrotask(changed);
@@ -328,7 +334,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   }
 
   async function prompt(proc: Process, turn: Turn, request: PromptRequest): Promise<AgentEvent> {
-    const { text, images, context, permission, plan, sessionId: saved, model, tools } = request;
+    const { text, images, context, permission, plan, sessionId: saved, model, effort, tools } = request;
     const agent = proc.connection.agent;
     const session = await sessionFor(proc, turn.threadId, request);
     if (session.notice) turn.emit({ type: "notice", text: session.notice }), delete session.notice;
@@ -347,6 +353,14 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       } else turn.emit({ type: "notice", text: `The agent does not offer the model ${model}; this turn uses ${session.model}.` });
     }
     if (session.model && session.model !== model) turn.emit({ type: "model", model: session.model });
+    // The effort after the model: its levels depend on the model (claude-agent-acp's session-effort.js).
+    if (effort && session.effortConfig && session.effort !== effort && !turn.cancelled) {
+      if (efforts.some((e) => e.id === effort)) {
+        const set = await agent.request("session/set_config_option", { sessionId: session.sessionId, configId: session.effortConfig, value: effort });
+        noteModels(session, set.configOptions);
+        session.effort = effort;
+      } else turn.emit({ type: "notice", text: `The agent does not offer the effort ${effort}; this turn uses ${session.effort}.` });
+    }
     let pastes = 0;
     // Built before the cancel check: no await may sit between it and session/prompt, or a cancel in between is lost.
     const prompt = [
@@ -395,6 +409,9 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     },
     get models() {
       return models;
+    },
+    get efforts() {
+      return efforts;
     },
     get limits() {
       return limits;

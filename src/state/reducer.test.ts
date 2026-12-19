@@ -570,3 +570,8 @@ test("a usage event sets the thread's context use (SPEC-phase2 step 16)", () => 
   const s = reducer(start(), { type: "agent-events", threadId: "t1", events: [{ type: "usage", used: 50_000, size: 200_000, cost: 0.42 }], at: 1 });
   expect(s.threads[0]!.usage).toEqual({ used: 50_000, size: 200_000, cost: 0.42 });
 });
+
+test("thread-effort sets the thread's effort (SPEC-phase2 step 18)", () => {
+  const s = reducer(start(), { type: "thread-effort", threadId: "t1", effort: "high" });
+  expect(s.threads[0]!.effort).toBe("high");
+});

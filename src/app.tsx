@@ -83,6 +83,7 @@ export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: 
 const likhaCommands: SlashCommand[] = [
   { name: "clear", description: "Start a fresh thread on this folder and agent (likha)" },
   { name: "model", description: "Pick the thread's model (likha)" },
+  { name: "effort", description: "Pick the thread's reasoning effort (likha)" },
 ];
 // Not before the agent's own list comes, so the popup can still say when that comes; a typed /clear works anyway.
 const withLikhaCommands = (commands: SlashCommand[]) =>
@@ -230,6 +231,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   };
   const cyclePermission = () => thread && dispatch({ type: "permission-cycle", threadId: thread.id });
   const pickModel = () => thread && dispatch({ type: "route", route: { name: "model-pick", threadId: thread.id } });
+  const pickEffort = () => thread && dispatch({ type: "route", route: { name: "effort-pick", threadId: thread.id } });
   const openDiff = () => {
     if (!thread) return;
     const target = diffTarget(thread, threads.filter((t) => t.parentId === thread.id), cursorDiff.current);
@@ -251,6 +253,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       permission: cyclePermission,
       plan: () => thread && togglePlan(thread.id),
       model: pickModel,
+      effort: pickEffort,
     };
     run[action]();
   };
@@ -357,7 +360,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       />
     );
   }
-  if (route.name === "move-thread" || route.name === "thread-name" || route.name === "thread-delete" || route.name === "model-pick") {
+  if (route.name === "move-thread" || route.name === "thread-name" || route.name === "thread-delete" || route.name === "model-pick" || route.name === "effort-pick") {
     const { threadId } = route;
     const target = threads.find((t) => t.id === threadId);
     if (!target) return <text>The thread no longer exists. Press Esc.</text>;
@@ -377,6 +380,19 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       );
     if (route.name === "thread-delete")
       return <DeleteThreadScreen title={target.title} childCount={state.threads.filter((t) => t.parentId === threadId).length} onDelete={() => (deleteThread(threadId), toMain())} onKeep={toMain} />;
+    if (route.name === "effort-pick") {
+      const efforts = props.agents.find((a) => a.id === target.agentId)?.efforts ?? [];
+      if (!efforts.length) return <text>The agent lists no effort levels for this model (yet: they come with the first turn). Press Esc.</text>;
+      return (
+        <PickScreen
+          title={`Effort for "${target.title}"`}
+          verb="pick"
+          choices={efforts}
+          current={target.effort ?? null}
+          onPick={(effort) => (effort && dispatch({ type: "thread-effort", threadId, effort }), toMain())}
+        />
+      );
+    }
     if (route.name === "model-pick") {
       // SPEC-phase2 step 25: as T3 Code's picker, every enabled agent's models; another agent's switches the thread (only while idle).
       const own = props.agents.find((a) => a.id === target.agentId);
@@ -477,9 +493,12 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       onTogglePlan={() => togglePlan(thread.id)}
       model={(() => {
         const models = props.agents.find((a) => a.id === thread.agentId)?.models ?? [];
-        return thread.model ? (models.find((m) => m.id === thread.model)?.name ?? thread.model) : "default model";
+        const name = thread.model ? (models.find((m) => m.id === thread.model)?.name ?? thread.model) : "default model";
+        const efforts = props.agents.find((a) => a.id === thread.agentId)?.efforts ?? [];
+        return thread.effort ? `${name} · ${efforts.find((e) => e.id === thread.effort)?.name ?? thread.effort}` : name;
       })()}
       onPickModel={pickModel}
+      onPickEffort={pickEffort}
       usage={usageText(thread.usage, props.agents.find((a) => a.id === thread.agentId)?.limits)}
       onClear={() => createThread(thread.projectId, thread.agentId)}
     />

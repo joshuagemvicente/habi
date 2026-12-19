@@ -81,6 +81,7 @@ export type PromptRequest = {
   plan: boolean; // plan mode: the agent proposes a plan and changes no files
   sessionId?: string; // the thread's saved agent session, resumed when the agent has none in memory
   model?: string; // the thread's model id; none = the agent's default (SPEC-v2 step 3)
+  effort?: string; // the thread's reasoning effort id; none = the agent's default (SPEC-phase2 step 18)
   tools?: boolean; // declare likha's MCP server to the session (SPEC-v2 step 5); false for a child thread (depth 1)
 };
 
@@ -98,6 +99,8 @@ export interface Agent {
   readonly canSteer: boolean;
   /** Sets up the thread's session without a prompt, so its commands and models are known before the first turn. Never rejects. */
   open?(request: Omit<PromptRequest, "text">): Promise<void>;
+  /** The effort levels of the last session's model (ACP thought_level select); empty when it has none (SPEC-phase2 step 18). */
+  readonly efforts?: Model[];
   /** The account's limits (ACP quota/status_update), for every thread of the agent; empty until the agent reports them. */
   readonly limits?: Limit[];
   /** Calls listener when commands, models or limits change; returns the unsubscribe. */

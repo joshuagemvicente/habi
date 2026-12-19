@@ -1425,11 +1425,11 @@ describe("/ commands", () => {
     const { mockInput, show, renderer } = await start();
     await mockInput.typeText("/");
     let frame = await show();
-    for (const text of ["/compact", "Summarise the conversation", "/review [branch]", "4 of 4"]) expect(frame).toContain(text);
+    for (const text of ["/compact", "Summarise the conversation", "/review [branch]", "5 of 5"]) expect(frame).toContain(text);
     await mockInput.typeText("rev");
     frame = await show();
     expect(frame).not.toContain("/compact");
-    expect(frame).toContain("1 of 4");
+    expect(frame).toContain("1 of 5");
     mockInput.pressEnter(); // picks: the prompt holds "/review "
     frame = await show();
     expect(frame).not.toContain("Tab or Enter pick");
@@ -1447,7 +1447,7 @@ describe("/ commands", () => {
     mockInput.pressEnter(); // picks "/review "
     await show();
     await mockInput.typeText("and /comp");
-    expect(await show()).toContain("1 of 4");
+    expect(await show()).toContain("1 of 5");
     mockInput.pressEnter(); // picks: "/review and /compact "
     await show();
     await mockInput.typeText("now");
@@ -1469,7 +1469,7 @@ describe("/ commands", () => {
     expect(frame).toContain("/plugin:tools:lint");
     await ui.mockInput.typeText("skill");
     frame = await show();
-    expect(frame).toContain("1 of 5");
+    expect(frame).toContain("1 of 6");
     ui.mockInput.pressEnter(); // picks
     await show();
     await ui.mockInput.typeText("main");
@@ -2708,5 +2708,30 @@ test("the status bar shows the thread's context use and cost, and the agent's bu
   const last = captureCharFrame().trimEnd().split("\n").at(-1)!;
   expect(last).toContain("ctx 25% · $0.42");
   expect(last).toContain("limit 62% · resets in 1h 30m");
+  renderer.destroy();
+});
+
+test("/effort opens the effort picker; a pick sets the thread's effort, shown after the model, and goes with the next prompt (SPEC-phase2 step 18)", async () => {
+  const mock = createMockAgent({ tickMs: 1 });
+  const sent: (string | undefined)[] = [];
+  const agent = { ...mock, efforts: [{ id: "low", name: "Low" }, { id: "high", name: "High" }], prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push(r.effort), mock.prompt(r, e)) };
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[agent]} />, { width: 140, height: 32 });
+  const show = async () => (await Bun.sleep(30), await renderOnce(), captureCharFrame());
+  await renderOnce();
+  await mockInput.typeText("/effort");
+  mockInput.pressEnter();
+  let frame = await show();
+  expect(frame).toContain("Effort for");
+  expect(frame).toContain("High");
+  mockInput.pressArrow("down");
+  await show();
+  mockInput.pressEnter();
+  frame = await show();
+  expect(frame).not.toContain("Effort for");
+  expect(frame.trimEnd().split("\n").at(-1)).toContain("default model · High");
+  await mockInput.typeText("hello");
+  mockInput.pressEnter();
+  await Bun.sleep(100);
+  expect(sent).toEqual(["high"]);
   renderer.destroy();
 });

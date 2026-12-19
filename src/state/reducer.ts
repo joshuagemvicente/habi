@@ -247,6 +247,8 @@ function apply(state: AppState, action: Action): AppState {
       return update(state, action.threadId, (t) => ({ ...t, handoffFrom: undefined }));
     case "thread-model":
       return update(state, action.threadId, (t) => ({ ...t, model: action.model }));
+    case "thread-effort":
+      return update(state, action.threadId, (t) => ({ ...t, effort: action.effort }));
     case "user-message":
       return update(state, action.threadId, (t) => {
         if (

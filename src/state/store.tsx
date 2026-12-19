@@ -88,7 +88,7 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
     const agent = props.agents.find((a) => a.id === thread?.agentId);
     if (!thread || !agent || turns.current.has(thread.id)) return;
     const cwd = state.projects.find((p) => p.id === thread.projectId)?.path ?? process.cwd();
-    void agent.open?.({ threadId: thread.id, cwd, permission: thread.permission, plan: thread.plan, sessionId: thread.sessionId, model: thread.model, tools: !thread.parentId });
+    void agent.open?.({ threadId: thread.id, cwd, permission: thread.permission, plan: thread.plan, sessionId: thread.sessionId, model: thread.model, effort: thread.effort, tools: !thread.parentId });
   }, [state.activeThreadId, props.agents]); // once per thread switch, not on every state change
   // NOTE: a new object only when an agent changed, so the screens read agent.commands again; saving still sees `state`.
   const shown = useMemo(() => (agentsChanged ? { ...state } : state), [state, agentsChanged]);
@@ -148,7 +148,7 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
         if (event.type === "tool-call" && (event.call.status === "pending" || event.call.status === "running") && reply) reply = "";
         buffer.push(event);
       };
-      void agent.prompt({ threadId, cwd, text, images, context, permission: thread.permission, plan: thread.plan, sessionId: thread.sessionId, model: thread.model, tools: !thread.parentId }, emit).then(() => {
+      void agent.prompt({ threadId, cwd, text, images, context, permission: thread.permission, plan: thread.plan, sessionId: thread.sessionId, model: thread.model, effort: thread.effort, tools: !thread.parentId }, emit).then(() => {
         buffer.stop();
         turns.current.delete(threadId);
         editing.current.delete(threadId);
@@ -282,6 +282,7 @@ export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialS
           permission,
           plan: review && agent.planMode,
           model,
+          effort: parent.effort,
           parentId: parent.id,
           task: { title, mode: review ? "review" : "edit", status: "running" },
         };

@@ -31,6 +31,7 @@ export function MainScreen(props: {
   width: number;
   agentOff?: boolean; // the open thread's agent is off
   alert?: string;
+  onPickEffort: () => void; // a bare /effort (SPEC-phase2 step 18)
   usage?: string; // the status bar's context, cost and limit (SPEC-phase2 step 16) // shown in the status bar in place of the key hints, e.g. the quit warning
   projects: Project[];
   threads: Thread[];
@@ -195,6 +196,7 @@ export function MainScreen(props: {
                 // nothing), and /clear starts a fresh thread (the adapter refuses /clear: it would change the session id).
                 onSubmit={(text, other, images) =>
                   !images.length && text.trim() === "/model" ? (props.onPickModel(), true)
+                  : !images.length && text.trim() === "/effort" ? (props.onPickEffort(), true)
                   : !images.length && text.trim() === "/clear" ? (props.onClear(), true)
                   // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
                   : thread.status === "running" ? !images.length && ((steers(other) ? props.onSteer : props.onQueue)(text), true)

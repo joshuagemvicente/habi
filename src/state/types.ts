@@ -58,6 +58,7 @@ export type Thread = {
   // SPEC-phase2 step 25: the sessions of the agents the thread used before, and how many messages each had seen.
   agentSessions?: Record<AgentId, { sessionId?: string; seen: number }>;
   handoffFrom?: number;
+  effort?: string; // the reasoning effort id the next turn asks for; none = the agent's default (SPEC-phase2 step 18)
   pinned?: boolean; // first in its group's rows, marked ▴ (SPEC-phase2 step 22)
   usage?: { used: number; size: number; cost?: number }; // the last usage event (SPEC-phase2 step 16); not saved // after a switch: the next prompt hands off messages[handoffFrom..] to the new agent
   steers?: { text: string; at: number }[]; // steered prompts waiting to be read, shown above the composer; not saved
@@ -78,7 +79,8 @@ export type Route =
   | { name: "move-thread"; threadId: string } // pick a group for the thread
   | { name: "thread-name"; threadId: string }
   | { name: "thread-delete"; threadId: string } // asks first
-  | { name: "model-pick"; threadId: string }; // Ctrl+L: the thread's model
+  | { name: "model-pick"; threadId: string } // Ctrl+L: the thread's model
+  | { name: "effort-pick"; threadId: string }; // /effort: the thread's reasoning effort (SPEC-phase2 step 18)
 
 export type AppState = {
   projects: Project[];
@@ -126,6 +128,7 @@ export type Action =
   // children and queue; a thread's group). Everything else keeps its changes since then.
   | { type: "undo"; before: AppState; ids: string[] }
   | { type: "thread-model"; threadId: string; model: string } // the user's pick (Ctrl+L); the next turn uses it
+  | { type: "thread-effort"; threadId: string; effort: string } // the user's pick (/effort); the next turn uses it
   | { type: "task-start"; thread: Thread; at: number } // a child thread from delegate_task (SPEC-v2 step 6); not selected; its card goes in the parent
   | { type: "task-end"; threadId: string; status: TaskStatus; result: string }
   | { type: "user-message"; threadId: string; text: string; at: number; images?: Attachment[] } // also sets status "running", the title and turnStartedAt

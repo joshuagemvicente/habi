@@ -24,11 +24,11 @@ function make(extra: Partial<Parameters<typeof createAcpAgent>[0]> = {}) {
   return agent;
 }
 
-type TurnOptions = { threadId?: string; permission?: PermissionMode; plan?: boolean; sessionId?: string; model?: string; tools?: boolean; images?: AgentImage[] };
+type TurnOptions = { threadId?: string; permission?: PermissionMode; plan?: boolean; sessionId?: string; model?: string; effort?: string; tools?: boolean; images?: AgentImage[] };
 async function allEvents(agent: Agent, text: string, opts: TurnOptions = {}) {
   const events: AgentEvent[] = [];
-  const { threadId = "t1", permission = "supervised", plan = false, sessionId, model, tools, images } = opts;
-  await agent.prompt({ threadId, cwd: process.cwd(), text, images, permission, plan, sessionId, model, tools }, (e) => events.push(e));
+  const { threadId = "t1", permission = "supervised", plan = false, sessionId, model, effort, tools, images } = opts;
+  await agent.prompt({ threadId, cwd: process.cwd(), text, images, permission, plan, sessionId, model, effort, tools }, (e) => events.push(e));
   return events;
 }
 /** Starts a turn; `sent` resolves at its session event, just before likha sends the prompt (REVIEW-acp X5: no fixed sleep). */
@@ -584,4 +584,12 @@ test("quota/status_update: the agent keeps each limit's use and reset time, and 
     { label: "Week", usedPercent: 20, resetsAt: "2026-12-24T00:00:00Z" },
   ]);
   expect(seen).toBe(2);
+});
+
+test("effort: the agent lists its levels; the thread's effort is set before the prompt; an unknown one gives a notice (SPEC-phase2 step 18)", async () => {
+  const agent = make();
+  expect(said(await turn(agent, "effort?", { effort: "high" }))).toBe("high");
+  expect(agent.efforts).toEqual([{ id: "default", name: "Default" }, { id: "low", name: "Low" }, { id: "high", name: "High" }]);
+  const events = await allEvents(agent, "effort?", { effort: "max" });
+  expect(events).toContainEqual({ type: "notice", text: "The agent does not offer the effort max; this turn uses high." });
 });
