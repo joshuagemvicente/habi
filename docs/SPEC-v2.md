@@ -26,7 +26,7 @@ except the probes and the live check.
 | 3 | Model choice per thread (backlog item "Models"): the agent lists its models (ACP config option of category `model`), the thread keeps one (`Thread.model`, schema 3); Ctrl+L picks it from a list, filled after the thread's first turn; `session/set_config_option` sets it before each prompt | fake-agent and app tests; probe: `claude` and `codex` list their models (the probe's `models` field) | code ✓, probes wait |
 | 4 | Child threads in the state: `Thread.parentId`, `Thread.task`; saved in schema 4. At load, a child whose turn ran at quit is `failed` ("stopped by quit"), and that result is queued to its parent (section 6) | reducer and `db.test.ts` tests; a restart keeps the tree | ✓ (`Thread.parentId`, `Thread.task` = title, mode, status, result; `taskReport` in `src/state/tasks.ts`; no foreign key on `parent_id`, so a child can be written before its running parent; deleting a parent deletes its children and stops their turns) |
 | 5 | The likha MCP server (section 4), served over the ACP connection (section 5) | in-memory SDK test: the agent lists the tools and calls `list_agents`; both `session/new` and `session/resume` declare the `likha` server (today both pass `mcpServers: []`, `acp-agent.ts`), so a resumed parent keeps its tools | code ✓ (`list_agents`); probe `--tools` waits |
-| 6 | `delegate_task` (async, the default): start a child, stream it; a finished child wakes the parent (section 6) | fake-agent test: parent on fake A, child on fake B, the wake-up prompt reaches A | |
+| 6 | `delegate_task` (async, the default): start a child, stream it; a finished child wakes the parent (section 6) | fake-agent test: parent on fake A, child on fake B, the wake-up prompt reaches A | ✓ (app test: parent on the fake ACP agent, child on the mock) |
 | 7 | `wait: true` (at most 45 s, `review` only), `task_status`, `cancel_task` | reducer and fake-agent tests; probe by the user: Claude Code's MCP tool timeout is above 45 s | |
 | 8 | Approvals of a child in the parent thread, in a list (section 7); Esc in the parent cancels its children | app tests with the mock: two approvals at once both reach the user | |
 | 9 | UI: a child card in the parent's transcript; the child under its parent in the thread list | app tests | |
@@ -175,6 +175,18 @@ Verified in the installed packages (read in source, not run):
   time out. `wait: true` with `mode: "edit"` is a tool error.
 - WARN: the 45 s limit is T3 Code's, set under its harness's timeout. Claude Code's own MCP tool timeout
   is not checked; step 7 confirms it with a probe run by the user.
+
+Step 6 as built (`src/state/store.tsx`, `src/agents/likha-mcp.ts`):
+- The store fills `TaskHost.delegate`. It finds the parent by the calling session (a map filled as the
+  `session` event comes, since the tool call can come before that state has rendered), checks the agent
+  and model ids, and adds the child (`task-start`, not selected) in the parent's project and group.
+- A child's permission is the parent's when its agent has that mode, else `supervised`. A `review` child
+  of an agent without plan mode (Codex) runs `supervised` (read-only); a parent in plan mode only starts
+  `review` children.
+- The result is the child's last reply: the text after its last tool call that started. An error turn's
+  result is the error message.
+- Every end wakes the parent, also `cancelled`. NOTE: step 8 decides what Esc in the parent sends.
+- A child that ends while it is not the open thread gives a desktop notification, like any thread.
 
 ## 7. Approvals, cancel and the folder
 

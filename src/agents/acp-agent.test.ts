@@ -340,14 +340,14 @@ test("a session that cannot be resumed: a notice, a new session, and the turn en
 describe("SPEC-v2 step 5: the likha MCP server over ACP", () => {
   const withServer = () => {
     const listed = [createMockAgent()];
-    const agent = createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised"], planMode: true, servers: [likhaServer(() => listed)] });
+    const agent = createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised"], planMode: true, servers: [likhaServer({ agents: () => listed, delegate: () => ({ error: "no" }) })] });
     agents.push(agent);
     return agent;
   };
   const listAgents = JSON.stringify([{ id: "mock", label: "Mock", models: [{ id: "mock-fast", name: "Mock Fast" }, { id: "mock-deep", name: "Mock Deep" }], permissionModes: ["supervised", "auto-edits", "auto", "full"], planMode: true }]);
 
   test("a session with tools lists them and calls list_agents", async () => {
-    expect(said(await turn(withServer(), "tools?", { tools: true }))).toBe(`list_agents | ${listAgents}`);
+    expect(said(await turn(withServer(), "tools?", { tools: true }))).toBe(`list_agents,delegate_task | ${listAgents}`);
   });
 
   test("a session without tools (a child thread) is not declared the server", async () => {
@@ -355,7 +355,7 @@ describe("SPEC-v2 step 5: the likha MCP server over ACP", () => {
   });
 
   test("a resumed session is declared the server again", async () => {
-    expect(said(await turn(withServer(), "tools?", { tools: true, sessionId: "s-old" }))).toBe(`list_agents | ${listAgents}`);
+    expect(said(await turn(withServer(), "tools?", { tools: true, sessionId: "s-old" }))).toBe(`list_agents,delegate_task | ${listAgents}`);
   });
 
   test("a tool call that names no session, or a session not declared the server, is rejected", async () => {

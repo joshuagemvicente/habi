@@ -206,6 +206,10 @@ function apply(state: AppState, action: Action): AppState {
       });
     case "plan-toggle":
       return update(state, action.threadId, (t) => ({ ...t, plan: !t.plan }));
+    case "task-start":
+      return { ...state, threads: [...state.threads, action.thread] };
+    case "task-end":
+      return update(state, action.threadId, (t) => (t.task ? { ...t, task: { ...t.task, status: action.status, result: action.result } } : t));
     case "thread-model":
       return update(state, action.threadId, (t) => ({ ...t, model: action.model }));
     case "user-message":

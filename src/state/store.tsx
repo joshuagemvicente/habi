@@ -3,11 +3,13 @@ import { useRenderer } from "@opentui/react";
 import type { Database } from "bun:sqlite";
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import { bufferEvents } from "../agents/buffer";
+import type { TaskHost } from "../agents/likha-mcp";
 import type { Agent, AgentEvent } from "../agents/types";
 import { saveState } from "./db";
 import { reducer } from "./reducer";
 import { saveSettings, type Settings } from "./settings";
-import type { Action, AppState } from "./types";
+import { taskReport } from "./tasks";
+import type { Action, AppState, TaskStatus, Thread } from "./types";
 
 export type Actions = {
   dispatch: (action: Action) => void;
@@ -39,7 +41,8 @@ const ActionsContext = createContext<Actions | null>(null);
 const quitTimeoutMs = 2000;
 
 /** settingsPath and db null: nothing is saved (tests). */
-export function AppProvider(props: { agents: Agent[]; initialState: AppState; settingsPath: string | null; db: Database | null; children: ReactNode }) {
+/** tasks: the likha MCP server's host (SPEC-v2 step 6); the provider fills its delegate. */
+export function AppProvider(props: { agents: Agent[]; tasks?: TaskHost; initialState: AppState; settingsPath: string | null; db: Database | null; children: ReactNode }) {
   const renderer = useRenderer();
   const [state, dispatch] = useReducer(reducer, props.initialState);
   // NOTE: actions read the latest state through a ref, so their identity never changes.
@@ -62,6 +65,8 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; se
   const saving = useRef(Promise.resolve());
   // Thread id → the prompt that Send now sends when the cancelled turn has ended.
   const afterCancel = useRef(new Map<string, string>());
+  // Session id → thread, set as the event comes: a tool call can come before the state with the new id has rendered.
+  const sessionThreads = useRef(new Map<string, string>());
 
   const actions = useMemo<Actions>(() => {
     const find = (threadId: string) => {
@@ -84,8 +89,11 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; se
     };
     // send without the status check: after a turn, latest may not have rendered "idle" yet, but the
     // reducer applies the turn's "done" before this user-message, so the reducer's own check still holds.
-    const start = (threadId: string, text: string): boolean => {
-      const { thread, agent } = find(threadId);
+    // thread: a child that task-start added this moment, before latest has rendered it.
+    const start = (threadId: string, text: string, added?: Thread): boolean => {
+      const found = find(threadId);
+      const thread = found.thread ?? added;
+      const agent = found.agent ?? props.agents.find((a) => a.id === added?.agentId);
       if (!thread || !agent || !text.trim() || turns.current.has(threadId)) return false;
       const cwd = latest.current.projects.find((p) => p.id === thread.projectId)?.path ?? process.cwd();
       dispatch({ type: "user-message", threadId, text, at: Date.now() });
@@ -95,14 +103,26 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; se
       });
       turns.current.set(threadId, buffer);
       let ended: "end" | "cancelled" | "error" = "error"; // a prompt that resolves without done counts as failed
+      let reply = ""; // a child's result: its last reply, after its last tool call
+      let failure = "";
       const emit = (event: AgentEvent) => {
         if (event.type === "done") ended = event.reason;
-        if (event.type === "error") ended = "error";
+        if (event.type === "error") (ended = "error"), (failure = event.message);
+        if (event.type === "session") sessionThreads.current.set(event.sessionId, threadId);
+        if (event.type === "text") reply += event.delta;
+        if (event.type === "tool-call" && (event.call.status === "pending" || event.call.status === "running") && reply) reply = "";
         buffer.push(event);
       };
       void agent.prompt({ threadId, cwd, text, permission: thread.permission, plan: thread.plan, sessionId: thread.sessionId, model: thread.model, tools: !thread.parentId }, emit).then(() => {
         buffer.stop();
         turns.current.delete(threadId);
+        if (thread.parentId && thread.task) {
+          const status: TaskStatus = ended === "end" ? "done" : ended === "cancelled" ? "cancelled" : "failed";
+          const result = ended === "error" ? failure || "The turn failed." : reply.trim();
+          dispatch({ type: "task-end", threadId, status, result });
+          const child = find(threadId).thread ?? thread; // the model event may have named the model by now
+          wake(thread.parentId, taskReport({ ...child, task: { ...thread.task, status, result } }));
+        }
         // Send now's prompt goes first; else a turn that ended well sends the queue's first. Esc or an error keeps the queue.
         const next = afterCancel.current.get(threadId);
         afterCancel.current.delete(threadId);
@@ -114,6 +134,59 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; se
       });
       return true;
     };
+    // Into the running turn when the agent can steer it, else queued; an idle thread gets it as a prompt.
+    const steer = (threadId: string, text: string) => {
+      const { agent } = find(threadId);
+      if (!text.trim()) return;
+      if (!agent?.canSteer) return dispatch({ type: "queue-add", threadId, text });
+      void agent.steer(threadId, text).then((taken) => {
+        if (taken) {
+          turns.current.get(threadId)?.stop(); // flushes the events so far, so the prompt shows after them
+          return dispatch({ type: "user-steer", threadId, text, at: Date.now() });
+        }
+        if (turns.current.has(threadId)) dispatch({ type: "queue-add", threadId, text });
+        else start(threadId, text); // the turn ended meanwhile
+      });
+    };
+    // A child's report wakes its parent (SPEC-v2 section 6): at once when idle, into the turn while it runs.
+    const wake = (parentId: string, text: string) => (turns.current.has(parentId) ? steer(parentId, text) : start(parentId, text));
+    if (props.tasks)
+      props.tasks.delegate = (sessionId, input) => {
+        const known = sessionThreads.current.get(sessionId);
+        const parent = latest.current.threads.find((t) => (known ? t.id === known : t.sessionId === sessionId));
+        if (!parent) return { error: "This session is not a likha thread." };
+        if (parent.parentId) return { error: "A child thread cannot delegate (depth 1)." };
+        const agentId = input.agent ?? parent.agentId;
+        const agent = props.agents.find((a) => a.id === agentId);
+        if (!agent) return { error: `Unknown agent "${agentId}". Valid ids: ${props.agents.map((a) => a.id).join(", ")}.` };
+        const model = input.model ?? (agentId === parent.agentId ? parent.model : undefined);
+        if (model && agent.models.length && !agent.models.some((m) => m.id === model))
+          return { error: `Unknown model "${model}" for ${agentId}. Valid ids: ${agent.models.map((m) => m.id).join(", ")}.` };
+        // Never wider than the parent: a parent in plan mode only gets review children (SPEC-v2 section 4).
+        const review = input.mode === "review" || parent.plan;
+        const permission = review && !agent.planMode ? "supervised" : agent.permissions.includes(parent.permission) ? parent.permission : "supervised";
+        const title = input.title.slice(0, 60);
+        const child: Thread = {
+          id: crypto.randomUUID(),
+          title,
+          agentId: agent.id,
+          projectId: parent.projectId,
+          groupId: parent.groupId,
+          status: "idle",
+          messages: [],
+          approval: null,
+          unread: false,
+          turnStartedAt: null,
+          permission,
+          plan: review && agent.planMode,
+          model,
+          parentId: parent.id,
+          task: { title, mode: review ? "review" : "edit", status: "running" },
+        };
+        dispatch({ type: "task-start", thread: child });
+        start(child.id, input.prompt, child);
+        return { taskId: child.id, status: "running" };
+      };
     return {
       dispatch,
       send(threadId, text) {
@@ -124,19 +197,7 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; se
       queue(threadId, text) {
         dispatch({ type: "queue-add", threadId, text });
       },
-      steer(threadId, text) {
-        const { agent } = find(threadId);
-        if (!text.trim()) return;
-        if (!agent?.canSteer) return dispatch({ type: "queue-add", threadId, text });
-        void agent.steer(threadId, text).then((taken) => {
-          if (taken) {
-            turns.current.get(threadId)?.stop(); // flushes the events so far, so the prompt shows after them
-            return dispatch({ type: "user-steer", threadId, text, at: Date.now() });
-          }
-          if (turns.current.has(threadId)) dispatch({ type: "queue-add", threadId, text });
-          else start(threadId, text); // the turn ended meanwhile
-        });
-      },
+      steer,
       sendNow(threadId, index) {
         const text = latest.current.queues[threadId]?.[index];
         if (text === undefined) return;
@@ -192,7 +253,7 @@ export function AppProvider(props: { agents: Agent[]; initialState: AppState; se
         renderer.destroy();
       },
     };
-  }, [props.agents, props.settingsPath, props.db, renderer]);
+  }, [props.agents, props.tasks, props.settingsPath, props.db, renderer]);
 
   return (
     <ActionsContext.Provider value={actions}>

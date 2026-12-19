@@ -5,7 +5,7 @@
 // _session/steering (claude-agent-acp's extension): steers a "wait" turn, which says "steered: <text>" and ends; else promptRequired.
 // session/resume: an id that starts with "bad" fails; any other id becomes a known session (then "session?" says it).
 // SPEC-v2 step 5: "tools?" lists the tools of the session's "likha" server and calls list_agents, as Claude Code does over
-// MCP-over-ACP; "tools:nosession" and "tools:other" call list_agents naming no session or another one. No server: "no likha server".
+// MCP-over-ACP; "delegate:<json>" calls delegate_task; a 'Task "…' prompt (a child's report) gets "read: <prompt>"; "tools:nosession" and "tools:other" call list_agents naming no session or another one. No server: "no likha server".
 // FAKE_STUBBORN=1: ignore stdin EOF and SIGTERM, so only SIGKILL stops it.
 import { agent, McpOverAcpCaller, ndJsonStream, PROTOCOL_VERSION, RequestError, type McpServer, type SessionUpdate, type StopReason } from "@agentclientprotocol/sdk/unstable";
 import { spawn } from "node:child_process";
@@ -112,6 +112,19 @@ const app = agent()
       } catch (error) {
         await say(`${names} | rejected: ${(error as Error).message}`);
       }
+      return { stopReason: "end_turn" };
+    }
+    if (text.startsWith("delegate:")) {
+      // SPEC-v2 step 6: delegate:<json arguments of delegate_task>; says the tool's text.
+      const serverId = likhaServers.get(sessionId);
+      if (!serverId) return await say("no likha server"), { stopReason: "end_turn" };
+      const call = await caller.request(client, serverId, "tools/call", { name: "delegate_task", arguments: JSON.parse(text.slice(9)) }, { sessionId });
+      const result = "result" in call ? (call.result as { content: { text: string }[]; isError?: boolean }) : undefined;
+      await say(result ? `${result.isError ? "error: " : ""}${result.content[0]!.text}` : JSON.stringify(call));
+      return { stopReason: "end_turn" };
+    }
+    if (text.startsWith('Task "')) {
+      await say(`read: ${text}`); // a child's report woke this thread
       return { stopReason: "end_turn" };
     }
     if (text.startsWith("switch:")) {

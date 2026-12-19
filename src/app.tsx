@@ -7,6 +7,7 @@ import type { Database } from "bun:sqlite";
 import { useRef } from "react";
 import { homedir } from "node:os";
 import { basename } from "node:path";
+import type { TaskHost } from "./agents/likha-mcp";
 import { createMockAgent } from "./agents/mock";
 import type { Agent, AgentId } from "./agents/types";
 import { MainScreen } from "./screens/MainScreen";
@@ -45,7 +46,7 @@ export const emptyState = (settings: Settings): AppState => ({
  * index.tsx passes the loaded settings and the settings file. Tests pass a fast mock (tickMs: 1) or
  * their own state, and no settingsPath or db, so they never write the user's files.
  */
-export function App(props: { agents?: Agent[]; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database }) {
+export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database }) {
   const agents = useRef(props.agents ?? [createMockAgent()]).current;
   return (
     <AppProvider
@@ -53,6 +54,7 @@ export function App(props: { agents?: Agent[]; initialState?: AppState; settings
       initialState={props.initialState ?? emptyState(props.settings ?? defaultSettings)}
       settingsPath={props.settingsPath ?? null}
       db={props.db ?? null}
+      tasks={props.tasks}
     >
       <ThemeProvider>
         <Screens agents={agents} />

@@ -109,7 +109,7 @@ function startAdapter() {
     })
     .connect(logged(ndJsonStream(Writable.toWeb(child.stdin) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout) as unknown as ReadableStream<Uint8Array>)));
   // The server likha declares (src/agents/likha-mcp.ts), listing only the mock agent.
-  const servers: McpServer[] = tools ? [mcp.registerServer(connection.agent, likhaServer(() => [createMockAgent()])).declaration] : [];
+  const servers: McpServer[] = tools ? [mcp.registerServer(connection.agent, likhaServer({ agents: () => [createMockAgent()], delegate: () => ({ error: "The probe starts no child." }) })).declaration] : [];
   return { child, exited, connection, agent: connection.agent, servers };
 }
 type Adapter = ReturnType<typeof startAdapter>;

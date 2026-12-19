@@ -183,6 +183,16 @@ describe("agent-events", () => {
     expect(t1(reducer(start(), { type: "thread-model", threadId: "t1", model: "m2" })).model).toBe("m2");
   });
 
+  test("SPEC-v2 step 6: task-start adds a child without selecting it; task-end sets its status and result", () => {
+    const child = { ...t1(start()), id: "c1", parentId: "t1", task: { title: "x", mode: "review" as const, status: "running" as const } };
+    const s = reducer(start(), { type: "task-start", thread: child });
+    expect(s.activeThreadId).toBe(start().activeThreadId);
+    expect(s.threads.at(-1)!.id).toBe("c1");
+    const ended = reducer(s, { type: "task-end", threadId: "c1", status: "done", result: "ok" });
+    expect(ended.threads.at(-1)!.task).toEqual({ title: "x", mode: "review", status: "done", result: "ok" });
+    expect(reducer(ended, { type: "task-end", threadId: "t1", status: "done", result: "ok" }).threads[0]!.task).toBeUndefined(); // not a child
+  });
+
   test("events on a thread that is not active mark it unread", () => {
     const s = events(start(), [{ type: "text", delta: "x" }], 1, "t2");
     expect(s.threads[1]!.unread).toBe(true);

@@ -1,10 +1,13 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { MouseButtons } from "@opentui/core/testing";
 import { testRender } from "@opentui/react/test-utils";
 import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { createAcpAgent } from "./agents/acp-agent";
+import { likhaServer, type TaskHost } from "./agents/likha-mcp";
 import { createMockAgent } from "./agents/mock";
+import type { Agent } from "./agents/types";
 import { App as RealApp } from "./app";
 import { loadState, openDb, saveState } from "./state/db";
 import { sampleState } from "./state/fixtures/sample";
@@ -1484,4 +1487,56 @@ test("E2: after a restart the queue shows and sends nothing by itself; ↑ Enter
   expect(f).toContain("queued 1  two"); // "one" left the queue
   expect(f).not.toContain("queued 2");
   renderer.destroy();
+});
+
+describe("SPEC-v2 step 6: delegate_task", () => {
+  /** A parent thread (t1) on the fake ACP agent with likha's server, and the mock agent for children. */
+  async function delegating() {
+    const agents: Agent[] = [];
+    const tasks: TaskHost = { agents: () => agents, delegate: () => ({ error: "not ready" }) };
+    const fake = `${import.meta.dir}/agents/fixtures/fake-acp-agent.ts`;
+    agents.push(
+      createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised", "auto"], planMode: true, servers: [likhaServer(tasks)] }),
+      createMockAgent({ tickMs: 1 }),
+    );
+    const s = sampleState();
+    const initial = { ...s, threads: s.threads.map((t) => (t.id === "t1" ? { ...t, agentId: "claude" as const, permission: "auto" as const } : t)) };
+    const ui = await testRender(<RealApp agents={agents} tasks={tasks} initialState={initial} />, { width: 180, height: 50 });
+    await ui.renderOnce();
+    ui.renderer.triggerNotification = () => true; // a child ends in a thread that is not open: likha notifies
+    const until = async (text: string) => {
+      for (let i = 0; i < 100 && !ui.captureCharFrame().includes(text); i++) await Bun.sleep(30), await ui.renderOnce();
+      return ui.captureCharFrame();
+    };
+    const done = async () => (ui.renderer.destroy(), await Promise.all(agents.map((a) => a.dispose())));
+    return { ...ui, until, done };
+  }
+
+  test("starts a child on another agent; the child's last reply wakes the parent", async () => {
+    const ui = await delegating();
+    // The mock's edit script says "I'll add the toggle.", calls tools, then "The toggle is in.": only the last reply is the result.
+    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Add the toggle","prompt":"edit the settings page","mode":"edit"}');
+    ui.mockInput.pressEnter();
+    const frame = await ui.until('read: Task "Add the toggle" on Mock/default model finished: The toggle is in.');
+    expect(frame).toContain('read: Task "Add the toggle" on Mock/default model finished: The toggle is in.');
+    expect(frame).toMatch(/\{"taskId":"[0-9a-f-]+","status":"running"\}/);
+    expect(frame).toContain("Add the toggle"); // the child thread is in the list
+    await ui.done();
+  });
+
+  test("an unknown agent is a tool error that lists the valid ids", async () => {
+    const ui = await delegating();
+    await ui.mockInput.typeText('delegate:{"agent":"nope","title":"x","prompt":"y","mode":"review"}');
+    ui.mockInput.pressEnter();
+    expect(await ui.until("error: Unknown agent")).toContain('error: Unknown agent "nope". Valid ids: claude, mock.');
+    await ui.done();
+  });
+
+  test("a model the agent does not list is a tool error that lists its models", async () => {
+    const ui = await delegating();
+    await ui.mockInput.typeText('delegate:{"agent":"mock","model":"gpt-x","title":"x","prompt":"y","mode":"review"}');
+    ui.mockInput.pressEnter();
+    expect(await ui.until("error: Unknown model")).toContain('error: Unknown model "gpt-x" for mock. Valid ids: mock-fast, mock-deep.');
+    await ui.done();
+  });
 });
