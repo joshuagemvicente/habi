@@ -256,6 +256,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 26 | Collapse the sidebar: Ctrl+B hides it, and the main pane takes its width; Ctrl+B shows it again. Ctrl+B no longer moves the focus (Tab does) | reducer and app tests; saved in settings | ✓ built 2026-12-20 |
 | 27 | Git diff pane: Ctrl+G opens the project's `git diff` in a pane at the right side of the terminal, each changed file in full | app test with a fixture repo; live check by the user | |
 | 28 | Context window preview: the composer's bottom border shows, at the right, how full the thread's context window is | app test with a usage event; probe: Claude's and Codex's numbers show | ✓ built 2026-12-20, probe pending |
+| 29 | Skill and plugin names in colour: in the composer and in the sent user message, a skill name has a purple background and a plugin command a blue one; in the composer each name is one block | composer and app tests; live check by the user | |
 
 ### Build order (proposed 2026-12-18; the user can change it)
 
@@ -347,6 +348,40 @@ Step 28, context window preview (asked for by the user on 2026-12-20):
   that the preview drops then.
 - TEST: app test: a thread with `usage {used: 50_000, size: 200_000}` shows `context 25% · 50k / 200k` on
   the composer's bottom border at the right, and the status bar no longer says `ctx`.
+
+Step 29, skill and plugin names in colour (asked for by the user on 2026-12-20; researched in OpenTUI 0.9.17's
+types and in OpenCode on DeepWiki on 2026-12-20):
+- Which words: a whole word that starts with `/`, at the start of the prompt or after a space (the rule of the
+  step 11 popup). `please run /deploy now` colours `/deploy`; `src/deploy/main.ts` colours nothing.
+  - A skill (`/name`, `name` in `skillNames`, `src/state/skills.ts`): purple background.
+  - A plugin command (`/plugin:name`, one of the agent's commands with a `:` and not `mcp:`, as `shownName`
+    tells them apart): blue background.
+  - Any other word, and a command the agent does not list, stays plain.
+- Colours (decided 2026-12-20): fixed, not from the theme, so they are the same in all 10 themes. Purple
+  `#7c3aed` and blue `#2563eb`, both with white text. TODO: check the contrast in the light themes.
+- Library or scratch: library. OpenTUI has it all, so no new dependency:
+  - the textarea's `syntaxStyle` (`EditBufferRenderable.d.ts`); `SyntaxStyle.registerStyle(name, {fg, bg})`
+    gives a style id (`syntax-style.d.ts`);
+  - extmarks (`lib/extmarks.d.ts`, `createExtmarksController`): a marked range with a `styleId` that moves with
+    edits and comes back with undo and redo.
+  - NOTE: OpenCode (also on OpenTUI) colours `@file`, agent, paste and skill parts in its prompt the same way:
+    extmarks with one style each (`extmark.skill` and the rest), and the textarea's `syntaxStyle`. Its colours
+    come from its theme; likha's do not (the user's choice).
+- One block (decided 2026-12-20, as OpenCode): each coloured name is a virtual extmark. Backspace or Delete
+  next to it removes the whole name, and the cursor does not stop inside it.
+  - A pick in the `/` popup marks the name at once.
+  - A name typed by hand gets its mark when the word ends (a space or Enter after a known name).
+  - A pasted text gets its marks after the paste. A draft restored from the database gets its marks when the
+    composer opens.
+  - WARN: unverified how a virtual extmark acts on Ctrl+W (delete word), Ctrl+K and a selection that covers half
+    of it; the composer test checks them.
+- The sent user message (decided 2026-12-20): its card in the transcript shows the same colours with text spans
+  (no extmarks; the card is read-only). The words are found again with the same rule, so a reloaded thread also
+  shows them.
+- NOTE: the agent still gets plain text (`/deploy`); the colour is display only.
+- TEST: composer test: a pick of a skill gives `/deploy` with the purple style id and a plugin command the blue
+  one; one Backspace after it removes the whole name; `src/deploy/x` gets no mark.
+- TEST: app test: a sent prompt with a skill and a plugin command shows both colours in the user card.
 
 Step 11, `/` commands:
 - likha already keeps the list: `acp-agent.ts` reads `available_commands_update` into `agent.commands`
