@@ -255,6 +255,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 25 | Context handoff: switch a thread to another agent in place; the new agent gets the earlier conversation | fake-agent test: the handoff block reaches the new agent; reducer, `db.test.ts` and app tests; probe: Codex answers about what Claude did | ✓ built 2026-12-20 (0020d71), probe pending |
 | 26 | Collapse the sidebar: Ctrl+B hides it, and the main pane takes its width; Ctrl+B shows it again. Ctrl+B no longer moves the focus (Tab does) | reducer and app tests; saved in settings | ✓ built 2026-12-20 |
 | 27 | Git diff pane: Ctrl+G opens the project's `git diff` in a pane at the right side of the terminal, each changed file in full | app test with a fixture repo; live check by the user || ✓ built 2026-12-20, live check pending |
+| 28 | Thinking UX: an animated "Thinking" header, the block opens while it streams, a show/hide setting | app tests (frames over time, Enter while streaming, the setting); live check by the user | |
 | 28 | Context window preview: the composer's bottom border shows, at the right, how full the thread's context window is | app test with a usage event; probe: Claude's and Codex's numbers show | ✓ built 2026-12-20, probe pending |
 | 29 | Skill and plugin names in colour: in the composer and in the sent user message, a skill name has a purple background and a plugin command a blue one; in the composer each name is one block | composer and app tests; live check by the user || ✓ built 2026-12-20, live check pending |
 
@@ -282,6 +283,7 @@ Build in the order of the first column. A step that needs another one comes afte
 | 12 | 12: image pasting | P2 | how a terminal pastes an image is unverified |
 | 13 | 19: large paste as an attachment | P2 | uses the attachment row of step 12, so it comes after it |
 | 13b | 27: git diff pane (Ctrl+G, full file context) | P2 | asked for by the user on 2026-12-20; comes after step 26, so the diff pane has room when the sidebar is hidden |
+| 13c | 28: thinking UX | P1 | asked for by the user on 2026-12-20; UI only, the thinking text already reaches likha |
 | 14 | 23: command palette | P2 | comes after the steps above, so it lists their keys too |
 | 15 | 21: undo a sidebar action | P3 | the delete confirmation already protects threads with messages |
 | 16 | 22: pin threads | P3 | needs a database column; small value with few threads |
@@ -399,6 +401,26 @@ types and in OpenCode on DeepWiki on 2026-12-20):
 - TEST: composer test: a pick of a skill gives `/deploy` with the purple style id and a plugin command the blue
   one; one Backspace after it removes the whole name; `src/deploy/x` gets no mark.
 - TEST: app test: a sent prompt with a skill and a plugin command shows both colours in the user card.
+
+Step 28, thinking UX (asked for by the user on 2026-12-20). Today: `● Thinking 0:12` with the newest line
+under it, no animation, and the block opens only after the thinking ends (`MessageView.tsx`, case "thought").
+What others do (T3 Code and OpenCode read through DeepWiki on 2026-12-20; Claude Code from memory):
+T3 Code sweeps a shimmer across "Thinking" and shows a preview, folded by default (`TimelineWorkGroupRows.tsx`);
+OpenCode shows a spinner, lets the block open while it streams, and has `session.thinking` hide/show
+(`message-parts.tsx`, `spinner.tsx`); Claude Code shows an animated glyph and a shimmering verb.
+- 28a: animate the header while streaming: a spinner glyph, and a shimmer that sweeps across "Thinking"
+  (a brighter colour moves one character per frame, coloured `<span>`s). Keep the clock. No library: OpenTUI
+  colours each character, and `props.now` already ticks.
+- 28b: Enter or Space opens a streaming thinking block; open, it shows the whole text as it grows. Folded, it
+  keeps the one-line preview of today.
+- 28c: a setting in F2 › General, `thinking: hide | show` (default `hide`); `show` opens every thinking block.
+- 28d: when the user turns motion off, the glyph is static and there is no shimmer. TODO: [phase 2] likha has
+  no motion setting yet: add `reduceMotion` to `settings.json` with 28c.
+- WARN: the clock ticks once a second today; a shimmer needs about 80–120 ms frames. Check that the faster
+  tick re-renders only the streaming block, not the whole transcript.
+- PERF: stop the fast tick when no block streams.
+- NOTE: subagent thinking stays dropped (`acp-agent.ts`), and how much of Claude's thinking the adapter
+  sends (full or a summary) is unverified; a probe by the user can compare it with the `claude` CLI.
 
 Step 11, `/` commands:
 - likha already keeps the list: `acp-agent.ts` reads `available_commands_update` into `agent.commands`
