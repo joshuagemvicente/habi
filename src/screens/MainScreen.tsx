@@ -1,18 +1,18 @@
-import type { FollowUp } from "../state/settings";
-import { ApprovalBar } from "../components/ApprovalBar";
 import type { TextareaRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useMemo, useRef } from "react";
+import { agentCatalog } from "../agents/catalog";
+import type { Attachment, FormAnswer, SlashCommand } from "../agents/types";
+import { ApprovalBar } from "../components/ApprovalBar";
 import { Composer } from "../components/Composer";
 import { QueueList } from "../components/QueueList";
 import { Sidebar } from "../components/Sidebar";
-import { StatusBar } from "../components/StatusBar";
+import { contextPreview, StatusBar } from "../components/StatusBar";
 import { Transcript } from "../components/Transcript";
-import { agentCatalog } from "../agents/catalog";
-import type { AgentImage, Attachment, FormAnswer, SlashCommand } from "../agents/types";
 import type { PullRequest } from "../state/pulls";
-import { diffStat } from "../state/transcript";
+import type { FollowUp } from "../state/settings";
 import type { SidebarRow } from "../state/sidebar";
+import { diffStat } from "../state/transcript";
 import type { Action, FocusPane, Project, SidebarCursor, Thread } from "../state/types";
 
 // A screen only arranges components. It holds no state: it gets everything through props.
@@ -20,20 +20,24 @@ import type { Action, FocusPane, Project, SidebarCursor, Thread } from "../state
 // ┌ column ─────────────────────────────────┐
 // │ ┌ row ────────────────────────────────┐ │
 // │ │ Sidebar │ ┌ column ───────────────┐ │ │
-// │ │         │ │ Transcript (grows)    │ │ │
+// │ │ (toggle)│ │ Transcript (open)     │ │ │
 // │ │         │ │ Composer or approval  │ │ │
 // │ │         │ └───────────────────────┘ │ │
 // │ └─────────────────────────────────────┘ │
 // │ StatusBar (1 row, full width)           │
 // └─────────────────────────────────────────┘
 
+const SIDEBAR_WIDTH = 28;
+
 export function MainScreen(props: {
   width: number;
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
   agentOff?: boolean; // the open thread's agent is off
   alert?: string;
   onPickEffort: () => void; // a bare /effort (SPEC-phase2 step 18)
   onResume: () => void; // a bare /resume (SPEC-phase2 step 13)
-  usage?: string; // the status bar's context, cost and limit (SPEC-phase2 step 16) // shown in the status bar in place of the key hints, e.g. the quit warning
+  usage?: string; // the status bar's cost and limit (SPEC-phase2 steps 16 & 28)
   projects: Project[];
   threads: Thread[];
   activeIndex: number;
@@ -75,8 +79,11 @@ export function MainScreen(props: {
   const input = useRef<TextareaRenderable>(null);
   const wide = props.width >= 90;
   // NOTE: under 90 columns the sidebar replaces the main column while it has focus (spec section 3).
-  const showSidebar = wide || props.focus === "sidebar";
+  // On wide terminals, Ctrl+B collapses the sidebar (SPEC-phase2 step 26) and gives its width to main.
+  const showSidebar = wide ? props.sidebarOpen : props.focus === "sidebar";
   const showMain = wide || props.focus !== "sidebar";
+  const sidebarWidth = wide && showSidebar ? SIDEBAR_WIDTH : 0;
+  const mainWidth = props.width - sidebarWidth;
   const project = props.projects.find((p) => p.id === thread.projectId);
   const { pulls } = props;
   // PERF: the first thread of a project scans the skill folders (about 30 ms); later ones use the cache.
@@ -114,17 +121,31 @@ export function MainScreen(props: {
     if (key.name === "x" || key.name === "delete" || key.name === "backspace") return (key.preventDefault(), props.onDeleteQueued(pick));
     if (key.name !== "escape") props.onSidebarAction({ type: "queue-pick", index: null }); // any other key goes back to the prompt (Esc: app.tsx)
   });
-  const hints = props.focus === "sidebar"
-    ? "↑↓ move · / filter · Enter fold · a group · r rename · m move · x delete · F1 help · Tab pane · ^C quit"
-    : pick !== null
-    ? `↑↓ move · Enter send now · ${canSteerQueued ? "s steer · " : ""}e edit · x delete · Esc back to the prompt`
-    : approval
-    ? wide
-      ? "Tab pane · ^B threads · ^N new · F1 help · ^P mode · ↑↓ Enter choose · ^C quit"
-      : "Tab pane · ↑↓ Enter choose · F1 help · ^C quit"
-    : wide
-      ? "Tab pane · ^B threads · ^N new · F1 help · ^P mode · ^O plan · [ ] Enter fold · F2 settings · ^C quit"
-      : "Tab pane · ^B threads · ^N new · F1 help · ^C quit";
+
+  // Priority-ordered hints: StatusBar includes only as many whole hints as fit without truncating.
+  const hints: string[] =
+    props.focus === "sidebar"
+      ? ["↑↓ move", "/ filter", "a group", "r rename", "m move", "x del", "F1 help"]
+      : props.focus === "transcript"
+        ? ["[ ] block", "Enter fold", "F3 diff", "^B sidebar", "F1 help"]
+        : pick !== null
+          ? ["↑↓ move", "Enter send now", ...(canSteerQueued ? ["s steer"] : []), "e edit", "x del", "Esc back"]
+          : approval
+            ? ["↑↓ choose", "Enter confirm", "Esc reject", "F1 help"]
+            : wide
+              ? ["^B sidebar", "^N new", "F5 palette", "F1 help"]
+              : ["^B threads", "^N new", "F5", "F1"];
+
+  const jumpTo = (status: "running" | "waiting") => {
+    const matches = props.threads.filter((t) => !t.parentId && (t.status === status || props.threads.some((c) => c.parentId === t.id && c.status === status)));
+    if (!matches.length) return;
+    const at = matches.findIndex((t) => t.id === thread.id);
+    const next = matches[(at + 1) % matches.length]!;
+    props.onSidebarAction({ type: "thread-select", threadId: next.id });
+    props.onFocus("prompt");
+  };
+
+  const ctx = contextPreview(thread.usage, mainWidth - 4);
 
   return (
     <box flexDirection="column" flexGrow={1}>
@@ -138,7 +159,7 @@ export function MainScreen(props: {
             activeThreadId={thread.id}
             threads={props.threads}
             projects={props.projects}
-            width={wide ? 30 : undefined}
+            width={wide ? SIDEBAR_WIDTH : undefined}
             focused={props.focus === "sidebar"}
             onFocus={() => props.onFocus("sidebar")}
             onAction={props.onSidebarAction}
@@ -152,9 +173,11 @@ export function MainScreen(props: {
               thread={thread}
               projectName={project?.name ?? "?"}
               projectPath={project?.path ?? "?"}
-              width={props.width - (wide ? 30 : 0) - 2}
+              width={mainWidth - 2}
               focused={props.focus === "transcript"}
               onFocus={() => props.onFocus("transcript")}
+              sidebarHidden={wide && !props.sidebarOpen}
+              onToggleSidebar={props.onToggleSidebar}
               tasks={props.threads.filter((t) => t.parentId === thread.id)}
               onOpenTask={(threadId) => props.onSidebarAction({ type: "thread-select", threadId })}
               onOpenImage={(image) => props.onSidebarAction({ type: "route", route: { name: "image", image } })}
@@ -175,41 +198,42 @@ export function MainScreen(props: {
               />
             ) : (
               <>
-              <QueueList
-                steers={thread.steers?.map((s) => s.text)}
-                items={props.queue}
-                width={props.width - (wide ? 30 : 0)}
-                picked={pick}
-                onSteer={canSteerQueued ? props.onSteerQueued : undefined}
-                onSendNow={props.onSendNow}
-                onEdit={editQueued}
-                onDelete={props.onDeleteQueued}
-              />
-              <Composer
-                key={`composer-${thread.id}`} // not thread.id: the Transcript sibling uses that key
-                initialDraft={props.drafts[thread.id] ?? ""}
-                busy={thread.status !== "running" ? null : !props.canSteer ? "Enter queues" : steers(false) ? "Enter steers · ⌘/^Enter queues" : "Enter queues · ⌘/^Enter steers"}
-                focused={props.focus === "prompt"}
-                onFocus={() => props.onFocus("prompt")}
-                onDraftChange={(text) => props.onDraftChange(thread.id, text)}
-                inputRef={input}
-                // As T3 Code, likha runs two commands itself: a bare /model opens its picker (with no argument the SDK shows
-                // nothing), and /clear starts a fresh thread (the adapter refuses /clear: it would change the session id).
-                onSubmit={(text, other, images) =>
-                  !images.length && text.trim() === "/model" ? (props.onPickModel(), true)
-                  : !images.length && text.trim() === "/effort" ? (props.onPickEffort(), true)
-                  : !images.length && text.trim() === "/resume" ? (props.onResume(), true)
-                  : !images.length && text.trim() === "/clear" ? (props.onClear(), true)
-                  // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
-                  : thread.status === "running" ? !images.length && ((steers(other) ? props.onSteer : props.onQueue)(text), true)
-                  : props.onSend(text, images)}
-                commands={props.commands}
-                agentLabel={agentCatalog.find((a) => a.id === thread.agentId)?.label}
-                onSlashOpen={props.onSlashOpen}
-                loadPulls={loadPulls}
-                loadFiles={loadFiles}
-                skills={skills}
-              />
+                <QueueList
+                  steers={thread.steers?.map((s) => s.text)}
+                  items={props.queue}
+                  width={mainWidth}
+                  picked={pick}
+                  onSteer={canSteerQueued ? props.onSteerQueued : undefined}
+                  onSendNow={props.onSendNow}
+                  onEdit={editQueued}
+                  onDelete={props.onDeleteQueued}
+                />
+                <Composer
+                  key={`composer-${thread.id}`} // not thread.id: the Transcript sibling uses that key
+                  initialDraft={props.drafts[thread.id] ?? ""}
+                  busy={thread.status !== "running" ? null : !props.canSteer ? "Enter queues" : steers(false) ? "Enter steers" : "Enter queues"}
+                  focused={props.focus === "prompt"}
+                  onFocus={() => props.onFocus("prompt")}
+                  onDraftChange={(text) => props.onDraftChange(thread.id, text)}
+                  inputRef={input}
+                  // As T3 Code, likha runs commands itself: a bare /model opens its picker (with no argument the SDK shows
+                  // nothing), and /clear starts a fresh thread (the adapter refuses /clear: it would change the session id).
+                  onSubmit={(text, other, images) =>
+                    !images.length && text.trim() === "/model" ? (props.onPickModel(), true)
+                    : !images.length && text.trim() === "/effort" ? (props.onPickEffort(), true)
+                    : !images.length && text.trim() === "/resume" ? (props.onResume(), true)
+                    : !images.length && text.trim() === "/clear" ? (props.onClear(), true)
+                    // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
+                    : thread.status === "running" ? !images.length && ((steers(other) ? props.onSteer : props.onQueue)(text), true)
+                    : props.onSend(text, images)}
+                  commands={props.commands}
+                  agentLabel={agentCatalog.find((a) => a.id === thread.agentId)?.label}
+                  onSlashOpen={props.onSlashOpen}
+                  loadPulls={loadPulls}
+                  loadFiles={loadFiles}
+                  skills={skills}
+                  context={ctx}
+                />
               </>
             )}
           </box>
@@ -226,6 +250,8 @@ export function MainScreen(props: {
         onTogglePlan={props.onTogglePlan}
         model={props.model}
         onPickModel={props.onPickModel}
+        onJumpRunning={() => jumpTo("running")}
+        onJumpWaiting={() => jumpTo("waiting")}
         agentOff={props.agentOff}
         alert={props.alert}
         usage={props.usage}

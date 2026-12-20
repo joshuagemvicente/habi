@@ -163,13 +163,15 @@ export function MessageView(props: {
       const result = c.task.result?.split("\n").find((line) => line.trim()) ?? "";
       return (
         <Gutter {...row} onToggle={props.onOpenTask}>
-          <text>
-            <span fg={theme.text.accent}>{glyph.task} task </span>
-            <span attributes={TextAttributes.BOLD}>{c.task.title}</span>
-            <span attributes={DIM}>{`  ${agent}/${c.model ?? "default model"} · ${c.task.mode}`}</span>
-          </text>
-          <text fg={fg}>{`  ${state}`}</text>
-          {result && <text attributes={DIM}>{`  ${shortenMiddle(result, Math.max(20, props.width - 6))}`}</text>}
+          <box border={["left"]} borderStyle="single" borderColor={fg ?? theme.border.default} paddingLeft={1} flexDirection="column">
+            <text>
+              <span fg={theme.text.accent}>{glyph.task} task </span>
+              <span attributes={TextAttributes.BOLD}>{c.task.title}</span>
+              <span attributes={DIM}>{`  ${agent}/${c.model ?? "default model"} · ${c.task.mode}`}</span>
+            </text>
+            <text fg={fg}>{`  ${state}`}</text>
+            {result && <text attributes={DIM}>{`  ${shortenMiddle(result, Math.max(20, props.width - 8))}`}</text>}
+          </box>
         </Gutter>
       );
     }

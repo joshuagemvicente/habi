@@ -240,13 +240,21 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     const target = diffTarget(thread, threads.filter((t) => t.parentId === thread.id), cursorDiff.current);
     if (target) dispatch({ type: "route", route: { name: "diff", ...target } });
   };
+  const toggleSidebar = () => {
+    // SPEC-phase2 step 26: Ctrl+B hides/shows the sidebar on wide terminals (saved in settings);
+    // under 90 columns it toggles the sidebar view in place of the transcript.
+    if (width < 90) return dispatch({ type: "focus", pane: state.focus === "sidebar" ? "prompt" : "sidebar" });
+    const next = !state.settings.sidebarOpen;
+    changeSettings({ ...state.settings, sidebarOpen: next });
+    if (!next && state.focus === "sidebar") dispatch({ type: "focus", pane: "transcript" });
+  };
   const toRoute = (name: "main" | "help" | "settings") => dispatch({ type: "route", route: { name } });
   // The command palette's actions (SPEC-phase2 step 23): the same handlers as their keys.
   const runAction = (action: PaletteAction) => {
     toRoute("main");
     const run: Record<PaletteAction, () => unknown> = {
       "new-thread": newThread,
-      threads: () => dispatch({ type: "focus", pane: "sidebar" }),
+      threads: toggleSidebar,
       help: () => toRoute("help"),
       settings: () => toRoute("settings"),
       "sign-in": () => thread && props.openProvider(thread.agentId),
@@ -308,8 +316,8 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       // Nothing to stop in a subagent's thread: Esc goes back to its parent (PLAN-inline-subagents phase 2).
       if (thread.parentId) return (handled(), dispatch({ type: "thread-select", threadId: thread.parentId }));
     }
-    if (key.name === "tab") return (handled(), dispatch({ type: "focus-cycle", dir: key.shift ? -1 : 1 }));
-    if (key.ctrl && key.name === "b") return (handled(), dispatch({ type: "focus", pane: "sidebar" }));
+    if (key.name === "tab") return (handled(), dispatch({ type: "focus-cycle", dir: key.shift ? -1 : 1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen : false }));
+    if (key.ctrl && key.name === "b") return (handled(), toggleSidebar());
     if (key.ctrl && key.name === "n") return (handled(), newThread());
     if (key.ctrl && key.name === "p") return (handled(), cyclePermission());
     if (key.ctrl && key.name === "o" && thread) return (handled(), togglePlan(thread.id));
@@ -338,7 +346,6 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
 
   if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} onOpenProvider={(id: string) => props.openProvider(id as AgentId)} inactive={props.dialogOpen} providerValues={props.providerValues} onAddProvider={props.onAddProvider} onDeleteProvider={props.onDeleteProvider} />;
   if (route.name === "help") return <HelpScreen width={width} />;
-  if (route.name === "palette") return <PaletteScreen onRun={runAction} />;
   if (route.name === "image") return <ImageScreen image={route.image} width={width} height={height} />;
   if (route.name === "diff") {
     const { threadId, toolCallId } = route;
@@ -347,11 +354,16 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   }
 
   const toMain = () => dispatch({ type: "route", route: { name: "main" } });
-  if (route.name === "group-name") {
+  // Floating dialogs over MainScreen keep spatial context visible behind them; MainScreen gets focus=null while open.
+  let overlayDialog: ReactNode = null;
+  if (route.name === "palette") {
+    overlayDialog = <PaletteScreen dialogWidth={width} onRun={runAction} />;
+  } else if (route.name === "group-name") {
     const { groupId } = route;
     const group = state.groups.find((g) => g.id === groupId);
-    return (
+    overlayDialog = (
       <NameScreen
+        dialogWidth={width}
         title={group ? "Rename group" : "New group"}
         label="Group name"
         placeholder="e.g. auth"
@@ -363,49 +375,47 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
         }}
       />
     );
-  }
-  // Ctrl+L: a dialog over the thread, as the provider dialog (the main screen stays under it, without the keys).
-  let modelDialog: ReactNode = null;
-  const pickTarget = route.name === "model-pick" ? threads.find((t) => t.id === route.threadId) : undefined;
-  if (route.name === "model-pick" && pickTarget) {
-    const target = pickTarget;
-    const threadId = target.id;
-    // SPEC-phase2 step 25: as T3 Code's picker, every enabled agent's models; another agent's switches the thread (only while idle).
-    const own = props.agents.find((a) => a.id === target.agentId);
-    const idle = target.status !== "running" && target.status !== "waiting";
-    const others = idle ? props.agents.filter((a) => a.id !== target.agentId && isEnabled(state.settings, a.id)) : [];
-    const choices = [
-      ...(own?.models ?? []).map((m) => ({ id: `${target.agentId}\n${m.id}`, name: m.name })),
-      ...others.flatMap((a) =>
-        a.models.length ? a.models.map((m) => ({ id: `${a.id}\n${m.id}`, name: `${a.label} · ${m.name}` })) : [{ id: `${a.id}\n`, name: `${a.label} · default model` }],
-      ),
-    ];
-    const pick = (id: string | null) => {
-      const [agentId, model] = (id ?? "").split("\n") as [string, string];
-      const to = props.agents.find((a) => a.id === agentId);
-      if (agentId === target.agentId) model && dispatch({ type: "thread-model", threadId, model });
-      else if (to) dispatch({ type: "thread-agent", threadId, agentId, model: model || undefined, from: own?.label ?? target.agentId, to: to.label });
-      toMain();
-    };
-    modelDialog = (
-      <PickScreen
-        dialogWidth={width}
-        empty="The agent has not listed its models yet (they come with the first turn)."
-        title={`Model for "${target.title}"${idle ? "" : " (switch agents once the turn ends)"}`}
-        verb="pick"
-        choices={choices}
-        current={`${target.agentId}\n${target.model ?? ""}`}
-        onPick={pick}
-      />
-    );
-  }
-  if (route.name === "move-thread" || route.name === "thread-name" || route.name === "thread-delete" || route.name === "effort-pick" || route.name === "session-pick") {
+  } else if (route.name === "model-pick") {
+    const target = threads.find((t) => t.id === route.threadId);
+    if (target) {
+      const threadId = target.id;
+      // SPEC-phase2 step 25: as T3 Code's picker, every enabled agent's models; another agent's switches the thread (only while idle).
+      const own = props.agents.find((a) => a.id === target.agentId);
+      const idle = target.status !== "running" && target.status !== "waiting";
+      const others = idle ? props.agents.filter((a) => a.id !== target.agentId && isEnabled(state.settings, a.id)) : [];
+      const choices = [
+        ...(own?.models ?? []).map((m) => ({ id: `${target.agentId}\n${m.id}`, name: m.name })),
+        ...others.flatMap((a) =>
+          a.models.length ? a.models.map((m) => ({ id: `${a.id}\n${m.id}`, name: `${a.label} · ${m.name}` })) : [{ id: `${a.id}\n`, name: `${a.label} · default model` }],
+        ),
+      ];
+      const pick = (id: string | null) => {
+        const [agentId, model] = (id ?? "").split("\n") as [string, string];
+        const to = props.agents.find((a) => a.id === agentId);
+        if (agentId === target.agentId) model && dispatch({ type: "thread-model", threadId, model });
+        else if (to) dispatch({ type: "thread-agent", threadId, agentId, model: model || undefined, from: own?.label ?? target.agentId, to: to.label });
+        toMain();
+      };
+      overlayDialog = (
+        <PickScreen
+          dialogWidth={width}
+          empty="The agent has not listed its models yet (they come with the first turn)."
+          title={`Model for "${target.title}"${idle ? "" : " (switch agents once the turn ends)"}`}
+          verb="pick"
+          choices={choices}
+          current={`${target.agentId}\n${target.model ?? ""}`}
+          onPick={pick}
+        />
+      );
+    }
+  } else if (route.name === "move-thread" || route.name === "thread-name" || route.name === "thread-delete" || route.name === "effort-pick" || route.name === "session-pick") {
     const { threadId } = route;
     const target = threads.find((t) => t.id === threadId);
     if (!target) return <text>The thread no longer exists. Press Esc.</text>;
-    if (route.name === "thread-name")
-      return (
+    if (route.name === "thread-name") {
+      overlayDialog = (
         <NameScreen
+          dialogWidth={width}
           title="Rename thread"
           label="Thread name"
           placeholder="e.g. fix login bug"
@@ -417,21 +427,29 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
           }}
         />
       );
-    if (route.name === "thread-delete")
-      return <DeleteThreadScreen title={target.title} childCount={state.threads.filter((t) => t.parentId === threadId).length} onDelete={() => (deleteThread(threadId), toMain())} onKeep={toMain} />;
-    if (route.name === "session-pick") {
+    } else if (route.name === "thread-delete") {
+      overlayDialog = (
+        <DeleteThreadScreen
+          dialogWidth={width}
+          title={target.title}
+          childCount={state.threads.filter((t) => t.parentId === threadId).length}
+          onDelete={() => (deleteThread(threadId), toMain())}
+          onKeep={toMain}
+        />
+      );
+    } else if (route.name === "session-pick") {
       const agent = props.agents.find((a) => a.id === target.agentId);
       const cwd = projects.find((p) => p.id === target.projectId)?.path ?? process.cwd();
       const open = new Set(threads.map((t) => t.sessionId));
       // Sessions open in a thread already are left out: a second thread on one session would fight over it.
       const load = async () => ((await agent?.listSessions?.(cwd)) ?? []).filter((s) => !open.has(s.sessionId));
-      return <SessionPickScreen load={load} onPick={(session) => openSession(target.projectId, target.agentId, session)} />;
-    }
-    if (route.name === "effort-pick") {
+      overlayDialog = <SessionPickScreen dialogWidth={width} load={load} onPick={(session) => openSession(target.projectId, target.agentId, session)} />;
+    } else if (route.name === "effort-pick") {
       const efforts = props.agents.find((a) => a.id === target.agentId)?.efforts ?? [];
-      if (!efforts.length) return <text>The agent lists no effort levels for this model (yet: they come with the first turn). Press Esc.</text>;
-      return (
+      overlayDialog = (
         <PickScreen
+          dialogWidth={width}
+          empty="The agent lists no effort levels for this model (yet: they come with the first turn)."
           title={`Effort for "${target.title}"`}
           verb="pick"
           choices={efforts}
@@ -439,31 +457,36 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
           onPick={(effort) => (effort && dispatch({ type: "thread-effort", threadId, effort }), toMain())}
         />
       );
+    } else {
+      overlayDialog = (
+        <PickScreen
+          dialogWidth={width}
+          title={`Move "${target.title}" to`}
+          verb="move"
+          choices={[...state.groups.map((g) => ({ id: g.id as string | null, name: g.name })), { id: null, name: "Ungrouped" }]}
+          current={target.groupId}
+          onPick={(groupId) => (sidebarAction({ type: "thread-move", threadId, groupId }), toMain())}
+        />
+      );
     }
-    return (
-      <PickScreen
-        title={`Move "${target.title}" to`}
-        verb="move"
-        choices={[...state.groups.map((g) => ({ id: g.id as string | null, name: g.name })), { id: null, name: "Ungrouped" }]}
-        current={target.groupId}
-        onPick={(groupId) => (sidebarAction({ type: "thread-move", threadId, groupId }), toMain())}
-      />
-    );
   }
 
   if (!thread) {
     const home = projects.find((p) => p.path === process.cwd())?.path ?? process.cwd();
     return (
-      <Welcome
-        title="likha"
-        subtitle="Run coding agents in your terminal"
-        rows={[["folder", shortenMiddle(home.replace(homedir(), "~"), width - 16)]]}
-        tips={[
-          ["Ctrl+N", "start a thread"],
-          ["F2", "settings"],
-          ["Ctrl+C", "quit"],
-        ]}
-      />
+      <>
+        <Welcome
+          title="likha"
+          subtitle="Run coding agents in your terminal"
+          rows={[["folder", shortenMiddle(home.replace(homedir(), "~"), width - 16)]]}
+          tips={[
+            ["Ctrl+N", "start a thread"],
+            ["F2", "settings"],
+            ["Ctrl+C", "quit"],
+          ]}
+        />
+        {overlayDialog}
+      </>
     );
   }
 
@@ -474,7 +497,9 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       projects={projects}
       threads={threads}
       activeIndex={active}
-      focus={props.dialogOpen || modelDialog ? null : state.focus} // a dialog over it has the keys
+      sidebarOpen={state.settings.sidebarOpen}
+      onToggleSidebar={toggleSidebar}
+      focus={props.dialogOpen || overlayDialog ? null : state.focus} // a dialog over it has the keys
       agentOff={!isEnabled(state.settings, thread.agentId)}
       alert={quitWarning || (undo ? `${undo.label} · u undo` : "")}
       drafts={drafts.current}
@@ -522,7 +547,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       usage={usageText(thread.usage, props.agents.find((a) => a.id === thread.agentId)?.limits)}
       onClear={() => createThread(thread.projectId, thread.agentId)}
     />
-    {modelDialog}
+    {overlayDialog}
     </>
   );
 }

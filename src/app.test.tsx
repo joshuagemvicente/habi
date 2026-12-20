@@ -161,7 +161,9 @@ test("clicking + New thread opens the new-thread screen", async () => {
     autoFocus: false,
   });
   await renderOnce();
-  await mockMouse.click(3, 1); // first line inside the sidebar border
+  const lines = captureCharFrame().split("\n");
+  const row = lines.findIndex((l) => l.includes("+ New thread"));
+  await mockMouse.click(lines[row]!.indexOf("+ New thread") + 2, row);
   await renderOnce();
   expect(captureCharFrame()).toContain("Choose the folder");
   renderer.destroy();
@@ -355,7 +357,7 @@ test("approval options take a click; a new thread shows its folder, agent and wh
   await renderOnce();
   mockInput.pressEnter(); // the path field holds ~/; open it
   await renderOnce();
-  expect(captureCharFrame()).toContain("Shift+Enter");
+  expect(captureCharFrame()).toContain("command palette");
   expect(captureCharFrame()).toMatch(/agent +Mock/);
   renderer.destroy();
 });
@@ -475,7 +477,7 @@ test("a pasted image file path becomes an attachment, not text; it goes with the
   const lines = frame.split("\n");
   const at = lines.findIndex((l) => l.includes("▣ sample.png ×"));
   expect(lines[at - 1]).toContain("Prompt"); // inside the prompt box: its title row is just above
-  expect(lines[at]!.slice(30).trimStart()[0]).toMatch(/[┃│]/); // and its border is on the left
+  expect(lines[at]!.slice(28).trimStart()[0]).toMatch(/[┃│]/); // and its border is on the left
   await mockInput.typeText("what is this");
   mockInput.pressEnter();
   await Bun.sleep(100), await renderOnce();
@@ -774,7 +776,7 @@ test("a background thread that needs approval sends a notification; the open thr
   await renderOnce();
   mockInput.pressArrow("down"); // another thread becomes active
   await renderOnce();
-  expect(captureCharFrame()).toContain("─add dark mode · mock");
+  expect(captureCharFrame()).toContain("add dark mode · mock");
   await Bun.sleep(600);
   expect(sent).toEqual(["design demo needs approval"]);
   renderer.destroy();
@@ -923,7 +925,8 @@ test("SPEC-v2 step 4: deleting a parent stops its running child's turn, and the 
   await renderOnce();
   mockInput.pressKey("x");
   await renderOnce();
-  expect(captureCharFrame()).toContain("Delete this thread, its messages and its 1 child thread? Running children are stopped."); // SPEC-v2 step 8
+  expect(captureCharFrame()).toContain("1 child thread"); // SPEC-v2 step 8
+  expect(captureCharFrame()).toContain("Running children are stopped.");
   mockInput.pressKey("y");
   await renderOnce();
   expect(stopped).toEqual(["forget t1", "cancel c1", "forget c1"]);
@@ -1062,9 +1065,9 @@ test("groups: a click on a header folds it; an empty group name is not saved", a
   expect(captureCharFrame()).toContain("▸ auth (1)  ◐1"); // fix login bug runs inside it
   expect(captureCharFrame()).not.toContain("fix login bug");
 
-  mockInput.pressTab(); // the click focused the sidebar; Tab → transcript, so go back with Ctrl+B
+  mockInput.pressTab(); // the click focused the sidebar; Tab → transcript, Shift+Tab goes back
   await renderOnce();
-  mockInput.pressKey("b", { ctrl: true });
+  mockInput.pressTab({ shift: true });
   await renderOnce();
   mockInput.pressKey("a");
   await renderOnce();
@@ -1230,7 +1233,7 @@ test("a new thread shows a welcome: project, path, agent, mode and keys; the fir
   expect(frame).toContain(process.cwd().replace(homedir(), "~").slice(-20)); // the path, maybe shortened in the middle
   expect(frame).toMatch(/agent +Mock/);
   expect(frame).toMatch(/mode +Supervised/);
-  expect(frame).toMatch(/Ctrl\+O +plan mode/);
+  expect(frame).toMatch(/F5 +command palette/);
 
   await mockInput.typeText("hello");
   mockInput.pressEnter();
@@ -1405,7 +1408,7 @@ test("F3 in a thread that waits for approval opens the edit the bar asks about",
   await renderOnce();
   mockInput.pressTab({ shift: true }); // back to the prompt, now the approval bar
   await renderOnce();
-  expect(captureCharFrame()).toContain("F3 view diff");
+  expect(captureCharFrame()).toContain("F3 diff");
   mockInput.pressKey("F3");
   await renderOnce();
   expect(captureCharFrame()).toContain("Diff · src/settings/page.tsx · +1 −0");
@@ -1516,7 +1519,7 @@ describe("/ commands", () => {
     mockInput.pressTab();
     const frame = await show();
     expect(frame).toContain("▸ Prompt");
-    expect(frame).toMatch(/┃\/review /);
+    expect(frame).toContain("❯ /review ");
     renderer.destroy();
   });
 
@@ -1526,8 +1529,8 @@ describe("/ commands", () => {
     mockInput.pressTab(); // threads
     await show();
     // Down to "bump deps": idle, no approval bar (group header rows take the cursor too).
-    for (let i = 0; i < 8 && !(await show()).includes("─bump deps · mock"); i++) mockInput.pressArrow("down");
-    expect(await show()).toContain("─bump deps · mock");
+    for (let i = 0; i < 8 && !(await show()).includes("bump deps · mock"); i++) mockInput.pressArrow("down");
+    expect(await show()).toContain("bump deps · mock");
     mockInput.pressTab({ shift: true }); // back to the prompt
     await show();
     await mockInput.typeText("/");
@@ -1535,7 +1538,7 @@ describe("/ commands", () => {
     mockInput.pressTab();
     const frame = await show();
     expect(frame).toContain("▸ Prompt");
-    expect(frame).toMatch(/┃\/compact /);
+    expect(frame).toContain("❯ /compact ");
     renderer.destroy();
   });
 
@@ -1547,7 +1550,7 @@ describe("/ commands", () => {
     await Bun.sleep(50); // a lone Esc byte is held briefly in case an escape sequence follows
     let frame = await show();
     expect(frame).not.toContain("Tab or Enter pick");
-    expect(frame).toMatch(/┃\/c /);
+    expect(frame).toContain("❯ /c ");
     await mockInput.typeText("o");
     frame = await show();
     expect(frame).toContain("Tab or Enter pick");
@@ -1714,7 +1717,7 @@ test("steer: Enter steers by default; the badge waits to be read, then says Stee
   await renderOnce();
   await mockInput.typeText("first");
   mockInput.pressEnter();
-  expect(await frame()).toContain("Enter steers · ⌘/^Enter queues");
+  expect(await frame()).toContain("Enter steers");
   await mockInput.typeText("use tabs");
   mockInput.pressEnter();
   // The plain reply has no tool call, so the mock reads the steer after it.
@@ -1753,7 +1756,7 @@ test("steer: with Follow-up set to Queue, Cmd+Enter steers and the Steer button 
   await renderOnce();
   await mockInput.typeText("first");
   mockInput.pressEnter();
-  expect(await frame()).toContain("Enter queues · ⌘/^Enter steers");
+  expect(await frame()).toContain("Enter queues");
   await mockInput.typeText("now");
   mockInput.pressEnter({ super: true });
   await mockInput.typeText("second");
@@ -1859,7 +1862,7 @@ test("queue keys: ↑ from an empty prompt picks the last queued row; x deletes,
   f = await press(() => mockInput.pressKey("e")); // the pick stayed on row 2: "three" goes back into the prompt
   expect(f).not.toContain("queued 2");
   expect(f).not.toContain("Enter send now");
-  expect(f).toMatch(/┃three/);
+  expect(f).toContain("❯ three");
   for (let i = 0; i < "three".length; i++) await press(() => mockInput.pressBackspace());
   f = await press(() => mockInput.pressArrow("up"));
   expect(f).toContain("Enter send now");
@@ -1868,7 +1871,7 @@ test("queue keys: ↑ from an empty prompt picks the last queued row; x deletes,
   f = await frame();
   expect(f).not.toContain("Enter send now");
   expect(f).toContain("queued 1  one");
-  expect(f).toContain("agent is working"); // Esc left the pick, it did not cancel the turn
+  expect(f).toContain("Esc cancel"); // Esc left the pick, it did not cancel the turn
   renderer.destroy();
 });
 
@@ -2598,7 +2601,7 @@ test("@ lists the project's files; typing filters; Tab puts @path in the prompt 
   ui.mockInput.pressTab();
   await show();
   await ui.mockInput.typeText("please");
-  expect(await show()).toContain("┃look at @src/state/store.tsx please"); // in the prompt box
+  expect(await show()).toContain("❯ look at @src/state/store.tsx please"); // in the prompt box
   ui.renderer.destroy();
 });
 
@@ -2686,8 +2689,8 @@ test("p pins a thread to the top of its group, with ▴; p again unpins (SPEC-ph
   const initial = { ...s, sidebarCursor: { kind: "thread" as const, threadId: second.id }, focus: "sidebar" as const };
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={initial} skillNames={noSkills} />, { width: 120, height: 32 });
   const show = async () => (await Bun.sleep(20), await renderOnce(), captureCharFrame());
-  // The sidebar rows' lines (the pane title also names the active thread).
-  const order = (frame: string) => { const lines = frame.split("\n"); return lines.findIndex((l) => l.includes(" add dark mode")) < lines.findIndex((l) => l.includes(" design demo ")); };
+  // The sidebar rows' lines (skip the header rows at the top).
+  const order = (frame: string) => { const lines = frame.split("\n").slice(2); return lines.findIndex((l) => l.includes(" add dark mode")) < lines.findIndex((l) => l.includes(" design demo ")); };
   let frame = await show();
   expect(order(frame)).toBe(false);
   mockInput.pressKey("p");
@@ -2700,15 +2703,88 @@ test("p pins a thread to the top of its group, with ▴; p again unpins (SPEC-ph
   renderer.destroy();
 });
 
-test("the status bar shows the thread's context use and cost, and the agent's busiest limit with its reset time (SPEC-phase2 step 16)", async () => {
+test("the composer bottom border shows the context window; the status bar shows cost and the busiest limit (SPEC-phase2 steps 16 & 28)", async () => {
   const s = sampleState();
   const t1 = { ...s.threads[0]!, usage: { used: 50_000, size: 200_000, cost: 0.42 } };
   const agent = Object.assign(createMockAgent({ tickMs: 1 }), { limits: [{ label: "Current session", usedPercent: 62, resetsAt: new Date(Date.now() + 90 * 60_000).toISOString() }, { label: "Week", usedPercent: 20 }] });
   const { renderOnce, captureCharFrame, renderer } = await testRender(<RealApp agents={[agent]} initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} skillNames={noSkills} />, { width: 160, height: 32 });
   await renderOnce();
-  const last = captureCharFrame().trimEnd().split("\n").at(-1)!;
-  expect(last).toContain("ctx 25% · $0.42");
+  const frame = captureCharFrame();
+  const lines = frame.trimEnd().split("\n");
+  const last = lines.at(-1)!;
+  const composerBottom = lines.at(-2)!;
+  expect(composerBottom).toContain("context 25% · 50k / 200k");
+  expect(last).not.toContain("ctx ");
+  expect(last).toContain("$0.42");
   expect(last).toContain("limit 62% · resets in 1h 30m");
+  renderer.destroy();
+});
+
+test("Ctrl+B collapses and restores the sidebar on wide terminals, skips it on Tab, moves focus to transcript when hidden, and saves to settings (SPEC-phase2 step 26)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "likha-sidebar-"));
+  const path = join(dir, "settings.json");
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App settingsPath={path} />, { width: 120, height: 28 });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Threads");
+
+  // Focus sidebar, then Ctrl+B collapses it and moves focus to transcript.
+  mockInput.pressTab();
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▸ Threads");
+
+  mockInput.pressKey("b", { ctrl: true });
+  await Bun.sleep(30);
+  await renderOnce();
+  let frame = captureCharFrame();
+  expect(frame).not.toContain("▸ Threads");
+  expect(frame).toContain("▸ design demo");
+  expect(frame).toContain("^B sidebar");
+
+  // Tab skips the hidden sidebar and goes straight back to prompt, then transcript.
+  mockInput.pressTab();
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▸ Prompt");
+  mockInput.pressTab();
+  await renderOnce();
+  expect(captureCharFrame()).toContain("▸ design demo");
+
+  // Saved in settings.json as sidebarOpen: false.
+  await Bun.sleep(50);
+  expect((await Bun.file(path).json()).sidebarOpen).toBe(false);
+
+  // Ctrl+B brings it back.
+  mockInput.pressKey("b", { ctrl: true });
+  await Bun.sleep(50);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Threads");
+  expect((await Bun.file(path).json()).sidebarOpen).toBe(true);
+  renderer.destroy();
+});
+
+test("clicking the waiting fleet counter in the status bar jumps straight to the thread waiting for approval", async () => {
+  const { mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 28, useMouse: true, autoFocus: false });
+  await renderOnce();
+  expect(captureCharFrame()).toContain("design demo · mock · likha");
+  const lines = captureCharFrame().trimEnd().split("\n");
+  const y = lines.length - 1;
+  const x = lines[y]!.indexOf("◆ 1 waiting") + 2;
+  await mockMouse.click(x, y);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("add dark mode · mock · likha");
+  expect(captureCharFrame()).toContain("◆ Approval needed");
+  renderer.destroy();
+});
+
+test("status bar hides running and waiting counters when their count is 0", async () => {
+  const s = sampleState();
+  const idleThreads = s.threads.map((t) => ({ ...t, status: "idle" as const, approval: null }));
+  const { renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={{ ...s, threads: idleThreads }} skillNames={noSkills} />, { width: 120, height: 28 });
+  await renderOnce();
+  const last = captureCharFrame().trimEnd().split("\n").at(-1)!;
+  expect(last).not.toContain("running");
+  expect(last).not.toContain("waiting");
+  expect(last).not.toContain("◐");
+  expect(last).not.toContain("◆");
   renderer.destroy();
 });
 

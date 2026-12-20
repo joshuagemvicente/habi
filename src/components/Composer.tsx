@@ -13,6 +13,7 @@ import { matchFiles } from "../state/files";
 import { shownName as showAs } from "../state/skills";
 import { Clickable } from "./Clickable";
 import { Pane } from "./Pane";
+import type { ContextPreview } from "./StatusBar";
 
 // The textarea's own default is Enter = new line; these put submit on Enter (spec section 5).
 const KEYS: KeyBinding[] = [
@@ -40,6 +41,7 @@ export function Composer(props: {
   loadPulls?: () => Promise<PullRequest[]>; // the # popup: the project's open pull requests
   loadFiles?: () => Promise<string[]>; // the @ popup: the project's files (SPEC-phase2 step 17)
   skills?: Set<string>; // skill names (state/skills.ts): the popup shows these as /skill:name, a plugin's as /plugin:p:name
+  context?: ContextPreview | null; // context window preview for the bottom border (SPEC-phase2 step 28)
 }) {
   const theme = useTheme();
   const own = useRef<TextareaRenderable>(null);
@@ -180,12 +182,24 @@ export function Composer(props: {
 
   const start = Math.max(0, Math.min(at - 2, matches.length - 6)); // at most 6 rows, the chosen one in view
   const shown = matches.slice(start, start + 6);
+  const ctxColor =
+    props.context?.level === "error"
+      ? theme.status.error
+      : props.context?.level === "warning"
+        ? theme.status.warning
+        : undefined;
   return (
     <>
       {open && (
         <box
           flexDirection="column"
           flexShrink={0}
+          marginLeft={1}
+          marginRight={1}
+          backgroundColor={theme.bg.surface}
+          border={["top", "left", "right"]}
+          borderStyle="rounded"
+          borderColor={theme.border.default}
           paddingLeft={1}
           paddingRight={1}
         >
@@ -210,7 +224,7 @@ export function Composer(props: {
         </box>
       )}
       {props.focused && !closed && hashing && !open && (
-        <box flexShrink={0} paddingLeft={1}>
+        <box flexShrink={0} paddingLeft={2}>
           <text attributes={TextAttributes.DIM}>
             {pulls === undefined
               ? "Loading open pull requests…"
@@ -223,7 +237,7 @@ export function Composer(props: {
         </box>
       )}
       {props.focused && !closed && mentioning && !open && (
-        <box flexShrink={0} paddingLeft={1}>
+        <box flexShrink={0} paddingLeft={2}>
           <text attributes={TextAttributes.DIM}>
             {files === undefined ? "Loading files…" : typeof files === "string" ? `No files: ${files}` : `No file matches @${mention}.`}
           </text>
@@ -233,18 +247,19 @@ export function Composer(props: {
         !closed &&
         query !== undefined &&
         commands.length === 0 && (
-          <box flexShrink={0} paddingLeft={1}>
+          <box flexShrink={0} paddingLeft={2}>
             <text
               attributes={TextAttributes.DIM}
             >{`${props.agentLabel ?? "The agent"} lists its / commands after its first answer.`}</text>
           </box>
         )}
+      <box paddingLeft={1} paddingRight={1} flexShrink={0}>
       <Pane
-        title={
-          props.busy
-            ? `Prompt · agent is working · ${props.busy} · Esc cancel`
-            : "Prompt"
-        }
+        title={props.busy ? `Prompt · ${props.busy} · Esc cancel` : "Prompt"}
+        bottomTitle={props.context?.text}
+        bottomTitleAlignment="right"
+        borderColor={ctxColor && !props.focused ? ctxColor : undefined}
+        titleColor={ctxColor}
         height={Math.min(6, Math.max(1, lines)) + 2 + (images.length ? 1 : 0)}
         focused={props.focused}
         onFocus={props.onFocus}
@@ -260,40 +275,45 @@ export function Composer(props: {
               </Clickable>
             ))}
             <text attributes={TextAttributes.DIM}>
-              {props.busy ? "they go with the next prompt, after this turn" : "click × or Backspace to remove"}
+              {props.busy ? "sent after this turn" : "click × or Backspace"}
             </text>
           </box>
         )}
-        <textarea
-          ref={ref}
-          initialValue={props.initialDraft}
-          placeholder="Ask the agent…  (Shift+Enter new line)"
-          placeholderColor={theme.text.muted}
-          wrapMode="word"
-          keyBindings={KEYS}
-          focused={props.focused}
-          onContentChange={() => {
-            draft.current = ref.current?.plainText ?? "";
-            setLines(rows(draft.current, ref.current?.width ?? 80));
-            setText(draft.current);
-            setClosed(false);
-            setSel(0);
-          }}
-          onSubmit={() => submit(false)}
-          onPaste={(event) => {
-            const text = new TextDecoder().decode(event.bytes);
-            const paths = pastedImagePaths(text);
-            // SPEC-phase2 step 19, as T3 Code: a paste of 32 KiB or more is an attachment, not prompt text.
-            if (!paths.length && event.bytes.length >= 32 * 1024) {
+        <box flexDirection="row" flexGrow={1}>
+          <text flexShrink={0} fg={props.focused ? theme.text.accent : theme.text.muted}>{"❯ "}</text>
+          <textarea
+            ref={ref}
+            flexGrow={1}
+            initialValue={props.initialDraft}
+            placeholder="Ask the agent…"
+            placeholderColor={theme.text.muted}
+            wrapMode="word"
+            keyBindings={KEYS}
+            focused={props.focused}
+            onContentChange={() => {
+              draft.current = ref.current?.plainText ?? "";
+              setLines(rows(draft.current, ref.current?.width ?? 80));
+              setText(draft.current);
+              setClosed(false);
+              setSel(0);
+            }}
+            onSubmit={() => submit(false)}
+            onPaste={(event) => {
+              const text = new TextDecoder().decode(event.bytes);
+              const paths = pastedImagePaths(text);
+              // SPEC-phase2 step 19, as T3 Code: a paste of 32 KiB or more is an attachment, not prompt text.
+              if (!paths.length && event.bytes.length >= 32 * 1024) {
+                event.preventDefault();
+                return void attach([{ name: `pasted text ${images.filter(isPastedText).length + 1}`, text }]);
+              }
+              if (!paths.length) return; // text: the textarea inserts it
               event.preventDefault();
-              return void attach([{ name: `pasted text ${images.filter(isPastedText).length + 1}`, text }]);
-            }
-            if (!paths.length) return; // text: the textarea inserts it
-            event.preventDefault();
-            void Promise.all(paths.map(readImage)).then(attach);
-          }}
-        />
+              void Promise.all(paths.map(readImage)).then(attach);
+            }}
+          />
+        </box>
       </Pane>
+      </box>
     </>
   );
 }

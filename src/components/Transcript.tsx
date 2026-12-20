@@ -2,17 +2,15 @@ import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { homedir } from "node:os";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { agentCatalog } from "../agents/catalog";
+import { permissionModes, type AgentImage } from "../agents/types";
 import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
 import { useTheme } from "../hooks/useTheme";
-import { agentCatalog } from "../agents/catalog";
-import { permissionModes } from "../agents/types";
 import { blockImages, clock, diffCallId, foldedByDefault, isFoldable, shortenMiddle, toolCalls, transcriptBlocks } from "../state/transcript";
 import type { Thread } from "../state/types";
-import type { AgentImage } from "../agents/types";
 import { glyph } from "../theme";
 import { Clickable } from "./Clickable";
 import { MessageView } from "./MessageView";
-import { Pane } from "./Pane";
 import { Welcome } from "./Welcome";
 
 // One thread's conversation as blocks (docs/DESIGN-transcript.md). Folding and the block cursor are
@@ -25,6 +23,8 @@ export function Transcript(props: {
   width: number; // inner width
   focused: boolean;
   onFocus: () => void;
+  sidebarHidden?: boolean; // wide terminal with collapsed sidebar: show a quiet re-open cue
+  onToggleSidebar?: () => void;
   tasks?: Thread[]; // this thread's children, for their cards (SPEC-v2 step 9)
   onOpenTask?: (threadId: string) => void;
   onCursorDiff?: (toolCallId: string | undefined) => void;
@@ -70,77 +70,103 @@ export function Transcript(props: {
     if (key.name === "o" && image) props.onOpenImage?.(image);
   });
 
-  const status =
+  const statusBadge =
     thread.status === "running"
-      ? ` · ${glyph.running} running ${clock(now - (thread.turnStartedAt ?? now))}`
+      ? { text: `${glyph.running} running ${clock(now - (thread.turnStartedAt ?? now))}`, fg: theme.text.accent }
       : thread.status === "waiting"
-        ? ` · ${glyph.waiting} waiting ${clock(now - (thread.turnStartedAt ?? now))}`
+        ? { text: `${glyph.waiting} waiting ${clock(now - (thread.turnStartedAt ?? now))}`, fg: theme.status.warning }
         : thread.status === "error"
-          ? ` · ${glyph.error} error`
-          : "";
+          ? { text: `${glyph.error} error`, fg: theme.status.error }
+          : null;
 
   return (
-    <Pane
-      title={`${thread.title} · ${thread.agentId} · ${props.projectName}${status}`}
-      flexGrow={1}
-      focused={props.focused}
-      onFocus={props.onFocus}
-    >
+    <box flexDirection="column" flexGrow={1} onMouseDown={props.onFocus}>
+      {/* Open, borderless conversation header with a clean bottom rule */}
+      <box
+        flexDirection="row"
+        flexShrink={0}
+        paddingLeft={1}
+        paddingRight={1}
+        border={["bottom"]}
+        borderStyle={props.focused ? "heavy" : "single"}
+        borderColor={props.focused ? theme.border.focused : theme.border.default}
+      >
+        <text flexGrow={1} wrapMode="none" truncate paddingRight={1}>
+          <span fg={props.focused ? theme.text.accent : theme.text.primary} attributes={TextAttributes.BOLD}>
+            {props.focused ? `${glyph.focus} ${thread.title}` : thread.title}
+          </span>
+          <span attributes={TextAttributes.DIM}>{` · ${thread.agentId} · ${props.projectName}`}</span>
+        </text>
+        {statusBadge && (
+          <text flexShrink={0} fg={statusBadge.fg}>
+            {statusBadge.text}
+          </text>
+        )}
+        {props.sidebarHidden && props.onToggleSidebar && (
+          <Clickable flexShrink={0} onClick={props.onToggleSidebar}>
+            <text attributes={TextAttributes.DIM}>{statusBadge ? "  ^B sidebar" : "^B sidebar"}</text>
+          </Clickable>
+        )}
+      </box>
+
       {props.parent && (
-        <Clickable flexShrink={0} onClick={props.onOpenParent}>
-          <text fg={theme.text.accent}>{`‹ back to ${props.parent.title}`}<span attributes={TextAttributes.DIM}>{"  Esc when nothing runs"}</span></text>
+        <Clickable flexShrink={0} paddingLeft={1} paddingRight={1} onClick={props.onOpenParent}>
+          <text fg={theme.text.accent}>
+            {`‹ back to ${props.parent.title}`}
+            <span attributes={TextAttributes.DIM}>{"  Esc when nothing runs"}</span>
+          </text>
         </Clickable>
       )}
+
       {blocks.length === 0 ? (
         <Welcome
           title={props.projectName}
-          subtitle={shortenMiddle(props.projectPath.replace(homedir(), "~"), Math.max(20, props.width - 4))}
+          subtitle={shortenMiddle(props.projectPath.replace(homedir(), "~"), Math.max(20, props.width - 6))}
           rows={[
             ["agent", agentCatalog.find((a) => a.id === thread.agentId)?.label ?? thread.agentId],
             ["mode", `${permissionModes.find((m) => m.id === thread.permission)?.label ?? thread.permission}${thread.plan ? " · plan" : ""}`],
           ]}
           tips={[
-            ["Enter", "send"],
-            ["Shift+Enter", "new line (or Ctrl+J)"],
-            ["Ctrl+O", "plan mode"],
-            ["Ctrl+P", "permission mode"],
+            ["/ @ #", "commands, files, pull requests"],
             ["Ctrl+N", "new thread"],
-            ["Esc", "stop a running turn"],
+            ["F5", "command palette"],
           ]}
         />
       ) : (
-      <scrollbox ref={scroll} flexGrow={1} stickyScroll stickyStart="bottom" focused={props.focused}>
-        {blocks.map((block, i) => (
-          // Blocks are one empty row apart; tool rows that follow each other stack (design section 3).
-          <box key={block.index} id={`block-${block.index}`} marginTop={i > 0 && !stacks(blocks[i - 1]!, block) ? 1 : 0}>
-            <MessageView
-              block={block}
-              agentId={thread.agentId}
-              width={props.width}
-              folded={isFolded(block.index)}
-              selected={props.focused && cursor === block.index}
-              waitingToolId={thread.approval?.toolCallId ?? null}
-              now={now}
-              syntaxStyle={syntaxStyle}
-              onToggle={isFoldable(block) ? () => (setCursor(block.index), toggle(block.index)) : undefined}
-              task={taskOf(block) ? props.tasks?.find((t) => t.id === taskOf(block)) : undefined}
-              onOpenTask={taskOf(block) ? () => props.onOpenTask?.(taskOf(block)!) : undefined}
-              onOpenImage={props.onOpenImage}
-            />
-          </box>
-        ))}
-        {live && (
-          <box marginTop={1}>
-            <text attributes={TextAttributes.DIM}>
-              {"  "}
-              {thread.status === "waiting" ? `${glyph.waiting} ${thread.agentId} · waiting for approval` : `${glyph.running} ${thread.agentId}`} ·{" "}
-              {clock(now - (thread.turnStartedAt ?? now))}
-            </text>
-          </box>
-        )}
-      </scrollbox>
+        <box flexGrow={1} paddingLeft={1} paddingRight={1}>
+          <scrollbox ref={scroll} flexGrow={1} stickyScroll stickyStart="bottom" focused={props.focused}>
+            {blocks.map((block, i) => (
+              // Blocks are one empty row apart; tool rows that follow each other stack (design section 3).
+              <box key={block.index} id={`block-${block.index}`} marginTop={i > 0 && !stacks(blocks[i - 1]!, block) ? 1 : 0}>
+                <MessageView
+                  block={block}
+                  agentId={thread.agentId}
+                  width={props.width}
+                  folded={isFolded(block.index)}
+                  selected={props.focused && cursor === block.index}
+                  waitingToolId={thread.approval?.toolCallId ?? null}
+                  now={now}
+                  syntaxStyle={syntaxStyle}
+                  onToggle={isFoldable(block) ? () => (setCursor(block.index), toggle(block.index)) : undefined}
+                  task={taskOf(block) ? props.tasks?.find((t) => t.id === taskOf(block)) : undefined}
+                  onOpenTask={taskOf(block) ? () => props.onOpenTask?.(taskOf(block)!) : undefined}
+                  onOpenImage={props.onOpenImage}
+                />
+              </box>
+            ))}
+            {live && (
+              <box marginTop={1}>
+                <text attributes={TextAttributes.DIM}>
+                  {"  "}
+                  {thread.status === "waiting" ? `${glyph.waiting} ${thread.agentId} · waiting for approval` : `${glyph.running} ${thread.agentId}`} ·{" "}
+                  {clock(now - (thread.turnStartedAt ?? now))}
+                </text>
+              </box>
+            )}
+          </scrollbox>
+        </box>
       )}
-    </Pane>
+    </box>
   );
 }
 

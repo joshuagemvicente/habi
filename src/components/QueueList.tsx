@@ -1,3 +1,4 @@
+import { TextAttributes } from "@opentui/core";
 import { useTheme } from "../hooks/useTheme";
 import { Clickable } from "./Clickable";
 
@@ -17,38 +18,40 @@ export function QueueList(props: {
   onDelete: (index: number) => void;
 }) {
   const theme = useTheme();
-  const room = Math.max(10, props.width - (props.onSteer ? 37 : 30)); // "Steer  Send now  Edit  Delete" and the margins take the rest
-  const cut = (text: string, room: number) => {
+  if (!props.steers?.length && !props.items.length) return null;
+  const room = Math.max(10, props.width - (props.onSteer ? 39 : 32));
+  const cut = (text: string, limit: number) => {
     const line = text.split("\n")[0]!;
-    return line.length > room || text.includes("\n") ? `${line.slice(0, room - 1)}…` : line;
+    return line.length > limit || text.includes("\n") ? `${line.slice(0, limit - 1)}…` : line;
   };
   return (
-    <box flexDirection="column" flexShrink={0} paddingLeft={1} paddingRight={1}>
+    <box flexDirection="column" flexShrink={0} paddingLeft={2} paddingRight={2}>
       {props.steers?.map((text, i) => (
-        <text key={`steer-${i}`} fg={theme.text.muted}>
-          {`Steer · waiting to be read  ${cut(text, Math.max(10, props.width - 30))}`}
+        <text key={`steer-${i}`} fg={theme.text.muted} wrapMode="none" truncate>
+          {`Steer · waiting to be read  ${cut(text, Math.max(10, props.width - 32))}`}
         </text>
       ))}
       {props.items.map((text, i) => {
         const shown = cut(text, room);
+        const picked = i === props.picked;
         return (
-          <box key={i} flexDirection="row" backgroundColor={i === props.picked ? theme.bg.overlay : undefined}>
-            <text flexGrow={1} fg={i === props.picked ? undefined : theme.text.muted}>
+          <box key={i} flexDirection="row" backgroundColor={picked ? theme.bg.overlay : undefined}>
+            <text flexGrow={1} fg={picked ? theme.text.primary : theme.text.muted} wrapMode="none" truncate>
               {`queued ${i + 1}  ${shown}`}
             </text>
             {props.onSteer && (
               <Clickable onClick={() => props.onSteer!(i)}>
-                <text fg={theme.text.accent}> Steer </text>
+                <text fg={picked ? theme.text.accent : undefined} attributes={picked ? 0 : TextAttributes.DIM}> Steer </text>
               </Clickable>
             )}
             <Clickable onClick={() => props.onSendNow(i)}>
-              <text fg={theme.text.accent}> Send now </text>
+              <text fg={picked ? theme.text.accent : undefined} attributes={picked ? 0 : TextAttributes.DIM}> Send now </text>
             </Clickable>
             <Clickable onClick={() => props.onEdit(i)}>
-              <text> Edit </text>
+              <text attributes={picked ? 0 : TextAttributes.DIM}> Edit </text>
             </Clickable>
             <Clickable onClick={() => props.onDelete(i)}>
-              <text> Delete </text>
+              <text attributes={picked ? 0 : TextAttributes.DIM}> Delete </text>
             </Clickable>
           </box>
         );

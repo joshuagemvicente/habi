@@ -4,11 +4,23 @@ import { useEffect, useRef, useState } from "react";
 import { useTheme } from "../hooks/useTheme";
 import { cursorIndex, type SidebarRow } from "../state/sidebar";
 import type { Action, Project, SidebarCursor, Thread, ThreadStatus } from "../state/types";
-import { glyph } from "../theme";
+import { glyph, type AppTheme } from "../theme";
 import { Clickable } from "./Clickable";
-import { Pane } from "./Pane";
 
 const STATUS: Record<ThreadStatus, string> = { idle: glyph.idle, running: glyph.running, waiting: glyph.waiting, error: glyph.error };
+
+function statusColor(status: ThreadStatus, theme: AppTheme): string {
+  switch (status) {
+    case "waiting":
+      return theme.status.warning;
+    case "running":
+      return theme.text.accent;
+    case "error":
+      return theme.status.error;
+    case "idle":
+      return theme.text.muted;
+  }
+}
 
 /** The right-click menu of a row (SPEC-v1 step 11): the same screens as the r, m and x keys. Ungrouped has none. */
 function menuItems(row: SidebarRow | undefined): { label: string; action: Action }[] {
@@ -30,12 +42,12 @@ function menuItems(row: SidebarRow | undefined): { label: string; action: Action
 }
 const MENU_WIDTH = 17;
 
-/** Group headers and their threads (spec section 3). The keys send actions; the reducer moves the cursor. */
+/** Orchestrator fleet sidebar: group headers and threads with status-coded glyphs (spec section 3). */
 export function Sidebar(props: {
   rows: SidebarRow[];
   cursor: SidebarCursor;
   activeThreadId: string | null;
-  threads: Thread[]; // to find the cursor's row when its thread is in a collapsed group
+  threads: Thread[]; // to find the cursor's row when its thread is in a collapsed group, and child task counts
   projects: Project[]; // for the "project · agent" second line
   filter: string | null; // null = the filter row is closed (E-05)
   menu?: { x: number; y: number } | null; // the cursor row's right-click menu, at a screen cell
@@ -115,28 +127,69 @@ export function Sidebar(props: {
   useEffect(() => void (focused || setTyping(false)), [focused]); // coming back lands in the list, not the input
   useEffect(() => void (props.filter === null && setTyping(false)), [props.filter]); // Esc closed the filter
 
+  const topCount = props.threads.filter((t) => !t.parentId).length;
+  const totalRunning = props.threads.filter((t) => t.status === "running").length;
+  const totalWaiting = props.threads.filter((t) => t.status === "waiting").length;
+  const multiProject = new Set(props.threads.map((t) => t.projectId)).size > 1;
+
   return (
-    <Pane title="Threads" width={props.width} flexGrow={props.width ? undefined : 1} focused={focused} onFocus={props.onFocus}>
-      {props.filter !== null ? (
-        <box flexDirection="row" flexShrink={0}>
-          <text attributes={TextAttributes.DIM}>/ </text>
-          <input flexGrow={1} value={props.filter} placeholder="filter threads" focused={editing} onInput={(text) => onAction({ type: "filter", text })} />
-        </box>
-      ) : (
-        // NOTE: a mouse target, not a cursor row, so the thread list keys stay simple (spec decision 13).
-        <>
-          <Clickable flexDirection="row" flexShrink={0} onClick={props.onNew}>
-            <text fg={theme.text.accent} flexGrow={1}>+ New thread</text>
-            <text attributes={TextAttributes.DIM}>^N </text>
-          </Clickable>
-          <Clickable flexDirection="row" flexShrink={0} onClick={() => onAction({ type: "route", route: { name: "group-name", groupId: null } })}>
-            <text fg={theme.text.accent} flexGrow={1}>+ New group</text>
-            <text attributes={TextAttributes.DIM}>a </text>
-          </Clickable>
-        </>
-      )}
+    <box
+      width={props.width}
+      flexGrow={props.width ? undefined : 1}
+      flexShrink={props.width ? 0 : 1}
+      flexDirection="column"
+      border={props.width ? ["right"] : false}
+      borderStyle={focused ? "heavy" : "single"}
+      borderColor={focused ? theme.border.focused : theme.border.default}
+      onMouseDown={props.onFocus}
+    >
+      {/* Header row with bottom rule matching the transcript header */}
+      <box
+        flexDirection="row"
+        flexShrink={0}
+        paddingLeft={1}
+        paddingRight={1}
+        border={["bottom"]}
+        borderStyle={focused ? "heavy" : "single"}
+        borderColor={focused ? theme.border.focused : theme.border.default}
+      >
+        <text fg={focused ? theme.text.accent : theme.text.primary} attributes={TextAttributes.BOLD} flexGrow={1}>
+          {focused ? `${glyph.focus} Threads` : "Threads"}
+        </text>
+        {totalRunning || totalWaiting ? (
+          <text flexShrink={0}>
+            {totalRunning > 0 && <span fg={theme.text.accent}>{`${glyph.running}${totalRunning}`}</span>}
+            {totalRunning > 0 && totalWaiting > 0 ? " " : ""}
+            {totalWaiting > 0 && <span fg={theme.status.warning}>{`${glyph.waiting}${totalWaiting}`}</span>}
+          </text>
+        ) : (
+          <text attributes={TextAttributes.DIM}>{String(topCount)}</text>
+        )}
+      </box>
+
+      <box flexDirection="column" flexShrink={0} paddingLeft={1} paddingRight={1} marginBottom={1}>
+        {props.filter !== null ? (
+          <box flexDirection="row" flexShrink={0}>
+            <text attributes={TextAttributes.DIM}>/ </text>
+            <input flexGrow={1} value={props.filter} placeholder="filter threads" focused={editing} onInput={(text) => onAction({ type: "filter", text })} />
+          </box>
+        ) : (
+          // NOTE: mouse targets, not cursor rows, so the thread list keys stay simple (spec decision 13).
+          <>
+            <Clickable flexDirection="row" flexShrink={0} onClick={props.onNew}>
+              <text fg={theme.text.primary} flexGrow={1}>+ New thread</text>
+              <text attributes={TextAttributes.DIM}>^N</text>
+            </Clickable>
+            <Clickable flexDirection="row" flexShrink={0} onClick={() => onAction({ type: "route", route: { name: "group-name", groupId: null } })}>
+              <text attributes={TextAttributes.DIM} flexGrow={1}>+ New group</text>
+              <text attributes={TextAttributes.DIM}>a</text>
+            </Clickable>
+          </>
+        )}
+      </box>
+
       {/* NOTE: own rows, not <select>: select ignores the mouse and cannot draw group headers. */}
-      <box ref={area} flexGrow={1}>
+      <box ref={area} flexGrow={1} paddingLeft={1} paddingRight={1}>
       <scrollbox ref={scroll} flexGrow={1}>
         {rows.length === 0 && <text attributes={TextAttributes.DIM}>No threads match</text>}
         {rows.map((r, i) => {
@@ -151,21 +204,27 @@ export function Sidebar(props: {
                 key={`g-${groupId}`}
                 id={`row-${i}`}
                 flexShrink={0}
+                marginTop={i > 0 ? 1 : 0}
                 backgroundColor={bg}
                 onClick={() => onAction({ type: "group-toggle", groupId })}
                 onRightClick={groupId ? (e) => openMenu(e, { type: "sidebar-cursor", cursor: { kind: "group", groupId } }) : undefined}
               >
-                <text>
+                <text wrapMode="none" truncate>
                   <span attributes={TextAttributes.DIM}>{r.collapsed ? glyph.folded : glyph.unfolded} </span>
                   <span attributes={TextAttributes.BOLD}>{r.group?.name ?? "Ungrouped"}</span>
                   <span attributes={TextAttributes.DIM}>{` (${r.count})`}</span>
-                  <span fg={r.waiting && r.collapsed ? theme.status.warning : undefined}>{counts}</span>
+                  <span fg={r.waiting && r.collapsed ? theme.status.warning : theme.text.accent}>{counts}</span>
                 </text>
               </Clickable>
             );
           }
           const t = r.thread;
           const on = t.id === props.activeThreadId;
+          const children = props.threads.filter((c) => c.parentId === t.id && c.task?.status === "running");
+          const childWaiting = children.some((c) => c.status === "waiting");
+          const effectiveStatus: ThreadStatus = t.status === "waiting" || childWaiting ? "waiting" : t.status;
+          const projectName = props.projects.find((p) => p.id === t.projectId)?.name ?? "?";
+          const meta = multiProject ? `${projectName} · ${t.agentId}` : `${projectName} · ${t.agentId}`;
           return (
             <Clickable
               key={t.id}
@@ -175,11 +234,21 @@ export function Sidebar(props: {
               onClick={() => onAction({ type: "thread-select", threadId: t.id })}
               onRightClick={(e) => openMenu(e, { type: "thread-select", threadId: t.id })}
             >
-              <text fg={on ? theme.text.accent : undefined}>
-                {`  ${STATUS[t.status]} ${t.title}${t.pinned ? ` ${glyph.pinned}` : ""}${t.unread ? ` ${glyph.unread}` : ""}`}
+              <text wrapMode="none" truncate>
+                {"  "}
+                <span fg={statusColor(effectiveStatus, theme)}>{STATUS[effectiveStatus]}</span>
+                {" "}
+                <span fg={on ? theme.text.accent : theme.text.primary} attributes={on ? TextAttributes.BOLD : 0}>
+                  {t.title}
+                </span>
+                {t.pinned && <span attributes={TextAttributes.DIM}>{` ${glyph.pinned}`}</span>}
+                {t.unread && <span fg={theme.text.accent}>{` ${glyph.unread}`}</span>}
               </text>
-              <text attributes={TextAttributes.DIM}>
-                {`    ${props.projects.find((p) => p.id === t.projectId)?.name ?? "?"} · ${t.agentId}`}
+              <text wrapMode="none" truncate attributes={TextAttributes.DIM}>
+                {`    ${meta}`}
+                {children.length > 0 && (
+                  <span fg={childWaiting ? theme.status.warning : theme.text.accent}>{` · ${glyph.task}${children.length}`}</span>
+                )}
               </text>
             </Clickable>
           );
@@ -207,6 +276,6 @@ export function Sidebar(props: {
         </box>
       )}
       </box>
-    </Pane>
+    </box>
   );
 }

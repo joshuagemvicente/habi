@@ -34,27 +34,35 @@ function Approval(props: Parameters<typeof ApprovalBar>[0]) {
     if (key.name === "escape" && reject) onRespond(reject.id);
   });
   return (
-    <Pane title={`${glyph.waiting} Approval needed${props.from ? ` · ${props.from}` : ""}${props.more ? ` · ${props.more} more waiting` : ""}`} height={request.options.length + 3} focused={props.focused} onFocus={props.onFocus}>
-      <box flexDirection="row" flexShrink={0}>
-        <text flexGrow={1} fg={theme.status.warning}>
-          {request.title}
-          {props.summary && `  ${props.summary}`}
-        </text>
-        <text attributes={TextAttributes.DIM}>F3 view diff · Esc reject</text>
-      </box>
-      {/* NOTE: own rows, not <select>: select ignores the mouse. A click chooses at once. */}
-      {request.options.map((o, i) => {
-        const on = i === cursor;
-        return (
-          <Clickable key={o.id} flexShrink={0} backgroundColor={on && focused ? theme.bg.overlay : undefined} onClick={() => onRespond(o.id)}>
-            <text fg={on ? theme.text.accent : undefined}>
-              {on ? `${glyph.cursor} ` : "  "}
-              {o.label}
-            </text>
-          </Clickable>
-        );
-      })}
-    </Pane>
+    <box paddingLeft={1} paddingRight={1} flexShrink={0}>
+      <Pane
+        title={`${glyph.waiting} Approval needed${props.from ? ` · ${props.from}` : ""}${props.more ? ` · ${props.more} more waiting` : ""}`}
+        borderColor={theme.status.warning}
+        height={request.options.length + 3}
+        focused={props.focused}
+        onFocus={props.onFocus}
+      >
+        <box flexDirection="row" flexShrink={0}>
+          <text flexGrow={1} fg={theme.status.warning} wrapMode="none" truncate paddingRight={1}>
+            {request.title}
+            {props.summary && `  ${props.summary}`}
+          </text>
+          <text flexShrink={0} attributes={TextAttributes.DIM}>{props.summary ? "F3 diff · Esc reject" : "Esc reject"}</text>
+        </box>
+        {/* NOTE: own rows, not <select>: select ignores the mouse. A click chooses at once. */}
+        {request.options.map((o, i) => {
+          const on = i === cursor;
+          return (
+            <Clickable key={o.id} flexShrink={0} backgroundColor={on && focused ? theme.bg.overlay : undefined} onClick={() => onRespond(o.id)}>
+              <text fg={on ? theme.text.accent : undefined}>
+                {on ? `${glyph.cursor} ` : "  "}
+                {o.label}
+              </text>
+            </Clickable>
+          );
+        })}
+      </Pane>
+    </box>
   );
 }
 
@@ -97,10 +105,11 @@ function QuestionForm(props: Parameters<typeof ApprovalBar>[0] & { form: FormFie
   });
   const rows = form.length + items.length;
   return (
-    <Pane title={`${glyph.waiting} Question${props.from ? ` · ${props.from}` : ""}${props.more ? ` · ${props.more} more waiting` : ""}`} height={rows + 3} focused={focused} onFocus={props.onFocus}>
+    <box paddingLeft={1} paddingRight={1} flexShrink={0}>
+    <Pane title={`${glyph.waiting} Question${props.from ? ` · ${props.from}` : ""}${props.more ? ` · ${props.more} more waiting` : ""}`} borderColor={theme.status.warning} height={rows + 3} focused={focused} onFocus={props.onFocus}>
       <box flexDirection="row" flexShrink={0}>
         <text flexGrow={1} fg={theme.status.warning}>{props.request.title}</text>
-        <text attributes={TextAttributes.DIM}>Enter pick · Esc skip</text>
+        <text flexShrink={0} attributes={TextAttributes.DIM}>Enter pick · Esc skip</text>
       </box>
       {form.map((field) => (
         <box key={field.key} flexShrink={0}>
@@ -134,5 +143,6 @@ function QuestionForm(props: Parameters<typeof ApprovalBar>[0] & { form: FormFie
         <text fg={"send" in at ? theme.text.accent : undefined}>{"send" in at ? `${glyph.cursor} ` : "  "}Send</text>
       </Clickable>
     </Pane>
+    </box>
   );
 }
