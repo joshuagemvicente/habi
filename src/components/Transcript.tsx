@@ -13,6 +13,8 @@ import { glyph } from "../theme";
 import { Clickable } from "./Clickable";
 import { MessageView } from "./MessageView";
 import { Welcome } from "./Welcome";
+import { Working } from "./Working";
+import type { Thinking } from "../state/settings";
 
 // One thread's conversation as blocks (docs/DESIGN-transcript.md). Folding and the block cursor are
 // view state, kept here: the parent keys this component by thread, so they reset on a thread switch.
@@ -33,6 +35,8 @@ export function Transcript(props: {
   parent?: Thread; // a subagent's thread: the row back to its parent (PLAN-inline-subagents phase 2)
   onOpenParent?: () => void;
   spansOf?: (text: string) => CommandSpan[]; // skill and plugin names in user messages (SPEC-phase2 step 29)
+  thinking?: Thinking; // "show": thinking blocks start open (SPEC-phase2 step 30c)
+  reduceMotion?: boolean;
 }) {
   const { thread } = props;
   const syntaxStyle = useSyntaxStyle();
@@ -45,7 +49,11 @@ export function Transcript(props: {
   const live = thread.status === "running" || thread.status === "waiting";
   const now = useNow(live || Boolean(props.tasks?.some((t) => t.task?.status === "running"))); // a card's timer ticks too
 
-  const isFolded = (index: number) => folds[index] ?? foldedByDefault(blocks.find((b) => b.index === index)!);
+  const isFolded = (index: number) => {
+    const block = blocks.find((b) => b.index === index)!;
+    const shownThought = props.thinking === "show" && block.kind === "message" && block.message.role === "thought";
+    return folds[index] ?? (shownThought ? false : foldedByDefault(block));
+  };
   const toggle = (index: number) => setFolds((f) => ({ ...f, [index]: !isFolded(index) }));
   const move = (dir: 1 | -1) => {
     const at = stops.findIndex((b) => b.index === cursor);
@@ -157,6 +165,7 @@ export function Transcript(props: {
                   selected={props.focused && cursor === block.index}
                   waitingToolId={thread.approval?.toolCallId ?? null}
                   now={now}
+                  reduceMotion={props.reduceMotion}
                   syntaxStyle={syntaxStyle}
                   onToggle={isFoldable(block) ? () => (setCursor(block.index), toggle(block.index)) : undefined}
                   task={taskOf(block) ? props.tasks?.find((t) => t.id === taskOf(block)) : undefined}
@@ -169,11 +178,13 @@ export function Transcript(props: {
             ))}
             {live && (
               <box marginTop={1}>
-                <text attributes={TextAttributes.DIM}>
-                  {"  "}
-                  {thread.status === "waiting" ? `${glyph.waiting} ${thread.agentId} · waiting for approval` : `${glyph.running} ${thread.agentId}`} ·{" "}
-                  {clock(now - (thread.turnStartedAt ?? now))}
-                </text>
+                {thread.status === "waiting" ? (
+                  <text attributes={TextAttributes.DIM}>
+                    {`  ${glyph.waiting} ${thread.agentId} · waiting for approval · ${clock(now - (thread.turnStartedAt ?? now))}`}
+                  </text>
+                ) : (
+                  <Working indent="  " label={thread.agentId} sep=" · " since={thread.turnStartedAt ?? now} reduceMotion={Boolean(props.reduceMotion)} />
+                )}
               </box>
             )}
           </scrollbox>

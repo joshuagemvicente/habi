@@ -15,6 +15,8 @@ export type Settings = {
   defaultPlan: boolean; // plan mode for a new thread
   defaultAgent: AgentId; // the agent the new-thread screen starts with
   followUp: FollowUp; // what Enter does while a turn runs; Cmd/Ctrl+Enter does the other (SPEC-v1 step 13)
+  thinking: Thinking; // "show": thinking blocks start open (SPEC-phase2 step 30c)
+  reduceMotion: boolean; // no spinner or shimmer (SPEC-phase2 step 30d)
   sidebarOpen: boolean; // whether the thread sidebar is shown on wide terminals (SPEC-phase2 step 26)
   providers: ProviderSetting[]; // SPEC-providers: on/off per agent (more fields come with step 7's instances)
 };
@@ -38,6 +40,8 @@ export const withEnabled = (settings: Settings, id: string, enabled: boolean): S
 
 /** A prompt sent while a turn runs: steer it into the turn (agents that can), or queue it for after (T3 Code's names). */
 export type FollowUp = "steer" | "queue";
+/** Thinking blocks start folded (hide) or open (show), as OpenCode's session.thinking. */
+export type Thinking = "hide" | "show";
 
 export const defaultSettings: Settings = {
   notifyApprovals: true,
@@ -47,6 +51,8 @@ export const defaultSettings: Settings = {
   defaultPlan: false,
   defaultAgent: "claude",
   followUp: "steer", // as T3 Code
+  thinking: "hide",
+  reduceMotion: false,
   sidebarOpen: true,
   providers: [],
 };
@@ -71,6 +77,7 @@ export type SettingDef = Base &
     | { key: "defaultAgent"; kind: "choice"; options: { value: AgentId; label: string }[] }
     | { key: "followUp"; kind: "choice"; options: { value: FollowUp; label: string }[] }
     | { key: "theme"; kind: "choice"; options: { value: ThemeId; label: string }[] }
+    | { key: "thinking"; kind: "choice"; options: { value: Thinking; label: string }[] }
     | { key: string; kind: "info"; value: string } // read-only preview row: not saved, never changes
   );
 
@@ -106,6 +113,26 @@ export const settingDefs: SettingDef[] = [
     options: themeOptions.map((t) => ({ value: t.id, label: t.label })),
     title: "Theme",
     description: "Colour palette for the UI and code blocks. Or type /theme for live preview.",
+  },
+  {
+    section: "General",
+    group: "Appearance",
+    key: "thinking",
+    kind: "choice",
+    options: [
+      { value: "hide", label: "Folded" },
+      { value: "show", label: "Open" },
+    ],
+    title: "Thinking",
+    description: "How the agent's thinking starts in the transcript. Enter on a block opens or folds it.",
+  },
+  {
+    section: "General",
+    group: "Appearance",
+    key: "reduceMotion",
+    kind: "switch",
+    title: "Reduce motion",
+    description: "No spinner or shimmer while the agent thinks.",
   },
   // Read-only: the agents (Mock and Claude Code work, the others come in Phase 4).
   ...agentCatalog.map((a): SettingDef => ({

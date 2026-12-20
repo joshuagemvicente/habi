@@ -533,6 +533,8 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       threads={threads}
       activeIndex={active}
       sidebarOpen={state.settings.sidebarOpen}
+      thinking={state.settings.thinking}
+      reduceMotion={state.settings.reduceMotion}
       gitPane={gitPane ? props.gitDiff : undefined}
       onToggleSidebar={toggleSidebar}
       focus={props.dialogOpen || overlayDialog ? null : state.focus} // a dialog over it has the keys

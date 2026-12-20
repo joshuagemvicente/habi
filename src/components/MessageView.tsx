@@ -10,6 +10,7 @@ import type { MarkdownInlineSpan, MarkdownRenderable } from "@opentui/core";
 import { clock, diffPreview, diffStat, fileDiffs, shortenMiddle, tail, timeOfDay, type Block } from "../state/transcript";
 import { glyph, type AppTheme } from "../theme";
 import { COMMAND_COLORS, type CommandSpan } from "../state/skills";
+import { Working } from "./Working";
 
 /** The text with each span in its fixed colours (SPEC-phase2 step 29). */
 const colored = (text: string, spans: CommandSpan[]) =>
@@ -40,7 +41,8 @@ export function MessageView(props: {
   folded: boolean;
   selected: boolean;
   waitingToolId: string | null; // the tool call the thread's approval is about
-  now: number; // for the live thinking timer
+  now: number; // for the live task-card timer
+  reduceMotion?: boolean; // no spinner or shimmer on a streaming thought (SPEC-phase2 step 30d)
   syntaxStyle: SyntaxStyle;
   onToggle?: () => void; // set when the block folds
   task?: Thread; // a "task" block's child thread, live
@@ -101,13 +103,15 @@ export function MessageView(props: {
         </box>
       );
     case "thought": {
-      const head = m.streaming
-        ? `${glyph.running} Thinking ${clock(props.now - m.at)}`
-        : `${folded ? glyph.folded : glyph.unfolded} Thought for ${seconds(m.ms ?? 0)}`;
-      const body = m.streaming ? tail(m.text, 1).lines.join("") : folded ? null : m.text;
+      // Streaming: folded shows the newest line, open shows it all as it grows (SPEC-phase2 step 30b).
+      const body = !folded ? m.text : m.streaming ? tail(m.text, 1).lines.join("") : null;
       return (
         <Gutter {...row}>
-          <text attributes={DIM}>{head}</text>
+          {m.streaming ? (
+            <Working label="Thinking" since={m.at} reduceMotion={Boolean(props.reduceMotion)} />
+          ) : (
+            <text attributes={DIM}>{`${folded ? glyph.folded : glyph.unfolded} Thought for ${seconds(m.ms ?? 0)}`}</text>
+          )}
           {body && <text attributes={DIM} paddingLeft={2}>{body}</text>}
         </Gutter>
       );

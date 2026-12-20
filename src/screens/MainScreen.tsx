@@ -11,7 +11,7 @@ import { Sidebar } from "../components/Sidebar";
 import { contextPreview, StatusBar } from "../components/StatusBar";
 import { Transcript } from "../components/Transcript";
 import type { PullRequest } from "../state/pulls";
-import type { FollowUp } from "../state/settings";
+import type { FollowUp, Thinking } from "../state/settings";
 import type { SidebarRow } from "../state/sidebar";
 import { diffStat } from "../state/transcript";
 import { commandSpans } from "../state/skills";
@@ -39,6 +39,8 @@ export const sidebarFits = (width: number) => width - gitPaneWidth(width) - SIDE
 export function MainScreen(props: {
   width: number;
   sidebarOpen: boolean;
+  thinking: Thinking; // SPEC-phase2 step 30c
+  reduceMotion: boolean; // SPEC-phase2 step 30d
   gitPane?: GitDiffLoader; // set while the Ctrl+G pane is open
   onToggleSidebar: () => void;
   agentOff?: boolean; // the open thread's agent is off
@@ -201,6 +203,8 @@ export function MainScreen(props: {
               parent={props.threads.find((t) => t.id === thread.parentId)}
               onOpenParent={() => thread.parentId && props.onSidebarAction({ type: "thread-select", threadId: thread.parentId })}
               spansOf={spansOf}
+              thinking={props.thinking}
+              reduceMotion={props.reduceMotion}
             />
             {asker && approval ? (
               <ApprovalBar
