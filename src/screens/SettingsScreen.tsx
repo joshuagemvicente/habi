@@ -2,7 +2,6 @@ import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
 import { Clickable } from "../components/Clickable";
-import { Pane } from "../components/Pane";
 import { useTheme } from "../hooks/useTheme";
 import { changed, defaultSettings, settingDefsFor, settingsSections, type SettingDef, type Settings } from "../state/settings";
 import { glyph } from "../theme";
@@ -101,84 +100,131 @@ export function SettingsScreen(props: {
   return (
     <box flexDirection="column" flexGrow={1}>
       <box flexDirection="row" flexGrow={1}>
-        <Pane title="Settings" width={30} focused={pane !== "options"} onFocus={() => setPane("sections")}>
-          <box flexDirection="row" flexShrink={0}>
-            <text attributes={DIM}>/ </text>
-            <input
-              flexGrow={1}
-              value={search}
-              placeholder="search"
-              focused={pane === "search" && !props.inactive}
-              onInput={(value) => (setSearch(value), setCursor(0))}
-            />
+        <box
+          width={28}
+          flexShrink={0}
+          flexDirection="column"
+          border={["right"]}
+          borderStyle={pane !== "options" ? "heavy" : "single"}
+          borderColor={pane !== "options" ? theme.border.focused : theme.border.default}
+          onMouseDown={() => setPane("sections")}
+        >
+          <box
+            flexDirection="row"
+            flexShrink={0}
+            paddingLeft={1}
+            paddingRight={1}
+            border={["bottom"]}
+            borderStyle={pane !== "options" ? "heavy" : "single"}
+            borderColor={pane !== "options" ? theme.border.focused : theme.border.default}
+          >
+            <text fg={pane !== "options" ? theme.text.accent : theme.text.primary} attributes={TextAttributes.BOLD}>
+              {pane !== "options" ? `${glyph.focus} Settings` : "Settings"}
+            </text>
           </box>
-          {settingsSections.map((s) => (
-            <box key={s.header ?? "top"} flexDirection="column" flexShrink={0} marginTop={s.header ? 1 : 0}>
-              {s.header && <text attributes={DIM}>{s.header}</text>}
-              {s.sections.map((name) => {
-                const on = name === section && !search.trim();
-                return (
-                  <Clickable
-                    key={name}
-                    flexShrink={0}
-                    backgroundColor={on ? (pane === "sections" ? theme.bg.overlay : theme.bg.surface) : undefined}
-                    onClick={() => (setSection(name), setSearch(""), setCursor(0), setPane("options"))}
-                  >
-                    <text fg={on ? theme.text.accent : undefined}>{`${on ? glyph.cursor : " "} ${name}`}</text>
-                  </Clickable>
-                );
-              })}
+          <box flexDirection="column" flexGrow={1} paddingLeft={1} paddingRight={1} paddingTop={1}>
+            <box flexDirection="row" flexShrink={0} marginBottom={1}>
+              <text attributes={DIM}>/ </text>
+              <input
+                flexGrow={1}
+                value={search}
+                placeholder="search"
+                focused={pane === "search" && !props.inactive}
+                onInput={(value) => (setSearch(value), setCursor(0))}
+              />
             </box>
-          ))}
-        </Pane>
-        <Pane title={title} flexGrow={1} focused={pane === "options"} onFocus={() => setPane("options")}>
-          <box flexDirection="row" flexShrink={0} justifyContent="flex-end">
-            <Clickable onClick={restore}>
+            {settingsSections.map((s) => (
+              <box key={s.header ?? "top"} flexDirection="column" flexShrink={0} marginTop={s.header ? 1 : 0}>
+                {s.header && <text attributes={DIM}>{s.header}</text>}
+                {s.sections.map((name) => {
+                  const on = name === section && !search.trim();
+                  return (
+                    <Clickable
+                      key={name}
+                      flexShrink={0}
+                      backgroundColor={on ? (pane === "sections" ? theme.bg.overlay : theme.bg.surface) : undefined}
+                      onClick={() => (setSection(name), setSearch(""), setCursor(0), setPane("options"))}
+                    >
+                      <text fg={on ? theme.text.accent : undefined}>{`${on ? glyph.cursor : " "} ${name}`}</text>
+                    </Clickable>
+                  );
+                })}
+              </box>
+            ))}
+          </box>
+        </box>
+        <box flexDirection="column" flexGrow={1} onMouseDown={() => setPane("options")}>
+          <box
+            flexDirection="row"
+            flexShrink={0}
+            paddingLeft={1}
+            paddingRight={1}
+            border={["bottom"]}
+            borderStyle={pane === "options" ? "heavy" : "single"}
+            borderColor={pane === "options" ? theme.border.focused : theme.border.default}
+          >
+            <text fg={pane === "options" ? theme.text.accent : theme.text.primary} attributes={TextAttributes.BOLD} flexGrow={1}>
+              {pane === "options" ? `${glyph.focus} ${title}` : title}
+            </text>
+            <Clickable flexShrink={0} onClick={restore}>
               <text fg={confirmRestore ? theme.status.warning : undefined} attributes={confirmRestore ? 0 : DIM}>
                 {confirmRestore ? "Press R again to restore defaults" : "R restore defaults"}
               </text>
             </Clickable>
-            <text attributes={DIM}> · Esc close</text>
+            <text flexShrink={0} attributes={DIM}> · Esc close</text>
           </box>
-          <scrollbox ref={scroll} flexGrow={1}>
-            {defs.length === 0 && <text attributes={DIM}>No setting matches.</text>}
-            {groups.map((group) => (
-              <box key={group} flexDirection="column" flexShrink={0} marginTop={1}>
-                <text fg={theme.text.accent} attributes={TextAttributes.BOLD} paddingLeft={1}>
-                  {group}
-                </text>
-                <box border borderStyle="rounded" borderColor={theme.border.default} flexDirection="column" flexShrink={0}>
-                  {defs.map((def, i) => {
-                    if (`${search.trim() ? `${def.section} › ` : ""}${def.group}` !== group) return null;
-                    const on = i === row;
-                    return (
-                      <Clickable
-                        key={def.key}
-                        id={`setting-${i}`}
-                        flexDirection="row"
-                        flexShrink={0}
-                        paddingLeft={1}
-                        paddingRight={1}
-                        backgroundColor={on ? (pane === "options" ? theme.bg.overlay : theme.bg.surface) : undefined}
-                        onClick={() => (setCursor(i), setPane("options"), apply(changed(settings, def)))}
-                      >
-                        <box flexDirection="column" flexGrow={1} flexShrink={1}>
-                          <text fg={on ? theme.text.accent : undefined}>{def.title}</text>
-                          <text attributes={DIM}>{def.description}</text>
-                        </box>
-                        <Control def={def} settings={settings} value={props.providerValues?.[def.key.replace(/^provider-/, "")]} />
-                      </Clickable>
-                    );
-                  })}
+          <box flexGrow={1} paddingLeft={1} paddingRight={1}>
+            <scrollbox ref={scroll} flexGrow={1}>
+              {defs.length === 0 && <text attributes={DIM}>No setting matches.</text>}
+              {groups.map((group) => (
+                <box key={group} flexDirection="column" flexShrink={0} marginTop={1}>
+                  <text fg={theme.text.accent} attributes={TextAttributes.BOLD} paddingLeft={1}>
+                    {group}
+                  </text>
+                  <box border borderStyle="rounded" borderColor={theme.border.default} flexDirection="column" flexShrink={0}>
+                    {defs.map((def, i) => {
+                      if (`${search.trim() ? `${def.section} › ` : ""}${def.group}` !== group) return null;
+                      const on = i === row;
+                      return (
+                        <Clickable
+                          key={def.key}
+                          id={`setting-${i}`}
+                          flexDirection="row"
+                          flexShrink={0}
+                          paddingLeft={1}
+                          paddingRight={1}
+                          backgroundColor={on ? (pane === "options" ? theme.bg.overlay : theme.bg.surface) : undefined}
+                          onClick={() => (setCursor(i), setPane("options"), apply(changed(settings, def)))}
+                        >
+                          <box flexDirection="column" flexGrow={1} flexShrink={1}>
+                            <text fg={on ? theme.text.accent : undefined}>{def.title}</text>
+                            <text attributes={DIM}>{def.description}</text>
+                          </box>
+                          <Control def={def} settings={settings} value={props.providerValues?.[def.key.replace(/^provider-/, "")]} />
+                        </Clickable>
+                      );
+                    })}
+                  </box>
                 </box>
-              </box>
-            ))}
-          </scrollbox>
-        </Pane>
+              ))}
+            </scrollbox>
+          </box>
+        </box>
       </box>
-      <text attributes={DIM} flexShrink={0}>
-        {notice ? ` ${notice}` : section === "Providers" ? " likha │ Tab pane · ↑↓ move · Enter sign in · a add provider · d delete · / search · Esc close" : " likha │ Tab pane · ↑↓ move · ←→ change · Space toggle · / search · R restore · Esc close"}
-      </text>
+      <box height={1} flexShrink={0} backgroundColor={theme.bg.surface} paddingLeft={1} paddingRight={1}>
+        {notice ? (
+          <text fg={theme.status.warning}>{notice}</text>
+        ) : (
+          <text wrapMode="none" truncate>
+            <span fg={theme.text.accent} attributes={TextAttributes.BOLD}>likha</span>
+            <span attributes={DIM}>
+              {section === "Providers"
+                ? " │ Tab pane · ↑↓ move · Enter sign in · a add provider · d delete · / search · Esc close"
+                : " │ Tab pane · ↑↓ move · ←→ change · Space toggle · / search · R restore · Esc close"}
+            </span>
+          </text>
+        )}
+      </box>
     </box>
   );
 }

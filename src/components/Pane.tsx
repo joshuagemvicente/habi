@@ -5,15 +5,31 @@ import { glyph } from "../theme";
 /** A bordered box with a title. The focused pane gets a heavy border and ▸, so focus never relies on colour alone. */
 export function Pane(props: {
   title: string;
+  bottomTitle?: string;
+  bottomTitleAlignment?: "left" | "center" | "right";
+  borderColor?: string;
+  titleColor?: string;
   focused?: boolean;
   onFocus?: () => void; // a click anywhere in the pane focuses it
+  paddingX?: number;
   width?: number;
   height?: number;
   flexGrow?: number;
   children: ReactNode;
 }) {
   const theme = useTheme();
-  const { title, focused = false, onFocus, children, ...size } = props;
+  const {
+    title,
+    bottomTitle,
+    bottomTitleAlignment,
+    borderColor,
+    titleColor,
+    focused = false,
+    onFocus,
+    paddingX = 1,
+    children,
+    ...size
+  } = props;
 
   return (
     <box
@@ -21,8 +37,13 @@ export function Pane(props: {
       flexShrink={size.width || size.height ? 0 : 1}
       border
       borderStyle={focused ? "heavy" : "rounded"}
-      borderColor={focused ? theme.border.focused : theme.border.default}
-      title={focused ? `${glyph.focus} ${title}` : title}
+      borderColor={borderColor ?? (focused ? theme.border.focused : theme.border.default)}
+      title={focused ? ` ${glyph.focus} ${title} ` : ` ${title} `}
+      titleColor={titleColor}
+      bottomTitle={bottomTitle ? ` ${bottomTitle} ` : undefined}
+      bottomTitleAlignment={bottomTitleAlignment}
+      paddingLeft={paddingX}
+      paddingRight={paddingX}
       onMouseDown={onFocus}
     >
       {children}

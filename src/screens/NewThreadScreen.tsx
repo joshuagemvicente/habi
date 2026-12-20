@@ -77,7 +77,7 @@ export function NewThreadScreen(props: {
     <Pane title="New thread" flexGrow={1} focused>
       <text attributes={TextAttributes.DIM}>Choose the folder this thread works in.</text>
       {props.agents.length > 1 && (
-        <box flexDirection="row" flexShrink={0} gap={2}>
+        <box flexDirection="row" flexShrink={0} gap={2} marginTop={1}>
           <text fg={field === "agent" ? theme.text.accent : theme.text.muted}>Agent</text>
           {props.agents.map((a, i) => (
             <Clickable key={a.id} onClick={() => (setField("agent"), setAgentIndex(i))}>
@@ -89,10 +89,11 @@ export function NewThreadScreen(props: {
           ))}
         </box>
       )}
-      <text fg={field === "path" ? theme.text.accent : theme.text.muted}>Open folder</text>
+      <text marginTop={1} fg={field === "path" ? theme.text.accent : theme.text.muted}>Open folder</text>
       <box
         border
         borderStyle={field === "path" ? "heavy" : "rounded"}
+        borderColor={field === "path" ? theme.border.focused : theme.border.default}
         height={3}
         flexShrink={0}
         onMouseDown={() => setField("path")}

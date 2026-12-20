@@ -1,13 +1,20 @@
 import { TextAttributes } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useState } from "react";
+import { Backdrop } from "../components/Backdrop";
 import { Clickable } from "../components/Clickable";
 import { Pane } from "../components/Pane";
 import { useTheme } from "../hooks/useTheme";
 import { glyph } from "../theme";
 
 /** Asks before a thread and its messages go. y deletes; n or Esc (in app.tsx) keeps it. */
-export function DeleteThreadScreen(props: { title: string; childCount?: number; onDelete: () => void; onKeep: () => void }) {
+export function DeleteThreadScreen(props: {
+  title: string;
+  childCount?: number;
+  onDelete: () => void;
+  onKeep: () => void;
+  dialogWidth?: number;
+}) {
   const theme = useTheme();
   const choices = [
     { name: "Keep", pick: props.onKeep },
@@ -23,24 +30,52 @@ export function DeleteThreadScreen(props: { title: string; childCount?: number; 
     if (key.name === "return") choices[cursor]!.pick();
   });
 
-  return (
-    <Pane title={`Delete "${props.title}"`} flexGrow={1} focused>
+  const body = (
+    <>
       <text>
         {props.childCount
           ? `Delete this thread, its messages and its ${props.childCount} child thread${props.childCount > 1 ? "s" : ""}? Running children are stopped.`
           : "Delete this thread and its messages?"}
       </text>
-      <text attributes={TextAttributes.DIM}>y yes · n/Esc no · ↑↓ Enter choose</text>
       <box flexDirection="column" flexShrink={0} marginTop={1}>
         {choices.map((c, i) => {
           const on = i === cursor;
           return (
-            <Clickable key={c.name} flexShrink={0} backgroundColor={on ? theme.bg.overlay : undefined} onClick={c.pick}>
-              <text fg={on ? theme.text.accent : undefined}>{`${on ? glyph.cursor : " "} ${c.name}`}</text>
+            <Clickable key={c.name} flexShrink={0} backgroundColor={on ? theme.bg.surface : undefined} onClick={c.pick}>
+              <text fg={on ? (c.name === "Delete" ? theme.status.error : theme.text.accent) : undefined}>{`${on ? glyph.cursor : " "} ${c.name}`}</text>
             </Clickable>
           );
         })}
       </box>
+      <text marginTop={1} attributes={TextAttributes.DIM}>y yes · n/Esc no · ↑↓ Enter choose</text>
+    </>
+  );
+
+  if (props.dialogWidth) {
+    return (
+      <Backdrop zIndex={20}>
+        <box
+          width={Math.min(64, props.dialogWidth - 4)}
+          border
+          borderStyle="rounded"
+          borderColor={theme.status.error}
+          backgroundColor={theme.bg.overlay}
+          flexDirection="column"
+          paddingLeft={2}
+          paddingRight={2}
+          paddingTop={1}
+          paddingBottom={1}
+          title={` Delete "${props.title}" `}
+        >
+          {body}
+        </box>
+      </Backdrop>
+    );
+  }
+
+  return (
+    <Pane title={`Delete "${props.title}"`} flexGrow={1} focused>
+      {body}
     </Pane>
   );
 }
