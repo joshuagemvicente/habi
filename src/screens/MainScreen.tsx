@@ -14,6 +14,7 @@ import type { PullRequest } from "../state/pulls";
 import type { FollowUp } from "../state/settings";
 import type { SidebarRow } from "../state/sidebar";
 import { diffStat } from "../state/transcript";
+import { commandSpans } from "../state/skills";
 import type { Action, FocusPane, Project, SidebarCursor, Thread } from "../state/types";
 
 // A screen only arranges components. It holds no state: it gets everything through props.
@@ -98,6 +99,8 @@ export function MainScreen(props: {
   // PERF: the first thread of a project scans the skill folders (about 30 ms); later ones use the cache.
   const { skillNames } = props;
   const skills = useMemo(() => (project && skillNames ? skillNames(project.path) : undefined), [skillNames, project?.path]);
+  const commandNames = useMemo(() => props.commands.map((c) => c.name), [props.commands]);
+  const spansOf = useMemo(() => (text: string) => commandSpans(text, skills, commandNames, true), [skills, commandNames]);
   const { files } = props;
   const loadFiles = useMemo(() => (files && project ? () => files(project.path) : undefined), [files, project?.path]);
   const loadPulls = useMemo(() => (pulls && project ? () => pulls(project.path) : undefined), [pulls, project?.path]); // stable: Composer loads when it changes
@@ -197,6 +200,7 @@ export function MainScreen(props: {
               onCursorDiff={props.onCursorDiff}
               parent={props.threads.find((t) => t.id === thread.parentId)}
               onOpenParent={() => thread.parentId && props.onSidebarAction({ type: "thread-select", threadId: thread.parentId })}
+              spansOf={spansOf}
             />
             {asker && approval ? (
               <ApprovalBar

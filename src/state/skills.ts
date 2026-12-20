@@ -29,3 +29,22 @@ export function skillNames(cwd: string, home = homedir()): Set<string> {
 /** The popup's name: a plugin's command (Claude Code names it plugin:name; mcp: is an MCP server's) gets plugin:, a skill skill:. */
 export const shownName = (skills: Set<string> | undefined, command: string) =>
   command.includes(":") && !command.startsWith("mcp:") ? `plugin:${command}` : skills?.has(command) ? `skill:${command}` : command;
+
+/** SPEC-phase2 step 29: fixed colours (not the theme's), white text on both. */
+export const COMMAND_COLORS = { skill: { fg: "#ffffff", bg: "#7c3aed" }, plugin: { fg: "#ffffff", bg: "#2563eb" } } as const;
+export type CommandSpan = { start: number; end: number; kind: keyof typeof COMMAND_COLORS };
+
+/**
+ * The /words to colour, as string indices: a whole word (after the start or a space, up to a space) that names a
+ * skill, or a plugin command the agent lists. ended: the text is done (a sent message), so its last word counts too;
+ * in the composer it counts only once a space or new line follows it.
+ */
+export function commandSpans(text: string, skills: Set<string> | undefined, commands: string[], ended: boolean): CommandSpan[] {
+  const spans: CommandSpan[] = [];
+  for (const m of text.matchAll(ended ? /(?<=^|\s)\/(\S+)(?=\s|$)/g : /(?<=^|\s)\/(\S+)(?=\s)/g)) {
+    const name = m[1]!;
+    const kind = skills?.has(name) ? "skill" : name.includes(":") && !name.startsWith("mcp:") && commands.includes(name) ? "plugin" : null;
+    if (kind) spans.push({ start: m.index, end: m.index + m[0].length, kind });
+  }
+  return spans;
+}

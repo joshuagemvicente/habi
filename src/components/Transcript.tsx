@@ -1,4 +1,5 @@
 import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core";
+import type { CommandSpan } from "../state/skills";
 import { useKeyboard } from "@opentui/react";
 import { homedir } from "node:os";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -31,6 +32,7 @@ export function Transcript(props: {
   onOpenImage?: (image: AgentImage) => void; // a click on an image, or o on its block: full size
   parent?: Thread; // a subagent's thread: the row back to its parent (PLAN-inline-subagents phase 2)
   onOpenParent?: () => void;
+  spansOf?: (text: string) => CommandSpan[]; // skill and plugin names in user messages (SPEC-phase2 step 29)
 }) {
   const { thread } = props;
   const syntaxStyle = useSyntaxStyle();
@@ -161,6 +163,7 @@ export function Transcript(props: {
                   isTaskPrompt={Boolean(props.parent && i === 0 && block.kind === "message" && block.message.role === "user")}
                   onOpenTask={taskOf(block) ? () => props.onOpenTask?.(taskOf(block)!) : undefined}
                   onOpenImage={props.onOpenImage}
+                  spansOf={props.spansOf}
                 />
               </box>
             ))}

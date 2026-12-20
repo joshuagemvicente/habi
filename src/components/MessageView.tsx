@@ -9,6 +9,13 @@ import { useRef } from "react";
 import type { MarkdownInlineSpan, MarkdownRenderable } from "@opentui/core";
 import { clock, diffPreview, diffStat, fileDiffs, shortenMiddle, tail, timeOfDay, type Block } from "../state/transcript";
 import { glyph, type AppTheme } from "../theme";
+import { COMMAND_COLORS, type CommandSpan } from "../state/skills";
+
+/** The text with each span in its fixed colours (SPEC-phase2 step 29). */
+const colored = (text: string, spans: CommandSpan[]) =>
+  spans.length
+    ? spans.flatMap((s, i) => [text.slice(spans[i - 1]?.end ?? 0, s.start), <span key={i} {...COMMAND_COLORS[s.kind]}>{text.slice(s.start, s.end)}</span>]).concat(text.slice(spans.at(-1)!.end))
+    : text;
 
 // One transcript block (docs/DESIGN-transcript.md section 3). Every block but your prompt has a
 // 2-column gutter, where the block cursor ▶ shows.
@@ -40,6 +47,7 @@ export function MessageView(props: {
   isTaskPrompt?: boolean; // the opening prompt of a delegated child thread
   onOpenTask?: () => void; // a click on a task card opens the child thread
   onOpenImage?: (image: AgentImage) => void; // a click on an image shows it at full size
+  spansOf?: (text: string) => CommandSpan[]; // a user message's skill and plugin names (SPEC-phase2 step 29)
 }) {
   const theme = useTheme();
   const { block, folded } = props;
@@ -84,7 +92,7 @@ export function MessageView(props: {
           <box flexGrow={1} flexDirection="column">
             {m.steer && <text fg={theme.text.accent}>{steerLabel[m.steer]}</text>}
             {!m.steer && props.isTaskPrompt && <text fg={theme.text.accent}>Task</text>}
-            {m.text.trim() && <text fg={theme.text.primary}>{m.text}</text>}
+            {m.text.trim() && <text fg={theme.text.primary}>{colored(m.text, props.spansOf?.(m.text) ?? [])}</text>}
             {m.images?.map((image, i) =>
               isPastedText(image) ? <text key={i}><span fg={theme.text.accent}>▤</span> {attachmentName(image)}</text> : <ImageView key={i} {...row} image={image} />,
             )}

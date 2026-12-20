@@ -256,7 +256,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 26 | Collapse the sidebar: Ctrl+B hides it, and the main pane takes its width; Ctrl+B shows it again. Ctrl+B no longer moves the focus (Tab does) | reducer and app tests; saved in settings | ✓ built 2026-12-20 |
 | 27 | Git diff pane: Ctrl+G opens the project's `git diff` in a pane at the right side of the terminal, each changed file in full | app test with a fixture repo; live check by the user || ✓ built 2026-12-20, live check pending |
 | 28 | Context window preview: the composer's bottom border shows, at the right, how full the thread's context window is | app test with a usage event; probe: Claude's and Codex's numbers show | ✓ built 2026-12-20, probe pending |
-| 29 | Skill and plugin names in colour: in the composer and in the sent user message, a skill name has a purple background and a plugin command a blue one; in the composer each name is one block | composer and app tests; live check by the user | |
+| 29 | Skill and plugin names in colour: in the composer and in the sent user message, a skill name has a purple background and a plugin command a blue one; in the composer each name is one block | composer and app tests; live check by the user || ✓ built 2026-12-20, live check pending |
 
 ### Build order (proposed 2026-12-18; the user can change it)
 
@@ -369,7 +369,8 @@ types and in OpenCode on DeepWiki on 2026-12-20):
     tells them apart): blue background.
   - Any other word, and a command the agent does not list, stays plain.
 - Colours (decided 2026-12-20): fixed, not from the theme, so they are the same in all 10 themes. Purple
-  `#7c3aed` and blue `#2563eb`, both with white text. TODO: check the contrast in the light themes.
+  `#7c3aed` and blue `#2563eb`, both with white text. NOTE: the text colour is fixed too, so the contrast is the
+  same in every theme (white on either is above 4.5:1).
 - Library or scratch: library. OpenTUI has it all, so no new dependency:
   - the textarea's `syntaxStyle` (`EditBufferRenderable.d.ts`); `SyntaxStyle.registerStyle(name, {fg, bg})`
     gives a style id (`syntax-style.d.ts`);
@@ -384,8 +385,13 @@ types and in OpenCode on DeepWiki on 2026-12-20):
   - A name typed by hand gets its mark when the word ends (a space or Enter after a known name).
   - A pasted text gets its marks after the paste. A draft restored from the database gets its marks when the
     composer opens.
-  - WARN: unverified how a virtual extmark acts on Ctrl+W (delete word), Ctrl+K and a selection that covers half
-    of it; the composer test checks them.
+  - Checked 2026-12-20 in a scratch test: Backspace right after a mark takes the whole name; Right from its start
+    jumps to its end; Ctrl+W after it deletes the next word only. NOTE: Left from its end lands one cell before the
+    name (OpenTUI's rule). WARN: a selection that covers half of a mark is not checked.
+  - As built (2026-12-20): `commandSpans` (`src/state/skills.ts`) finds the words; the composer
+    (`markCommands` in `Composer.tsx`) runs on each change. A mark stays while its text is still a whole known name
+    (so deleting the space after `/deploy` keeps it), and a new mark comes only once a space or new line follows the
+    name. NOTE: a restored draft that ends in a name gets no mark until a space follows it.
 - The sent user message (decided 2026-12-20): its card in the transcript shows the same colours with text spans
   (no extmarks; the card is read-only). The words are found again with the same rule, so a reloaded thread also
   shows them.

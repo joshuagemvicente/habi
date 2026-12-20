@@ -1,16 +1,17 @@
 import {
+  SyntaxStyle,
   TextAttributes,
   type KeyBinding,
   type TextareaRenderable,
 } from "@opentui/core";
-import { useKeyboard } from "@opentui/react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useKeyboard, useRenderer } from "@opentui/react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { clipboardImage, pastedImagePaths, readImage } from "../agents/images";
 import { attachmentName, isPastedText, type Attachment, type SlashCommand } from "../agents/types";
 import { useTheme } from "../hooks/useTheme";
 import { matchPulls, pullReference, type PullRequest } from "../state/pulls";
 import { matchFiles } from "../state/files";
-import { shownName as showAs } from "../state/skills";
+import { COMMAND_COLORS, commandSpans, shownName as showAs } from "../state/skills";
 import { Clickable } from "./Clickable";
 import { Pane } from "./Pane";
 import type { ContextPreview } from "./StatusBar";
@@ -52,6 +53,32 @@ export function Composer(props: {
   save.current = props.onDraftChange;
   // NOTE: the renderable may be gone by cleanup time, so the latest text is kept in a ref.
   useEffect(() => () => save.current(draft.current), []);
+  // SPEC-phase2 step 29: skill names purple, plugin commands blue, each a virtual extmark (one block, as OpenCode).
+  const renderer = useRenderer();
+  const colors = useMemo(() => SyntaxStyle.fromStyles(COMMAND_COLORS, renderer.nativeScene!), [renderer]);
+  useEffect(() => () => colors.destroy(), [colors]);
+  const names = useMemo(() => (props.commands ?? []).map((c) => c.name), [props.commands]);
+  const markCommands = () => {
+    const ta = ref.current;
+    if (!ta) return;
+    const { extmarks, editBuffer } = ta;
+    const type = extmarks.getTypeId("likha-command") ?? extmarks.registerType("likha-command");
+    const text = ta.plainText;
+    const key = (s: { start: number; end: number }) => `${s.start}:${s.end}`;
+    // A mark stays while its text is still a whole known name (also at the end, after its space is deleted).
+    const valid = new Set(commandSpans(text, props.skills, names, true).map(key));
+    const kept = new Set<string>();
+    for (const m of extmarks.getAllForTypeId(type)) {
+      const at = key({ start: editBuffer.cellOffsetToStringIndex(m.start), end: editBuffer.cellOffsetToStringIndex(m.end) });
+      if (valid.has(at)) kept.add(at);
+      else extmarks.delete(m.id);
+    }
+    // A new mark only once a space or new line follows the name, so a name still being typed is not a block yet.
+    for (const s of commandSpans(text, props.skills, names, false))
+      if (!kept.has(key(s)))
+        extmarks.create({ start: editBuffer.stringIndexToCellOffset(s.start), end: editBuffer.stringIndexToCellOffset(s.end), virtual: true, styleId: colors.getStyleId(s.kind)!, typeId: type });
+  };
+  useEffect(markCommands, [props.skills, names, colors]); // a restored draft, and the agent's list that comes later
 
   // The / popup: while the last word is "/word" (so a prompt can name several commands or skills), the agent's
   // commands that hold the word, those that start with it first.
@@ -290,7 +317,9 @@ export function Composer(props: {
             wrapMode="word"
             keyBindings={KEYS}
             focused={props.focused}
+            syntaxStyle={colors}
             onContentChange={() => {
+              markCommands();
               draft.current = ref.current?.plainText ?? "";
               setLines(rows(draft.current, ref.current?.width ?? 80));
               setText(draft.current);

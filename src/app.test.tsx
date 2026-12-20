@@ -3057,3 +3057,43 @@ test("the git diff pane says when the folder is not a git repository", async () 
   expect(captureCharFrame()).toContain("Not a git repository");
   renderer.destroy();
 });
+
+test("skill names are purple and plugin commands blue, in the composer as one block and in the sent message (SPEC-phase2 step 29)", async () => {
+  const mock = createMockAgent({ tickMs: 1 });
+  Object.assign(mock, { commands: [...(mock.commands ?? []), { name: "claude-mem:make-plan", description: "Plan" }] });
+  const { mockInput, renderOnce, captureCharFrame, captureSpans, renderer } = await testRender(<App agents={[mock]} skillNames={() => new Set(["deploy"])} />, { width: 100, height: 30 });
+  const bgOf = (word: string) => {
+    // The last span that is exactly the word: the composer is below the transcript.
+    const spans = captureSpans().lines.flatMap((line) => line.spans).filter((s) => s.text === word);
+    return spans.at(-1)?.bg.toString() ?? "missing";
+  };
+  const purple = "rgba(0.49, 0.23, 0.93, 1.00)";
+  const blue = "rgba(0.15, 0.39, 0.92, 1.00)";
+  await renderOnce();
+  await mockInput.typeText("/deploy");
+  await renderOnce();
+  expect(bgOf("/deploy")).not.toBe(purple); // still being typed: no mark yet
+  await mockInput.typeText(" ");
+  await renderOnce();
+  expect(bgOf("/deploy")).toBe(purple);
+
+  mockInput.pressBackspace(); // the space
+  await renderOnce();
+  expect(bgOf("/deploy")).toBe(purple); // the mark stays at the end
+  mockInput.pressBackspace(); // one key takes the whole name
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Ask the agent…");
+
+  await mockInput.typeText("/claude-mem:make-plan and src/deploy/x then /deploy go");
+  await renderOnce();
+  expect(bgOf("/claude-mem:make-plan")).toBe(blue);
+  expect(bgOf("/deploy")).toBe(purple);
+  mockInput.pressEnter();
+  await Bun.sleep(300);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("┃ /claude-mem:make-plan and src/deploy/x then /deploy go");
+  expect(captureCharFrame()).toContain("Ask the agent…"); // so the coloured words below are the card's
+  expect(bgOf("/claude-mem:make-plan")).toBe(blue); // the sent message's card
+  expect(bgOf("/deploy")).toBe(purple);
+  renderer.destroy();
+});
