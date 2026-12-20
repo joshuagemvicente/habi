@@ -242,7 +242,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 12 | Image pasting: a pasted image goes in the prompt as an ACP `image` block | fake-agent test: the block reaches the agent; probe: Claude describes the image || ✓ built 2026-12-19, probe pending |
 | 13 | Saved sessions: open an earlier Claude Code session in a new thread (`session/list`, then load it) | fake-agent test; probe: the old messages show | ✓ built 2026-12-20 (e6a391d), probe pending |
 | 14 | The harness's questionnaire tool (Claude's AskUserQuestion): show its questions as a form, send the answers back | fake-agent test with a form elicitation; probe: Claude asks, the answer reaches it | ✓ built 2026-12-19 (09d36f3), probe pending |
-| 15 | Notify when a turn ends or an approval waits, in a thread that is not shown | app test: the notifier gets one call each; live check by the user | |
+| 15 | Notify when a turn ends or an approval waits, in a thread that is not shown | app test: the notifier gets one call each; live check by the user || ✓ built 2026-12-16 (042eda2), live check pending |
 | 16 | Context and usage: the context window, tokens used and the limit reset time | fake-agent and reducer tests; probe: Claude's usage shows | ✓ built 2026-12-20 (f1c692f), probe pending |
 | 17 | `@` file mentions: typing `@` in the composer lists the project's files | app test with a fixture folder | ✓ built 2026-12-20 (11d5631); probe pending |
 | 18 | Model and effort picker for each thread (pulled forward from SPEC-v2 step 3) | fake-agent and app tests; probe: Claude lists its models | ✓ built 2026-12-20 (b28026c), probe pending |
@@ -438,6 +438,12 @@ Step 14, the questionnaire tool:
 Steps 15 to 23 (the source of each idea, then what likha must find out):
 - 15, notifications (Orca, Warp): the terminal bell, or an OSC 9 / OSC 777 desktop notification.
   WARN: which terminals show OSC notifications is unverified (Ghostty is the user's terminal).
+  NOTE: found built on 2026-12-20 (`042eda2`, before this plan): `notify` in `store.tsx` calls OpenTUI's
+  `renderer.triggerNotification` for a thread that is not shown: "<title> needs approval", "<title> finished",
+  "<title> failed", each one behind a setting (`notifyApprovals`, `notifyTurnEnd`; Settings → Notifications).
+  OpenTUI's native code picks the escape code for the terminal (OSC 99, OSC 777 or OSC 9), so likha writes none
+  itself. A cancelled turn does not notify. Tests: the two notification tests in `app.test.tsx`.
+  TEST: live check by the user: in Ghostty, a background thread's end shows a desktop notification.
 - 16, usage (T3 Code thread details and Usage page, Orca usage and reset times): checked in the adapter's
   dist/ (2026-12-20): claude-agent-acp sends `usage_update {used, size, cost}` after each result and each
   compaction, and pushes the account's limits as `quota/status_update` (pools of meters with `usedPercent` and
