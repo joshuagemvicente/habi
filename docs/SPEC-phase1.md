@@ -276,7 +276,7 @@ for the current `settings.keyMode`; no component compares key names itself.
 | Main | Tab / Shift+Tab | Next / previous pane: prompt, sidebar, transcript |
 | Main | Ctrl+← / Ctrl+→ | Focus the pane to the left (sidebar) / right (transcript) |
 | Main | Ctrl+↑ / Ctrl+↓ | Focus the pane above (transcript) / below (prompt) |
-| Main | Ctrl+B | Focus the sidebar |
+| Main | Ctrl+B | Toggle the sidebar (SPEC-phase2 step 26; Tab or click focuses it) |
 | Main | Ctrl+P | Next permission mode for the active thread: Supervised → Auto-accept edits → Auto → Full access (a click on the status bar label does the same) |
 | Main | Ctrl+O | Plan mode on or off for the active thread; the status bar shows "plan" while it is on (a click turns it off). Only for an agent with `planMode` |
 | Main | Ctrl+N | New thread |

@@ -253,9 +253,9 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 23 | Command palette: one key opens a filtered list of every action in `keyHelp` | app test | ✓ built 2026-12-20 (e9a73b9) |
 | 24 | Links in agent replies open on Cmd+click (macOS) or Ctrl+click | app test with `mockMouse`; live check by the user in Ghostty | ✓ built 2026-12-19 (2483b09) (Ctrl+click; Cmd is not reported); live check pending |
 | 25 | Context handoff: switch a thread to another agent in place; the new agent gets the earlier conversation | fake-agent test: the handoff block reaches the new agent; reducer, `db.test.ts` and app tests; probe: Codex answers about what Claude did | ✓ built 2026-12-20 (0020d71), probe pending |
-| 26 | Collapse the sidebar: Ctrl+B hides it, and the main pane takes its width; Ctrl+B shows it again. Ctrl+B no longer moves the focus (Tab does) | reducer and app tests; saved in settings | |
+| 26 | Collapse the sidebar: Ctrl+B hides it, and the main pane takes its width; Ctrl+B shows it again. Ctrl+B no longer moves the focus (Tab does) | reducer and app tests; saved in settings | ✓ built 2026-12-20 |
 | 27 | Git diff pane: Ctrl+G opens the project's `git diff` in a pane at the right side of the terminal, each changed file in full | app test with a fixture repo; live check by the user | |
-| 28 | Context window preview: the composer's bottom border shows, at the right, how full the thread's context window is | app test with a usage event; probe: Claude's and Codex's numbers show | |
+| 28 | Context window preview: the composer's bottom border shows, at the right, how full the thread's context window is | app test with a usage event; probe: Claude's and Codex's numbers show | ✓ built 2026-12-20, probe pending |
 
 ### Build order (proposed 2026-12-18; the user can change it)
 
@@ -339,9 +339,8 @@ Step 28, context window preview (asked for by the user on 2026-12-20):
   and the busiest limit (`usageText` in `StatusBar.tsx`).
 - Before the first usage event (a new thread, or an agent that sends none) the border shows nothing.
 - Numbers: tokens in thousands (`50k`), one decimal under 10k (`9.5k`), and `M` for a million or more.
-- TODO: [phase 2] decide the warning: the text in the warning colour from 80%, and in the error colour from
-  95%, is the proposal (T3 Code colours its meter as it fills).
-- TODO: [phase 2] decide what a narrow terminal drops first: the token counts, then the whole preview.
+- Warning thresholds (decided 2026-12-20): warning colour from 80%, error colour from 95%.
+- Narrow degradation (decided 2026-12-20): under 52 cols drops the token counts (`context 25%`), under 32 cols hides the preview.
 - WARN: whether codex-acp sends `usage_update` is unverified (step 16's probe); without it a Codex thread
   shows no preview.
 - WARN: after a compaction claude-agent-acp sends the smaller `used` at once (`compaction.finish`); check

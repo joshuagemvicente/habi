@@ -76,7 +76,7 @@ The keys you need most:
 | Where | Key | Action |
 |---|---|---|
 | Everywhere | `Ctrl+N` | New thread |
-| | `Ctrl+B` | Go to the thread list |
+| | `Ctrl+B` | Show or hide the thread sidebar |
 | | `Tab`, `Shift+Tab` | Go to the next or previous pane |
 | | `F1`, `F2`, `F4`, `F5` | Help, settings, sign in, command palette |
 | | `F3` | The diff of an edit |
@@ -109,7 +109,7 @@ The mouse works too. `Ctrl+click` opens a link in a reply.
 - **Earlier sessions.** `/resume` lists the agent's earlier sessions of the folder, also sessions from
   the agent's own CLI. A pick opens one in a new thread with its history.
 - **Model and effort.** `Ctrl+L` (or `/model`) picks the model, and `/effort` the reasoning effort.
-- **Usage.** The status bar shows how full the context is, the cost so far and the closest usage limit
+- **Usage.** The composer's bottom border shows how full the context window is (`context 25% · 50k / 200k`), and the status bar shows the cost so far and the closest usage limit
   with its reset time, when the agent reports them.
 
 ## Permission modes
@@ -186,7 +186,7 @@ Rules of thumb:
 ## Roadmap
 
 - Live checks of the features that wait for them (see Status)
-- A collapsible thread list, and a git diff pane next to the transcript
+- A git diff pane next to the transcript
 - A git worktree for each thread
 - More agents, such as OpenCode
 - Native adapters, where ACP is not enough
