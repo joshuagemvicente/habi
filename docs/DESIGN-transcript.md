@@ -30,11 +30,11 @@ checked against code.
 
 ## 2. What likha takes, and why
 
-1. **Your prompt has a left bar, the agent's reply has none** (OpenCode, Claude Code). The bar is
-   a heavy `┃` in the accent colour, so the difference is a shape as well as a colour. No raised
-   background: likha's look allows a fill only on the selected list row (spec section 9).
-2. **The agent's reply is indented 2 columns, plain markdown** (all three). No name on every
-   reply: the agent is already in the pane title.
+1. **Your prompt is an elevated card, the agent's reply is open canvas** (OpenCode, Warp, Codex, T3 Code).
+   User prompts get a subtle raised background (`theme.bg.user`), 1-row top/bottom cushion, a 2-row gap before
+   a new turn, and a heavy `┃` bar in the accent colour (plus a `Task` badge on a child thread's opening prompt).
+2. **The agent's reply stays borderless with a subtle `●` marker** (Claude Code, OpenCode). Plain markdown
+   indented 2 columns on the base canvas so long replies and code blocks never feel boxed in.
 3. **One footer line per turn**: status glyph, agent, duration, and `cancelled` or `error` when it
    did not end normally (OpenCode). While running it is the live turn timer (E-02).
 4. **Thinking folds to one line**: `▸ Thought for 3s`; while it streams, `◐ Thinking 0:02` with

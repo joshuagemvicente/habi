@@ -2788,6 +2788,37 @@ test("status bar hides running and waiting counters when their count is 0", asyn
   renderer.destroy();
 });
 
+test("user prompts render as elevated surface cards and agent replies use the ● marker; child threads label their opening Task prompt", async () => {
+  const s = sampleState();
+  const child = {
+    ...s.threads[0]!,
+    id: "c-ui",
+    parentId: "t1",
+    title: "Audit auth",
+    task: { title: "Audit auth", mode: "review" as const, status: "done" as const, result: "ok" },
+    messages: [
+      { role: "user" as const, text: "Check auth edge cases", at: Date.now() },
+      { role: "agent" as const, text: "All edge cases look good.", streaming: false, at: Date.now() },
+    ],
+  };
+  const { renderOnce, captureCharFrame, captureSpans, renderer } = await testRender(
+    <RealApp initialState={{ ...s, activeThreadId: "c-ui", threads: [...s.threads, child] }} skillNames={noSkills} />,
+    { width: 120, height: 28 },
+  );
+  await renderOnce();
+  const frame = captureCharFrame();
+  expect(frame).toContain("┃ Task");
+  expect(frame).toContain("┃ Check auth edge cases");
+  expect(frame).toContain("● All edge cases look good.");
+  const lines = captureSpans().lines;
+  const promptRow = frame.split("\n").findIndex((l) => l.includes("Check auth edge cases"));
+  const replyRow = frame.split("\n").findIndex((l) => l.includes("All edge cases look good."));
+  const hasRaisedBg = (row: number) => lines[row]!.spans.some((sp) => sp.bg.a > 0 && (sp.bg.r > 0 || sp.bg.g > 0 || sp.bg.b > 0));
+  expect(hasRaisedBg(promptRow)).toBe(true);
+  expect(hasRaisedBg(replyRow)).toBe(false);
+  renderer.destroy();
+});
+
 test("/effort opens the effort picker; a pick sets the thread's effort, shown after the model, and goes with the next prompt (SPEC-phase2 step 18)", async () => {
   const mock = createMockAgent({ tickMs: 1 });
   const sent: (string | undefined)[] = [];

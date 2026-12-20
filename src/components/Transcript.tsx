@@ -110,7 +110,7 @@ export function Transcript(props: {
       </box>
 
       {props.parent && (
-        <Clickable flexShrink={0} paddingLeft={1} paddingRight={1} onClick={props.onOpenParent}>
+        <Clickable flexShrink={0} paddingLeft={1} paddingRight={1} marginBottom={1} onClick={props.onOpenParent}>
           <text fg={theme.text.accent}>
             {`‹ back to ${props.parent.title}`}
             <span attributes={TextAttributes.DIM}>{"  Esc when nothing runs"}</span>
@@ -136,8 +136,17 @@ export function Transcript(props: {
         <box flexGrow={1} paddingLeft={1} paddingRight={1}>
           <scrollbox ref={scroll} flexGrow={1} stickyScroll stickyStart="bottom" focused={props.focused}>
             {blocks.map((block, i) => (
-              // Blocks are one empty row apart; tool rows that follow each other stack (design section 3).
-              <box key={block.index} id={`block-${block.index}`} marginTop={i > 0 && !stacks(blocks[i - 1]!, block) ? 1 : 0}>
+              // Blocks are one empty row apart; consecutive tool rows stack; a new user turn gets a 2-row break.
+              <box
+                key={block.index}
+                id={`block-${block.index}`}
+                marginTop={
+                  i === 0 ? 0
+                  : stacks(blocks[i - 1]!, block) ? 0
+                  : block.kind === "message" && block.message.role === "user" && !block.message.steer ? 2
+                  : 1
+                }
+              >
                 <MessageView
                   block={block}
                   agentId={thread.agentId}
@@ -149,6 +158,7 @@ export function Transcript(props: {
                   syntaxStyle={syntaxStyle}
                   onToggle={isFoldable(block) ? () => (setCursor(block.index), toggle(block.index)) : undefined}
                   task={taskOf(block) ? props.tasks?.find((t) => t.id === taskOf(block)) : undefined}
+                  isTaskPrompt={Boolean(props.parent && i === 0 && block.kind === "message" && block.message.role === "user")}
                   onOpenTask={taskOf(block) ? () => props.onOpenTask?.(taskOf(block)!) : undefined}
                   onOpenImage={props.onOpenImage}
                 />

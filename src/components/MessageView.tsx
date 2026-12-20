@@ -37,6 +37,7 @@ export function MessageView(props: {
   syntaxStyle: SyntaxStyle;
   onToggle?: () => void; // set when the block folds
   task?: Thread; // a "task" block's child thread, live
+  isTaskPrompt?: boolean; // the opening prompt of a delegated child thread
   onOpenTask?: () => void; // a click on a task card opens the child thread
   onOpenImage?: (image: AgentImage) => void; // a click on an image shows it at full size
 }) {
@@ -67,10 +68,22 @@ export function MessageView(props: {
   const m = block.message;
   switch (m.role) {
     case "user":
+      // Elevated surface card + heavy accent bar: separates user commands from the open agent transcript (OpenCode / Warp / T3 Code).
       return (
-        <box border={["left"]} borderStyle="heavy" borderColor={theme.text.accent} paddingLeft={1} paddingRight={1} flexDirection="row">
+        <box
+          backgroundColor={theme.bg.user}
+          border={["left"]}
+          borderStyle="heavy"
+          borderColor={theme.text.accent}
+          paddingLeft={1}
+          paddingRight={1}
+          paddingTop={1}
+          paddingBottom={1}
+          flexDirection="row"
+        >
           <box flexGrow={1} flexDirection="column">
-            {m.steer && <text attributes={DIM}>{steerLabel[m.steer]}</text>}
+            {m.steer && <text fg={theme.text.accent}>{steerLabel[m.steer]}</text>}
+            {!m.steer && props.isTaskPrompt && <text fg={theme.text.accent}>Task</text>}
             {m.text.trim() && <text fg={theme.text.primary}>{m.text}</text>}
             {m.images?.map((image, i) =>
               isPastedText(image) ? <text key={i}><span fg={theme.text.accent}>▤</span> {attachmentName(image)}</text> : <ImageView key={i} {...row} image={image} />,
@@ -93,7 +106,7 @@ export function MessageView(props: {
     }
     case "agent":
       return (
-        <Gutter {...row}>
+        <Gutter {...row} marker={glyph.reply}>
           <Reply text={m.text} streaming={m.streaming} syntaxStyle={props.syntaxStyle} />
         </Gutter>
       );
@@ -201,13 +214,18 @@ type RowProps = {
   onOpenImage?: (image: AgentImage) => void;
 };
 
-/** The 2-column gutter with the block cursor; a click on the block folds it (on mouse-up, so a text drag doesn't). */
-function Gutter(props: RowProps & { children: React.ReactNode }) {
-  const { theme, selected } = props;
+/** The 2-column gutter with the block cursor (or an optional subtle marker such as ● on agent replies). */
+function Gutter(props: RowProps & { marker?: string; children: React.ReactNode }) {
+  const { theme, selected, marker } = props;
   return (
     <Clickable flexDirection="row" onClick={props.onToggle}>
-      <text fg={theme.text.accent} width={2} flexShrink={0} bg={selected ? theme.bg.overlay : undefined}>
-        {selected ? `${glyph.cursor} ` : "  "}
+      <text
+        fg={selected ? theme.text.accent : marker ? theme.text.muted : undefined}
+        width={2}
+        flexShrink={0}
+        bg={selected ? theme.bg.overlay : undefined}
+      >
+        {selected ? `${glyph.cursor} ` : marker ? `${marker} ` : "  "}
       </text>
       <box flexDirection="column" flexGrow={1} paddingRight={1}>
         {props.children}
