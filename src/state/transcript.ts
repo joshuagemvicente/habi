@@ -99,7 +99,7 @@ export function patchesOf(diff: string) {
 /** One diff per file, as OpenTUI's `diff` draws only a patch's first file. rows, splitRows: its height in each view. */
 export function fileDiffs(diff: string): { path: string; diff: string; rows: number; splitRows: number }[] {
   return patchesOf(diff).map((p) => ({
-    path: (p.newFileName ?? p.oldFileName ?? "").replace(/^b\//, ""),
+    path: (p.newFileName && p.newFileName !== "/dev/null" ? p.newFileName : (p.oldFileName ?? "")).replace(/^[ab]\//, ""), // a deleted file: its old name
     diff: formatPatch(p, FILE_HEADERS_ONLY).replace(/\n$/, ""),
     rows: p.hunks.reduce((n, h) => n + 1 + h.lines.length, 0),
     // Split puts a change's removed and added lines side by side: a run of them takes the longer side's rows.

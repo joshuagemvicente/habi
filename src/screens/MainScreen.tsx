@@ -5,6 +5,7 @@ import { agentCatalog } from "../agents/catalog";
 import type { Attachment, FormAnswer, SlashCommand } from "../agents/types";
 import { ApprovalBar } from "../components/ApprovalBar";
 import { Composer } from "../components/Composer";
+import { GitDiffPane, type GitDiffLoader } from "../components/GitDiffPane";
 import { QueueList } from "../components/QueueList";
 import { Sidebar } from "../components/Sidebar";
 import { contextPreview, StatusBar } from "../components/StatusBar";
@@ -28,10 +29,16 @@ import type { Action, FocusPane, Project, SidebarCursor, Thread } from "../state
 // └─────────────────────────────────────────┘
 
 const SIDEBAR_WIDTH = 28;
+const MAIN_MIN = 40;
+/** The Ctrl+G pane takes half the terminal, at least 40 columns (SPEC-phase2 step 27, the user's choice). */
+export const gitPaneWidth = (width: number) => Math.max(40, Math.floor(width / 2));
+/** Whether the sidebar still fits beside the main column and an open git pane; if not, the pane hides it first. */
+export const sidebarFits = (width: number) => width - gitPaneWidth(width) - SIDEBAR_WIDTH >= MAIN_MIN;
 
 export function MainScreen(props: {
   width: number;
   sidebarOpen: boolean;
+  gitPane?: GitDiffLoader; // set while the Ctrl+G pane is open
   onToggleSidebar: () => void;
   agentOff?: boolean; // the open thread's agent is off
   alert?: string;
@@ -81,10 +88,11 @@ export function MainScreen(props: {
   const wide = props.width >= 90;
   // NOTE: under 90 columns the sidebar replaces the main column while it has focus (spec section 3).
   // On wide terminals, Ctrl+B collapses the sidebar (SPEC-phase2 step 26) and gives its width to main.
-  const showSidebar = wide ? props.sidebarOpen : props.focus === "sidebar";
+  const gitWidth = props.gitPane ? gitPaneWidth(props.width) : 0;
+  const showSidebar = wide ? props.sidebarOpen && (!props.gitPane || sidebarFits(props.width)) : props.focus === "sidebar";
   const showMain = wide || props.focus !== "sidebar";
   const sidebarWidth = wide && showSidebar ? SIDEBAR_WIDTH : 0;
-  const mainWidth = props.width - sidebarWidth;
+  const mainWidth = props.width - sidebarWidth - gitWidth;
   const project = props.projects.find((p) => p.id === thread.projectId);
   const { pulls } = props;
   // PERF: the first thread of a project scans the skill folders (about 30 ms); later ones use the cache.
@@ -125,7 +133,9 @@ export function MainScreen(props: {
 
   // Priority-ordered hints: StatusBar includes only as many whole hints as fit without truncating.
   const hints: string[] =
-    props.focus === "sidebar"
+    props.focus === "diff"
+      ? ["[ ] file", "n p change", "r reload", "^G close", "F1 help"]
+      : props.focus === "sidebar"
       ? ["↑↓ move", "/ filter", "a group", "r rename", "m move", "x del", "F1 help"]
       : props.focus === "transcript"
         ? ["[ ] block", "Enter fold", "F3 diff", "^B sidebar", "F1 help"]
@@ -146,6 +156,8 @@ export function MainScreen(props: {
     props.onFocus("prompt");
   };
 
+  // Git is read again when a turn ends or a tool call (an approved edit) finishes.
+  const gitRefresh = `${thread.status}:${thread.messages.filter((m) => m.role === "tool" && m.call.status === "done").length}`;
   const ctx = contextPreview(thread.usage, mainWidth - 4);
 
   return (
@@ -239,6 +251,16 @@ export function MainScreen(props: {
               </>
             )}
           </box>
+        )}
+        {props.gitPane && project && (
+          <GitDiffPane
+            cwd={project.path}
+            load={props.gitPane}
+            refresh={gitRefresh}
+            width={gitWidth}
+            focused={props.focus === "diff"}
+            onFocus={() => props.onFocus("diff")}
+          />
         )}
       </box>
       <StatusBar

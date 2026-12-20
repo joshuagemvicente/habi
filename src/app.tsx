@@ -17,7 +17,7 @@ import { basename } from "node:path";
 import type { TaskHost } from "./agents/likha-mcp";
 import { createMockAgent } from "./agents/mock";
 import type { Agent, AgentId, SlashCommand } from "./agents/types";
-import { MainScreen } from "./screens/MainScreen";
+import { MainScreen, sidebarFits } from "./screens/MainScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
 import { NameScreen } from "./screens/NameScreen";
 import { DeleteThreadScreen } from "./screens/DeleteThreadScreen";
@@ -40,6 +40,8 @@ import { AppProvider, useActions, useAppState } from "./state/store";
 import type { Action, AppState } from "./state/types";
 import { openPullRequests, type PullRequest } from "./state/pulls";
 import { projectFiles } from "./state/files";
+import { workingDiff } from "./state/gitdiff";
+import type { GitDiffLoader } from "./components/GitDiffPane";
 import { skillNames } from "./state/skills";
 
 /** A first start: no threads; the folder likha was started in is the first project (spec decision 2). */
@@ -63,7 +65,7 @@ export const emptyState = (settings: Settings): AppState => ({
  * index.tsx passes the loaded settings and the settings file. Tests pass a fast mock (tickMs: 1) or
  * their own state, and no settingsPath or db, so they never write the user's files.
  */
-export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; pulls?: (cwd: string) => Promise<PullRequest[]>; files?: (cwd: string) => Promise<string[]>; skillNames?: (cwd: string) => Set<string>; openUrl?: (url: string) => void; makeAgent?: (instance: AgentInstance) => Agent }) {
+export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; pulls?: (cwd: string) => Promise<PullRequest[]>; files?: (cwd: string) => Promise<string[]>; skillNames?: (cwd: string) => Set<string>; gitDiff?: GitDiffLoader; openUrl?: (url: string) => void; makeAgent?: (instance: AgentInstance) => Agent }) {
   const agents = useRef(props.agents ?? [createMockAgent()]).current;
   return (
     <AppProvider
@@ -76,7 +78,7 @@ export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: 
       <Themed>
         {(onPreviewTheme) => (
           <OpenUrlContext.Provider value={props.openUrl ?? openInBrowser}>
-            <Screens agents={agents} pulls={props.pulls ?? openPullRequests} files={props.files ?? projectFiles} skillNames={props.skillNames ?? skillNames} openUrl={props.openUrl} makeAgent={props.makeAgent} onPreviewTheme={onPreviewTheme} />
+            <Screens agents={agents} pulls={props.pulls ?? openPullRequests} files={props.files ?? projectFiles} skillNames={props.skillNames ?? skillNames} gitDiff={props.gitDiff ?? workingDiff} openUrl={props.openUrl} makeAgent={props.makeAgent} onPreviewTheme={onPreviewTheme} />
           </OpenUrlContext.Provider>
         )}
       </Themed>
@@ -108,6 +110,7 @@ type ScreensProps = {
   pulls: (cwd: string) => Promise<PullRequest[]>;
   files: (cwd: string) => Promise<string[]>;
   skillNames: (cwd: string) => Set<string>;
+  gitDiff: GitDiffLoader;
   openUrl?: (url: string) => void;
   makeAgent?: (instance: AgentInstance) => Agent; // an added provider instance (SPEC-providers step 8)
   onPreviewTheme: (id: ThemeId | null) => void;
@@ -196,6 +199,8 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   const slashOpen = useRef(false); // the / popup takes Tab and Esc
   // SPEC-phase2 step 20, as T3 Code's double press: while agents work, the first Ctrl+C warns for 3 s.
   const [quitWarning, setQuitWarning] = useState("");
+  const [gitPane, setGitPane] = useState(false); // the Ctrl+G pane (SPEC-phase2 step 27); not saved
+  const sidebarCrowded = gitPane && !sidebarFits(width);
   const quitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(quitTimer.current), []);
   // SPEC-phase2 step 21, as T3 Code: a delete without a confirmation, or a move, can be undone for 5 s (u).
@@ -254,6 +259,10 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     const target = diffTarget(thread, threads.filter((t) => t.parentId === thread.id), cursorDiff.current);
     if (target) dispatch({ type: "route", route: { name: "diff", ...target } });
   };
+  const toggleGitPane = () => {
+    setGitPane(!gitPane);
+    dispatch({ type: "focus", pane: gitPane ? "prompt" : "diff" });
+  };
   const toggleSidebar = () => {
     // SPEC-phase2 step 26: Ctrl+B hides/shows the sidebar on wide terminals (saved in settings);
     // under 90 columns it toggles the sidebar view in place of the transcript.
@@ -281,6 +290,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       model: pickModel,
       effort: pickEffort,
       resume,
+      "git-diff": toggleGitPane,
     };
     run[action]();
   };
@@ -331,8 +341,9 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       // Nothing to stop in a subagent's thread: Esc goes back to its parent (PLAN-inline-subagents phase 2).
       if (thread.parentId) return (handled(), dispatch({ type: "thread-select", threadId: thread.parentId }));
     }
-    if (key.name === "tab") return (handled(), dispatch({ type: "focus-cycle", dir: key.shift ? -1 : 1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen : false }));
+    if (key.name === "tab") return (handled(), dispatch({ type: "focus-cycle", dir: key.shift ? -1 : 1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false, diffPane: gitPane }));
     if (key.ctrl && key.name === "b") return (handled(), toggleSidebar());
+    if (key.ctrl && key.name === "g" && thread) return (handled(), toggleGitPane());
     if (key.ctrl && key.name === "n") return (handled(), newThread());
     if (key.ctrl && key.name === "p") return (handled(), cyclePermission());
     if (key.ctrl && key.name === "o" && thread) return (handled(), togglePlan(thread.id));
@@ -522,6 +533,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       threads={threads}
       activeIndex={active}
       sidebarOpen={state.settings.sidebarOpen}
+      gitPane={gitPane ? props.gitDiff : undefined}
       onToggleSidebar={toggleSidebar}
       focus={props.dialogOpen || overlayDialog ? null : state.focus} // a dialog over it has the keys
       agentOff={!isEnabled(state.settings, thread.agentId)}

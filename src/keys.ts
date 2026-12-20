@@ -2,7 +2,7 @@
 // components (see the HACK in app.tsx): when a key changes there, change its row here.
 
 // action: the command palette (F5, SPEC-phase2 step 23) can run it; app.tsx maps each id to its handler.
-export type PaletteAction = "new-thread" | "threads" | "help" | "settings" | "theme" | "sign-in" | "diff" | "logs" | "quit" | "permission" | "plan" | "model" | "effort" | "resume";
+export type PaletteAction = "new-thread" | "threads" | "help" | "settings" | "theme" | "sign-in" | "diff" | "logs" | "quit" | "permission" | "plan" | "model" | "effort" | "resume" | "git-diff";
 export type KeyHint = { scope: string; keys: string; label: string; palette?: string; action?: PaletteAction };
 
 export const keyHelp: KeyHint[] = [
@@ -14,6 +14,7 @@ export const keyHelp: KeyHint[] = [
   { scope: "Global", keys: "F2", label: "settings", palette: "settings", action: "settings" },
   { scope: "Global", keys: "F4", label: "sign in to this thread's agent (provider dialog)", palette: "sign in / provider", action: "sign-in" },
   { scope: "Global", keys: "F3", label: "diff of the edit at the cursor, waiting for approval, or the latest", palette: "view diff", action: "diff" },
+  { scope: "Global", keys: "Ctrl+G", label: "git diff pane: the project's changes, each file whole ([ ] file, n p change, r reload)", palette: "git diff pane", action: "git-diff" },
   { scope: "Global", keys: "F12", label: "logs", palette: "toggle logs", action: "logs" },
   { scope: "Global", keys: "Ctrl+C", label: "quit (press it twice while an agent works)", palette: "quit likha", action: "quit" },
   { scope: "Global", keys: "F5", label: "command palette: run any of these" },

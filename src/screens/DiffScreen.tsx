@@ -36,6 +36,7 @@ export function DiffScreen(props: { call: ToolCall | undefined }) {
           {files.map((f) => (
             <box key={f.path} flexDirection="column" flexShrink={0}>
               <text fg={theme.text.accent}>{f.path}</text>
+              {/* FIX: a line wider than the pane wraps, so the diff is taller than this box and its end is cut; see GitDiffPane (wrapMode "none"). */}
               <box height={view === "unified" ? f.rows : f.splitRows}>
                 <diff diff={f.diff} view={view} showLineNumbers filetype={f.path.split(".").pop()} syntaxStyle={syntaxStyle} />
               </box>

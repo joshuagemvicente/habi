@@ -254,7 +254,7 @@ claude-agent-acp 0.118.1 `dist/`, so live behaviour still needs a probe run by t
 | 24 | Links in agent replies open on Cmd+click (macOS) or Ctrl+click | app test with `mockMouse`; live check by the user in Ghostty | ✓ built 2026-12-19 (2483b09) (Ctrl+click; Cmd is not reported); live check pending |
 | 25 | Context handoff: switch a thread to another agent in place; the new agent gets the earlier conversation | fake-agent test: the handoff block reaches the new agent; reducer, `db.test.ts` and app tests; probe: Codex answers about what Claude did | ✓ built 2026-12-20 (0020d71), probe pending |
 | 26 | Collapse the sidebar: Ctrl+B hides it, and the main pane takes its width; Ctrl+B shows it again. Ctrl+B no longer moves the focus (Tab does) | reducer and app tests; saved in settings | ✓ built 2026-12-20 |
-| 27 | Git diff pane: Ctrl+G opens the project's `git diff` in a pane at the right side of the terminal, each changed file in full | app test with a fixture repo; live check by the user | |
+| 27 | Git diff pane: Ctrl+G opens the project's `git diff` in a pane at the right side of the terminal, each changed file in full | app test with a fixture repo; live check by the user || ✓ built 2026-12-20, live check pending |
 | 28 | Context window preview: the composer's bottom border shows, at the right, how full the thread's context window is | app test with a usage event; probe: Claude's and Codex's numbers show | ✓ built 2026-12-20, probe pending |
 | 29 | Skill and plugin names in colour: in the composer and in the sent user message, a skill name has a purple background and a plugin command a blue one; in the composer each name is one block | composer and app tests; live check by the user | |
 
@@ -323,12 +323,23 @@ Step 27, git diff pane (asked for by the user on 2026-12-20):
   `-U`), so OpenTUI's `diff` gets one hunk that covers the whole file. Long runs of unchanged lines stay;
   the user scrolls, and `n` / `p` jump to the next or previous change.
 - A new file that git does not track yet shows whole, as all added lines.
-- WARN: a terminal sends Ctrl+G as BEL (0x07). Check that OpenTUI reports it as `ctrl` + `g` in Ghostty.
+- NOTE: checked 2026-12-20: OpenTUI's `parseKeypress("\x07")` gives `ctrl` + `g`. TEST: the live check in Ghostty.
 - PERF: a large file gives a large diff; render only what is on screen, or cap it, if it is slow.
 - When the terminal is too narrow for three panes, the pane hides the sidebar (step 26) first.
 - A folder that is not a git repo shows "Not a git repository" in the pane.
 - NOTE: F3 stays: it shows one tool call's edit; this pane shows the whole working tree.
-- TODO: [phase 2] pick the pane width, and unified or split view inside the pane.
+- Decided by the user on 2026-12-20: the pane takes half the terminal (at least 40 columns), unified view only.
+- As built (2026-12-20): `workingDiff` (`src/state/gitdiff.ts`) runs `git diff -U1000000 HEAD` (staged and unstaged in
+  one; before the first commit, against git's empty tree), and adds each untracked file (`git ls-files --others
+  --exclude-standard`) as all added lines. `GitDiffPane` (`src/components/GitDiffPane.tsx`): a file list (at most 6
+  rows, a click picks), then the picked file's diff. Ctrl+G opens it with the focus and closes it (the focus goes back
+  to the prompt); Tab reaches it after the transcript; the palette has it too. `[` `]` pick the file, `n` `p` jump to
+  the next or previous change (`changeRows`), `r` reads git again; it also reads git again when the thread's status
+  changes or a tool call finishes. When the sidebar does not fit beside a 40-column main column and the pane, the
+  pane hides it (not saved). NOTE: the diff does not wrap (`wrapMode: "none"`), so its box height and the `n` `p`
+  rows stay right; a long line is cut at the pane's edge. NOTE: found on the way: `fileDiffs` named a deleted file
+  `/dev/null`; it now uses the old name. FIX: F3's `DiffScreen` wraps long lines, so a file's end can be cut (left
+  as a `FIX:` there).
 
 Step 28, context window preview (asked for by the user on 2026-12-20):
 - The composer's bottom border shows the context window at the right, for example

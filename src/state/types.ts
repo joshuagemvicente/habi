@@ -65,7 +65,7 @@ export type Thread = {
 };
 
 /** Which pane of the main screen receives the keyboard. */
-export type FocusPane = "sidebar" | "transcript" | "prompt";
+export type FocusPane = "sidebar" | "transcript" | "prompt" | "diff"; // diff: the Ctrl+G pane (SPEC-phase2 step 27)
 
 export type Route =
   | { name: "main" }
@@ -105,7 +105,7 @@ export type AppState = {
 export type Action =
   | { type: "route"; route: Route }
   | { type: "focus"; pane: FocusPane }
-  | { type: "focus-cycle"; dir: 1 | -1; skipSidebar?: boolean }
+  | { type: "focus-cycle"; dir: 1 | -1; skipSidebar?: boolean; diffPane?: boolean }
   | { type: "thread-select"; threadId: string }
   | { type: "project-add"; project: Project }
   | { type: "thread-create"; id: string; projectId: string; agentId: AgentId } // id made by the caller, the reducer stays pure; joins the cursor's group

@@ -80,6 +80,7 @@ The keys you need most:
 | | `Tab`, `Shift+Tab` | Go to the next or previous pane |
 | | `F1`, `F2`, `F4`, `F5` | Help, settings, sign in, command palette |
 | | `F3` | The diff of an edit |
+| | `Ctrl+G` | The project's git diff in a pane at the right, each file whole (`[` `]` file, `n` `p` change, `r` reload) |
 | | `Ctrl+C` | Quit and stop all agents (press it two times while an agent works) |
 | Prompt | `Enter` | Send; while the agent works, steer the turn or queue the prompt |
 | | `Shift+Enter`, `Ctrl+J` | New line |

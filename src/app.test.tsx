@@ -3006,3 +3006,54 @@ test("switching back to an agent with a session sends what it missed, and the fu
   expect(got[0]!.fullContext).toContain("REQ-1: keep the API stable");
   renderer.destroy();
 });
+
+test("Ctrl+G opens the git diff pane at the right with each file whole; n jumps to a change, r reads git again, Ctrl+G closes it (SPEC-phase2 step 27)", async () => {
+  const body = Array.from({ length: 60 }, (_, i) => (i === 50 ? "-old fifty\n+new fifty" : ` line ${i}`)).join("\n");
+  const file = { path: "src/far.ts", diff: `--- a/src/far.ts\n+++ b/src/far.ts\n@@ -1,60 +1,60 @@\n${body}`, rows: 62, stat: "+1 −1" };
+  let reads = 0;
+  const gitDiff = async () => (reads++, [file, { ...file, path: "b.ts" }]);
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App gitDiff={gitDiff} />, { width: 120, height: 28 });
+  await renderOnce();
+  expect(captureCharFrame()).not.toContain("Git diff");
+
+  mockInput.pressKey("g", { ctrl: true });
+  await Bun.sleep(30);
+  await renderOnce();
+  let frame = captureCharFrame();
+  expect(frame).toContain("▸ Git diff · 2 files"); // it takes the focus
+  expect(frame).toContain("src/far.ts  +1 −1");
+  expect(frame).toContain("line 0"); // the file from its first line: full context
+  expect(frame).not.toContain("new fifty");
+  expect(frame).not.toContain("Threads"); // half of 120 columns leaves no room for the sidebar too
+  const paneLeft = frame.split("\n").find((l) => l.includes("Git diff"))!.indexOf("┏");
+  expect(paneLeft).toBe(60); // half the terminal, at the right
+
+  mockInput.pressKey("n");
+  await Bun.sleep(30);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("new fifty");
+
+  expect(reads).toBe(1);
+  mockInput.pressKey("r");
+  await Bun.sleep(30);
+  expect(reads).toBe(2);
+
+  mockInput.pressKey("g", { ctrl: true });
+  await Bun.sleep(30);
+  await renderOnce();
+  frame = captureCharFrame();
+  expect(frame).not.toContain("Git diff");
+  expect(frame).toContain("▸ Prompt"); // the focus goes back to the prompt
+  expect(frame).toContain("Threads");
+  renderer.destroy();
+});
+
+test("the git diff pane says when the folder is not a git repository", async () => {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App gitDiff={async () => "not-repo"} />, { width: 120, height: 28 });
+  await renderOnce();
+  mockInput.pressKey("g", { ctrl: true });
+  await Bun.sleep(30);
+  await renderOnce();
+  expect(captureCharFrame()).toContain("Not a git repository");
+  renderer.destroy();
+});

@@ -53,6 +53,13 @@ describe("navigation", () => {
     expect(reducer(start(), { type: "focus-cycle", dir: -1 }).focus).toBe("transcript");
   });
 
+  test("focus-cycle: an open git diff pane comes last, after the transcript (SPEC-phase2 step 27)", () => {
+    const at = (focus: "transcript" | "diff", dir: 1 | -1) => reducer({ ...start(), focus }, { type: "focus-cycle", dir, diffPane: true }).focus;
+    expect(at("transcript", 1)).toBe("diff");
+    expect(at("diff", 1)).toBe("prompt");
+    expect(at("diff", -1)).toBe("transcript");
+  });
+
   test("focus-cycle skips sidebar when sidebarOpen is false (SPEC-phase2 step 26)", () => {
     const closed = { ...start(), settings: { ...defaultSettings, sidebarOpen: false } };
     expect(reducer(closed, { type: "focus-cycle", dir: 1 }).focus).toBe("transcript");
