@@ -13,6 +13,7 @@ export type Settings = {
   defaultPlan: boolean; // plan mode for a new thread
   defaultAgent: AgentId; // the agent the new-thread screen starts with
   followUp: FollowUp; // what Enter does while a turn runs; Cmd/Ctrl+Enter does the other (SPEC-v1 step 13)
+  sidebarOpen: boolean; // whether the thread sidebar is shown on wide terminals (SPEC-phase2 step 26)
   providers: ProviderSetting[]; // SPEC-providers: on/off per agent (more fields come with step 7's instances)
 };
 
@@ -43,6 +44,7 @@ export const defaultSettings: Settings = {
   defaultPlan: false,
   defaultAgent: "claude",
   followUp: "steer", // as T3 Code
+  sidebarOpen: true,
   providers: [],
 };
 
@@ -179,6 +181,7 @@ export function parseSettings(raw: unknown): Settings {
     if (def.kind === "switch" && typeof value === "boolean") settings[def.key] = value;
     if (def.kind === "choice" && def.options.some((o) => o.value === value)) Object.assign(settings, { [def.key]: value });
   }
+  if (typeof file.sidebarOpen === "boolean") settings.sidebarOpen = file.sidebarOpen;
   if (Array.isArray(file.providers))
     settings.providers = file.providers.flatMap((p: unknown): ProviderSetting[] => {
       const { id, enabled, agent, name, configDir, binary, env } = (p ?? {}) as Record<string, unknown>;

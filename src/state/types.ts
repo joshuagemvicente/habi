@@ -104,7 +104,7 @@ export type AppState = {
 export type Action =
   | { type: "route"; route: Route }
   | { type: "focus"; pane: FocusPane }
-  | { type: "focus-cycle"; dir: 1 | -1 }
+  | { type: "focus-cycle"; dir: 1 | -1; skipSidebar?: boolean }
   | { type: "thread-select"; threadId: string }
   | { type: "project-add"; project: Project }
   | { type: "thread-create"; id: string; projectId: string; agentId: AgentId } // id made by the caller, the reducer stays pure; joins the cursor's group

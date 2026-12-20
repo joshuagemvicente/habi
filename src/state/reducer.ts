@@ -40,12 +40,11 @@ function apply(state: AppState, action: Action): AppState {
     case "focus":
       return { ...state, focus: action.pane };
     case "focus-cycle": {
-      const n = focusOrder.length;
-      return {
-        ...state,
-        focus:
-          focusOrder[(focusOrder.indexOf(state.focus) + action.dir + n) % n]!,
-      };
+      const skip = action.skipSidebar ?? !state.settings.sidebarOpen;
+      const order: FocusPane[] = skip ? ["prompt", "transcript"] : focusOrder;
+      const at = order.indexOf(state.focus);
+      const next = at === -1 ? order[0]! : order[(at + action.dir + order.length) % order.length]!;
+      return { ...state, focus: next };
     }
     case "thread-select":
       return select(state, action.threadId);

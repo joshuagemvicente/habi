@@ -38,7 +38,7 @@ describe("parseSettings", () => {
   });
 
   test("keeps valid fields", () => {
-    const raw = { notifyApprovals: false, notifyTurnEnd: false, defaultPermission: "full" as const, defaultPlan: true, defaultAgent: "mock" as const, followUp: "queue" as const, providers: [{ id: "codex", enabled: false }] };
+    const raw = { notifyApprovals: false, notifyTurnEnd: false, defaultPermission: "full" as const, defaultPlan: true, defaultAgent: "mock" as const, followUp: "queue" as const, sidebarOpen: false, providers: [{ id: "codex", enabled: false }] };
     expect(parseSettings(raw)).toEqual(raw);
   });
 

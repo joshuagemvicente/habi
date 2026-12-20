@@ -53,6 +53,13 @@ describe("navigation", () => {
     expect(reducer(start(), { type: "focus-cycle", dir: -1 }).focus).toBe("transcript");
   });
 
+  test("focus-cycle skips sidebar when sidebarOpen is false (SPEC-phase2 step 26)", () => {
+    const closed = { ...start(), settings: { ...defaultSettings, sidebarOpen: false } };
+    expect(reducer(closed, { type: "focus-cycle", dir: 1 }).focus).toBe("transcript");
+    expect(reducer({ ...closed, focus: "transcript" }, { type: "focus-cycle", dir: 1 }).focus).toBe("prompt");
+    expect(reducer(closed, { type: "focus-cycle", dir: -1 }).focus).toBe("transcript");
+  });
+
   test("thread-select makes it active and clears unread", () => {
     const s = reducer({ ...start(), threads: [thread("t1"), thread("t2", { unread: true })] }, { type: "thread-select", threadId: "t2" });
     expect(s.activeThreadId).toBe("t2");
