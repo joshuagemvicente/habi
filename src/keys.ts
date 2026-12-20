@@ -2,7 +2,7 @@
 // components (see the HACK in app.tsx): when a key changes there, change its row here.
 
 // action: the command palette (F5, SPEC-phase2 step 23) can run it; app.tsx maps each id to its handler.
-export type PaletteAction = "new-thread" | "threads" | "help" | "settings" | "sign-in" | "diff" | "logs" | "quit" | "permission" | "plan" | "model" | "effort" | "resume";
+export type PaletteAction = "new-thread" | "threads" | "help" | "settings" | "theme" | "sign-in" | "diff" | "logs" | "quit" | "permission" | "plan" | "model" | "effort" | "resume";
 export type KeyHint = { scope: string; keys: string; label: string; palette?: string; action?: PaletteAction };
 
 export const keyHelp: KeyHint[] = [
@@ -28,6 +28,7 @@ export const keyHelp: KeyHint[] = [
   { scope: "Prompt", keys: "Ctrl+L", label: "the thread's model (or type /model)", palette: "switch model or agent", action: "model" },
   { scope: "Prompt", keys: "/effort", label: "the thread's reasoning effort", palette: "reasoning effort", action: "effort" },
   { scope: "Prompt", keys: "/resume", label: "open an earlier session of the folder, also one from the agent's own CLI", palette: "resume earlier session", action: "resume" },
+  { scope: "Prompt", keys: "/theme", label: "pick a colour theme with live preview (Auto + 10 presets)", palette: "switch theme", action: "theme" },
   { scope: "Prompt", keys: "Esc", label: "cancel the running turn; in a subagent with nothing running, back to its parent" },
   { scope: "Prompt", keys: "↑ (empty prompt)", label: "pick a queued prompt: ↑↓ move, Enter send now, s steer, e edit, x delete, Esc back" },
   { scope: "Threads", keys: "↑ ↓, j k", label: "move" },

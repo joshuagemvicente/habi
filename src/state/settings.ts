@@ -5,10 +5,12 @@ import { join } from "node:path";
 import { agentCatalog } from "../agents/catalog";
 import type { AgentInstance } from "../agents/instance";
 import { permissionModes, type AgentId, type PermissionMode } from "../agents/types";
+import { themeOptions, type ThemeId } from "../theme";
 
 export type Settings = {
   notifyApprovals: boolean; // alert when a background thread needs approval
   notifyTurnEnd: boolean; // alert when a background thread finishes or fails
+  theme: ThemeId; // "auto" (Midnight/Daylight) or one of the 10 curated developer themes
   defaultPermission: PermissionMode; // for a new thread
   defaultPlan: boolean; // plan mode for a new thread
   defaultAgent: AgentId; // the agent the new-thread screen starts with
@@ -40,6 +42,7 @@ export type FollowUp = "steer" | "queue";
 export const defaultSettings: Settings = {
   notifyApprovals: true,
   notifyTurnEnd: true,
+  theme: "auto",
   defaultPermission: "supervised",
   defaultPlan: false,
   defaultAgent: "claude",
@@ -67,6 +70,7 @@ export type SettingDef = Base &
     | { key: "defaultPermission"; kind: "choice"; options: { value: PermissionMode; label: string }[] }
     | { key: "defaultAgent"; kind: "choice"; options: { value: AgentId; label: string }[] }
     | { key: "followUp"; kind: "choice"; options: { value: FollowUp; label: string }[] }
+    | { key: "theme"; kind: "choice"; options: { value: ThemeId; label: string }[] }
     | { key: string; kind: "info"; value: string } // read-only preview row: not saved, never changes
   );
 
@@ -93,6 +97,15 @@ export const settingDefs: SettingDef[] = [
     kind: "switch",
     title: "Turn end alerts",
     description: "Alert when a thread you are not looking at finishes or fails.",
+  },
+  {
+    section: "General",
+    group: "Appearance",
+    key: "theme",
+    kind: "choice",
+    options: themeOptions.map((t) => ({ value: t.id, label: t.label })),
+    title: "Theme",
+    description: "Colour palette for the UI and code blocks. Or type /theme for live preview.",
   },
   // Read-only: the agents (Mock and Claude Code work, the others come in Phase 4).
   ...agentCatalog.map((a): SettingDef => ({

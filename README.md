@@ -109,6 +109,7 @@ The mouse works too. `Ctrl+click` opens a link in a reply.
 - **Earlier sessions.** `/resume` lists the agent's earlier sessions of the folder, also sessions from
   the agent's own CLI. A pick opens one in a new thread with its history.
 - **Model and effort.** `Ctrl+L` (or `/model`) picks the model, and `/effort` the reasoning effort.
+- **Themes.** `/theme` (or `F2` › General › Appearance) switches between Auto (terminal dark/light) and 10 curated developer themes (Catppuccin Mocha, Tokyo Night, Vesper, Gruvbox Dark, Dracula, Nord, Rosé Pine, Kanagawa, One Dark, Catppuccin Latte) with live preview.
 - **Usage.** The composer's bottom border shows how full the context window is (`context 25% · 50k / 200k`), and the status bar shows the cost so far and the closest usage limit
   with its reset time, when the agent reports them.
 

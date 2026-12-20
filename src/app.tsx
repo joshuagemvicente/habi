@@ -1,4 +1,6 @@
 import { SessionPickScreen } from "./screens/SessionPickScreen";
+import { ThemePickScreen } from "./screens/ThemePickScreen";
+import type { ThemeId } from "./theme";
 import { usageText } from "./components/StatusBar";
 import { PaletteScreen } from "./screens/PaletteScreen";
 import type { PaletteAction } from "./keys";
@@ -71,13 +73,22 @@ export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: 
       db={props.db ?? null}
       tasks={props.tasks}
     >
-      <ThemeProvider>
-        <OpenUrlContext.Provider value={props.openUrl ?? openInBrowser}>
-          <Screens agents={agents} pulls={props.pulls ?? openPullRequests} files={props.files ?? projectFiles} skillNames={props.skillNames ?? skillNames} openUrl={props.openUrl} makeAgent={props.makeAgent} />
-        </OpenUrlContext.Provider>
-      </ThemeProvider>
+      <Themed>
+        {(onPreviewTheme) => (
+          <OpenUrlContext.Provider value={props.openUrl ?? openInBrowser}>
+            <Screens agents={agents} pulls={props.pulls ?? openPullRequests} files={props.files ?? projectFiles} skillNames={props.skillNames ?? skillNames} openUrl={props.openUrl} makeAgent={props.makeAgent} onPreviewTheme={onPreviewTheme} />
+          </OpenUrlContext.Provider>
+        )}
+      </Themed>
     </AppProvider>
   );
+}
+
+/** Reads the saved theme from AppState and lets ThemePickScreen preview another live without saving. */
+function Themed(props: { children: (onPreview: (id: ThemeId | null) => void) => ReactNode }) {
+  const { settings } = useAppState();
+  const [preview, setPreview] = useState<ThemeId | null>(null);
+  return <ThemeProvider themeId={preview ?? settings.theme}>{props.children(setPreview)}</ThemeProvider>;
 }
 
 // The commands likha runs itself (MainScreen), listed when the agent does not list them (the adapter hides /clear).
@@ -86,6 +97,7 @@ const likhaCommands: SlashCommand[] = [
   { name: "model", description: "Pick the thread's model (likha)" },
   { name: "effort", description: "Pick the thread's reasoning effort (likha)" },
   { name: "resume", description: "Open an earlier session of this folder (likha)" },
+  { name: "theme", description: "Pick a colour theme with live preview (likha)" },
 ];
 // Not before the agent's own list comes, so the popup can still say when that comes; a typed /clear works anyway.
 const withLikhaCommands = (commands: SlashCommand[]) =>
@@ -98,6 +110,7 @@ type ScreensProps = {
   skillNames: (cwd: string) => Set<string>;
   openUrl?: (url: string) => void;
   makeAgent?: (instance: AgentInstance) => Agent; // an added provider instance (SPEC-providers step 8)
+  onPreviewTheme: (id: ThemeId | null) => void;
 };
 
 
@@ -235,6 +248,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   const pickModel = () => thread && dispatch({ type: "route", route: { name: "model-pick", threadId: thread.id } });
   const pickEffort = () => thread && dispatch({ type: "route", route: { name: "effort-pick", threadId: thread.id } });
   const resume = () => thread && dispatch({ type: "route", route: { name: "session-pick", threadId: thread.id } });
+  const pickTheme = () => dispatch({ type: "route", route: { name: "theme-pick" } });
   const openDiff = () => {
     if (!thread) return;
     const target = diffTarget(thread, threads.filter((t) => t.parentId === thread.id), cursorDiff.current);
@@ -257,6 +271,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       threads: toggleSidebar,
       help: () => toRoute("help"),
       settings: () => toRoute("settings"),
+      theme: pickTheme,
       "sign-in": () => thread && props.openProvider(thread.agentId),
       diff: openDiff,
       logs: () => renderer.console.toggle(),
@@ -358,6 +373,15 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   let overlayDialog: ReactNode = null;
   if (route.name === "palette") {
     overlayDialog = <PaletteScreen dialogWidth={width} onRun={runAction} />;
+  } else if (route.name === "theme-pick") {
+    overlayDialog = (
+      <ThemePickScreen
+        current={state.settings.theme}
+        dialogWidth={width}
+        onPreview={props.onPreviewTheme}
+        onPick={(theme) => (changeSettings({ ...state.settings, theme }), toMain())}
+      />
+    );
   } else if (route.name === "group-name") {
     const { groupId } = route;
     const group = state.groups.find((g) => g.id === groupId);
@@ -544,6 +568,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       onPickModel={pickModel}
       onPickEffort={pickEffort}
       onResume={resume}
+      onPickTheme={pickTheme}
       usage={usageText(thread.usage, props.agents.find((a) => a.id === thread.agentId)?.limits)}
       onClear={() => createThread(thread.projectId, thread.agentId)}
     />

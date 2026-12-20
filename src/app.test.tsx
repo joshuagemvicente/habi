@@ -1429,11 +1429,11 @@ describe("/ commands", () => {
     const { mockInput, show, renderer } = await start();
     await mockInput.typeText("/");
     let frame = await show();
-    for (const text of ["/compact", "Summarise the conversation", "/review [branch]", "6 of 6"]) expect(frame).toContain(text);
+    for (const text of ["/compact", "Summarise the conversation", "/review [branch]", "7 of 7"]) expect(frame).toContain(text);
     await mockInput.typeText("rev");
     frame = await show();
     expect(frame).not.toContain("/compact");
-    expect(frame).toContain("1 of 6");
+    expect(frame).toContain("1 of 7");
     mockInput.pressEnter(); // picks: the prompt holds "/review "
     frame = await show();
     expect(frame).not.toContain("Tab or Enter pick");
@@ -1451,7 +1451,7 @@ describe("/ commands", () => {
     mockInput.pressEnter(); // picks "/review "
     await show();
     await mockInput.typeText("and /comp");
-    expect(await show()).toContain("1 of 6");
+    expect(await show()).toContain("1 of 7");
     mockInput.pressEnter(); // picks: "/review and /compact "
     await show();
     await mockInput.typeText("now");
@@ -1473,7 +1473,7 @@ describe("/ commands", () => {
     expect(frame).toContain("/plugin:tools:lint");
     await ui.mockInput.typeText("skill");
     frame = await show();
-    expect(frame).toContain("1 of 7");
+    expect(frame).toContain("1 of 8");
     ui.mockInput.pressEnter(); // picks
     await show();
     await ui.mockInput.typeText("main");
@@ -2816,6 +2816,44 @@ test("user prompts render as elevated surface cards and agent replies use the �
   const hasRaisedBg = (row: number) => lines[row]!.spans.some((sp) => sp.bg.a > 0 && (sp.bg.r > 0 || sp.bg.g > 0 || sp.bg.b > 0));
   expect(hasRaisedBg(promptRow)).toBe(true);
   expect(hasRaisedBg(replyRow)).toBe(false);
+  renderer.destroy();
+});
+
+test("/theme opens the live theme picker with 10 presets; Enter saves to settings.json and Esc reverts", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "likha-theme-"));
+  const path = join(dir, "settings.json");
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App settingsPath={path} />, { width: 120, height: 28 });
+  const show = async () => (await Bun.sleep(20), await renderOnce(), captureCharFrame());
+  await renderOnce();
+
+  await mockInput.typeText("/theme");
+  mockInput.pressEnter();
+  let frame = await show();
+  for (const name of ["Auto (terminal)", "Catppuccin Mocha", "Tokyo Night", "Vesper", "Gruvbox Dark", "Dracula", "Nord", "Rosé Pine", "Kanagawa", "One Dark", "Catppuccin Latte"]) {
+    expect(frame).toContain(name);
+  }
+
+  // Move down to Catppuccin Mocha and press Esc: nothing saved, picker closes.
+  mockInput.pressArrow("down");
+  await show();
+  mockInput.pressEscape();
+  await Bun.sleep(50);
+  frame = await show();
+  expect(frame).not.toContain("↑↓ preview");
+  expect(await Bun.file(path).exists()).toBe(false);
+
+  // Open /theme again, move down twice (Tokyo Night), press Enter: saved!
+  await mockInput.typeText("/theme");
+  mockInput.pressEnter();
+  await show();
+  mockInput.pressArrow("down");
+  mockInput.pressArrow("down");
+  await show();
+  mockInput.pressEnter();
+  await Bun.sleep(50);
+  frame = await show();
+  expect(frame).not.toContain("↑↓ preview");
+  expect((await Bun.file(path).json()).theme).toBe("tokyonight");
   renderer.destroy();
 });
 

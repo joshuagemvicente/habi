@@ -101,16 +101,16 @@ export function StatusBar(props: {
       ) : (
         <text flexGrow={1} flexShrink={1} wrapMode="none" paddingRight={2}>
           <span fg={theme.text.accent} attributes={TextAttributes.BOLD}>likha</span>
-          {hintText ? <span attributes={TextAttributes.DIM}>{` │ ${hintText}`}</span> : ""}
+          {hintText ? <span fg={theme.text.muted}>{` │ ${hintText}`}</span> : ""}
         </text>
       )}
       {props.agentOff && <text flexShrink={0} fg={theme.status.warning}>{"agent off (F4) · "}</text>}
-      {props.usage && <text flexShrink={0} attributes={TextAttributes.DIM}>{`${props.usage} · `}</text>}
+      {props.usage && <text flexShrink={0} fg={theme.text.muted}>{`${props.usage} · `}</text>}
       <Clickable flexShrink={0} onClick={props.onPickModel}>
-        <text>{`${props.model} · `}</text>
+        <text fg={theme.text.primary}>{`${props.model} · `}</text>
       </Clickable>
       <Clickable flexShrink={0} onClick={props.onCyclePermission}>
-        <text fg={modeFg}>{modeLabel}</text>
+        <text fg={modeFg ?? theme.text.primary}>{modeLabel}</text>
       </Clickable>
       {props.plan && (
         <Clickable flexShrink={0} onClick={props.onTogglePlan}>

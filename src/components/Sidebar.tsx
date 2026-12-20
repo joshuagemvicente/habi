@@ -210,9 +210,9 @@ export function Sidebar(props: {
                 onRightClick={groupId ? (e) => openMenu(e, { type: "sidebar-cursor", cursor: { kind: "group", groupId } }) : undefined}
               >
                 <text wrapMode="none" truncate>
-                  <span attributes={TextAttributes.DIM}>{r.collapsed ? glyph.folded : glyph.unfolded} </span>
-                  <span attributes={TextAttributes.BOLD}>{r.group?.name ?? "Ungrouped"}</span>
-                  <span attributes={TextAttributes.DIM}>{` (${r.count})`}</span>
+                  <span fg={theme.text.muted}>{r.collapsed ? glyph.folded : glyph.unfolded} </span>
+                  <span fg={theme.text.primary} attributes={TextAttributes.BOLD}>{r.group?.name ?? "Ungrouped"}</span>
+                  <span fg={theme.text.muted}>{` (${r.count})`}</span>
                   <span fg={r.waiting && r.collapsed ? theme.status.warning : theme.text.accent}>{counts}</span>
                 </text>
               </Clickable>

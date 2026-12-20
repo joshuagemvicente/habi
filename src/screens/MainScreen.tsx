@@ -37,6 +37,7 @@ export function MainScreen(props: {
   alert?: string;
   onPickEffort: () => void; // a bare /effort (SPEC-phase2 step 18)
   onResume: () => void; // a bare /resume (SPEC-phase2 step 13)
+  onPickTheme: () => void; // a bare /theme: live-preview theme picker
   usage?: string; // the status bar's cost and limit (SPEC-phase2 steps 16 & 28)
   projects: Project[];
   threads: Thread[];
@@ -222,6 +223,7 @@ export function MainScreen(props: {
                     !images.length && text.trim() === "/model" ? (props.onPickModel(), true)
                     : !images.length && text.trim() === "/effort" ? (props.onPickEffort(), true)
                     : !images.length && text.trim() === "/resume" ? (props.onResume(), true)
+                    : !images.length && text.trim() === "/theme" ? (props.onPickTheme(), true)
                     : !images.length && text.trim() === "/clear" ? (props.onClear(), true)
                     // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
                     : thread.status === "running" ? !images.length && ((steers(other) ? props.onSteer : props.onQueue)(text), true)
