@@ -10,7 +10,7 @@ test("the id comes from the name; env is KEY=value words", () => {
   expect(parseEnv("A=1 nope")).toBe('"nope" is not KEY=value');
 });
 
-async function open(taken: string[] = ["claude", "codex", "mock"]) {
+async function open(taken: string[] = ["claude", "codex"]) {
   const added: [AgentInstance, boolean][] = [];
   const log: string[] = [];
   const ui = await testRender(<AddProviderDialog taken={taken} onAdd={(i, s) => added.push([i, s])} onClose={() => log.push("close")} width={100} />, { width: 100, height: 20, kittyKeyboard: true });
@@ -41,7 +41,7 @@ test("page 1 picks Codex, page 2 fills the fields; Enter adds it with the id and
 });
 
 test("an id in use is an error and nothing is added; Ctrl+Enter adds and signs in; Esc goes back one page", async () => {
-  const ui = await open(["claude", "codex", "mock", "claude_work"]);
+  const ui = await open(["claude", "codex", "claude_work"]);
   await ui.frame();
   ui.mockInput.pressEnter();
   await ui.frame();

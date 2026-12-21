@@ -15,7 +15,6 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { TaskHost } from "./agents/mcp/likha-server";
-import { createMockAgent } from "./agents/mock";
 import type { Agent, AgentId, SlashCommand } from "./agents/types";
 import { MainScreen, sidebarFits } from "./screens/MainScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
@@ -62,11 +61,11 @@ export const emptyState = (settings: Settings): AppState => ({
 });
 
 /**
- * index.tsx passes the loaded settings and the settings file. Tests pass a fast mock (tickMs: 1) or
+ * index.tsx passes the loaded settings and the settings file. Tests pass fake agents or
  * their own state, and no settingsPath or db, so they never write the user's files.
  */
 export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; pulls?: (cwd: string) => Promise<PullRequest[]>; files?: (cwd: string) => Promise<string[]>; skillNames?: (cwd: string) => Set<string>; gitDiff?: GitDiffLoader; openUrl?: (url: string) => void; makeAgent?: (instance: AgentInstance) => Agent }) {
-  const agents = useRef(props.agents ?? [createMockAgent()]).current;
+  const agents = useRef(props.agents ?? []).current;
   return (
     <AppProvider
       agents={agents}
@@ -144,9 +143,8 @@ function Screens(props: ScreensProps) {
   const add = (instance: AgentInstance, signIn: boolean) => {
     if (instance.configDir) mkdirSync(expandHome(instance.configDir), { recursive: true }); // the dialog makes a folder that is not there
     changeSettings({ ...state.settings, providers: [...state.settings.providers, { ...instance, enabled: true }] });
-    // shortcut: pushed into the same array, so the store's agent onChange subscription misses it until likha restarts.
-    const mock = props.agents.findIndex((a) => a.id === "mock"); // instances go before the mock, as at start
-    if (props.makeAgent) props.agents.splice(mock < 0 ? props.agents.length : mock, 0, props.makeAgent(instance));
+    // shortcut: pushed into the same array, so the store's agent onChange subscription misses it until restart.
+    if (props.makeAgent) props.agents.push(props.makeAgent(instance));
     setAdding(false);
     if (signIn) setProvider(instance.id);
   };

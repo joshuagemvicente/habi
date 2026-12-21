@@ -6,7 +6,7 @@ import { codexModes } from "./map";
 import { createAcpAgent } from "./client";
 import { likhaServer } from "./mcp";
 import { startingHost } from "../../mcp/likha-server";
-import { createMockAgent } from "../../mock";
+import { createFakeAgent } from "../../fixtures/fake-agent";
 import type { Agent, AgentEvent, AgentImage, PermissionMode } from "../../types";
 
 const fake = `${import.meta.dir}/fixtures/fake-acp-agent.ts`;
@@ -463,12 +463,12 @@ test("a session that cannot be resumed: a notice, a new session, and the turn en
 
 describe("SPEC-v2 step 5: the likha MCP server over ACP", () => {
   const withServer = () => {
-    const listed = [createMockAgent()];
+    const listed = [createFakeAgent()];
     const agent = createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised"], planMode: true, servers: [likhaServer(startingHost(() => listed, "no"))] });
     agents.push(agent);
     return agent;
   };
-  const listAgents = JSON.stringify([{ id: "mock", label: "Mock", models: [{ id: "mock-fast", name: "Mock Fast" }, { id: "mock-deep", name: "Mock Deep" }], permissionModes: ["supervised", "auto-edits", "auto", "full"], planMode: true }]);
+  const listAgents = JSON.stringify([{ id: "fake", label: "Fake", models: [{ id: "fake-fast", name: "Fake Fast" }, { id: "fake-deep", name: "Fake Deep" }], permissionModes: ["supervised", "auto-edits", "auto", "full"], planMode: true }]);
 
   test("a session with tools lists them and calls list_agents", async () => {
     expect(said(await turn(withServer(), "tools?", { tools: true }))).toBe(`list_agents,delegate_task,task_status,cancel_task | ${listAgents}`);

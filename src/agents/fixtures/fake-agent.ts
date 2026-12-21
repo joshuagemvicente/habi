@@ -1,5 +1,5 @@
-// A scripted fake agent for Phase 1. The prompt text picks the script, so manual runs and tests repeat (spec section 8).
-import type { Agent, AgentEvent, AgentId, ApprovalOption, ApprovalRequest, PermissionMode, PromptRequest, ToolCall } from "./types";
+// Deterministic scripted test double for offline UI/engine/reducer tests. Not registered as a product agent.
+import type { Agent, AgentEvent, AgentId, ApprovalOption, ApprovalRequest, PermissionMode, PromptRequest, ToolCall } from "../types";
 
 /** An approval pause: the turn waits for respond(), then runs `allow` or `reject`. */
 type Ask = { type: "ask"; request: ApprovalRequest; allow: Step[]; reject: Step[] };
@@ -19,8 +19,6 @@ const words = (text: string): AgentEvent[] => (text.match(/\s*\S+/g) ?? []).map(
 const thought = (text: string): AgentEvent => ({ type: "thought", delta: text });
 const tool = (call: ToolCall): AgentEvent => ({ type: "tool-call", call });
 
-/** The options claude-agent-acp 0.118.1 sends (permissions/options/shared.js): "Yes", a "don't ask
- * again" option when Claude Code suggests one, and "No". The ids are the adapter's optionIds. */
 const claudeOptions = (always: string): ApprovalOption[] => [
   { id: "allow-once", label: "Yes", kind: "allow" },
   { id: "allow-with-updates", label: always, kind: "allow" },
@@ -53,17 +51,16 @@ const output = Array.from({ length: 15 }, (_, i) => `✓ test ${i + 1} passed`).
 function script(request: PromptRequest, id: (name: string) => string): Step[] {
   const text = request.text.toLowerCase();
 
-  if (text.includes("fail")) return [...words("Let me look at"), { type: "error", message: "The mock agent failed on purpose.", kind: "other" }];
+  if (text.includes("fail")) return [...words("Let me look at"), { type: "error", message: "The fake agent failed on purpose.", kind: "other" }];
 
   if (text.includes("image")) {
-    const image = { name: "sample.png", source: `${import.meta.dir}/fixtures/sample.png` };
+    const image = { name: "sample.png", source: `${import.meta.dir}/sample.png` };
     return [...words("Here is the screenshot."), { type: "image", image }];
   }
 
   if (text.includes("run")) {
     const call: ToolCall = { id: id("run"), title: "bun test", kind: "execute", status: "pending" };
     const ran: Step[] = [tool({ ...call, status: "running" }), tool({ ...call, status: "done", summary: "exit 0 · 0:02", output }), ...words("All 15 tests pass.")];
-    // Claude Code asks before a command in default and acceptEdits mode: accepting edits is not running commands.
     if (request.permission === "auto" || request.permission === "full") return ran;
     const ask: Ask = {
       type: "ask",
@@ -82,8 +79,6 @@ function script(request: PromptRequest, id: (name: string) => string): Step[] {
           { text: "Add a theme setting", status: "pending" },
           { text: "Add the toggle to src/settings.tsx", status: "pending" },
         ] },
-        // NOTE: Claude Code ends plan mode with an approval that changes the session mode (a "mode" event,
-        // modeEvent in acp.ts); the mock has no such approval, so it tells the user to press Ctrl+O.
         ...words("This is the plan. Switch off plan mode to apply it."),
       ];
     const search: ToolCall = { id: id("search"), title: "theme", kind: "search", status: "done", summary: "6 matches" };
@@ -91,7 +86,6 @@ function script(request: PromptRequest, id: (name: string) => string): Step[] {
     const edit: ToolCall = { id: id("edit"), title: "src/settings.tsx", kind: "edit", status: "pending", summary: "+2 -0", diff };
     const start: Step[] = [thought("The toggle belongs in the settings page."), ...words("I'll add the toggle."), tool(search), tool(read), tool({ ...read, status: "done", summary: "84 lines" }), tool(edit)];
     const applied: Step[] = [tool({ ...edit, status: "done" }), ...words("The toggle is in.")];
-    // Auto-accept and above apply edits without asking, as the real agents do.
     if (request.permission !== "supervised") return [...start, ...applied];
     const ask: Ask = {
       type: "ask",
@@ -116,7 +110,7 @@ function script(request: PromptRequest, id: (name: string) => string): Step[] {
       { id: id("d5"), title: "bun test", kind: "execute", status: "done", summary: "exit 0 · 0:02", output },
     ];
     const edit: ToolCall = { id: id("d6"), title: "src/settings.tsx", kind: "edit", status: "done", summary: "+2 -0", diff };
-    const image = { name: "sample.png", source: `${import.meta.dir}/fixtures/sample.png` };
+    const image = { name: "sample.png", source: `${import.meta.dir}/sample.png` };
     return [
       thought("Showing every block type."),
       { type: "plan", entries: [{ text: "Read the code", status: "done" }, { text: "Edit settings", status: "running" }] },
@@ -130,8 +124,8 @@ function script(request: PromptRequest, id: (name: string) => string): Step[] {
   return [thought("A plain question: answer in markdown."), ...words(reply)];
 }
 
-export function createMockAgent(options: { id?: AgentId; label?: string; tickMs?: number } = {}): Agent {
-  const { id = "mock", label = "Mock", tickMs = 20 } = options;
+export function createFakeAgent(options: { id?: AgentId; label?: string; tickMs?: number } = {}): Agent {
+  const { id = "fake", label = "Fake", tickMs = 20 } = options;
   const turns = new Map<string, Turn>();
   let next = 0;
 
@@ -165,8 +159,8 @@ export function createMockAgent(options: { id?: AgentId; label?: string; tickMs?
     planMode: true,
     canSteer: true,
     models: [
-      { id: "mock-fast", name: "Mock Fast" },
-      { id: "mock-deep", name: "Mock Deep" },
+      { id: "fake-fast", name: "Fake Fast" },
+      { id: "fake-deep", name: "Fake Deep" },
     ],
     commands: [
       { name: "compact", description: "Summarise the conversation to free context" },
@@ -188,7 +182,6 @@ export function createMockAgent(options: { id?: AgentId; label?: string; tickMs?
     steer(threadId, text) {
       const turn = turns.get(threadId);
       if (!turn) return Promise.resolve(false);
-      // As Claude Code: it reads the steer at the next finished tool call, else after the reply.
       const at = turn.queue.findIndex((s) => s.type === "tool-call" && (s.call.status === "done" || s.call.status === "failed"));
       turn.queue.splice(at === -1 ? turn.queue.length : at + 1, 0, ...words(`\n\nNoted: ${text.split("\n")[0]}.`));
       return Promise.resolve(true);
@@ -211,7 +204,6 @@ export function createMockAgent(options: { id?: AgentId; label?: string; tickMs?
     forget() {},
 
     dispose() {
-      // No events: the app is quitting. Resolve so nothing awaits a turn forever.
       for (const turn of turns.values()) {
         clearTimeout(turn.timer);
         turn.resolve();

@@ -131,7 +131,7 @@ describe("E2: the queue is saved", () => {
   test("a new thread that never had a turn keeps its queue", () => {
     const s0 = sampleState();
     const db = saved(s0);
-    const s1 = reducer(s0, { type: "thread-create", id: "new", projectId: s0.projects[0]!.id, agentId: "mock" });
+    const s1 = reducer(s0, { type: "thread-create", id: "new", projectId: s0.projects[0]!.id, agentId: "claude" });
     saveState(db, s0, s1);
     const s2 = add(s1, "new", "later");
     saveState(db, s1, s2);
@@ -192,7 +192,7 @@ describe("SPEC-v2 step 4: child threads", () => {
   const family = (childStatus: "idle" | "running", taskStatus: "running" | "done") => {
     const s = sampleState();
     const parent = s.threads[0]!;
-    const child = { ...s.threads[3]!, id: "c1", title: "review", parentId: parent.id, model: "m1", status: childStatus,
+    const child = { ...s.threads[3]!, id: "c1", title: "review", agentId: "claude", parentId: parent.id, model: "m1", status: childStatus,
       task: { title: "Review the fix", mode: "review" as const, status: taskStatus, ...(taskStatus === "done" ? { result: "looks good" } : {}) } };
     return { ...s, threads: [parent, child] };
   };
@@ -216,7 +216,7 @@ describe("SPEC-v2 step 4: child threads", () => {
     saveState(db, null, family("running", "running"), true);
     const after = loadState(db, defaultSettings, cwd);
     expect(thread(after, "c1").task).toEqual({ title: "Review the fix", mode: "review", status: "failed", result: "stopped by quit" });
-    expect(after.queues.t1).toEqual(['Task "Review the fix" on Mock/m1 failed: stopped by quit']);
+    expect(after.queues.t1).toEqual(['Task "Review the fix" on Claude Code/m1 failed: stopped by quit']);
     expect(after.queues.c1).toBeUndefined();
   });
 

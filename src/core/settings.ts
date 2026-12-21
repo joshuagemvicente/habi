@@ -134,7 +134,7 @@ export const settingDefs: SettingDef[] = [
     title: "Reduce motion",
     description: "No spinner or shimmer while the agent thinks.",
   },
-  // Read-only: the agents (Mock and Claude Code work, the others come in Phase 4).
+  // Read-only: the built-in providers and planned harnesses.
   ...agentCatalog.map((a): SettingDef => ({
     section: "Providers",
     group: "Agents",

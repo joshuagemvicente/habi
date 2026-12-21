@@ -2,7 +2,6 @@ import { ConsolePosition, createCliRenderer } from "@opentui/core";
 import { createRoot } from "@opentui/react";
 import { createAgentForInstance, providerRegistry } from "./agents/catalog";
 import { startingHost } from "./agents/mcp/likha-server";
-import { createMockAgent } from "./agents/mock";
 import type { Agent } from "./agents/types";
 import { App } from "./app";
 import { loadState, openDb } from "./core/db";
@@ -23,11 +22,10 @@ const renderer = await createCliRenderer({
 });
 const agents: Agent[] = [];
 const tasks = startingHost(() => agents); // AppProvider / Engine fills the task tools
-// Built-in providers from the registry, then user-configured instances, then Mock.
+// Built-in providers from the registry, then user-configured instances.
 agents.push(
   ...providerRegistry.map((p) => p.create({ tasks })),
   ...instances(settings).map((inst) => createAgentForInstance(inst, tasks)),
-  createMockAgent(),
 );
 createRoot(renderer).render(
   <App

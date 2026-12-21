@@ -1,6 +1,6 @@
 import { handoffText } from "./handoff";
 import { describe, expect, test } from "bun:test";
-import { createMockAgent } from "../agents/mock";
+import { createFakeAgent } from "../agents/fixtures/fake-agent";
 import type { AgentEvent, ToolCall } from "../agents/types";
 import { reducer } from "./reducer";
 import { defaultSettings } from "../core/settings";
@@ -10,7 +10,7 @@ import type { AppState, Thread } from "./types";
 const thread = (id: string, extra: Partial<Thread> = {}): Thread => ({
   id,
   title: "New thread",
-  agentId: "mock",
+  agentId: "fake",
   projectId: "p1",
   groupId: null,
   status: "idle",
@@ -74,7 +74,7 @@ describe("navigation", () => {
   });
 
   test("thread-create adds an active thread, focuses the prompt and goes to main", () => {
-    const s = reducer({ ...start(), route: { name: "new-thread" }, focus: "sidebar" }, { type: "thread-create", id: "t3", projectId: "p1", agentId: "mock" });
+    const s = reducer({ ...start(), route: { name: "new-thread" }, focus: "sidebar" }, { type: "thread-create", id: "t3", projectId: "p1", agentId: "fake" });
     expect(s.threads.at(-1)).toMatchObject({ id: "t3", title: "New thread", status: "idle", permission: "supervised" });
     expect([s.activeThreadId, s.focus, s.route.name]).toEqual(["t3", "prompt", "main"]);
   });
@@ -91,7 +91,7 @@ test("thread-create takes permission and plan mode from the settings; settings r
   const settings = { ...defaultSettings, defaultPermission: "full" as const, defaultPlan: true };
   const s = reducer(start(), { type: "settings", settings });
   expect(s.settings).toEqual(settings);
-  const created = reducer(s, { type: "thread-create", id: "t3", projectId: "p1", agentId: "mock" });
+  const created = reducer(s, { type: "thread-create", id: "t3", projectId: "p1", agentId: "fake" });
   expect(created.threads.at(-1)).toMatchObject({ permission: "full", plan: true });
 });
 
@@ -217,7 +217,7 @@ describe("agent-events", () => {
 });
 
 test("a whole mock edit turn, allowed, ends idle with the edit done", async () => {
-  const agent = createMockAgent({ tickMs: 1 });
+  const agent = createFakeAgent({ tickMs: 1 });
   let s = running();
   await agent.prompt({ threadId: "t1", cwd: "/tmp", text: "edit", permission: "supervised", plan: false }, (e) => {
     s = events(s, [e], Date.now());
@@ -332,7 +332,7 @@ describe("groups", () => {
     });
 
     test("a new thread clears the filter, so it is not hidden", () => {
-      const s = reducer(filter("login"), { type: "thread-create", id: "n", projectId: "p1", agentId: "mock" });
+      const s = reducer(filter("login"), { type: "thread-create", id: "n", projectId: "p1", agentId: "fake" });
       expect(s.sidebarFilter).toBeNull();
     });
   });
@@ -371,7 +371,7 @@ describe("groups", () => {
   });
 
   test("a new thread joins the cursor's group (header or thread), opens it and gets the cursor", () => {
-    const create = (s: AppState) => reducer(s, { type: "thread-create", id: "n", projectId: "p1", agentId: "mock" });
+    const create = (s: AppState) => reducer(s, { type: "thread-create", id: "n", projectId: "p1", agentId: "fake" });
     const onThread = create(grouped());
     expect(onThread.threads.at(-1)!.groupId).toBe("g1");
     expect(onThread.sidebarCursor).toEqual({ kind: "thread", threadId: "n" });

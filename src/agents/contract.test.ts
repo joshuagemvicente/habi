@@ -1,14 +1,12 @@
-// Shared Agent seam contract tests: every transport (Mock, ACP, and future native SDK adapters)
+// Shared Agent seam contract tests: every transport (ACP, and future native SDK adapters)
 // must satisfy the exact same Agent interface invariants.
 import { afterEach, describe, expect, test } from "bun:test";
-import { createMockAgent } from "./mock";
 import { createAcpAgent } from "./transports/acp/client";
 import type { Agent, AgentEvent } from "./types";
 
 const fakeAcp = `${import.meta.dir}/transports/acp/fixtures/fake-acp-agent.ts`;
 
 const factories: { name: string; create: () => Agent }[] = [
-  { name: "mock", create: () => createMockAgent({ tickMs: 1 }) },
   {
     name: "acp (fake-acp-agent)",
     create: () =>
@@ -49,7 +47,7 @@ for (const { name, create } of factories) {
       const agent = spawn();
       const events: AgentEvent[] = [];
       const turn = agent.prompt(
-        { threadId: "contract-2", cwd: "/tmp", text: name === "mock" ? "demo" : "wait", permission: "supervised", plan: false },
+        { threadId: "contract-2", cwd: "/tmp", text: "wait", permission: "supervised", plan: false },
         (e) => {
           events.push(e);
           if (e.type === "session" || e.type === "text" || e.type === "thought" || e.type === "tool-call") agent.cancel("contract-2");

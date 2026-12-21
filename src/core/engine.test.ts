@@ -1,7 +1,7 @@
 // Headless unit tests for the orchestrator engine (src/core/engine.ts) — zero React, zero OpenTUI.
 import { describe, expect, test } from "bun:test";
 import { startingHost } from "../agents/mcp/likha-server";
-import { createMockAgent } from "../agents/mock";
+import { createFakeAgent } from "../agents/fixtures/fake-agent";
 import type { Agent, AgentEvent } from "../agents/types";
 import { sampleState } from "../state/fixtures/sample";
 import { loadState, openDb, saveState } from "./db";
@@ -17,7 +17,7 @@ const waitFor = async (ok: () => boolean, ms = 1500) => {
 describe("createEngine (headless orchestrator)", () => {
   test("send streams events, persists completed turns to SQLite, and notifies background threads only", async () => {
     const db = openDb(":memory:");
-    const agent = createMockAgent({ tickMs: 1 });
+    const agent = createFakeAgent({ tickMs: 1 });
     const notices: string[] = [];
     const initial = sampleState(defaultSettings);
     saveState(db, null, initial, true);
@@ -45,7 +45,7 @@ describe("createEngine (headless orchestrator)", () => {
     let finishParent!: () => void;
     let finishChild!: () => void;
     const started: string[] = [];
-    const base = createMockAgent({ tickMs: 1 });
+    const base = createFakeAgent({ tickMs: 1 });
     const agent: Agent = {
       ...base,
       id: "claude",
@@ -99,7 +99,7 @@ describe("createEngine (headless orchestrator)", () => {
   });
 
   test("sendNow cancels the active turn and runs the chosen prompt; a second sendNow keeps the first at front", async () => {
-    const base = createMockAgent({ tickMs: 1 });
+    const base = createFakeAgent({ tickMs: 1 });
     const cancels: string[] = [];
     const prompts: string[] = [];
     const resolvers: (() => void)[] = [];
@@ -137,7 +137,7 @@ describe("createEngine (headless orchestrator)", () => {
     const db = openDb(":memory:");
     let disposed = false;
     let quitCalled = false;
-    const base = createMockAgent({ tickMs: 1 });
+    const base = createFakeAgent({ tickMs: 1 });
     const agent: Agent = {
       ...base,
       dispose() {

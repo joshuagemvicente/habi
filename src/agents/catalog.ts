@@ -28,9 +28,8 @@ export function createAgentForInstance(instance: AgentInstance, tasks?: TaskHost
   return provider.create({ tasks, instance });
 }
 
-/** Full catalog shown in Settings › Providers (real providers + Mock + planned harnesses). */
+/** Full catalog shown in Settings › Providers (real providers + planned harnesses). */
 export const agentCatalog: CatalogEntry[] = [
   ...providerRegistry.map(({ id, label, how, phase }) => ({ id, label, how, phase })),
-  { id: "mock", label: "Mock", how: "The scripted agent of Phase 1, for trying the UI at no cost. Pick it on the new-thread screen.", phase: 1 },
   { id: "opencode", label: "OpenCode", how: "Through ACP with `opencode acp`, which runs a private opencode server.", phase: 4 },
 ];

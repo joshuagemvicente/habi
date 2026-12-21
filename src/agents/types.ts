@@ -3,7 +3,7 @@ import type { AgentInstance } from "./instance";
 import type { TaskHost } from "./mcp/likha-server";
 // Coding agents ("harnesses") that likha runs: Codex, Claude Code, Gemini CLI, Antigravity, pi, …
 
-export type AgentId = string; // "claude", "codex", "mock", or an instance id from settings.json (SPEC-providers step 7)
+export type AgentId = string; // "claude", "codex", or an instance id from settings.json
 
 /** How likha connects to a provider: generic ACP or a provider-native SDK / RPC adapter. */
 export type TransportKind = "acp" | "native";
@@ -163,7 +163,7 @@ export interface Agent {
   forget(threadId: string): void;
   /** Stops everything, without further events. Called once from quit(). */
   dispose(): void | Promise<void>;
-  auth?: ProviderAuth; // sign-in status and methods (SPEC-providers); the mock has none
+  auth?: ProviderAuth; // sign-in status and methods
   apiKey?: { save: (key: string) => Promise<void>; remove: () => Promise<unknown>; saved: () => Promise<boolean> }; // Claude's keychain key
   restart?(): Promise<void>; // stop the agent's process; the next prompt starts a new one (after a sign-in change)
 }

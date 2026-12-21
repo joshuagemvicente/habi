@@ -7,7 +7,7 @@ import { basename, join } from "node:path";
 import { createAcpAgent } from "./agents/transports/acp/client";
 import { likhaServer } from "./agents/transports/acp/mcp";
 import { startingHost } from "./agents/mcp/likha-server";
-import { createMockAgent } from "./agents/mock";
+import { createFakeAgent } from "./agents/fixtures/fake-agent";
 import { agentCatalog } from "./agents/catalog";
 import type { Agent, AgentEvent } from "./agents/types";
 import { App as RealApp } from "./app";
@@ -17,7 +17,7 @@ import { defaultSettings } from "./core/settings";
 
 // Most tests start from the sample threads; likha itself starts empty (see the empty-start test).
 const noSkills = () => new Set<string>(); // the tests do not read this machine's skill folders
-const App = (props: Parameters<typeof RealApp>[0]) => <RealApp initialState={sampleState(props.settings)} skillNames={noSkills} {...props} />;
+const App = (props: Parameters<typeof RealApp>[0]) => <RealApp agents={props.agents ?? [createFakeAgent()]} initialState={sampleState(props.settings)} skillNames={noSkills} {...props} />;
 
 test("typing a prompt shows it and streams a reply", async () => {
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 24 });
@@ -80,12 +80,12 @@ test("Ctrl+N, Enter on a project starts a thread there, named after its first pr
   mockInput.pressEnter();
   await renderOnce();
   expect(captureCharFrame()).toContain("▸ Prompt");
-  expect(captureCharFrame()).toContain(`New thread · mock · ${basename(process.cwd())}`);
+  expect(captureCharFrame()).toContain(`New thread · fake · ${basename(process.cwd())}`);
 
   await mockInput.typeText("rename the login button");
   mockInput.pressEnter();
   await renderOnce();
-  expect(captureCharFrame()).toContain("rename the login button · mock");
+  expect(captureCharFrame()).toContain("rename the login button · fake");
   renderer.destroy();
 });
 
@@ -107,7 +107,7 @@ test("a typed folder path becomes a project; a missing one shows an error", asyn
   for (const _ of "/missing") mockInput.pressBackspace();
   mockInput.pressEnter();
   await renderOnce();
-  expect(captureCharFrame()).toContain(`New thread · mock · ${basename(dir)}`);
+  expect(captureCharFrame()).toContain(`New thread · fake · ${basename(dir)}`);
   renderer.destroy();
 });
 
@@ -137,7 +137,7 @@ test("↓ and → browse into a folder; Enter opens the highlighted one", async 
   await renderOnce();
   mockInput.pressEnter();
   await renderOnce();
-  expect(captureCharFrame()).toContain("New thread · mock · inner");
+  expect(captureCharFrame()).toContain("New thread · fake · inner");
   renderer.destroy();
 });
 
@@ -150,7 +150,7 @@ test("Esc leaves the new-thread screen without a thread", async () => {
   await Bun.sleep(50); // a lone Esc byte is held briefly in case an escape sequence follows
   await renderOnce();
   expect(captureCharFrame()).toContain("fix login bug");
-  expect(captureCharFrame()).not.toContain("New thread · mock");
+  expect(captureCharFrame()).not.toContain("New thread · fake");
   renderer.destroy();
 });
 
@@ -209,8 +209,8 @@ test("the demo thread draws every block: prompt bar, thinking, run, output, diff
     "… F3 full diff",
     "▣ image",
     "✕ Error: the agent stopped",
-    "✕ mock · error after 0:03",
-    "✓ mock · 0:42",
+    "✕ fake · error after 0:03",
+    "✓ fake · 0:42",
   ])
     expect(frame).toContain(part);
   renderer.destroy();
@@ -333,7 +333,7 @@ test("mouse: a click on a thread row opens it; a drag over a block selects text 
 });
 
 test("approval options take a click; a new thread shows its folder, agent and what to do", async () => {
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createMockAgent({ tickMs: 1 })]} />, {
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createFakeAgent({ tickMs: 1 })]} />, {
     width: 120,
     height: 40,
     useMouse: true,
@@ -359,7 +359,7 @@ test("approval options take a click; a new thread shows its folder, agent and wh
   mockInput.pressEnter(); // the path field holds ~/; open it
   await renderOnce();
   expect(captureCharFrame()).toContain("command palette");
-  expect(captureCharFrame()).toMatch(/agent +Mock/);
+  expect(captureCharFrame()).toMatch(/agent +Fake/);
   renderer.destroy();
 });
 
@@ -425,7 +425,7 @@ test("the status bar shows the thread's permission mode; Ctrl+P and a click cycl
 });
 
 test("SPEC-v2 step 3: Ctrl+L lists the agent's models; the pick shows in the status bar and goes with the next prompt", async () => {
-  const mock = createMockAgent({ tickMs: 1 });
+  const mock = createFakeAgent({ tickMs: 1 });
   const sent: (string | undefined)[] = [];
   const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push(r.model), mock.prompt(r, e)) }];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
@@ -436,17 +436,17 @@ test("SPEC-v2 step 3: Ctrl+L lists the agent's models; the pick shows in the sta
   mockInput.pressKey("l", { ctrl: true });
   await renderOnce();
   expect(captureCharFrame()).toContain("↑↓ choose · Enter pick · Esc back");
-  expect(captureCharFrame()).toContain("Mock Deep");
+  expect(captureCharFrame()).toContain("Fake Deep");
   mockInput.pressArrow("down");
   await renderOnce();
   mockInput.pressEnter();
   await renderOnce();
-  expect(last()).toContain("Mock Deep · ◈ Supervised");
+  expect(last()).toContain("Fake Deep · ◈ Supervised");
 
   await mockInput.typeText("hello");
   mockInput.pressEnter();
   await Bun.sleep(100);
-  expect(sent).toEqual(["mock-deep"]);
+  expect(sent).toEqual(["fake-deep"]);
   renderer.destroy();
 });
 
@@ -465,7 +465,7 @@ test("an image in a tool's result shows under its row", async () => {
 });
 
 test("a pasted image file path becomes an attachment, not text; it goes with the prompt and shows in it", async () => {
-  const mock = createMockAgent({ tickMs: 1 });
+  const mock = createFakeAgent({ tickMs: 1 });
   const sent: { text: string; images?: unknown[] }[] = [];
   const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push({ text: r.text, images: r.images }), mock.prompt(r, e)) }];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
@@ -544,7 +544,7 @@ test("in a run of calls (folded), a call's image still shows", async () => {
 });
 
 test("a bare /model opens the model picker and is not sent; /model with an argument is sent", async () => {
-  const mock = createMockAgent({ tickMs: 1 });
+  const mock = createFakeAgent({ tickMs: 1 });
   const sent: string[] = [];
   const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push(r.text), mock.prompt(r, e)) }];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
@@ -552,7 +552,7 @@ test("a bare /model opens the model picker and is not sent; /model with an argum
   await mockInput.typeText("/model ");
   mockInput.pressEnter();
   await renderOnce();
-  expect(captureCharFrame()).toContain("Mock Deep"); // the picker
+  expect(captureCharFrame()).toContain("Fake Deep"); // the picker
   mockInput.pressEscape();
   await Bun.sleep(50);
   await renderOnce();
@@ -564,13 +564,13 @@ test("a bare /model opens the model picker and is not sent; /model with an argum
 });
 
 test("a bare /clear starts a fresh thread on the same folder and agent and is not sent; the old thread stays", async () => {
-  const mock = createMockAgent({ tickMs: 1 });
+  const mock = createFakeAgent({ tickMs: 1 });
   const sent: string[] = [];
   const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push(r.text), mock.prompt(r, e)) }];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
   await renderOnce();
   const before = captureCharFrame();
-  expect(before).toContain("design demo · mock · likha");
+  expect(before).toContain("design demo · fake · likha");
   await mockInput.typeText("/cle");
   await renderOnce();
   expect(captureCharFrame()).toContain("Start a fresh thread on this folder and agent (likha)"); // listed, though the agent does not list it
@@ -580,13 +580,13 @@ test("a bare /clear starts a fresh thread on the same folder and agent and is no
   await Bun.sleep(50), await renderOnce();
   const after = captureCharFrame();
   expect(sent).toEqual([]);
-  expect(after).toContain("New thread · mock · likha"); // the fresh thread is open
+  expect(after).toContain("New thread · fake · likha"); // the fresh thread is open
   expect(after).toContain("design demo"); // the old one is still in the list
   renderer.destroy();
 });
 
 test("SPEC-v2 step 3: Ctrl+L before the agent lists models says so; Esc goes back", async () => {
-  const agents = [{ ...createMockAgent({ tickMs: 1 }), models: [] }];
+  const agents = [{ ...createFakeAgent({ tickMs: 1 }), models: [] }];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
   await renderOnce();
   mockInput.pressKey("l", { ctrl: true });
@@ -600,7 +600,7 @@ test("SPEC-v2 step 3: Ctrl+L before the agent lists models says so; Esc goes bac
 });
 
 test("live mock: an edit prompt asks for approval; Yes finishes the turn", async () => {
-  const agents = [createMockAgent({ tickMs: 1 })];
+  const agents = [createFakeAgent({ tickMs: 1 })];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
   await renderOnce();
   const sent: string[] = [];
@@ -617,25 +617,25 @@ test("live mock: an edit prompt asks for approval; Yes finishes the turn", async
   const frame = captureCharFrame();
   expect(frame).not.toContain("Approval needed");
   expect(frame).toContain("The toggle is in.");
-  expect(frame).toContain("✓ mock");
+  expect(frame).toContain("✓ fake");
   expect(sent).toEqual([]); // the open thread never notifies
   renderer.destroy();
 });
 
 test("live mock: a fail prompt shows the error line", async () => {
-  const agents = [createMockAgent({ tickMs: 1 })];
+  const agents = [createFakeAgent({ tickMs: 1 })];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
   await renderOnce();
   await mockInput.typeText("fail please");
   mockInput.pressEnter();
   await Bun.sleep(100);
   await renderOnce();
-  expect(captureCharFrame()).toContain("Error: The mock agent failed on purpose.");
+  expect(captureCharFrame()).toContain("Error: The fake agent failed on purpose.");
   renderer.destroy();
 });
 
 test("Esc in the prompt cancels a running turn; Esc in another pane goes back to the prompt", async () => {
-  const agents = [createMockAgent({ tickMs: 50 })];
+  const agents = [createFakeAgent({ tickMs: 50 })];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
   await renderOnce();
   await mockInput.typeText("hello");
@@ -658,7 +658,7 @@ test("Esc in the prompt cancels a running turn; Esc in another pane goes back to
 });
 
 test("Ctrl+O turns plan mode on: an edit prompt gives a plan and no approval", async () => {
-  const agents = [createMockAgent({ tickMs: 1 })];
+  const agents = [createFakeAgent({ tickMs: 1 })];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
   await renderOnce();
   expect(captureCharFrame()).not.toContain("· plan");
@@ -765,7 +765,7 @@ test("settings: / searches all sections; R twice restores the defaults", async (
 });
 
 test("a background thread that needs approval sends a notification; the open thread does not", async () => {
-  const agents = [createMockAgent({ tickMs: 30 })];
+  const agents = [createFakeAgent({ tickMs: 30 })];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
   const sent: string[] = [];
   renderer.triggerNotification = (message: string) => (sent.push(message), true);
@@ -777,7 +777,7 @@ test("a background thread that needs approval sends a notification; the open thr
   await renderOnce();
   mockInput.pressArrow("down"); // another thread becomes active
   await renderOnce();
-  expect(captureCharFrame()).toContain("add dark mode · mock");
+  expect(captureCharFrame()).toContain("add dark mode · fake");
   await Bun.sleep(600);
   expect(sent).toEqual(["design demo needs approval"]);
   renderer.destroy();
@@ -905,12 +905,12 @@ test("threads: r renames the thread under the cursor; x asks first, Esc keeps it
   const frame = captureCharFrame();
   expect(frame).toContain("▾ ui (1)");
   expect(frame).not.toContain("intro");
-  expect(frame).toContain("add dark mode · mock"); // the next thread is now open
+  expect(frame).toContain("add dark mode · fake"); // the next thread is now open
   renderer.destroy();
 });
 
 test("SPEC-v2 step 4: deleting a parent stops its running child's turn, and the child is gone", async () => {
-  const agent = createMockAgent({ tickMs: 1 });
+  const agent = createFakeAgent({ tickMs: 1 });
   const stopped: string[] = [];
   const cancel = agent.cancel.bind(agent);
   agent.cancel = (threadId) => (stopped.push(`cancel ${threadId}`), cancel(threadId));
@@ -936,7 +936,7 @@ test("SPEC-v2 step 4: deleting a parent stops its running child's turn, and the 
 
 test("SPEC-v2 step 5: a thread's prompt asks for likha's tools; a child thread's does not (depth 1)", async () => {
   for (const [parentId, tools] of [[undefined, true], ["t4", false]] as const) {
-    const mock = createMockAgent({ tickMs: 1 });
+    const mock = createFakeAgent({ tickMs: 1 });
     const sent: (boolean | undefined)[] = [];
     const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push(r.tools), mock.prompt(r, e)) }];
     const s = sampleState();
@@ -952,7 +952,7 @@ test("SPEC-v2 step 5: a thread's prompt asks for likha's tools; a child thread's
 });
 
 test("threads: deleting a thread that waits for approval cancels its turn first", async () => {
-  const agent = createMockAgent({ tickMs: 1 });
+  const agent = createFakeAgent({ tickMs: 1 });
   const cancelled: string[] = [];
   const cancel = agent.cancel.bind(agent);
   agent.cancel = (threadId) => (cancelled.push(threadId), cancel(threadId));
@@ -992,7 +992,7 @@ test("threads: deleting the only thread shows the no-threads view", async () => 
   await renderOnce();
   mockInput.pressKey("y");
   await renderOnce();
-  expect(captureCharFrame()).not.toContain("New thread · mock");
+  expect(captureCharFrame()).not.toContain("New thread · fake");
   expect(captureCharFrame()).toContain("Ctrl+N");
   renderer.destroy();
 });
@@ -1091,7 +1091,7 @@ test("one theme_mode listener for the whole app (no MaxListenersExceeded warning
 });
 
 test("Ctrl+C during a running turn stops every agent before the screen closes", async () => {
-  const agent = createMockAgent({ tickMs: 50 });
+  const agent = createFakeAgent({ tickMs: 50 });
   let stop = () => {};
   const disposed = new Promise<void>((resolve) => (stop = resolve));
   let disposeCalls = 0;
@@ -1122,7 +1122,7 @@ test("Ctrl+C during a running turn stops every agent before the screen closes", 
 });
 
 test("new thread: an agent turned off (SPEC-providers step 6) is not offered", async () => {
-  const agents = [createMockAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createMockAgent({ id: "codex", label: "Codex", tickMs: 1 }), createMockAgent({ tickMs: 1 })];
+  const agents = [createFakeAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 }), createFakeAgent({ tickMs: 1 })];
   const settings = { ...defaultSettings, providers: [{ id: "codex", enabled: false }] };
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} settings={settings} />, { width: 120, height: 40 });
   await renderOnce();
@@ -1131,13 +1131,13 @@ test("new thread: an agent turned off (SPEC-providers step 6) is not offered", a
   await renderOnce();
   const frame = captureCharFrame();
   expect(frame).toContain("● Claude Code");
-  expect(frame).toContain("○ Mock");
+  expect(frame).toContain("○ Fake");
   expect(frame).not.toContain("Codex");
   renderer.destroy();
 });
 
 test("new thread: the first agent is the default; Tab to Agent and → picks another", async () => {
-  const agents = [createMockAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createMockAgent({ tickMs: 1 })];
+  const agents = [createFakeAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createFakeAgent({ tickMs: 1 })];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
   await renderOnce();
   const start = async (pick: boolean) => {
@@ -1145,14 +1145,14 @@ test("new thread: the first agent is the default; Tab to Agent and → picks ano
     mockInput.pressKey("n", { ctrl: true });
     await renderOnce();
     expect(captureCharFrame()).toContain("● Claude Code");
-    expect(captureCharFrame()).toContain("○ Mock");
+    expect(captureCharFrame()).toContain("○ Fake");
     if (pick) {
       mockInput.pressTab(); // path → projects
       mockInput.pressTab(); // projects → agent
       await renderOnce();
       mockInput.pressArrow("right");
       await renderOnce();
-      expect(captureCharFrame()).toContain("● Mock");
+      expect(captureCharFrame()).toContain("● Fake");
       expect(captureCharFrame()).toContain("←→ agent");
       mockInput.pressTab(); // agent → path
     }
@@ -1165,7 +1165,7 @@ test("new thread: the first agent is the default; Tab to Agent and → picks ano
   await start(false);
   expect(captureCharFrame()).toContain(`New thread · claude · ${basename(process.cwd())}`);
   await start(true);
-  expect(captureCharFrame()).toContain(`New thread · mock · ${basename(process.cwd())}`);
+  expect(captureCharFrame()).toContain(`New thread · fake · ${basename(process.cwd())}`);
   renderer.destroy();
 });
 
@@ -1176,7 +1176,7 @@ test("new thread: with one agent there is no Agent row", async () => {
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
   expect(captureCharFrame()).toContain("Choose the folder");
-  expect(captureCharFrame()).not.toContain("● Mock");
+  expect(captureCharFrame()).not.toContain("● Fake");
   renderer.destroy();
 });
 
@@ -1195,7 +1195,7 @@ test("a first start is empty: no sample threads, and Ctrl+N starts one", async (
 test("restart: a thread made and answered with a database comes back from it", async () => {
   const db = openDb(":memory:");
   const start = loadState(db, defaultSettings, process.cwd());
-  const agents = [createMockAgent({ tickMs: 1 })];
+  const agents = [createFakeAgent({ tickMs: 1 })];
   const { mockInput, renderOnce, renderer } = await testRender(<RealApp agents={agents} db={db} initialState={start} />, { width: 100, height: 24 });
   await renderOnce();
   mockInput.pressKey("n", { ctrl: true });
@@ -1212,14 +1212,14 @@ test("restart: a thread made and answered with a database comes back from it", a
 
   const again = loadState(db, defaultSettings, process.cwd());
   expect(again.threads).toHaveLength(1);
-  expect(again.threads[0]).toMatchObject({ title: "hello", status: "idle", agentId: "mock" });
+  expect(again.threads[0]).toMatchObject({ title: "hello", status: "idle", agentId: "fake" });
   expect(again.threads[0]!.messages[0]).toMatchObject({ role: "user", text: "hello" });
   expect(again.threads[0]!.messages.at(-1)).toMatchObject({ role: "turn-end", reason: "end" });
   expect(again.activeThreadId).toBe(again.threads[0]!.id);
 });
 
 test("a new thread shows a welcome: project, path, agent, mode and keys; the first prompt replaces it", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp agents={[createMockAgent({ tickMs: 1 })]} />, {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp agents={[createFakeAgent({ tickMs: 1 })]} />, {
     width: 80,
     height: 24,
   });
@@ -1232,7 +1232,7 @@ test("a new thread shows a welcome: project, path, agent, mode and keys; the fir
   await renderOnce();
   const frame = captureCharFrame();
   expect(frame).toContain(process.cwd().replace(homedir(), "~").slice(-20)); // the path, maybe shortened in the middle
-  expect(frame).toMatch(/agent +Mock/);
+  expect(frame).toMatch(/agent +Fake/);
   expect(frame).toMatch(/mode +Supervised/);
   expect(frame).toMatch(/F5 +command palette/);
 
@@ -1257,7 +1257,7 @@ test("the first-start welcome shows the folder likha started in, not the oldest 
 });
 
 test("the mouse wheel scrolls the transcript without taking focus; it follows the bottom again at the end", async () => {
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createMockAgent({ tickMs: 20 })]} />, {
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createFakeAgent({ tickMs: 20 })]} />, {
     width: 120,
     height: 24,
     useMouse: true,
@@ -1281,7 +1281,7 @@ test("the mouse wheel scrolls the transcript without taking focus; it follows th
   for (let i = 0; i < 60; i++) await mockMouse.scroll(70, 8, "down");
   await Bun.sleep(1500);
   await renderOnce();
-  expect(captureCharFrame()).toContain("✓ mock · 0:0");
+  expect(captureCharFrame()).toContain("✓ fake · 0:0");
   renderer.destroy();
 });
 
@@ -1462,7 +1462,7 @@ describe("/ commands", () => {
   });
 
   test("a skill shows as /skill:name, a plugin's as /plugin:p:name; typing skill finds it; a pick puts /name in the prompt", async () => {
-    const mock = createMockAgent({ tickMs: 1 });
+    const mock = createFakeAgent({ tickMs: 1 });
     const agent = { ...mock, commands: [...mock.commands, { name: "tools:lint", description: "Lint it" }] };
     const ui = await testRender(<App agents={[agent]} skillNames={() => new Set(["review"])} />, { width: 120, height: 40 });
     const show = async () => (await ui.renderOnce(), ui.captureCharFrame());
@@ -1530,8 +1530,8 @@ describe("/ commands", () => {
     mockInput.pressTab(); // threads
     await show();
     // Down to "bump deps": idle, no approval bar (group header rows take the cursor too).
-    for (let i = 0; i < 8 && !(await show()).includes("bump deps · mock"); i++) mockInput.pressArrow("down");
-    expect(await show()).toContain("bump deps · mock");
+    for (let i = 0; i < 8 && !(await show()).includes("bump deps · fake"); i++) mockInput.pressArrow("down");
+    expect(await show()).toContain("bump deps · fake");
     mockInput.pressTab({ shift: true }); // back to the prompt
     await show();
     await mockInput.typeText("/");
@@ -1559,16 +1559,16 @@ describe("/ commands", () => {
   });
 
   test("an agent with no commands yet says when they come", async () => {
-    const { mockInput, show, renderer } = await start([{ ...createMockAgent(), commands: [] }]);
+    const { mockInput, show, renderer } = await start([{ ...createFakeAgent(), commands: [] }]);
     await mockInput.typeText("/");
-    expect(await show()).toContain("Mock lists its / commands after its first answer.");
+    expect(await show()).toContain("Fake lists its / commands after its first answer.");
     renderer.destroy();
   });
 });
 
-test("settings: Default agent → Mock is saved, and Ctrl+N then starts with Mock", async () => {
+test("settings: Default agent → Codex is saved, and Ctrl+N then starts with Codex", async () => {
   const path = join(mkdtempSync(join(tmpdir(), "likha-settings-")), "settings.json");
-  const agents = [createMockAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createMockAgent({ tickMs: 1 })];
+  const agents = [createFakeAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 })];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} settingsPath={path} />, {
     width: 120,
     height: 40,
@@ -1580,15 +1580,15 @@ test("settings: Default agent → Mock is saved, and Ctrl+N then starts with Moc
   await renderOnce();
   mockInput.pressEnter(); // into the rows
   await renderOnce();
-  for (let i = 0; i < 4; i++) {
-    mockInput.pressArrow("down"); // to Default agent, after the 4 agent rows
+  for (let i = 0; i < agentCatalog.length; i++) {
+    mockInput.pressArrow("down"); // to Default agent, after the built-in agent rows
     await renderOnce();
   }
-  mockInput.pressArrow("left"); // Claude Code ← Mock (the order is Claude Code, Codex, Mock)
+  mockInput.pressArrow("left"); // Claude Code ← Codex
   await Bun.sleep(50);
   await renderOnce();
-  expect(captureCharFrame()).toContain("‹ Mock ›");
-  expect((await Bun.file(path).json()).defaultAgent).toBe("mock");
+  expect(captureCharFrame()).toContain("‹ Codex ›");
+  expect((await Bun.file(path).json()).defaultAgent).toBe("codex");
 
   mockInput.pressEscape();
   await Bun.sleep(50);
@@ -1596,14 +1596,14 @@ test("settings: Default agent → Mock is saved, and Ctrl+N then starts with Moc
   mockInput.pressTab(); // focus leaves the prompt
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
-  expect(captureCharFrame()).toContain("● Mock");
+  expect(captureCharFrame()).toContain("● Codex");
   expect(captureCharFrame()).toContain("○ Claude Code");
   renderer.destroy();
 });
 
-test("new thread: a saved Default agent of Mock is chosen first", async () => {
-  const agents = [createMockAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createMockAgent({ tickMs: 1 })];
-  const settings = { ...defaultSettings, defaultAgent: "mock" as const };
+test("new thread: a saved Default agent of Codex is chosen first", async () => {
+  const agents = [createFakeAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 })];
+  const settings = { ...defaultSettings, defaultAgent: "codex" as const };
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} settings={settings} />, {
     width: 120,
     height: 40,
@@ -1612,11 +1612,11 @@ test("new thread: a saved Default agent of Mock is chosen first", async () => {
   mockInput.pressTab();
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
-  expect(captureCharFrame()).toContain("● Mock");
+  expect(captureCharFrame()).toContain("● Codex");
   mockInput.pressTab(); // path → projects
   mockInput.pressEnter();
   await renderOnce();
-  expect(captureCharFrame()).toContain("New thread · mock");
+  expect(captureCharFrame()).toContain("New thread · codex");
   renderer.destroy();
 });
 
@@ -1645,7 +1645,7 @@ test("help: the footer always says that ↑↓ scroll, also in two columns", asy
 
 test("queue: Enter during a turn queues; the queue runs in order; Delete, Send now, Esc and Edit", async () => {
   const settings = { ...defaultSettings, followUp: "queue" as const };
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createMockAgent({ tickMs: 5 })]} settings={settings} />, {
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createFakeAgent({ tickMs: 5 })]} settings={settings} />, {
     width: 120,
     height: 40,
     useMouse: true,
@@ -1704,7 +1704,7 @@ test("queue: Enter during a turn queues; the queue runs in order; Delete, Send n
 });
 
 test("steer: Enter steers by default; the badge waits to be read, then says Steer; Ctrl+Enter and Cmd+Enter queue", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createMockAgent({ tickMs: 20 })]} />, {
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createFakeAgent({ tickMs: 20 })]} />, {
     width: 120,
     height: 40,
     autoFocus: false,
@@ -1746,7 +1746,7 @@ test("steer: Enter steers by default; the badge waits to be read, then says Stee
 test("steer: with Follow-up set to Queue, Cmd+Enter steers and the Steer button steers a queued prompt", async () => {
   const settings = { ...defaultSettings, followUp: "queue" as const };
   const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(
-    <App agents={[createMockAgent({ tickMs: 20 })]} settings={settings} />,
+    <App agents={[createFakeAgent({ tickMs: 20 })]} settings={settings} />,
     { width: 120, height: 40, useMouse: true, autoFocus: false, kittyKeyboard: true },
   );
   const frame = async () => (await renderOnce(), captureCharFrame());
@@ -1841,7 +1841,7 @@ test("groups: a click on + New group asks for a name and adds the group", async 
 test("queue keys: ↑ from an empty prompt picks the last queued row; x deletes, e edits, Esc goes back and the turn runs on", async () => {
   const settings = { ...defaultSettings, followUp: "queue" as const };
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
-    <App agents={[createMockAgent({ tickMs: 50 })]} settings={settings} />,
+    <App agents={[createFakeAgent({ tickMs: 50 })]} settings={settings} />,
     { width: 120, height: 40, autoFocus: false },
   );
   const frame = async () => (await renderOnce(), captureCharFrame());
@@ -1881,7 +1881,7 @@ test("E1: quit closes the database, so likha.db-wal is gone or empty", async () 
   const path = join(mkdtempSync(join(tmpdir(), "likha-")), "likha.db");
   const db = openDb(path);
   const start = loadState(db, defaultSettings, process.cwd());
-  const { mockInput, renderOnce } = await testRender(<RealApp agents={[createMockAgent({ tickMs: 1 })]} db={db} initialState={start} />, { width: 100, height: 24 });
+  const { mockInput, renderOnce } = await testRender(<RealApp agents={[createFakeAgent({ tickMs: 1 })]} db={db} initialState={start} />, { width: 100, height: 24 });
   await renderOnce();
   expect(Bun.file(`${path}-wal`).size).toBeGreaterThan(0);
   const log = () => (existsSync(`${path}-wal`) ? Bun.file(`${path}-wal`).size : 0);
@@ -1897,7 +1897,7 @@ test("E2: after a restart the queue shows and sends nothing by itself; ↑ Enter
   saveState(db, s0, { ...s0, queues: { t1: ["one", "two"] } });
   const start = loadState(db, defaultSettings, s0.projects[0]!.path);
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
-    <RealApp agents={[createMockAgent({ tickMs: 1 })]} db={db} initialState={start} />,
+    <RealApp agents={[createFakeAgent({ tickMs: 1 })]} db={db} initialState={start} />,
     { width: 120, height: 40 },
   );
   const frame = async () => (await renderOnce(), captureCharFrame());
@@ -1920,7 +1920,7 @@ test("E2: after a restart the queue shows and sends nothing by itself; ↑ Enter
 });
 
 test("SPEC-phase2 10a: a second Send now before the cancelled turn ends keeps the first prompt (back at the queue's front)", async () => {
-  const agent = createMockAgent({ tickMs: 20 });
+  const agent = createFakeAgent({ tickMs: 20 });
   const cancel = agent.cancel.bind(agent);
   agent.cancel = (threadId) => void setTimeout(() => cancel(threadId), 150); // the turn ends a while after the cancel
   const s0 = sampleState({ ...defaultSettings, followUp: "queue" });
@@ -1952,7 +1952,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     const fake = `${import.meta.dir}/agents/transports/acp/fixtures/fake-acp-agent.ts`;
     agents.push(
       createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised", "auto"], planMode: true, servers: [likhaServer(tasks, { waitMs })] }),
-      createMockAgent({ tickMs: 1 }),
+      createFakeAgent({ tickMs: 1 }),
       // An agent without plan mode, as Codex: its review child runs supervised, not in plan mode.
       createAcpAgent({ id: "codex", label: "Fake C", command: [process.execPath, fake], permissions: ["supervised", "auto"], planMode: false }),
     );
@@ -2012,10 +2012,10 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
   test("starts a child on another agent; the child's last reply wakes the parent", async () => {
     const ui = await delegating();
     // The mock's edit script says "I'll add the toggle.", calls tools, then "The toggle is in.": only the last reply is the result.
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Add the toggle","prompt":"edit the settings page","mode":"edit"}');
+    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Add the toggle","prompt":"edit the settings page","mode":"edit"}');
     ui.mockInput.pressEnter();
-    const frame = await ui.until('read: Task "Add the toggle" on Mock/default model finished: The toggle is in.');
-    expect(frame).toContain('read: Task "Add the toggle" on Mock/default model finished: The toggle is in.');
+    const frame = await ui.until('read: Task "Add the toggle" on Fake/default model finished: The toggle is in.');
+    expect(frame).toContain('read: Task "Add the toggle" on Fake/default model finished: The toggle is in.');
     expect(frame).toMatch(/\{"taskId":"[0-9a-f-]+","status":"running"\}/);
     expect(frame).toContain("Add the toggle"); // the child's card
     await ui.done();
@@ -2025,7 +2025,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     const ui = await delegating();
     await ui.mockInput.typeText('delegate:{"agent":"nope","title":"x","prompt":"y","mode":"review"}');
     ui.mockInput.pressEnter();
-    expect(await ui.until("error: Unknown agent")).toContain('error: Unknown agent "nope". Valid ids: claude, mock, codex.');
+    expect(await ui.until("error: Unknown agent")).toContain('error: Unknown agent "nope". Valid ids: claude, fake, codex.');
     await ui.done();
   });
 
@@ -2033,28 +2033,28 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     const ui = await delegating({ settings: { ...defaultSettings, providers: [{ id: "codex", enabled: false }] } });
     await ui.mockInput.typeText("tools?");
     ui.mockInput.pressEnter();
-    let frame = await ui.until('"id":"mock"');
+    let frame = await ui.until('"id":"fake"');
     expect(frame).toContain('"id":"claude"');
     expect(frame).not.toContain('"id":"codex"');
     await ui.mockInput.typeText('delegate:{"agent":"codex","title":"x","prompt":"y","mode":"review"}');
     ui.mockInput.pressEnter();
     frame = await ui.until("error: Unknown agent");
-    expect(frame).toContain('error: Unknown agent "codex". Valid ids: claude, mock.');
+    expect(frame).toContain('error: Unknown agent "codex". Valid ids: claude, fake.');
     await ui.done();
   });
 
   test("a model the agent does not list is a tool error that lists its models", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"mock","model":"gpt-x","title":"x","prompt":"y","mode":"review"}');
+    await ui.mockInput.typeText('delegate:{"agent":"fake","model":"gpt-x","title":"x","prompt":"y","mode":"review"}');
     ui.mockInput.pressEnter();
-    expect(await ui.until("error: Unknown model")).toContain('error: Unknown model "gpt-x" for mock. Valid ids: mock-fast, mock-deep.');
+    expect(await ui.until("error: Unknown model")).toContain('error: Unknown model "gpt-x" for fake. Valid ids: fake-fast, fake-deep.');
     await ui.done();
   });
 
   // SPEC-v2 step 7. The fake agent's "wait" prompt runs until it is cancelled or steered: a child that does not end.
   test("wait: a review child that ends in time gives its result in the call, and wakes no thread", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Look","prompt":"look at the code","mode":"review","wait":true}');
+    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Look","prompt":"look at the code","mode":"review","wait":true}');
     ui.mockInput.pressEnter();
     const frame = await ui.until('"status":"done","result":');
     expect(frame).toMatch(/\{"taskId":"[0-9a-f-]+","status":"done","result":"## Dark mode/); // the mock's review reply
@@ -2065,18 +2065,18 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
 
   test("wait: a child still running at the limit returns running, and its end wakes the parent later", async () => {
     const ui = await delegating({ waitMs: 5 }); // the mock's "demo" script takes many ticks
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Slow","prompt":"demo","mode":"review","wait":true}');
+    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Slow","prompt":"demo","mode":"review","wait":true}');
     ui.mockInput.pressEnter();
     expect(await ui.until('"status":"running"')).toMatch(/\{"taskId":"[0-9a-f-]+","status":"running"\}/);
-    expect(await ui.until('read: Task "Slow" on Mock/default model finished')).toContain('read: Task "Slow" on Mock/default model finished');
+    expect(await ui.until('read: Task "Slow" on Fake/default model finished')).toContain('read: Task "Slow" on Fake/default model finished');
     await ui.done();
   });
 
   test("wait: a child that ends after the limit, while the parent's turn still runs, is steered into that turn", async () => {
     const ui = await delegating({ waitMs: 5 });
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Slow","prompt":"demo","mode":"review","wait":true};hold');
+    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Slow","prompt":"demo","mode":"review","wait":true};hold');
     ui.mockInput.pressEnter();
-    expect(await ui.until('steered: Task "Slow"')).toContain('steered: Task "Slow" on Mock/default model finished');
+    expect(await ui.until('steered: Task "Slow"')).toContain('steered: Task "Slow" on Fake/default model finished');
     await ui.done();
   });
 
@@ -2098,7 +2098,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
 
   test("wait with mode edit is a tool error", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"x","prompt":"y","mode":"edit","wait":true}');
+    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"x","prompt":"y","mode":"edit","wait":true}');
     ui.mockInput.pressEnter();
     expect(await ui.until("error: wait is only")).toContain('error: wait is only for mode "review"');
     await ui.done();
@@ -2137,10 +2137,10 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
   // PLAN-inline-subagents phase 2: the child has no row in the list; it opens from its card and goes back.
   test("step 9: the parent shows the child as a live card, not as a row in the list; a click opens it, and back returns", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Add the toggle","prompt":"edit the settings page","mode":"edit"}');
+    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Add the toggle","prompt":"edit the settings page","mode":"edit"}');
     ui.mockInput.pressEnter();
     let frame = await ui.until("⧉ task Add the toggle");
-    expect(frame).toContain("⧉ task Add the toggle  Mock/default model · edit");
+    expect(frame).toContain("⧉ task Add the toggle  Fake/default model · edit");
     const sidebar = frame.split("\n").map((line) => line.slice(0, 30)).join("\n");
     expect(sidebar).not.toContain("Add the toggle");
     frame = await ui.until("The toggle is in.");
@@ -2151,7 +2151,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.mockMouse.click(40, y);
     await ui.renderOnce();
     frame = await ui.frame();
-    expect(frame).toContain("▸ Add the toggle · mock · likha"); // the child thread is open (and focused)
+    expect(frame).toContain("▸ Add the toggle · fake · likha"); // the child thread is open (and focused)
     const back = frame.split("\n").findIndex((line) => line.includes("‹ back to design demo"));
     expect(back).toBeGreaterThan(-1);
     await ui.mockMouse.click(40, back);
@@ -2168,16 +2168,16 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
   // SPEC-v2 step 10: one turn that can edit per folder. The parent's turn can edit (not plan mode).
   test("step 10: an edit child waits for the folder while the parent's turn runs, then starts", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Add the toggle","prompt":"edit the settings page","mode":"edit"};hold@600');
+    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Add the toggle","prompt":"edit the settings page","mode":"edit"};hold@600');
     ui.mockInput.pressEnter();
     expect(await ui.until("waiting for the folder")).toContain("  ○ waiting for the folder (another turn edits it)");
-    expect(await ui.until('read: Task "Add the toggle"')).toContain('read: Task "Add the toggle" on Mock/default model finished: The toggle is in.');
+    expect(await ui.until('read: Task "Add the toggle"')).toContain('read: Task "Add the toggle" on Fake/default model finished: The toggle is in.');
     await ui.done();
   });
 
   test("step 10: two edit children in one folder take turns", async () => {
     const ui = await delegating();
-    const mock = ui.agents.find((a) => a.id === "mock")!;
+    const mock = ui.agents.find((a) => a.id === "fake")!;
     const prompt = mock.prompt.bind(mock);
     let active = 0, most = 0, runs = 0;
     mock.prompt = async (request, emit) => {
@@ -2185,7 +2185,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
       await prompt(request, emit);
       active--;
     };
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Edit","prompt":"edit the settings page","mode":"edit"};again');
+    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"};again');
     ui.mockInput.pressEnter();
     for (let i = 0; i < 200 && ((await ui.frame()).match(/read: Task "Edit"/g) ?? []).length < 2; i++) await Bun.sleep(30), await ui.renderOnce();
     expect(((await ui.frame()).match(/read: Task "Edit"/g) ?? []).length).toBe(2);
@@ -2198,21 +2198,21 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.mockInput.typeText('delegate:{"agent":"codex","title":"Hold","prompt":"wait","mode":"review"}');
     ui.mockInput.pressEnter();
     await ui.until("◐ running 0:0"); // the review child runs on
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Edit","prompt":"edit the settings page","mode":"edit"}');
+    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"}');
     ui.mockInput.pressEnter();
-    expect(await ui.until('read: Task "Edit"')).toContain('read: Task "Edit" on Mock/default model finished: The toggle is in.');
+    expect(await ui.until('read: Task "Edit"')).toContain('read: Task "Edit" on Fake/default model finished: The toggle is in.');
     expect((await ui.frame())).toContain("◐ running"); // Hold still runs
     await ui.done();
   });
 
   test("step 10: Esc in a child that waits for the folder takes it out of the line", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Edit","prompt":"edit the settings page","mode":"edit"};hold');
+    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"};hold');
     ui.mockInput.pressEnter();
     await ui.until("waiting for the folder");
     await Bun.sleep(100), await ui.renderOnce(); // the transcript settles: the card's row must not move under the click
     await ui.mockMouse.click(40, (await ui.frame()).split("\n").findIndex((line) => line.includes("⧉ task"))); // open the child
-    expect(await ui.until("▸ Edit · mock · likha")).toContain("▸ Edit · mock · likha");
+    expect(await ui.until("▸ Edit · fake · likha")).toContain("▸ Edit · fake · likha");
     ui.mockInput.pressEscape(); // focus: the transcript → the prompt
     await Bun.sleep(50), await ui.renderOnce();
     ui.mockInput.pressEscape();
@@ -2227,10 +2227,10 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
 
   test("step 10: cancel_task and Esc take a child out of the folder line; it ends cancelled without a turn", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Edit","prompt":"edit the settings page","mode":"edit"};cancel');
+    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"};cancel');
     ui.mockInput.pressEnter();
     expect(await ui.until('"status":"cancelled"')).toMatch(/"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"cancelled",[\s│█]*"result":""\}/); // the line wraps
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Other","prompt":"edit the settings page","mode":"edit"};hold');
+    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Other","prompt":"edit the settings page","mode":"edit"};hold');
     ui.mockInput.pressEnter();
     await ui.until("waiting for the folder");
     ui.mockInput.pressEscape(); // the parent's turn and the waiting child
@@ -2246,13 +2246,13 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
   // SPEC-v2 step 8. The mock's edit script asks one approval when the permission is supervised.
   test("a child's approval shows in the parent, labelled with the child; Enter there answers the child", async () => {
     const ui = await delegating({ permission: "supervised" });
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Edit","prompt":"edit the settings page","mode":"edit"}');
+    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"}');
     ui.mockInput.pressEnter();
-    const frame = await ui.until('Approval needed · Mock · "Edit"');
+    const frame = await ui.until('Approval needed · Fake · "Edit"');
     expect(frame).toContain("Edit src/settings.tsx  +2 −0");
     expect(frame).toContain("  ◆ waiting for approval"); // the child's card (step 9)
     ui.mockInput.pressEnter(); // Yes
-    expect(await ui.until('read: Task "Edit"')).toContain('read: Task "Edit" on Mock/default model finished: The toggle is in.');
+    expect(await ui.until('read: Task "Edit"')).toContain('read: Task "Edit" on Fake/default model finished: The toggle is in.');
     await ui.done();
   });
 
@@ -2273,11 +2273,11 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
 
   test("Esc in the parent rejects a child's shown approval; it does not cancel the child", async () => {
     const ui = await delegating({ permission: "supervised" });
-    await ui.mockInput.typeText('delegate:{"agent":"mock","title":"Edit","prompt":"edit the settings page","mode":"edit"}');
+    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"}');
     ui.mockInput.pressEnter();
-    await ui.until('Approval needed · Mock · "Edit"');
+    await ui.until('Approval needed · Fake · "Edit"');
     ui.mockInput.pressEscape();
-    expect(await ui.until('read: Task "Edit"')).toContain('read: Task "Edit" on Mock/default model finished: OK, I left the file as it was.');
+    expect(await ui.until('read: Task "Edit"')).toContain('read: Task "Edit" on Fake/default model finished: OK, I left the file as it was.');
     await ui.done();
   });
 
@@ -2312,9 +2312,9 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
 
 // SPEC-providers step 5: the provider dialog opens from F2 › Providers and from F4 (the "Not signed in" error names F4).
 describe("provider dialog", () => {
-  const withAuth = (start = false) => {
+  const withAuth = (start = false, id = "fake", label = "Fake") => {
     let signedIn = start;
-    const agent = Object.assign(createMockAgent({ tickMs: 1 }), {
+    const agent = Object.assign(createFakeAgent({ id, label, tickMs: 1 }), {
       auth: {
         methods: [{ id: "apiKey", label: "API key", kind: "key" as const }],
         status: async () => ({ installed: true, version: "9.9.9", signedIn }),
@@ -2333,16 +2333,16 @@ describe("provider dialog", () => {
     mockInput.pressKey("F4");
     await Bun.sleep(30), await renderOnce();
     let frame = captureCharFrame();
-    expect(frame).toContain("Mock  9.9.9");
+    expect(frame).toContain("Fake  9.9.9");
     expect(frame).toContain("on ●");
     mockInput.pressKey("o");
     await Bun.sleep(30), await renderOnce();
     expect(captureCharFrame()).toContain("off ○");
-    expect((await Bun.file(settingsPath).json()).providers).toEqual([{ id: "mock", enabled: false }]);
+    expect((await Bun.file(settingsPath).json()).providers).toEqual([{ id: "fake", enabled: false }]);
     mockInput.pressEscape();
     await Bun.sleep(60), await renderOnce();
     frame = captureCharFrame();
-    expect(frame).not.toContain("Mock  9.9.9");
+    expect(frame).not.toContain("Fake  9.9.9");
     expect(frame).toContain("agent off (F4)"); // its open thread says so
     expect(frame).toContain("▸ Prompt"); // the keys are back with the main screen
     renderer.destroy();
@@ -2386,7 +2386,7 @@ describe("provider dialog", () => {
     const agents: Agent[] = [withAuth()];
     const makeAgent = (i: { id: string; name: string }) => {
       made.push(i.id);
-      const agent = Object.assign(createMockAgent({ id: i.id, label: i.name, tickMs: 1 }), { auth: withAuth().auth });
+      const agent = Object.assign(createFakeAgent({ id: i.id, label: i.name, tickMs: 1 }), { auth: withAuth().auth });
       return Object.assign(agent, { dispose: () => void made.push(`disposed ${i.id}`) });
     };
     const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} makeAgent={makeAgent} settingsPath={settingsPath} />, { width: 120, height: 32, kittyKeyboard: true });
@@ -2405,7 +2405,7 @@ describe("provider dialog", () => {
     let shown = await frame();
     expect(shown).toContain("Claude Dad  9.9.9"); // its sign-in dialog
     expect(made).toEqual(["claude_dad"]);
-    expect(agents.map((a) => a.id)).toEqual(["claude_dad", "mock"]); // instances before the mock, as at start
+    expect(agents.map((a) => a.id)).toEqual(["fake", "claude_dad"]);
     expect(existsSync(join(dir, "claude_dad"))).toBe(true); // the dialog made the folder
     expect((await Bun.file(settingsPath).json()).providers).toEqual([{ id: "claude_dad", agent: "claude", name: "Claude Dad", configDir: join(dir, "claude_dad"), enabled: true }]);
     mockInput.pressEscape();
@@ -2419,7 +2419,7 @@ describe("provider dialog", () => {
     mockInput.pressKey("d");
     expect(await frame()).toContain("Deleted claude_dad.");
     expect((await Bun.file(settingsPath).json()).providers).toEqual([]);
-    expect(agents.map((a) => a.id)).toEqual(["mock"]);
+    expect(agents.map((a) => a.id)).toEqual(["fake"]);
     expect(made).toEqual(["claude_dad", "disposed claude_dad"]); // its process stops
     renderer.destroy();
   });
@@ -2433,7 +2433,7 @@ describe("provider dialog", () => {
     mockInput.pressKey("F4");
     await Bun.sleep(30), await renderOnce();
     const lines = captureCharFrame().split("\n");
-    const top = lines.findIndex((l) => l.includes("Mock  9.9.9"));
+    const top = lines.findIndex((l) => l.includes("Fake  9.9.9"));
     const col = lines[top]!.indexOf("╭");
     const width = lines[top]!.lastIndexOf("╮") - col + 1;
     expect(Math.abs(col - (120 - width - col))).toBeLessThanOrEqual(1); // as much room left as right
@@ -2446,16 +2446,14 @@ describe("provider dialog", () => {
   });
 
   test("F2 › Providers rows show each agent's sign-in: signed in, then off", async () => {
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[withAuth(true)]} />, { width: 120, height: 32 });
+    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[withAuth(true, "claude", "Claude Code")]} />, { width: 120, height: 32 });
     const frame = async () => (await Bun.sleep(30), await renderOnce(), captureCharFrame());
     await renderOnce();
     mockInput.pressKey("F2"), await frame();
     mockInput.pressArrow("down");
-    const row = (f: string) => f.split("\n").find((l) => / Mock /.test(l)) ?? "";
+    const row = (f: string) => f.split("\n").find((l) => / Claude Code /.test(l)) ?? "";
     expect(row(await frame())).toContain("● signed in");
-    mockInput.pressEnter(), await frame(); // into the rows
-    mockInput.pressArrow("down"), await frame();
-    mockInput.pressArrow("down"), await frame(); // Mock
+    mockInput.pressEnter(), await frame(); // into the rows: Claude Code is first
     mockInput.pressEnter(), await frame(); // its dialog
     mockInput.pressKey("o"), await frame();
     mockInput.pressEscape();
@@ -2465,19 +2463,17 @@ describe("provider dialog", () => {
   });
 
   test("F2 › Providers: Enter on an agent's row opens its dialog; keys go to the dialog, not to settings", async () => {
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[withAuth()]} />, { width: 120, height: 32 });
+    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[withAuth(false, "claude", "Claude Code")]} />, { width: 120, height: 32 });
     await renderOnce();
     mockInput.pressKey("F2");
     await renderOnce();
     mockInput.pressArrow("down"); // General → Providers
     await renderOnce();
-    mockInput.pressEnter(); // into the options: Claude Code, Codex, Mock
+    mockInput.pressEnter(); // into the options: Claude Code is first
     await renderOnce();
-    mockInput.pressArrow("down"), await renderOnce();
-    mockInput.pressArrow("down"), await renderOnce();
     mockInput.pressEnter();
     await Bun.sleep(30), await renderOnce();
-    expect(captureCharFrame()).toContain("Mock  9.9.9");
+    expect(captureCharFrame()).toContain("Claude Code  9.9.9");
     mockInput.pressKey("F2"); // ignored while the dialog is open
     await renderOnce();
     expect(captureCharFrame()).toContain("Settings / Providers");
@@ -2511,7 +2507,7 @@ test("a Ctrl+click on a link in an agent reply opens it; a plain click and a non
 });
 
 test("an agent's questionnaire shows in place of the composer; the picks reach the agent (SPEC-phase2 step 14)", async () => {
-  const mock = createMockAgent({ tickMs: 1 });
+  const mock = createFakeAgent({ tickMs: 1 });
   const got: unknown[][] = [];
   let finish!: () => void;
   const request = {
@@ -2544,7 +2540,7 @@ test("an agent's questionnaire shows in place of the composer; the picks reach t
 test("Ctrl+C with no agent at work quits at once (SPEC-phase2 step 20)", async () => {
   const s = sampleState();
   const idle = { ...s, threads: s.threads.map((t) => ({ ...t, status: "idle" as const, approval: null })) };
-  const agent = createMockAgent({ tickMs: 1 });
+  const agent = createFakeAgent({ tickMs: 1 });
   let disposed = 0;
   agent.dispose = async () => void disposed++;
   const { mockInput, renderOnce, renderer } = await testRender(<RealApp agents={[agent]} initialState={idle} skillNames={noSkills} />, { width: 120, height: 32, exitOnCtrlC: false });
@@ -2558,23 +2554,23 @@ test("Ctrl+C with no agent at work quits at once (SPEC-phase2 step 20)", async (
 test("Ctrl+L lists every agent's models; a pick from another agent switches the thread, and its next prompt gets the handoff (SPEC-phase2 step 25)", async () => {
   const s = sampleState();
   const idle = { ...s, threads: s.threads.map((t) => ({ ...t, status: "idle" as const, approval: null })) };
-  const codex = createMockAgent({ id: "codex", label: "Codex", tickMs: 1 });
+  const codex = createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 });
   const got: { text: string; context?: string; sessionId?: string }[] = [];
   const agents = [
-    createMockAgent({ tickMs: 1 }),
+    createFakeAgent({ tickMs: 1 }),
     { ...codex, models: [], prompt: (r: Parameters<typeof codex.prompt>[0], e: Parameters<typeof codex.prompt>[1]) => (got.push({ text: r.text, context: r.context, sessionId: r.sessionId }), codex.prompt(r, e)) },
   ];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp agents={agents} initialState={idle} skillNames={noSkills} />, { width: 120, height: 32 });
   await renderOnce();
   mockInput.pressKey("l", { ctrl: true });
   await renderOnce();
-  expect(captureCharFrame()).toContain("Mock Deep");
+  expect(captureCharFrame()).toContain("Fake Deep");
   expect(captureCharFrame()).toContain("Codex · default model");
   for (let i = 0; i < 2; i++) mockInput.pressArrow("down"), await renderOnce();
   mockInput.pressEnter();
   await Bun.sleep(30);
   await renderOnce();
-  expect(captureCharFrame()).toContain("Switched agent: Mock -> Codex");
+  expect(captureCharFrame()).toContain("Switched agent: Fake -> Codex");
   await mockInput.typeText("go on");
   await renderOnce();
   mockInput.pressEnter();
@@ -2582,8 +2578,8 @@ test("Ctrl+L lists every agent's models; a pick from another agent switches the 
   expect(got).toHaveLength(1);
   expect(got[0]!.text).toBe("go on");
   expect(got[0]!.sessionId).toBeUndefined();
-  expect(got[0]!.context).toStartWith("<chat-history-summary>\nChat history from this likha conversation before switching from Mock to Codex.");
-  expect(got[0]!.context).toContain("[Switched agent: Mock -> Codex]");
+  expect(got[0]!.context).toStartWith("<chat-history-summary>\nChat history from this likha conversation before switching from Fake to Codex.");
+  expect(got[0]!.context).toContain("[Switched agent: Fake -> Codex]");
   renderer.destroy();
 });
 
@@ -2607,7 +2603,7 @@ test("@ lists the project's files; typing filters; Tab puts @path in the prompt 
 });
 
 test("a paste of 32 KiB or more becomes an attachment, not prompt text; it goes with the prompt (SPEC-phase2 step 19)", async () => {
-  const mock = createMockAgent({ tickMs: 1 });
+  const mock = createFakeAgent({ tickMs: 1 });
   const sent: { text: string; images?: unknown[] }[] = [];
   const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push({ text: r.text, images: r.images }), mock.prompt(r, e)) }];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
@@ -2707,7 +2703,7 @@ test("p pins a thread to the top of its group, with ▴; p again unpins (SPEC-ph
 test("the composer bottom border shows the context window; the status bar shows cost and the busiest limit (SPEC-phase2 steps 16 & 28)", async () => {
   const s = sampleState();
   const t1 = { ...s.threads[0]!, usage: { used: 50_000, size: 200_000, cost: 0.42 } };
-  const agent = Object.assign(createMockAgent({ tickMs: 1 }), { limits: [{ label: "Current session", usedPercent: 62, resetsAt: new Date(Date.now() + 90 * 60_000).toISOString() }, { label: "Week", usedPercent: 20 }] });
+  const agent = Object.assign(createFakeAgent({ tickMs: 1 }), { limits: [{ label: "Current session", usedPercent: 62, resetsAt: new Date(Date.now() + 90 * 60_000).toISOString() }, { label: "Week", usedPercent: 20 }] });
   const { renderOnce, captureCharFrame, renderer } = await testRender(<RealApp agents={[agent]} initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} skillNames={noSkills} />, { width: 160, height: 32 });
   await renderOnce();
   const frame = captureCharFrame();
@@ -2765,13 +2761,13 @@ test("Ctrl+B collapses and restores the sidebar on wide terminals, skips it on T
 test("clicking the waiting fleet counter in the status bar jumps straight to the thread waiting for approval", async () => {
   const { mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 28, useMouse: true, autoFocus: false });
   await renderOnce();
-  expect(captureCharFrame()).toContain("design demo · mock · likha");
+  expect(captureCharFrame()).toContain("design demo · fake · likha");
   const lines = captureCharFrame().trimEnd().split("\n");
   const y = lines.length - 1;
   const x = lines[y]!.indexOf("◆ 1 waiting") + 2;
   await mockMouse.click(x, y);
   await renderOnce();
-  expect(captureCharFrame()).toContain("add dark mode · mock · likha");
+  expect(captureCharFrame()).toContain("add dark mode · fake · likha");
   expect(captureCharFrame()).toContain("◆ Approval needed");
   renderer.destroy();
 });
@@ -2859,7 +2855,7 @@ test("/theme opens the live theme picker with 10 presets; Enter saves to setting
 });
 
 test("/effort opens the effort picker; a pick sets the thread's effort, shown after the model, and goes with the next prompt (SPEC-phase2 step 18)", async () => {
-  const mock = createMockAgent({ tickMs: 1 });
+  const mock = createFakeAgent({ tickMs: 1 });
   const sent: (string | undefined)[] = [];
   const agent = { ...mock, efforts: [{ id: "low", name: "Low" }, { id: "high", name: "High" }], prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push(r.effort), mock.prompt(r, e)) };
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[agent]} />, { width: 140, height: 32 });
@@ -2884,7 +2880,7 @@ test("/effort opens the effort picker; a pick sets the thread's effort, shown af
 });
 
 test("/resume lists the agent's earlier sessions of the folder; a pick opens one in a new thread with its history (SPEC-phase2 step 13)", async () => {
-  const mock = createMockAgent({ tickMs: 1 });
+  const mock = createFakeAgent({ tickMs: 1 });
   const loaded: (string | undefined)[] = [];
   const agent = {
     ...mock,
@@ -2914,19 +2910,19 @@ test("/resume lists the agent's earlier sessions of the folder; a pick opens one
 });
 
 test("Ctrl+L opens the model picker as a dialog over the thread, as the provider dialog; typing does not reach the prompt", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createMockAgent({ tickMs: 1 })]} />, { width: 120, height: 32 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createFakeAgent({ tickMs: 1 })]} />, { width: 120, height: 32 });
   await renderOnce();
   mockInput.pressKey("l", { ctrl: true });
   await renderOnce();
   const frame = captureCharFrame();
-  expect(frame).toContain("Mock Deep");
+  expect(frame).toContain("Fake Deep");
   expect(frame).toContain("Prompt"); // the main screen stays behind the dialog
   expect(frame).toContain("╭"); // the dialog's rounded border
   await mockInput.typeText("zz");
   mockInput.pressEscape();
   await Bun.sleep(30);
   await renderOnce();
-  expect(captureCharFrame()).not.toContain("Mock Deep");
+  expect(captureCharFrame()).not.toContain("Fake Deep");
   expect(captureCharFrame()).not.toContain("zz");
   renderer.destroy();
 });
@@ -2937,9 +2933,9 @@ test("a handoff stays pending until the agent sends it: a failed or cancelled tr
   const idle = { ...s, threads: [first, ...s.threads.slice(1).map((t) => ({ ...t, status: "idle" as const, approval: null }))], activeThreadId: first.id, focus: "prompt" as const };
   const got: (string | undefined)[] = [];
   let tries = 0;
-  const codex = createMockAgent({ id: "codex", label: "Codex", tickMs: 1 });
+  const codex = createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 });
   const agents = [
-    createMockAgent({ tickMs: 1 }),
+    createFakeAgent({ tickMs: 1 }),
     {
       ...codex,
       models: [],
@@ -2976,8 +2972,8 @@ test("switching back to an agent with a session sends what it missed, and the fu
   const s = sampleState();
   const first = { ...s.threads[0]!, status: "idle" as const, approval: null, sessionId: "m-1", messages: [{ role: "user" as const, text: "REQ-1: keep the API stable", at: 1 }] };
   const idle = { ...s, threads: [first, ...s.threads.slice(1).map((t) => ({ ...t, status: "idle" as const, approval: null }))], activeThreadId: first.id, focus: "prompt" as const };
-  const mock = createMockAgent({ tickMs: 1 });
-  const codex = createMockAgent({ id: "codex", label: "Codex", tickMs: 1 });
+  const mock = createFakeAgent({ tickMs: 1 });
+  const codex = createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 });
   const got: { context?: string; fullContext?: string }[] = [];
   const agents = [
     { ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (got.push({ context: r.context, fullContext: r.fullContext }), mock.prompt(r, e)) },
@@ -3060,7 +3056,7 @@ test("the git diff pane says when the folder is not a git repository", async () 
 });
 
 test("skill names are purple and plugin commands blue, in the composer as one block and in the sent message (SPEC-phase2 step 29)", async () => {
-  const mock = createMockAgent({ tickMs: 1 });
+  const mock = createFakeAgent({ tickMs: 1 });
   Object.assign(mock, { commands: [...(mock.commands ?? []), { name: "claude-mem:make-plan", description: "Plan" }] });
   const { mockInput, renderOnce, captureCharFrame, captureSpans, renderer } = await testRender(<App agents={[mock]} skillNames={() => new Set(["deploy"])} />, { width: 100, height: 30 });
   const bgOf = (word: string) => {

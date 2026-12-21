@@ -103,7 +103,7 @@ const approval: ApprovalRequest = {
   ],
 };
 
-const base = { agentId: "mock", projectId: "p1", approval: null, unread: false, turnStartedAt: null, permission: "supervised", plan: false } as const;
+const base = { agentId: "fake", projectId: "p1", approval: null, unread: false, turnStartedAt: null, permission: "supervised", plan: false } as const;
 
 /** Two groups and one ungrouped thread (spec step 6). */
 export const seedGroups: Group[] = [

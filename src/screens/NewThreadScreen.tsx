@@ -23,7 +23,7 @@ export function NewThreadScreen(props: {
   const theme = useTheme();
   const [field, setField] = useState<"path" | "list" | "agent">("path");
   const [agentIndex, setAgentIndex] = useState(() => Math.max(0, props.agents.findIndex((a) => a.id === props.defaultAgent)));
-  const agentId = props.agents[agentIndex]?.id ?? "mock";
+  const agentId = props.agents[agentIndex]?.id ?? props.defaultAgent;
   // Tab goes through the fields that are shown.
   const fields = (["path", "list", "agent"] as const).filter(
     (f) => f === "path" || (f === "list" ? props.projects.length > 0 : props.agents.length > 1),
