@@ -27,7 +27,7 @@ export function AppProvider(props: {
     engineRef.current = createEngine({
       agents: props.agents,
       tasks: props.tasks,
-      initialState: props.initialState,
+      initialState: { ...props.initialState, capabilities: props.initialState.capabilities ?? renderer.capabilities },
       settingsPath: props.settingsPath,
       db: props.db,
       onNotify: (message) => renderer.triggerNotification(message, "habi"),
@@ -38,8 +38,18 @@ export function AppProvider(props: {
 
   useEffect(() => {
     engine.openActive();
-    return () => engine.detach();
-  }, [engine]);
+    const onCapabilities = (capabilities: NonNullable<AppState["capabilities"]>) => {
+      engine.dispatch({ type: "capabilities", capabilities });
+    };
+    if (renderer.capabilities && engine.getState().capabilities !== renderer.capabilities) {
+      engine.dispatch({ type: "capabilities", capabilities: renderer.capabilities });
+    }
+    renderer.on("capabilities", onCapabilities);
+    return () => {
+      renderer.off("capabilities", onCapabilities);
+      engine.detach();
+    };
+  }, [engine, renderer]);
 
   const state = useSyncExternalStore(engine.subscribe, engine.getState, engine.getState);
 

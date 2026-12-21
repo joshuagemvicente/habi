@@ -21,6 +21,7 @@ export const UI_ACTION_TYPES = [
   "filter",
   "sidebar-menu",
   "queue-pick",
+  "capabilities",
 ] as const;
 
 export type UiActionType = (typeof UI_ACTION_TYPES)[number];

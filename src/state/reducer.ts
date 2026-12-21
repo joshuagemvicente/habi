@@ -65,6 +65,8 @@ function apply(state: AppState, action: Action): AppState {
       return { ...state, sidebarMenu: action.at };
     case "queue-pick":
       return { ...state, queuePick: action.index };
+    case "capabilities":
+      return { ...state, capabilities: action.capabilities };
     case "group-create": {
       const name = action.name.trim();
       if (!name) return state;

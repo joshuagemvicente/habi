@@ -204,4 +204,5 @@ export const sampleState = (settings: Settings = defaultSettings): AppState => (
   sidebarMenu: null,
   queuePick: null,
   queues: {},
+  capabilities: null,
 });

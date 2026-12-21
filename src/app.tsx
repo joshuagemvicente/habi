@@ -60,6 +60,7 @@ export const emptyState = (settings: Settings): AppState => ({
   sidebarMenu: null,
   queuePick: null,
   queues: {},
+  capabilities: null,
 });
 
 /**

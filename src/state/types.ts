@@ -1,4 +1,5 @@
 // The app's data shapes. Every file imports these from here, so they are defined only once.
+import type { TerminalCapabilities } from "@opentui/core";
 import type { Settings } from "../core/settings";
 import type { AgentEvent, AgentId, AgentImage, ApprovalRequest, Attachment, PermissionMode, PlanEntry, TaskStatus, ToolCall } from "../agents/types";
 export type { TaskStatus };
@@ -97,6 +98,7 @@ export type AppState = {
   sidebarMenu: { x: number; y: number } | null; // right-click menu of the cursor row, at a screen cell; not saved (SPEC-v1 step 11)
   queuePick: number | null; // the active thread's queued prompt picked with ↑ from an empty prompt; not saved
   queues: Record<string, string[]>; // thread id → prompts that wait for the turn to end (SPEC-v1 step 12); saved in the queue table (feedback.md E2)
+  capabilities: TerminalCapabilities | null; // OpenTUI renderer capabilities, client-local and not saved (SPEC-phase3 step 18)
 };
 
 // Every state change is one action; state/reducer.ts applies it (spec section 7).
@@ -112,6 +114,7 @@ export type Action =
   | { type: "filter"; text: string | null } // null closes the filter
   | { type: "sidebar-menu"; at: { x: number; y: number } | null } // null closes the menu
   | { type: "queue-pick"; index: number | null } // null goes back to the prompt
+  | { type: "capabilities"; capabilities: TerminalCapabilities | null } // OpenTUI terminal capability probe result (SPEC-phase3 step 18)
   | { type: "group-create"; id: string; name: string }
   | { type: "group-rename"; groupId: string; name: string }
   | { type: "group-delete"; groupId: string } // its threads become ungrouped, none are deleted

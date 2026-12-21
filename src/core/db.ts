@@ -110,6 +110,7 @@ export function loadState(db: Database, settings: Settings, cwd: string): AppSta
     sidebarMenu: null,
     queuePick: null,
     queues, // never sent by itself: a loaded thread is idle, so Send now sends a queued prompt
+    capabilities: null,
   };
   for (const t of threads.filter((t) => t.status === "running" || t.status === "waiting")) {
     state = reducer(state, { type: "agent-events", threadId: t.id, events: [{ type: "done", reason: "cancelled" }], at: Date.now() });

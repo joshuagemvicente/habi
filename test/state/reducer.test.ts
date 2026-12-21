@@ -37,6 +37,7 @@ const start = (): AppState => ({
   sidebarMenu: null,
   queuePick: null,
   queues: {},
+  capabilities: null,
 });
 
 /** A thread t1 with a running turn that started at 1000. */
