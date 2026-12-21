@@ -19,6 +19,7 @@ export type Settings = {
   thinking: Thinking; // "show": thinking blocks start open (SPEC-phase2 step 30c)
   reduceMotion: boolean; // no spinner or shimmer (SPEC-phase2 step 30d)
   sidebarOpen: boolean; // whether the thread sidebar is shown on wide terminals (SPEC-phase2 step 26)
+  keybindings: Record<string, string>; // action id → key chord overrides (SPEC-phase3 step 23)
   providers: ProviderSetting[]; // SPEC-providers: on/off per agent (more fields come with step 7's instances)
 };
 
@@ -58,6 +59,7 @@ export const defaultSettings: Settings = {
   thinking: "hide",
   reduceMotion: false,
   sidebarOpen: true,
+  keybindings: {},
   providers: [],
 };
 
@@ -237,6 +239,13 @@ export function parseSettings(raw: unknown): Settings {
     if (def.kind === "choice" && def.options.some((o) => o.value === value)) Object.assign(settings, { [def.key]: value });
   }
   if (typeof file.sidebarOpen === "boolean") settings.sidebarOpen = file.sidebarOpen;
+  if (file.keybindings && typeof file.keybindings === "object" && !Array.isArray(file.keybindings)) {
+    const clean: Record<string, string> = {};
+    for (const [k, v] of Object.entries(file.keybindings as Record<string, unknown>)) {
+      if (typeof v === "string" && v.trim()) clean[k] = v.trim();
+    }
+    settings.keybindings = clean;
+  }
   if (Array.isArray(file.providers))
     settings.providers = file.providers.flatMap((p: unknown): ProviderSetting[] => {
       const { id, enabled, agent, name, configDir, binary, env } = (p ?? {}) as Record<string, unknown>;

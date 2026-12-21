@@ -207,7 +207,7 @@ test("the demo thread draws every block: prompt bar, thinking, run, output, diff
     "· 5 calls",
     "… 12 earlier lines",
     "+3 −2",
-    "… F3 full diff",
+    "… Ctrl+D full diff",
     "▣ image",
     "✕ Error: the agent stopped",
     "✕ fake · error after 0:03",
@@ -1235,7 +1235,7 @@ test("a new thread shows a welcome: project, path, agent, mode and keys; the fir
   expect(frame).toContain(process.cwd().replace(homedir(), "~").slice(-20)); // the path, maybe shortened in the middle
   expect(frame).toMatch(/agent +fake/);
   expect(frame).toMatch(/mode +Supervised/);
-  expect(frame).toMatch(/F5 +command palette/);
+  expect(frame).toMatch(/Ctrl\+K +command palette/);
 
   await mockInput.typeText("hello");
   mockInput.pressEnter();
@@ -1328,7 +1328,7 @@ test("the mouse wheel moves the highlight in a long folder list", async () => {
 test("F1 opens help with the real keys; F1 and Esc close it", async () => {
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 48 });
   await renderOnce();
-  expect(captureCharFrame()).toContain("F1 help");
+  expect(captureCharFrame()).toContain("/help");
   for (const close of [() => mockInput.pressKey("F1"), () => mockInput.pressEscape()]) {
     mockInput.pressKey("F1");
     await renderOnce();
@@ -1353,7 +1353,7 @@ test("F3 opens the latest edit with each of its files; ←→ switches to split;
     mockInput.pressKey("F3");
     await renderOnce();
     let frame = captureCharFrame();
-    for (const text of ["Diff · rounded corners · +2 −1", "[Unified]", "src/theme.ts", "export const rounded = true;", "src/glyphs.ts", 'export const corner = "╭";', "F3 or Esc close"])
+    for (const text of ["Diff · rounded corners · +2 −1", "[Unified]", "src/theme.ts", "export const rounded = true;", "src/glyphs.ts", 'export const corner = "╭";', "Ctrl+D or Esc close"])
       expect(frame).toContain(text);
     mockInput.pressArrow("right");
     await renderOnce();
@@ -1410,7 +1410,7 @@ test("F3 in a thread that waits for approval opens the edit the bar asks about",
   await renderOnce();
   mockInput.pressTab({ shift: true }); // back to the prompt, now the approval bar
   await renderOnce();
-  expect(captureCharFrame()).toContain("F3 diff");
+  expect(captureCharFrame()).toContain("Ctrl+D diff");
   mockInput.pressKey("F3");
   await renderOnce();
   expect(captureCharFrame()).toContain("Diff · src/settings/page.tsx · +1 −0");
@@ -1640,7 +1640,7 @@ test("help: the footer always says that ↑↓ scroll, also in two columns", asy
   await renderOnce();
   mockInput.pressKey("F1");
   await renderOnce();
-  expect(captureCharFrame()).toContain("↑↓ scroll · F1 or Esc close");
+  expect(captureCharFrame()).toContain("↑↓ scroll · ? or Esc close");
   renderer.destroy();
 });
 
@@ -2344,7 +2344,7 @@ describe("provider dialog", () => {
     await Bun.sleep(60), await renderOnce();
     frame = captureCharFrame();
     expect(frame).not.toContain("Fake  9.9.9");
-    expect(frame).toContain("agent off (F4)"); // its open thread says so
+    expect(frame).toContain("agent off (/connect)"); // its open thread says so
     expect(frame).toContain("▸ Prompt"); // the keys are back with the main screen
     renderer.destroy();
   });
@@ -2633,7 +2633,7 @@ test("F5 opens the command palette: every action with its key; typing filters; E
   await renderOnce();
   mockInput.pressKey("F5");
   let frame = await show();
-  for (const text of ["Command palette", "new thread", "Ctrl+N", "settings", "F2", "plan mode"]) expect(frame).toContain(text);
+  for (const text of ["Command palette", "new thread", "Ctrl+N", "settings", "/config", "plan mode"]) expect(frame).toContain(text);
   await mockInput.typeText("sett");
   frame = await show();
   expect(frame).not.toContain("new thread");

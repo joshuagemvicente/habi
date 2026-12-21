@@ -34,7 +34,7 @@ export function StatusBar(props: {
   const waitingText = props.waiting > 0 ? (props.width >= 96 ? `${glyph.waiting} ${props.waiting} waiting` : `${glyph.waiting} ${props.waiting}`) : "";
   const modeLabel = showPermission ? `${glyph.permission} ${props.width >= 90 ? mode.label : mode.short}` : "";
   const rightLen =
-    (props.agentOff ? "agent off (F4) · ".length : 0) +
+    (props.agentOff ? "agent off (/connect) · ".length : 0) +
     (props.usage ? props.usage.length + 3 : 0) +
     props.model.length +
     (showPermission ? 3 + modeLabel.length : 0) +
@@ -56,7 +56,7 @@ export function StatusBar(props: {
           {hintText ? <span fg={theme.text.muted}>{` │ ${hintText}`}</span> : ""}
         </text>
       )}
-      {props.agentOff && <text flexShrink={0} fg={theme.status.warning}>{"agent off (F4) · "}</text>}
+      {props.agentOff && <text flexShrink={0} fg={theme.status.warning}>{"agent off (/connect) · "}</text>}
       {props.usage && <text flexShrink={0} fg={theme.text.muted}>{`${props.usage} · `}</text>}
       <Clickable flexShrink={0} onClick={props.onPickModel}>
         <text fg={theme.text.primary}>{showPermission ? `${props.model} · ` : props.model}</text>

@@ -15,6 +15,7 @@ import type { PullRequest } from "../workspace/pulls";
 import type { FollowUp, Thinking } from "../core/settings";
 import type { SidebarRow } from "../state/sidebar";
 import { diffStat } from "../state/transcript";
+import { useKeymap } from "../hooks/useKeymap";
 import { commandSpans } from "../workspace/skills";
 import type { Action, FocusPane, Project, SidebarCursor, Thread } from "../state/types";
 
@@ -51,6 +52,11 @@ export function MainScreen(props: {
   onPickEffort: () => void; // a bare /effort (SPEC-phase2 step 18)
   onResume: () => void; // a bare /resume (SPEC-phase2 step 13)
   onPickTheme: () => void; // a bare /theme: live-preview theme picker
+  onOpenHelp?: () => void; // /help
+  onOpenSettings?: () => void; // /settings or /config
+  onConnect?: () => void; // /connect or /login
+  onOpenDiff?: () => void; // /diff
+  onToggleLogs?: () => void; // /logs
   usage?: string; // the status bar's cost and limit (SPEC-phase2 steps 16 & 28)
   projects: Project[];
   threads: Thread[];
@@ -140,21 +146,29 @@ export function MainScreen(props: {
     if (key.name !== "escape") props.onSidebarAction({ type: "queue-pick", index: null }); // any other key goes back to the prompt (Esc: app.tsx)
   });
 
+  const keymap = useKeymap();
+  const compactKey = (label: string) => label.replace(/^Ctrl\+/, "^").split(",")[0]!.trim();
+  const kSidebar = compactKey(keymap.displayKeys("threads"));
+  const kNew = compactKey(keymap.displayKeys("new-thread"));
+  const kPalette = compactKey(keymap.displayKeys("palette"));
+  const kDiff = compactKey(keymap.displayKeys("diff"));
+  const kGit = compactKey(keymap.displayKeys("git-diff"));
+
   // Priority-ordered hints: StatusBar includes only as many whole hints as fit without truncating.
   const hints: string[] =
     props.focus === "diff"
-      ? ["[ ] file", "n p change", "r reload", "^G close", "F1 help"]
+      ? ["[ ] file", "n p change", "r reload", `${kGit} close`, "? help"]
       : props.focus === "sidebar"
-      ? ["↑↓ move", "/ filter", "a group", "r rename", "m move", "x del", "F1 help"]
+      ? ["↑↓ move", "/ filter", "a group", "r rename", "m move", "x del", "? help"]
       : props.focus === "transcript"
-        ? ["[ ] block", "Enter fold", "F3 diff", "^B sidebar", "F1 help"]
+        ? ["[ ] block", "Enter fold", `${kDiff} diff`, `${kSidebar} sidebar`, "? help"]
         : pick !== null
           ? ["↑↓ move", "Enter send now", ...(canSteerQueued ? ["s steer"] : []), "e edit", "x del", "Esc back"]
           : approval
-            ? ["↑↓ choose", "Enter confirm", "Esc reject", "F1 help"]
+            ? ["↑↓ choose", "Enter confirm", "Esc reject", "? help"]
             : wide
-              ? ["^B sidebar", "^N new", "F5 palette", "F1 help"]
-              : ["^B threads", "^N new", "F5", "F1"];
+              ? [`${kSidebar} sidebar`, `${kNew} new`, `${kPalette} palette`, "/help"]
+              : [`${kSidebar} threads`, `${kNew} new`, kPalette, "/help"];
 
   const jumpTo = (status: "running" | "waiting") => {
     const matches = props.threads.filter((t) => !t.parentId && (t.status === status || props.threads.some((c) => c.parentId === t.id && c.status === status)));
@@ -256,6 +270,11 @@ export function MainScreen(props: {
                     : !images.length && text.trim() === "/effort" ? (props.onPickEffort(), true)
                     : !images.length && text.trim() === "/resume" ? (props.onResume(), true)
                     : !images.length && text.trim() === "/theme" ? (props.onPickTheme(), true)
+                    : !images.length && text.trim() === "/help" && props.onOpenHelp ? (props.onOpenHelp(), true)
+                    : !images.length && (text.trim() === "/settings" || text.trim() === "/config") && props.onOpenSettings ? (props.onOpenSettings(), true)
+                    : !images.length && (text.trim() === "/connect" || text.trim() === "/login") && props.onConnect ? (props.onConnect(), true)
+                    : !images.length && text.trim() === "/diff" && props.onOpenDiff ? (props.onOpenDiff(), true)
+                    : !images.length && text.trim() === "/logs" && props.onToggleLogs ? (props.onToggleLogs(), true)
                     : !images.length && text.trim() === "/clear" ? (props.onClear(), true)
                     // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
                     : thread.status === "running" ? !images.length && ((steers(other) ? props.onSteer : props.onQueue)(text), true)

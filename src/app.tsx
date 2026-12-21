@@ -3,7 +3,8 @@ import { ThemeDialog } from "./dialogs/ThemeDialog";
 import type { ThemeId } from "./theme";
 import { usageText } from "./state/usage";
 import { PaletteDialog } from "./dialogs/PaletteDialog";
-import type { PaletteAction } from "./keys";
+import { buildKeymap, keymapWarnings, type PaletteAction } from "./keys";
+import { KeymapContext, useKeymap } from "./hooks/useKeymap";
 import { OpenUrlContext, openInBrowser } from "./hooks/useOpenUrl";
 import {
   useKeyboard,
@@ -11,7 +12,7 @@ import {
   useTerminalDimensions,
 } from "@opentui/react";
 import type { Database } from "bun:sqlite";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { TaskHost } from "./agents/mcp/habi-server";
@@ -105,6 +106,13 @@ const habiCommands: SlashCommand[] = [
   { name: "effort", description: "Pick the thread's reasoning effort (habi)" },
   { name: "resume", description: "Open an earlier session of this folder (habi)" },
   { name: "theme", description: "Pick a colour theme with live preview (habi)" },
+  { name: "connect", description: "Sign in or manage agent providers (habi)" },
+  { name: "login", description: "Sign in to this thread's agent (habi)" },
+  { name: "settings", description: "Open habi settings (habi)" },
+  { name: "config", description: "Open habi settings (habi)" },
+  { name: "help", description: "Show keyboard shortcuts and help (habi)" },
+  { name: "diff", description: "Open the latest edit diff (habi)" },
+  { name: "logs", description: "Toggle the debug log console (habi)" },
 ];
 // Not before the agent's own list comes, so the popup can still say when that comes; a typed /clear works anyway.
 const withHabiCommands = (commands: SlashCommand[]) =>
@@ -198,9 +206,10 @@ function Screens(props: ScreensProps) {
 
   const activeSpec = agent ? specForAgent(agent.id) : undefined;
   const dialogOpen = Boolean(agent) || adding || Boolean(installTarget);
+  const keymap = useMemo(() => buildKeymap(state.settings.keybindings), [state.settings.keybindings]);
 
   return (
-    <>
+    <KeymapContext.Provider value={keymap}>
       <Routed
         {...props}
         providerValues={providerValues}
@@ -251,7 +260,7 @@ function Screens(props: ScreensProps) {
           width={width}
         />
       )}
-    </>
+    </KeymapContext.Provider>
   );
 }
 
@@ -380,42 +389,49 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       return spec ? [{ id: a.id, label: a.label, binary: spec.binary, docsUrl: spec.docsUrl }] : [];
     });
 
+  const keymap = useKeymap();
+  const muxWarnings = useMemo(() => keymapWarnings(keymap, state.capabilities), [keymap, state.capabilities]);
   // NOTE: OpenTUI has no automatic Tab order: the app decides what is focused.
-  // HACK: keys inline until keys.ts (spec step 4) holds both keymaps.
   useKeyboard((key) => {
     const handled = () => key.preventDefault();
-    if (undo && key.name === "u" && state.focus !== "prompt" && route.name === "main") {
+    if (undo && keymap.matches(key, "undo") && state.focus !== "prompt" && route.name === "main") {
       handled();
       dispatch({ type: "undo", before: undo.before, ids: undo.ids });
       return setUndo(null);
     }
-    if (key.ctrl && key.name === "c") {
+    if (keymap.matches(key, "quit")) {
       const busy = state.threads.filter((t) => t.status === "running" || t.status === "waiting").length;
       if (!busy || quitWarning) return void quit();
-      setQuitWarning(`Press Ctrl+C again to quit · ${busy} agent${busy === 1 ? "" : "s"} running`);
+      setQuitWarning(`Press ${keymap.displayKeys("quit")} again to quit · ${busy} agent${busy === 1 ? "" : "s"} running`);
       quitTimer.current = setTimeout(() => setQuitWarning(""), 3000);
       return;
     }
     if (props.dialogOpen) return; // the provider or install dialog has the keys
     if (!thread && route.name === "main" && noInstalledAgents && key.name === "i") return (handled(), newThread());
-    // F4: sign in to this thread's agent (SPEC-providers step 5).
-    if (key.name === "f4" && thread && route.name === "main") return (handled(), props.openProvider(thread.agentId));
-    if (key.name === "f12") return (handled(), renderer.console.toggle());
-    if (key.name === "f1") return (handled(), dispatch({ type: "route", route: { name: route.name === "help" ? "main" : "help" } }));
-    if (key.name === "f2") return (handled(), dispatch({ type: "route", route: { name: route.name === "settings" ? "main" : "settings" } }));
-    if (key.name === "f3" && route.name === "diff") return (handled(), dispatch({ type: "route", route: { name: "main" } }));
-    if (key.name === "f3" && route.name === "main" && thread) return (handled(), openDiff());
-    if (key.name === "f5") return (handled(), dispatch({ type: "route", route: { name: route.name === "palette" ? "main" : "palette" } }));
+    // Sign in to this thread's agent (/connect, /login, or legacy F4).
+    if (keymap.matches(key, "sign-in") && thread && route.name === "main") return (handled(), props.openProvider(thread.agentId));
+    if (keymap.matches(key, "logs")) return (handled(), renderer.console.toggle());
+    // Plain "?" opens help outside text inputs; F1 or a custom chord works anywhere.
+    const isPlainQuestion = (key.name === "?" || key.sequence === "?") && !key.ctrl && !key.meta && !key.super;
+    const allowHelpKey =
+      !isPlainQuestion ||
+      route.name === "help" ||
+      (route.name === "main" && state.focus !== "prompt" && state.sidebarFilter === null);
+    if (allowHelpKey && keymap.matches(key, "help")) return (handled(), dispatch({ type: "route", route: { name: route.name === "help" ? "main" : "help" } }));
+    if (keymap.matches(key, "settings")) return (handled(), dispatch({ type: "route", route: { name: route.name === "settings" ? "main" : "settings" } }));
+    if (keymap.matches(key, "diff") && route.name === "diff") return (handled(), dispatch({ type: "route", route: { name: "main" } }));
+    if (keymap.matches(key, "diff") && route.name === "main" && thread) return (handled(), openDiff());
+    if (keymap.matches(key, "palette")) return (handled(), dispatch({ type: "route", route: { name: route.name === "palette" ? "main" : "palette" } }));
     // Every route other than main goes back to main on Esc (spec section 5.4, rule 1).
     if (route.name !== "main")
-      return key.name === "escape"
+      return keymap.matches(key, "back")
         ? (handled(), dispatch({ type: "route", route: { name: "main" } }))
         : undefined;
-    if (slashOpen.current && (key.name === "tab" || key.name === "escape")) return; // Composer's / popup has them
+    if (slashOpen.current && (keymap.matches(key, "focus-next") || keymap.matches(key, "back"))) return; // Composer's / popup has them
     // Esc rules 4 and 5 of spec section 5.4; rule 3 (reject an approval) is in ApprovalBar.
-    if (key.name === "escape" && state.sidebarMenu) return (handled(), dispatch({ type: "sidebar-menu", at: null }));
-    if (key.name === "escape" && state.queuePick !== null) return (handled(), dispatch({ type: "queue-pick", index: null }));
-    if (key.name === "escape" && thread) {
+    if (keymap.matches(key, "back") && state.sidebarMenu) return (handled(), dispatch({ type: "sidebar-menu", at: null }));
+    if (keymap.matches(key, "back") && state.queuePick !== null) return (handled(), dispatch({ type: "queue-pick", index: null }));
+    if (keymap.matches(key, "back") && thread) {
       if (state.focus === "sidebar" && state.sidebarFilter !== null) return (handled(), dispatch({ type: "filter", text: null }));
       if (state.focus !== "prompt") return (handled(), dispatch({ type: "focus", pane: "prompt" }));
       // A shown approval takes Esc (ApprovalBar rejects it); else Esc stops this turn and its children's (SPEC-v2 section 7).
@@ -427,13 +443,14 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       // Nothing to stop in a subagent's thread: Esc goes back to its parent (PLAN-inline-subagents phase 2).
       if (thread.parentId) return (handled(), dispatch({ type: "thread-select", threadId: thread.parentId }));
     }
-    if (key.name === "tab") return (handled(), dispatch({ type: "focus-cycle", dir: key.shift ? -1 : 1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false, diffPane: gitPane }));
-    if (key.ctrl && key.name === "b") return (handled(), toggleSidebar());
-    if (key.ctrl && key.name === "g" && thread) return (handled(), toggleGitPane());
-    if (key.ctrl && key.name === "n") return (handled(), newThread());
-    if (key.ctrl && key.name === "p") return (handled(), cyclePermission());
-    if (key.ctrl && key.name === "o" && thread) return (handled(), togglePlan(thread.id));
-    if (key.ctrl && key.name === "l" && thread) return (handled(), pickModel());
+    if (keymap.matches(key, "focus-next")) return (handled(), dispatch({ type: "focus-cycle", dir: 1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false, diffPane: gitPane }));
+    if (keymap.matches(key, "focus-prev")) return (handled(), dispatch({ type: "focus-cycle", dir: -1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false, diffPane: gitPane }));
+    if (keymap.matches(key, "threads")) return (handled(), toggleSidebar());
+    if (keymap.matches(key, "git-diff") && thread) return (handled(), toggleGitPane());
+    if (keymap.matches(key, "new-thread")) return (handled(), newThread());
+    if (keymap.matches(key, "permission")) return (handled(), cyclePermission());
+    if (keymap.matches(key, "plan") && thread) return (handled(), togglePlan(thread.id));
+    if (keymap.matches(key, "model") && thread) return (handled(), pickModel());
   });
 
   if (width < 80 || height < 24) {
@@ -462,7 +479,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   }
 
   if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} onOpenProvider={(id: string) => props.openProvider(id as AgentId)} inactive={props.dialogOpen} providerValues={props.providerValues} onAddProvider={props.onAddProvider} onDeleteProvider={props.onDeleteProvider} />;
-  if (route.name === "help") return <HelpScreen width={width} />;
+  if (route.name === "help") return <HelpScreen width={width} warnings={muxWarnings} />;
   if (route.name === "image") return <ImageScreen image={route.image} width={width} height={height} inlineImages={hasInlineImages(state.capabilities)} />;
   if (route.name === "diff") {
     const { threadId, toolCallId } = route;
@@ -610,7 +627,8 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
           ]}
           tips={[
             ...(noInstalledAgents ? [["i", "install an agent"] as [string, string]] : [["Ctrl+N", "start a thread"] as [string, string]]),
-            ["F2", "settings"],
+            ["Ctrl+K", "command palette"],
+            ["Ctrl+,", "settings"],
             ["Ctrl+C", "quit"],
           ]}
         />
@@ -635,7 +653,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       onToggleSidebar={toggleSidebar}
       focus={props.dialogOpen || overlayDialog ? null : state.focus} // a dialog over it has the keys
       agentOff={!isEnabled(state.settings, thread.agentId)}
-      alert={quitWarning || (undo ? `${undo.label} · u undo` : "")}
+      alert={quitWarning || (undo ? `${undo.label} · u undo` : "") || keymap.errors[0] || muxWarnings[0] || ""}
       drafts={drafts.current}
       queue={state.queues[thread.id] ?? []}
       sidebarRows={sidebarRows(state)}
@@ -680,6 +698,11 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       onPickEffort={pickEffort}
       onResume={resume}
       onPickTheme={pickTheme}
+      onOpenHelp={() => dispatch({ type: "route", route: { name: "help" } })}
+      onOpenSettings={() => dispatch({ type: "route", route: { name: "settings" } })}
+      onConnect={() => props.openProvider(thread.agentId)}
+      onOpenDiff={openDiff}
+      onToggleLogs={() => renderer.console.toggle()}
       usage={usageText(thread.usage, props.agents.find((a) => a.id === thread.agentId)?.limits)}
       onClear={() => createThread(thread.projectId, thread.agentId)}
     />

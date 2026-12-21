@@ -7,6 +7,7 @@ import { agentCatalog } from "../agents/catalog";
 import { permissionModes, type AgentImage } from "../agents/types";
 import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
 import { useTheme } from "../hooks/useTheme";
+import { useKeymap } from "../hooks/useKeymap";
 import { blockImages, clock, diffCallId, foldedByDefault, isFoldable, shortenMiddle, toolCalls, transcriptBlocks } from "../state/transcript";
 import type { Thread } from "../state/types";
 import { glyph } from "../theme";
@@ -44,6 +45,7 @@ export function Transcript(props: {
   const { thread } = props;
   const syntaxStyle = useSyntaxStyle();
   const theme = useTheme();
+  const keymap = useKeymap();
   const blocks = useMemo(() => transcriptBlocks(thread.messages), [thread.messages]);
   const stops = blocks.filter((b) => isFoldable(b) || blockImages(b).length > 0); // where [ and ] stop
   const [folds, setFolds] = useState<Record<number, boolean>>({}); // block index → folded, when changed by hand
@@ -75,12 +77,12 @@ export function Transcript(props: {
 
   useKeyboard((key) => {
     if (!props.focused) return;
-    if (key.name === "]" || key.sequence === "]") return move(1);
-    if (key.name === "[" || key.sequence === "[") return move(-1);
+    if (keymap.matches(key, "transcript-next")) return move(1);
+    if (keymap.matches(key, "transcript-prev")) return move(-1);
     const block = blocks.find((b) => b.index === cursor);
-    if ((key.name === "return" || key.name === "space") && block && isFoldable(block)) toggle(block.index);
+    if (keymap.matches(key, "transcript-fold") && block && isFoldable(block)) toggle(block.index);
     const image = block && blockImages(block)[0];
-    if (key.name === "o" && image) props.onOpenImage?.(image);
+    if (keymap.matches(key, "transcript-open-image") && image) props.onOpenImage?.(image);
   });
 
   const statusBadge =

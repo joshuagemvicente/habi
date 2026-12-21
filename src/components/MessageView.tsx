@@ -335,7 +335,7 @@ function Preview(props: RowProps & { call: ToolCall; folded: boolean }) {
             {String(r.n).padStart(3)} {r.sign} {r.text}
           </text>
         ))}
-        {hidden > 0 && <text attributes={DIM}>│ … F3 full diff</text>}
+        {hidden > 0 && <text attributes={DIM}>│ … Ctrl+D full diff</text>}
       </box>
     );
   }

@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { clipboardImage, pastedImagePaths, readImage } from "../workspace/images";
 import { attachmentName, isPastedText, type Attachment, type SlashCommand } from "../agents/types";
 import { useTheme } from "../hooks/useTheme";
+import { useKeymap } from "../hooks/useKeymap";
 import { matchPulls, pullReference, type PullRequest } from "../workspace/pulls";
 import { matchFiles } from "../workspace/files";
 import { COMMAND_COLORS, commandSpans, shownName as showAs } from "../workspace/skills";
@@ -45,6 +46,7 @@ export function Composer(props: {
   context?: ContextPreview | null; // context window preview for the bottom border (SPEC-phase2 step 28)
 }) {
   const theme = useTheme();
+  const keymap = useKeymap();
   const own = useRef<TextareaRenderable>(null);
   const ref = props.inputRef ?? own;
   const draft = useRef(props.initialDraft);
@@ -198,16 +200,10 @@ export function Composer(props: {
         return take(() => pick(matches[at]!));
       if (key.name === "escape") return take(() => setClosed(true));
     }
-    if (props.focused && key.ctrl && key.name === "v") return void clipboardImage().then((image) => image && attach([image]));
+    if (props.focused && keymap.matches(key, "attach-image")) return void clipboardImage().then((image) => image && attach([image]));
     // Backspace in an empty prompt takes the last image off.
     if (props.focused && key.name === "backspace" && !ref.current?.plainText && images.length) return setImages((now) => now.slice(0, -1));
-    // Universal fallback for terminals without Kitty keyboard protocol (SPEC-phase3 step 19).
-    if (props.focused && key.ctrl && key.name === "x") {
-      key.preventDefault();
-      return submit(true);
-    }
-    if (!props.focused || key.name !== "return" || !(key.super || key.ctrl))
-      return;
+    if (!props.focused || !keymap.matches(key, "prompt-other")) return;
     key.preventDefault();
     submit(true);
   });

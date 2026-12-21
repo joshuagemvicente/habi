@@ -2,6 +2,7 @@ import { TextAttributes, type BoxRenderable, type MouseEvent, type ScrollBoxRend
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "../hooks/useTheme";
+import { useKeymap } from "../hooks/useKeymap";
 import { cursorIndex, type SidebarRow } from "../state/sidebar";
 import type { Action, Project, SidebarCursor, Thread, ThreadStatus } from "../state/types";
 import { glyph, type AppTheme } from "../theme";
@@ -58,6 +59,7 @@ export function Sidebar(props: {
   onNew: () => void;
 }) {
   const theme = useTheme();
+  const keymap = useKeymap();
   const scroll = useRef<ScrollBoxRenderable>(null);
   const { rows, focused, onAction } = props;
   const at = cursorIndex(rows, props.cursor, props.threads);
@@ -95,33 +97,33 @@ export function Sidebar(props: {
       const first = rows.find((r) => r.kind === "thread");
       return first?.kind === "thread" ? onAction({ type: "thread-select", threadId: first.thread.id }) : undefined;
     }
-    if (key.name === "/") return (setTyping(true), onAction({ type: "filter", text: props.filter ?? "" }));
+    if (keymap.matches(key, "sidebar-filter")) return (setTyping(true), onAction({ type: "filter", text: props.filter ?? "" }));
     const step =
-      key.name === "down" || key.name === "j" ? 1
-      : key.name === "up" || key.name === "k" ? -1
-      : key.name === "home" ? -rows.length
-      : key.name === "end" ? rows.length
+      keymap.matches(key, "sidebar-down") ? 1
+      : keymap.matches(key, "sidebar-up") ? -1
+      : keymap.matches(key, "sidebar-first") ? -rows.length
+      : keymap.matches(key, "sidebar-last") ? rows.length
       : 0;
     if (step) return onAction({ type: "sidebar-move", dir: step });
-    if (key.name === "a") return onAction({ type: "route", route: { name: "group-name", groupId: null } });
+    if (keymap.matches(key, "group-create")) return onAction({ type: "route", route: { name: "group-name", groupId: null } });
     if (!row) return;
     if (row.kind === "thread") {
       const { thread } = row;
-      if (key.name === "return" || key.name === "space") return onAction({ type: "focus", pane: "prompt" });
-      if (key.name === "left") return onAction({ type: "sidebar-cursor", cursor: { kind: "group", groupId: thread.groupId } });
-      if (key.name === "m") return onAction({ type: "route", route: { name: "move-thread", threadId: thread.id } });
-      if (key.name === "p") return onAction({ type: "thread-pin", threadId: thread.id });
-      if (key.name === "r") return onAction({ type: "route", route: { name: "thread-name", threadId: thread.id } });
-      if (key.name === "x") return onAction({ type: "route", route: { name: "thread-delete", threadId: thread.id } });
+      if (keymap.matches(key, "sidebar-open")) return onAction({ type: "focus", pane: "prompt" });
+      if (keymap.matches(key, "sidebar-collapse")) return onAction({ type: "sidebar-cursor", cursor: { kind: "group", groupId: thread.groupId } });
+      if (keymap.matches(key, "thread-move")) return onAction({ type: "route", route: { name: "move-thread", threadId: thread.id } });
+      if (keymap.matches(key, "thread-pin")) return onAction({ type: "thread-pin", threadId: thread.id });
+      if (keymap.matches(key, "rename")) return onAction({ type: "route", route: { name: "thread-name", threadId: thread.id } });
+      if (keymap.matches(key, "delete")) return onAction({ type: "route", route: { name: "thread-delete", threadId: thread.id } });
       return;
     }
     const groupId = row.group?.id ?? null;
-    if (key.name === "return" || key.name === "space") return onAction({ type: "group-toggle", groupId });
-    if (key.name === "right") return onAction({ type: "group-toggle", groupId, collapsed: false });
-    if (key.name === "left") return onAction({ type: "group-toggle", groupId, collapsed: true });
+    if (keymap.matches(key, "sidebar-open")) return onAction({ type: "group-toggle", groupId });
+    if (keymap.matches(key, "sidebar-expand")) return onAction({ type: "group-toggle", groupId, collapsed: false });
+    if (keymap.matches(key, "sidebar-collapse")) return onAction({ type: "group-toggle", groupId, collapsed: true });
     // Ungrouped cannot be renamed or deleted.
-    if (groupId && key.name === "r") return onAction({ type: "route", route: { name: "group-name", groupId } });
-    if (groupId && key.name === "x") return onAction({ type: "group-delete", groupId });
+    if (groupId && keymap.matches(key, "rename")) return onAction({ type: "route", route: { name: "group-name", groupId } });
+    if (groupId && keymap.matches(key, "delete")) return onAction({ type: "group-delete", groupId });
   });
   useEffect(() => scroll.current?.scrollChildIntoView(`row-${at}`), [at]);
   useEffect(() => void (focused || setTyping(false)), [focused]); // coming back lands in the list, not the input

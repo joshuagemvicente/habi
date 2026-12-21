@@ -3,6 +3,7 @@ import { useKeyboard } from "@opentui/react";
 import { useState } from "react";
 import type { ApprovalRequest, FormAnswer, FormField } from "../agents/types";
 import { useTheme } from "../hooks/useTheme";
+import { useKeymap } from "../hooks/useKeymap";
 import { glyph } from "../theme";
 import { Clickable } from "./Clickable";
 import { Pane } from "./Pane";
@@ -23,15 +24,16 @@ export function ApprovalBar(props: {
 
 function Approval(props: Parameters<typeof ApprovalBar>[0]) {
   const theme = useTheme();
+  const keymap = useKeymap();
   const { request, focused, onRespond } = props;
   const [cursor, setCursor] = useState(0);
   useKeyboard((key) => {
     if (!focused) return;
-    const step = key.name === "down" || key.name === "j" ? 1 : key.name === "up" || key.name === "k" ? -1 : 0;
+    const step = keymap.matches(key, "approval-down") ? 1 : keymap.matches(key, "approval-up") ? -1 : 0;
     if (step) return setCursor((c) => Math.min(request.options.length - 1, Math.max(0, c + step)));
-    if (key.name === "return") return onRespond(request.options[cursor]!.id);
+    if (keymap.matches(key, "approval-accept")) return onRespond(request.options[cursor]!.id);
     const reject = request.options.find((o) => o.kind === "reject");
-    if (key.name === "escape" && reject) onRespond(reject.id);
+    if (keymap.matches(key, "approval-reject") && reject) onRespond(reject.id);
   });
   return (
     <box paddingLeft={1} paddingRight={1} flexShrink={0}>
@@ -47,7 +49,7 @@ function Approval(props: Parameters<typeof ApprovalBar>[0]) {
             {request.title}
             {props.summary && `  ${props.summary}`}
           </text>
-          <text flexShrink={0} attributes={TextAttributes.DIM}>{props.summary ? "F3 diff · Esc reject" : "Esc reject"}</text>
+          <text flexShrink={0} attributes={TextAttributes.DIM}>{props.summary ? "Ctrl+D diff · Esc reject" : "Esc reject"}</text>
         </box>
         {/* NOTE: own rows, not <select>: select ignores the mouse. A click chooses at once. */}
         {request.options.map((o, i) => {

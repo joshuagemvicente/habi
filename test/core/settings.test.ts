@@ -38,8 +38,13 @@ describe("parseSettings", () => {
   });
 
   test("keeps valid fields", () => {
-    const raw = { notifyApprovals: false, notifyTurnEnd: false, notifyFallback: "none" as const, theme: "catppuccin" as const, defaultPermission: "full" as const, defaultPlan: true, defaultAgent: "codex" as const, followUp: "queue" as const, thinking: "show" as const, reduceMotion: true, sidebarOpen: false, providers: [{ id: "codex", enabled: false }] };
+    const raw = { notifyApprovals: false, notifyTurnEnd: false, notifyFallback: "none" as const, theme: "catppuccin" as const, defaultPermission: "full" as const, defaultPlan: true, defaultAgent: "codex" as const, followUp: "queue" as const, thinking: "show" as const, reduceMotion: true, sidebarOpen: false, keybindings: { "git-diff": "ctrl+y" }, providers: [{ id: "codex", enabled: false }] };
     expect(parseSettings(raw)).toEqual(raw);
+  });
+
+  test("keybindings: keeps non-empty string entries and drops invalid values", () => {
+    const parsed = parseSettings({ keybindings: { "git-diff": " ctrl+y ", bad: 42, empty: "   " } });
+    expect(parsed.keybindings).toEqual({ "git-diff": "ctrl+y" });
   });
 
   test("a wrong type or an unknown value gets the default; extra fields are dropped", () => {

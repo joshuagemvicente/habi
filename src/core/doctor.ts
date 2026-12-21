@@ -5,6 +5,7 @@ import { providerRegistry } from "../agents/catalog";
 import { findInstalledBinary } from "../agents/install";
 import { probeServiceStatus } from "./service-cli";
 import { servicePaths } from "./service-paths";
+import { buildKeymap, keymapWarnings } from "../keys";
 import {
   colorMode,
   detectCapabilitiesFromEnv,
@@ -38,6 +39,7 @@ export type DoctorInput = {
   capabilities: TerminalCapabilities;
   agents: readonly DoctorAgentStatus[];
   service?: DoctorServiceStatus;
+  keybindings?: Record<string, string>;
   env?: Record<string, string | undefined>;
 };
 
@@ -82,7 +84,8 @@ export function formatDoctorReport(input: DoctorInput): string {
     `  ${pad("Sync output")}${hasSyncOutput(c) ? "supported" : "missing → works without synchronized frames"}`,
   );
 
-  const warnings = multiplexerWarnings(c);
+  const keymap = buildKeymap(input.keybindings);
+  const warnings = [...keymap.errors, ...keymapWarnings(keymap, c), ...multiplexerWarnings(c).filter((w) => !w.includes("captures"))];
   if (warnings.length > 0) {
     lines.push("");
     lines.push("Warnings");

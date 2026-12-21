@@ -4,15 +4,16 @@ import { useState } from "react";
 import { Backdrop } from "../components/Backdrop";
 import { Clickable } from "../components/Clickable";
 import { Pane } from "../components/Pane";
+import { useKeymap } from "../hooks/useKeymap";
 import { useTheme } from "../hooks/useTheme";
-import { keyHelp, type PaletteAction } from "../keys";
+import type { PaletteAction } from "../keys";
 import { glyph } from "../theme";
 
-// SPEC-phase2 step 23, as T3 Code's mod+K: every action that has a key, from keyHelp, so a new key shows here and in F1.
-const actions = keyHelp.filter((k): k is typeof k & { action: PaletteAction } => Boolean(k.action));
-
+// SPEC-phase2 step 23, as T3 Code's mod+K: every action that has a key, from the active keymap, so rebound keys show here and in F1.
 export function PaletteDialog(props: { onRun: (action: PaletteAction) => void; dialogWidth?: number }) {
   const theme = useTheme();
+  const keymap = useKeymap();
+  const actions = keymap.help.filter((k): k is typeof k & { action: PaletteAction } => Boolean(k.action));
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
   const shown = actions.filter((a) => `${a.palette ?? a.label} ${a.label} ${a.keys}`.toLowerCase().includes(query.trim().toLowerCase()));

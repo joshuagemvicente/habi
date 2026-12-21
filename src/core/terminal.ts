@@ -64,13 +64,13 @@ export function multiplexerWarnings(caps: TerminalCapabilities | null): string[]
   if (!caps) return [];
   if (caps.multiplexer === "tmux") {
     return [
-      "tmux captures Ctrl+B by default (habi's sidebar toggle) — press Ctrl+B twice or open F5 › toggle sidebar.",
+      "tmux captures Ctrl+B by default (habi's sidebar toggle) — press Ctrl+B twice or open Ctrl+K › toggle sidebar.",
       "tmux blocks inline image protocols by default — habi shows image placeholders (press o to view).",
     ];
   }
   if (caps.multiplexer === "zellij") {
     return [
-      "Zellij captures Ctrl+P (permission mode), Ctrl+O (plan mode), and Ctrl+G (git diff) in normal mode — use Zellij locked mode or F5 command palette.",
+      "Zellij captures Ctrl+P (permission mode), Ctrl+O (plan mode), and Ctrl+G (git diff) in normal mode — use Zellij locked mode or Ctrl+K command palette.",
     ];
   }
   return [];
