@@ -1,6 +1,7 @@
 // The app's data shapes. Every file imports these from here, so they are defined only once.
 import type { Settings } from "./settings";
-import type { AgentEvent, AgentId, AgentImage, ApprovalRequest, Attachment, PermissionMode, PlanEntry, ToolCall } from "../agents/types";
+import type { AgentEvent, AgentId, AgentImage, ApprovalRequest, Attachment, PermissionMode, PlanEntry, TaskStatus, ToolCall } from "../agents/types";
+export type { TaskStatus };
 
 /** A folder on disk that agents work in. */
 export type Project = { id: string; name: string; path: string };
@@ -33,8 +34,6 @@ export type SteerStatus = "read" | "unread";
 
 export type ThreadStatus = "idle" | "running" | "waiting" | "error"; // waiting = approval pending
 
-/** How a child's task stands (SPEC-v2 section 4). task_status reports "waiting-approval" from the thread's status. */
-export type TaskStatus = "running" | "done" | "failed" | "cancelled";
 /** The task a parent thread gave a child thread (SPEC-v2 step 4). The task's prompt is the child's first message. */
 export type Task = { title: string; mode: "review" | "edit"; status: TaskStatus; result?: string };
 

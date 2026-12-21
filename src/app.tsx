@@ -1,7 +1,7 @@
 import { SessionPickScreen } from "./screens/SessionPickScreen";
 import { ThemePickScreen } from "./screens/ThemePickScreen";
 import type { ThemeId } from "./theme";
-import { usageText } from "./components/StatusBar";
+import { usageText } from "./state/usage";
 import { PaletteScreen } from "./screens/PaletteScreen";
 import type { PaletteAction } from "./keys";
 import { OpenUrlContext, openInBrowser } from "./hooks/useOpenUrl";
@@ -38,11 +38,11 @@ import { sidebarRows } from "./state/sidebar";
 import { ThemeProvider } from "./hooks/useTheme";
 import { AppProvider, useActions, useAppState } from "./state/store";
 import type { Action, AppState } from "./state/types";
-import { openPullRequests, type PullRequest } from "./state/pulls";
-import { projectFiles } from "./state/files";
-import { workingDiff } from "./state/gitdiff";
+import { openPullRequests, type PullRequest } from "./workspace/pulls";
+import { projectFiles } from "./workspace/files";
+import { workingDiff } from "./workspace/gitdiff";
 import type { GitDiffLoader } from "./components/GitDiffPane";
-import { skillNames } from "./state/skills";
+import { skillNames } from "./workspace/skills";
 
 /** A first start: no threads; the folder likha was started in is the first project (spec decision 2). */
 export const emptyState = (settings: Settings): AppState => ({

@@ -4,7 +4,7 @@ import { useKeyboard } from "@opentui/react";
 import { useMemo, useState } from "react";
 import { Pane } from "../components/Pane";
 import { useTheme } from "../hooks/useTheme";
-import { listFolders, resolveFolder } from "../state/projects";
+import { listFolders, resolveFolder } from "../workspace/projects";
 import type { Project } from "../state/types";
 import type { AgentId } from "../agents/types";
 

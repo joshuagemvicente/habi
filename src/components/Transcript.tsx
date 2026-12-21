@@ -1,5 +1,5 @@
 import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core";
-import type { CommandSpan } from "../state/skills";
+import type { CommandSpan } from "../workspace/skills";
 import { useKeyboard } from "@opentui/react";
 import { homedir } from "node:os";
 import { useEffect, useMemo, useRef, useState } from "react";

@@ -6,15 +6,15 @@ import {
 } from "@opentui/core";
 import { useKeyboard, useRenderer } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { clipboardImage, pastedImagePaths, readImage } from "../agents/images";
+import { clipboardImage, pastedImagePaths, readImage } from "../workspace/images";
 import { attachmentName, isPastedText, type Attachment, type SlashCommand } from "../agents/types";
 import { useTheme } from "../hooks/useTheme";
-import { matchPulls, pullReference, type PullRequest } from "../state/pulls";
-import { matchFiles } from "../state/files";
-import { COMMAND_COLORS, commandSpans, shownName as showAs } from "../state/skills";
+import { matchPulls, pullReference, type PullRequest } from "../workspace/pulls";
+import { matchFiles } from "../workspace/files";
+import { COMMAND_COLORS, commandSpans, shownName as showAs } from "../workspace/skills";
 import { Clickable } from "./Clickable";
 import { Pane } from "./Pane";
-import type { ContextPreview } from "./StatusBar";
+import type { ContextPreview } from "../state/usage";
 
 // The textarea's own default is Enter = new line; these put submit on Enter (spec section 5).
 const KEYS: KeyBinding[] = [

@@ -9,7 +9,7 @@ import { useRef } from "react";
 import type { MarkdownInlineSpan, MarkdownRenderable } from "@opentui/core";
 import { clock, diffPreview, diffStat, fileDiffs, shortenMiddle, tail, timeOfDay, type Block } from "../state/transcript";
 import { glyph, type AppTheme } from "../theme";
-import { COMMAND_COLORS, type CommandSpan } from "../state/skills";
+import { COMMAND_COLORS, type CommandSpan } from "../workspace/skills";
 import { Working } from "./Working";
 
 /** The text with each span in its fixed colours (SPEC-phase2 step 29). */

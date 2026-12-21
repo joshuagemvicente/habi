@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { contextPreview, fitHints, formatTokens, usageText } from "./StatusBar";
+import { contextPreview, fitHints, formatTokens, usageText } from "./usage";
 
 describe("formatTokens", () => {
   test("formats raw under 1k, one decimal under 10k, integer k, and M from 1M", () => {

@@ -1,7 +1,7 @@
 // The Ctrl+G pane's data (SPEC-phase2 step 27): the working tree's changes against HEAD, each file whole. No React.
 import { $ } from "bun";
 import { createTwoFilesPatch } from "diff";
-import { diffStat, fileDiffs } from "./transcript";
+import { diffStat, fileDiffs } from "../state/transcript";
 
 export type GitFileDiff = { path: string; diff: string; rows: number; stat: string };
 

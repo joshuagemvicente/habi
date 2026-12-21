@@ -3,7 +3,7 @@ import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
 import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
 import { useTheme } from "../hooks/useTheme";
-import { changeRows, type GitFileDiff } from "../state/gitdiff";
+import { changeRows, type GitFileDiff } from "../workspace/gitdiff";
 import { glyph } from "../theme";
 import { Pane } from "./Pane";
 

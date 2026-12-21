@@ -4,6 +4,9 @@ import type { ProviderAuth } from "./auth";
 
 export type AgentId = string; // "claude", "codex", "mock", or an instance id from settings.json (SPEC-providers step 7)
 
+/** How a delegated child task stands (SPEC-v2 section 4). task_status reports "waiting-approval" from the thread's status. */
+export type TaskStatus = "running" | "done" | "failed" | "cancelled";
+
 /** A model the agent offers (ACP's "model" config option): id is what likha sends back, name is shown. */
 export type Model = { id: string; name: string };
 

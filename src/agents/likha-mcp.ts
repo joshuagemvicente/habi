@@ -4,8 +4,7 @@ import { fromMcpServer } from "@agentclientprotocol/sdk/experimental/mcp-server"
 import type { McpServerOptions } from "@agentclientprotocol/sdk/unstable";
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
-import type { TaskStatus } from "../state/types";
-import type { Agent } from "./types";
+import type { Agent, TaskStatus } from "./types";
 
 /** A server for createAcpAgent's `servers` option; the ACP agent adds the session check (`admit`). */
 export type ToolServer = Pick<McpServerOptions, "name" | "handler">;

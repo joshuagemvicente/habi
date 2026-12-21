@@ -3,7 +3,7 @@ import { $ } from "bun";
 import { existsSync, statSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { tmpdir } from "node:os";
-import type { AgentImage } from "./types";
+import type { AgentImage } from "../agents/types";
 
 const MIME: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
 const MAX_BYTES = 20 * 1024 * 1024; // a larger file stays text: a prompt is no place for it

@@ -17,7 +17,7 @@ import {
   type RequestPermissionResponse,
   type SessionConfigOption,
 } from "@agentclientprotocol/sdk/unstable";
-import { imageBlock } from "./images";
+import { imageBlock } from "../workspace/images";
 import type { ToolServer } from "./likha-mcp";
 import { isPastedText } from "./types";
 import type { Agent, AgentEvent, AgentId, ApprovalRequest, FormAnswer, Limit, Model, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "./types";
