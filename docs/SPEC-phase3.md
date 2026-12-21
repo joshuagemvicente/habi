@@ -52,7 +52,7 @@ so they never touch the user's real service.
 | 13 | OpenCode (`opencode acp`) | fake-agent test; live check by the user | |
 | 14 | Gemini CLI (`gemini --acp`) | fake-agent test; live check by the user | |
 | 15 | Antigravity CLI (`agy acp`) | fake-agent test; live check by the user | |
-| 16 | pi and omp (Oh My Pi) | one fake-agent test each; live check by the user | |
+| 16 | pi | fake-agent test; live check by the user | |
 | **C** | **Terminal support** | | |
 | 17 | Research and a terminal table (section 5): what each terminal supports | the table in this spec, from each terminal's docs | |
 | 18 | Read `renderer.capabilities` (OpenTUI) at start and keep it in the state | test with OpenTUI's test capabilities | |
@@ -107,7 +107,6 @@ From `docs/PLAN.md` (written 2026-12-15; step 10 checks each row again):
 | OpenCode | `opencode acp` | in `catalog.ts` today, shown as "Phase 4" |
 | Gemini CLI | `gemini --acp` | |
 | Antigravity CLI | `agy acp` | Google's docs: `agy acp` runs an ACP server over stdio (antigravity.google/docs/cli/acp). Extra flags go after `acp`, for example `--sandbox` |
-| omp | `omp acp` | |
 | pi | `pi-acp` (a community adapter) | |
 
 - NOTE: the ACP site lists more agents (agentclientprotocol.com/get-started/agents) and has a registry of
@@ -117,8 +116,8 @@ From `docs/PLAN.md` (written 2026-12-15; step 10 checks each row again):
   source was found. Step 15 checks Google's terms before it ships.
 - WARN: each agent has its own modes, models and sign-in. likha's permission modes, model picker and
   `/` commands must work when an agent does not send them.
-- NOTE: B1 decided by the user on 2026-12-21: "pstack" meant pi and omp (Oh My Pi). The Phase 3 agents are
-  Claude Code, Codex, Antigravity CLI, pi, omp and OpenCode (Gemini CLI stays a candidate). Research for
+- NOTE: B1 decided by the user on 2026-12-21: "pstack" meant pi. omp (Oh My Pi) is left out (the user, 2026-12-21).
+  The Phase 3 agents are Claude Code, Codex, Antigravity CLI, pi and OpenCode (Gemini CLI stays a candidate). Research for
   step 10: `docs/RESEARCH-more-agents.md`.
 - TODO: [phase 3] `catalog.ts` and Settings › Providers say "Phase 4" for OpenCode; change them to Phase 3
   in step 11 (an app test checks the text).
