@@ -110,10 +110,13 @@ Each phase ends with something runnable and tested.
      image pasting, saved sessions from outside likha, the harness's questionnaire tool, then ideas from
      T3 Code, Paseo, Orca and Warp: notifications, usage, `@` mentions, model and effort, large pastes,
      quit guard, undo, pinned threads and a command palette.
-3. **Live sign-off and mode sync, for Claude Code.** Approving or denying a real Claude Code file edit
+3. **Background service, more agents, any terminal.** Planned 2026-12-21: `docs/SPEC-phase3.md` (one likha
+   service for many terminals, the agents of the old Phase 4, terminal support, key bindings, typography,
+   settings). The old Phase 3 items below were done in Phase 2 (steps 8 and 9).
+   Old Phase 3: **Live sign-off and mode sync, for Claude Code.** Approving or denying a real Claude Code file edit
    and Esc during a real turn, checked by the user; the plan-mode exit approval and a "mode changed"
    event, so the status bar shows the mode the agent is really in.
-4. **More agents.** Only after Claude Code works end to end. `registry.ts` lists every ACP command
+4. **More agents.** Moved into Phase 3 on 2026-12-21 (`docs/SPEC-phase3.md` part B). Only after Claude Code works end to end. `registry.ts` lists every ACP command
    above, detects which are installed, and the new-thread screen offers them. Done when: two different agents run side by side.
 5. **Worktrees and persistence.** (Opening a folder as a project is already in Phase 1.) Each thread gets its own `git worktree`
    and branch; projects, groups, threads and messages saved in SQLite and reloaded on start.
