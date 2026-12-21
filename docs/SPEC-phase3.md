@@ -6,7 +6,7 @@ Phase 3 also takes in the old Phase 4 of `docs/PLAN.md` ("More agents"), moved h
 Goals:
 
 1. Open likha in terminal A, send a prompt, open likha in terminal B, and see the same thread run live.
-2. Run more agents than Claude Code and Codex: Antigravity CLI and pi (Gemini CLI is a candidate). OpenCode is left out.
+2. Run more agents than Claude Code and Codex: Antigravity CLI, pi and Gemini CLI. OpenCode is left out.
 3. likha works well in the common terminals, not only in Ghostty.
 4. Better typography, layout and key bindings, and settings for each of them.
 
@@ -47,14 +47,14 @@ so they never touch the user's real service.
 | 9 | Live check by the user: two terminals, one prompt, both show it live; close both, open one, the turn is still there | the user | |
 | **B** | **More agents (the old Phase 4)** | | |
 | 10 | Research: each agent's ACP command, install check, sign-in, modes, models and session load (section 4) | `docs/RESEARCH-more-agents.md` | ✓ 2026-12-21 |
-| 11 | A registry: `catalog.ts` gets each agent's command, its sign-in check and an "is it installed?" check; the new-thread screen shows the installed agents | unit test with a fake `PATH`; app test | |
-| 12a | Make `createAcpAgent` general: mode ids become an agent option, and "no permission modes" is allowed (no `session/set_mode` then) | the Claude and Codex tests still pass; a fake agent with no modes gets no `set_mode` | |
+| 11 | A registry: `catalog.ts` gets each agent's command, its sign-in check and an "is it installed?" check, with data from the ACP registry (D4); the new-thread screen shows the installed agents | unit test with a fake `PATH`; app test | |
+| 12a | Make `createAcpAgent` general: mode ids become an agent option, and "no permission modes" is allowed (no `session/set_mode`, the picker is hidden, D3) | the Claude and Codex tests still pass; a fake agent with no modes gets no `set_mode`, and the app hides the picker | |
 | 12b | Reopen a saved session with `session/load` when the agent cannot resume | fake-agent test: an agent with load and no resume keeps its history after a restart | |
-| 12c | likha's MCP server (`delegate_task`) also over a local transport (TODO D5), not only the "acp" transport | fake-agent test: an agent that takes only http (or stdio) MCP servers can call `delegate_task` | |
+| 12c | likha's MCP server (`delegate_task`) also on a local HTTP endpoint with a token (D5), not only the "acp" transport | fake-agent test: an agent that takes only HTTP MCP servers can call `delegate_task`; a call without the token is refused | |
 | 13 | ~~OpenCode v2 (`opencode acp`)~~ left out of Phase 3 by the user on 2026-12-21 | | dropped |
 | 14 | Antigravity CLI (`agy acp`) | fake-agent test; a probe by the user first (section 4) | |
-| 15 | pi (through `pi-acp`, TODO D2) | fake-agent test; live check by the user | |
-| 16 | Gemini CLI (`gemini --acp`), only if TODO D7 keeps it | fake-agent test; live check by the user | |
+| 15 | pi (through `pi-acp`, D2; no `delegate_task`) | fake-agent test; live check by the user | |
+| 16 | Gemini CLI (`gemini --acp`, D7) | fake-agent test; live check by the user | |
 | **C** | **Terminal support** | | |
 | 17 | Research and a terminal table (section 5): what each terminal supports | the table in this spec, from each terminal's docs | |
 | 18 | Read `renderer.capabilities` (OpenTUI) at start and keep it in the state | test with OpenTUI's test capabilities | |
@@ -102,8 +102,8 @@ TODO: [phase 3] the size of the event ring (T3 Code: 128 events or 1 MiB).
 
 ## 4. More agents (part B)
 
-Agents decided by the user on 2026-12-21: Claude Code, Codex, Antigravity CLI and pi. Gemini CLI
-is a candidate. omp (Oh My Pi) and OpenCode are left out (OpenCode: decided by the user on 2026-12-21;
+Agents decided by the user on 2026-12-21: Claude Code, Codex, Antigravity CLI, pi and Gemini CLI
+(D7). omp (Oh My Pi) and OpenCode are left out (OpenCode: decided by the user on 2026-12-21;
 its research stays below for a later phase). ("pstack" in the user's first list meant pi.)
 
 Research: `docs/RESEARCH-more-agents.md` (2026-12-21, from each agent's docs and source). Summary:
@@ -145,14 +145,21 @@ Notes:
 Open decisions (from the research, section 10):
 
 - D1 (OpenCode v2 only, or v1 too): no longer needed, OpenCode is left out of Phase 3.
-- TODO: [phase 3] D2: pi through `pi-acp`, or a native `pi --mode rpc` client.
-- TODO: [phase 3] D3: for an agent with no permission modes, hide likha's permission picker, or map "full"
-  to the agent's own flags.
-- TODO: [phase 3] D4: the ACP registry: not used, used as data only, or also used to install agents.
-- TODO: [phase 3] D5: how `delegate_task` reaches agents that are not Claude: a local http server, stdio, or
-  Claude and Codex only.
+Decided by the user on 2026-12-21:
+
+- NOTE: D2: pi runs through `pi-acp` as it is, with `delegate_task` off for pi. A native `pi --mode rpc`
+  client comes only if pi-acp stays a prototype.
+- NOTE: D3: for an agent with no permission modes (pi), likha hides its permission picker. The agent uses
+  its own approval rules, and likha still shows each approval request that it sends.
+- NOTE: D4: likha reads the ACP registry as data only (names, launch arguments, sign-in arguments). It
+  installs nothing, and it runs the agent that the user installed.
+- NOTE: D5: likha also serves its MCP server on a local HTTP endpoint, for agents that take HTTP MCP servers
+  (Antigravity, Gemini CLI). WARN: an HTTP endpoint is reachable by any local process, unlike the Unix
+  socket of part A. It needs a random token in the URL or a header (the OpenCode V2 pattern). TEST: a call
+  without the token is refused.
+- NOTE: D7: Gemini CLI is a Phase 3 agent. It needs step 12b (load when it cannot resume) and has no effort option.
+- NOTE: D8: no second accounts for the new agents in Phase 3; Claude and Codex keep them.
 - TODO: [phase 3] D6: Antigravity's flags (`--sandbox`, `--process-per-session`) and its auto-update.
-- TODO: [phase 3] D7: Gemini CLI in Phase 3, or later.
 - TODO: [phase 3] D8: second accounts (instances, SPEC-providers step 7) for the new agents.
 
 ## 5. Terminal support (part C)
