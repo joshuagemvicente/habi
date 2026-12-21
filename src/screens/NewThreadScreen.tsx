@@ -1,4 +1,4 @@
-import { TextAttributes } from "@opentui/core";
+import { textStyle } from "../theme";
 import { Clickable } from "../components/Clickable";
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useMemo, useState } from "react";
@@ -127,10 +127,10 @@ export function NewThreadScreen(props: {
       <Pane title="New thread" flexGrow={1} focused={!props.inactive}>
         {props.allOff ? (
           <box flexDirection="column" flexGrow={1} marginTop={1} gap={1}>
-            <text fg={theme.status.warning} attributes={TextAttributes.BOLD}>
+            <text fg={theme.status.warning} attributes={textStyle.heading}>
               All installed coding agents are turned off.
             </text>
-            <text attributes={TextAttributes.DIM}>
+            <text attributes={textStyle.muted}>
               Enable an installed agent in Settings › Providers (F2) to start a thread.
             </text>
             {props.onOpenSettings && (
@@ -141,10 +141,10 @@ export function NewThreadScreen(props: {
           </box>
         ) : (
           <box flexDirection="column" flexGrow={1} marginTop={1}>
-            <text fg={theme.status.warning} attributes={TextAttributes.BOLD}>
+            <text fg={theme.status.warning} attributes={textStyle.heading}>
               No coding agent installed
             </text>
-            <text attributes={TextAttributes.DIM} marginTop={1}>
+            <text attributes={textStyle.muted} marginTop={1}>
               habi did not find Claude Code, Codex, or another supported agent CLI on your PATH.
             </text>
             {installable.length > 0 && (
@@ -169,10 +169,10 @@ export function NewThreadScreen(props: {
                         onClick={() => (setInstallIndex(i), props.onInstallAgent?.(item.id))}
                       >
                         <text>
-                          <span fg={on ? theme.text.accent : undefined} attributes={on ? TextAttributes.BOLD : undefined}>
+                          <span fg={on ? theme.text.accent : undefined} attributes={on ? textStyle.heading : undefined}>
                             {`${on ? "▸ " : "  "}Install ${item.label}`}
                           </span>
-                          <span attributes={TextAttributes.DIM}>{`  (${item.binary})`}</span>
+                          <span attributes={textStyle.muted}>{`  (${item.binary})`}</span>
                         </text>
                       </Clickable>
                     );
@@ -180,12 +180,12 @@ export function NewThreadScreen(props: {
                 </box>
               </box>
             )}
-            <text attributes={TextAttributes.DIM} marginTop={1}>
+            <text attributes={textStyle.muted} marginTop={1}>
               Once installed, the agent will appear in the picker automatically. Open F2 › Providers for upcoming agents (Antigravity, OpenCode, Pi, Gemini CLI).
             </text>
           </box>
         )}
-        <text attributes={TextAttributes.DIM}>
+        <text attributes={textStyle.muted}>
           {props.allOff ? "Enter settings · Esc back" : "↑↓ agent · Enter install · F2 providers · Esc back"}
         </text>
       </Pane>
@@ -193,17 +193,17 @@ export function NewThreadScreen(props: {
   }
 
   const first = Math.max(0, Math.min(highlight - ROWS + 1, folders.length - ROWS));
-  const muted = field === "path" ? undefined : TextAttributes.DIM;
+  const muted = field === "path" ? undefined : textStyle.muted;
 
   return (
     <Pane title="New thread" flexGrow={1} focused={!props.inactive}>
-      <text attributes={TextAttributes.DIM}>Choose the folder this thread works in.</text>
+      <text attributes={textStyle.muted}>Choose the folder this thread works in.</text>
       {props.agents.length > 1 && (
         <box flexDirection="row" flexShrink={0} gap={2} marginTop={1}>
           <text fg={field === "agent" ? theme.text.accent : theme.text.muted}>Agent</text>
           {props.agents.map((a, i) => (
             <Clickable key={a.id} onClick={() => (setField("agent"), setAgentIndex(i))}>
-              <text attributes={i === safeAgentIndex ? TextAttributes.BOLD : TextAttributes.DIM}>
+              <text attributes={i === safeAgentIndex ? textStyle.heading : textStyle.muted}>
                 {i === safeAgentIndex ? "● " : "○ "}
                 {a.label}
               </text>
@@ -238,7 +238,7 @@ export function NewThreadScreen(props: {
           if (step) setHighlight((h) => Math.min(folders.length - 1, Math.max(0, h + step)));
         }}
       >
-        {folders.length === 0 && <text attributes={TextAttributes.DIM}>  no folders here</text>}
+        {folders.length === 0 && <text attributes={textStyle.muted}>  no folders here</text>}
         {folders.slice(first, first + ROWS).map((name, i) => {
           const index = first + i;
           const on = index === highlight;
@@ -255,7 +255,7 @@ export function NewThreadScreen(props: {
           );
         })}
         {folders.length > ROWS && (
-          <text attributes={TextAttributes.DIM}>  {folders.length} folders, ↑↓ to see more</text>
+          <text attributes={textStyle.muted}>  {folders.length} folders, ↑↓ to see more</text>
         )}
       </box>
       {props.projects.length > 0 && (
@@ -275,7 +275,7 @@ export function NewThreadScreen(props: {
         </>
       )}
       {error && <text fg={theme.status.error}>Error: {error}</text>}
-      <text attributes={TextAttributes.DIM}>{field === "agent" ? "←→ agent · Tab next · Esc back" : "↑↓ folder · → go in · Enter open · Tab next · Esc back"}</text>
+      <text attributes={textStyle.muted}>{field === "agent" ? "←→ agent · Tab next · Esc back" : "↑↓ folder · → go in · Enter open · Tab next · Esc back"}</text>
     </Pane>
   );
 }

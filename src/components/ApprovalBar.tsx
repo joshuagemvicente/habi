@@ -1,10 +1,9 @@
-import { TextAttributes } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useState } from "react";
 import type { ApprovalRequest, FormAnswer, FormField } from "../agents/types";
-import { useTheme } from "../hooks/useTheme";
+import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { useKeymap } from "../hooks/useKeymap";
-import { glyph } from "../theme";
+import { textStyle } from "../theme";
 import { Clickable } from "./Clickable";
 import { Pane } from "./Pane";
 
@@ -24,6 +23,7 @@ export function ApprovalBar(props: {
 
 function Approval(props: Parameters<typeof ApprovalBar>[0]) {
   const theme = useTheme();
+  const g = useGlyphs();
   const keymap = useKeymap();
   const { request, focused, onRespond } = props;
   const [cursor, setCursor] = useState(0);
@@ -38,7 +38,7 @@ function Approval(props: Parameters<typeof ApprovalBar>[0]) {
   return (
     <box paddingLeft={1} paddingRight={1} flexShrink={0}>
       <Pane
-        title={`${glyph.waiting} Approval needed${props.from ? ` · ${props.from}` : ""}${props.more ? ` · ${props.more} more waiting` : ""}`}
+        title={`${g.waiting} Approval needed${props.from ? ` ${g.sep} ${props.from}` : ""}${props.more ? ` ${g.sep} ${props.more} more waiting` : ""}`}
         borderColor={theme.status.warning}
         height={request.options.length + 3}
         focused={props.focused}
@@ -49,7 +49,7 @@ function Approval(props: Parameters<typeof ApprovalBar>[0]) {
             {request.title}
             {props.summary && `  ${props.summary}`}
           </text>
-          <text flexShrink={0} attributes={TextAttributes.DIM}>{props.summary ? "Ctrl+D diff · Esc reject" : "Esc reject"}</text>
+          <text flexShrink={0} attributes={textStyle.muted}>{props.summary ? "Ctrl+D diff · Esc reject" : "Esc reject"}</text>
         </box>
         {/* NOTE: own rows, not <select>: select ignores the mouse. A click chooses at once. */}
         {request.options.map((o, i) => {
@@ -57,7 +57,7 @@ function Approval(props: Parameters<typeof ApprovalBar>[0]) {
           return (
             <Clickable key={o.id} flexShrink={0} backgroundColor={on && focused ? theme.bg.overlay : undefined} onClick={() => onRespond(o.id)}>
               <text fg={on ? theme.text.accent : undefined}>
-                {on ? `${glyph.cursor} ` : "  "}
+                {on ? `${g.cursor} ` : "  "}
                 {o.label}
               </text>
             </Clickable>
@@ -74,6 +74,7 @@ type Item = { field: FormField; option?: number } | { send: true };
 
 function QuestionForm(props: Parameters<typeof ApprovalBar>[0] & { form: FormField[] }) {
   const theme = useTheme();
+  const g = useGlyphs();
   const { form, focused, onRespond } = props;
   const items: Item[] = [
     ...form.flatMap((field): Item[] => (field.kind === "text" ? [{ field }] : field.options.map((_, option) => ({ field, option })))),
@@ -108,17 +109,17 @@ function QuestionForm(props: Parameters<typeof ApprovalBar>[0] & { form: FormFie
   const rows = form.length + items.length;
   return (
     <box paddingLeft={1} paddingRight={1} flexShrink={0}>
-    <Pane title={`${glyph.waiting} Question${props.from ? ` · ${props.from}` : ""}${props.more ? ` · ${props.more} more waiting` : ""}`} borderColor={theme.status.warning} height={rows + 3} focused={focused} onFocus={props.onFocus}>
+    <Pane title={`${g.waiting} Question${props.from ? ` ${g.sep} ${props.from}` : ""}${props.more ? ` ${g.sep} ${props.more} more waiting` : ""}`} borderColor={theme.status.warning} height={rows + 3} focused={focused} onFocus={props.onFocus}>
       <box flexDirection="row" flexShrink={0}>
         <text flexGrow={1} fg={theme.status.warning}>{props.request.title}</text>
-        <text flexShrink={0} attributes={TextAttributes.DIM}>Enter pick · Esc skip</text>
+        <text flexShrink={0} attributes={textStyle.muted}>Enter pick · Esc skip</text>
       </box>
       {form.map((field) => (
         <box key={field.key} flexShrink={0}>
-          <text attributes={TextAttributes.DIM}>{[field.title, field.description].filter(Boolean).join(" · ")}</text>
+          <text attributes={textStyle.muted}>{[field.title, field.description].filter(Boolean).join(" · ")}</text>
           {field.kind === "text" ? (
             <box flexDirection="row" backgroundColor={at !== undefined && "field" in at && at.field === field && focused ? theme.bg.overlay : undefined}>
-              <text>{"field" in at && at.field === field ? `${glyph.cursor} ` : "  "}</text>
+              <text>{"field" in at && at.field === field ? `${g.cursor} ` : "  "}</text>
               <input flexGrow={1} focused={focused && "field" in at && at.field === field} value={(answer[field.key] as string) ?? ""} onInput={(v) => setAnswer((a) => ({ ...a, [field.key]: v }))} />
             </box>
           ) : (
@@ -131,7 +132,7 @@ function QuestionForm(props: Parameters<typeof ApprovalBar>[0] & { form: FormFie
               return (
                 <Clickable key={o.value} flexShrink={0} backgroundColor={on && focused ? theme.bg.overlay : undefined} onClick={() => setCursor(index)}>
                   <text fg={on ? theme.text.accent : undefined}>
-                    {on ? `${glyph.cursor} ` : "  "}
+                    {on ? `${g.cursor} ` : "  "}
                     {mark} {o.label}
                     {o.description ? `  ${o.description}` : ""}
                   </text>
@@ -142,7 +143,7 @@ function QuestionForm(props: Parameters<typeof ApprovalBar>[0] & { form: FormFie
         </box>
       ))}
       <Clickable flexShrink={0} backgroundColor={"send" in at && focused ? theme.bg.overlay : undefined} onClick={send}>
-        <text fg={"send" in at ? theme.text.accent : undefined}>{"send" in at ? `${glyph.cursor} ` : "  "}Send</text>
+        <text fg={"send" in at ? theme.text.accent : undefined}>{"send" in at ? `${g.cursor} ` : "  "}Send</text>
       </Clickable>
     </Pane>
     </box>

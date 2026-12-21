@@ -1,14 +1,15 @@
-import { TextAttributes, type SyntaxStyle } from "@opentui/core";
+import { type SyntaxStyle } from "@opentui/core";
 import { Clickable } from "./Clickable";
 import { agentCatalog } from "../agents/catalog";
 import { attachmentName, isPastedText, type AgentImage, type ToolCall } from "../agents/types";
 import type { Thread } from "../state/types";
-import { useTheme } from "../hooks/useTheme";
+import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { openable, useOpenUrl } from "../hooks/useOpenUrl";
 import { useRef } from "react";
 import type { MarkdownInlineSpan, MarkdownRenderable } from "@opentui/core";
+import type { Density } from "../core/settings";
 import { clock, diffPreview, diffStat, fileDiffs, shortenMiddle, tail, timeOfDay, type Block } from "../state/transcript";
-import { glyph, type AppTheme } from "../theme";
+import { type AppTheme, type GlyphSet, textStyle } from "../theme";
 import { COMMAND_COLORS, type CommandSpan } from "../workspace/skills";
 import { Working } from "./Working";
 
@@ -29,7 +30,7 @@ const KIND: Record<ToolCall["kind"], string> = {
   fetch: "fetch",
   other: "other",
 };
-const DIM = TextAttributes.DIM;
+const DIM = textStyle.muted;
 
 // As T3 Code's steer badge; a steer waiting to be read shows above the composer (QueueList), not here.
 const steerLabel = { read: "Steer", unread: "Steer · not read" } as const;
@@ -43,6 +44,7 @@ export function MessageView(props: {
   waitingToolId: string | null; // the tool call the thread's approval is about
   now: number; // for the live task-card timer
   reduceMotion?: boolean; // no spinner or shimmer on a streaming thought (SPEC-phase2 step 30d)
+  density?: Density;
   syntaxStyle: SyntaxStyle;
   onToggle?: () => void; // set when the block folds
   task?: Thread; // a "task" block's child thread, live
@@ -53,21 +55,23 @@ export function MessageView(props: {
   spansOf?: (text: string) => CommandSpan[]; // a user message's skill and plugin names (SPEC-phase2 step 29)
 }) {
   const theme = useTheme();
+  const g = useGlyphs();
+  const compact = props.density === "compact";
   const { block, folded } = props;
   const wide = props.width >= 80;
-  const row = { ...props, theme, wide };
+  const row = { ...props, theme, g, wide };
 
   if (block.kind === "run") {
     const newest = block.calls.at(-1)!;
     const failed = block.calls.filter((c) => c.status === "failed").length;
-    const count = ` · ${block.calls.length} calls${failed ? ` · ${failed} failed` : ""}`;
+    const count = ` ${g.sep} ${block.calls.length} calls${failed ? ` ${g.sep} ${failed} failed` : ""}`;
     return (
       <Gutter {...row}>
         {folded ? (
-          <ToolRow {...row} call={newest} fold={glyph.folded} extra={count} />
+          <ToolRow {...row} call={newest} fold={g.folded} extra={count} />
         ) : (
           block.calls.map((call, i) => (
-            <ToolRow key={call.id} {...row} call={call} fold={i === 0 ? glyph.unfolded : ""} extra={i === 0 ? count : ""} />
+            <ToolRow key={call.id} {...row} call={call} fold={i === 0 ? g.unfolded : ""} extra={i === 0 ? count : ""} />
           ))
         )}
         <Preview {...row} call={newest} folded />
@@ -85,11 +89,12 @@ export function MessageView(props: {
           backgroundColor={theme.bg.user}
           border={["left"]}
           borderStyle="heavy"
+          customBorderChars={g.borderChars}
           borderColor={theme.text.accent}
           paddingLeft={1}
           paddingRight={1}
-          paddingTop={1}
-          paddingBottom={1}
+          paddingTop={compact ? 0 : 1}
+          paddingBottom={compact ? 0 : 1}
           flexDirection="row"
         >
           <box flexGrow={1} flexDirection="column">
@@ -97,7 +102,7 @@ export function MessageView(props: {
             {!m.steer && props.isTaskPrompt && <text fg={theme.text.accent}>Task</text>}
             {m.text.trim() && <text fg={theme.text.primary}>{colored(m.text, props.spansOf?.(m.text) ?? [])}</text>}
             {m.images?.map((image, i) =>
-              isPastedText(image) ? <text key={i}><span fg={theme.text.accent}>▤</span> {attachmentName(image)}</text> : <ImageView key={i} {...row} image={image} />,
+              isPastedText(image) ? <text key={i}><span fg={theme.text.accent}>{g.paste}</span> {attachmentName(image)}</text> : <ImageView key={i} {...row} image={image} />,
             )}
           </box>
           <text attributes={DIM}> {timeOfDay(m.at)}</text>
@@ -111,7 +116,7 @@ export function MessageView(props: {
           {m.streaming ? (
             <Working label="Thinking" since={m.at} reduceMotion={Boolean(props.reduceMotion)} />
           ) : (
-            <text attributes={DIM}>{`${folded ? glyph.folded : glyph.unfolded} Thought for ${seconds(m.ms ?? 0)}`}</text>
+            <text attributes={DIM}>{`${folded ? g.folded : g.unfolded} Thought for ${seconds(m.ms ?? 0)}`}</text>
           )}
           {body && <text attributes={DIM} paddingLeft={2}>{body}</text>}
         </Gutter>
@@ -119,17 +124,17 @@ export function MessageView(props: {
     }
     case "agent":
       return (
-        <Gutter {...row} marker={glyph.reply}>
+        <Gutter {...row} marker={g.reply}>
           <Reply text={m.text} streaming={m.streaming} syntaxStyle={props.syntaxStyle} />
         </Gutter>
       );
     case "tool": {
       // A Task call of Claude's own subagent: its calls nest under it, and its text is the call's output.
       const nested = block.nested ?? [];
-      const extra = nested.length ? ` · ${nested.length} call${nested.length === 1 ? "" : "s"}` : "";
+      const extra = nested.length ? ` ${g.sep} ${nested.length} call${nested.length === 1 ? "" : "s"}` : "";
       return (
         <Gutter {...row}>
-          <ToolRow {...row} call={m.call} fold={nested.length ? (folded ? glyph.folded : glyph.unfolded) : ""} extra={extra} />
+          <ToolRow {...row} call={m.call} fold={nested.length ? (folded ? g.folded : g.unfolded) : ""} extra={extra} />
           {!folded && nested.length > 0 && (
             <box paddingLeft={2} flexDirection="column">
               {nested.map((call) => (
@@ -154,7 +159,7 @@ export function MessageView(props: {
           <text attributes={DIM}>Plan</text>
           {m.entries.map((e, i) => (
             <text key={i} paddingLeft={2} attributes={e.status === "done" ? DIM : 0}>
-              {e.status === "done" ? glyph.done : e.status === "running" ? glyph.running : glyph.idle} {e.text}
+              {e.status === "done" ? g.done : e.status === "running" ? g.running : g.idle} {e.text}
             </text>
           ))}
         </Gutter>
@@ -163,7 +168,7 @@ export function MessageView(props: {
       return (
         <Gutter {...row}>
           <text fg={theme.status.error}>
-            {glyph.error} Error: {m.text}
+            {g.error} Error: {m.text}
           </text>
         </Gutter>
       );
@@ -176,24 +181,24 @@ export function MessageView(props: {
     case "task": {
       // A child's card (SPEC-v2 step 9): what it is, and how it stands now.
       const c = props.task;
-      if (!c?.task) return <Gutter {...row}><text attributes={DIM}>{glyph.task} task: its thread was deleted</text></Gutter>;
+      if (!c?.task) return <Gutter {...row}><text attributes={DIM}>{g.task} task: its thread was deleted</text></Gutter>;
       const s = c.task.status;
       const [state, fg] =
-        s === "running" && c.status === "waiting" ? [`${glyph.waiting} waiting for approval`, theme.status.warning]
-        : s === "running" && c.status === "idle" ? [`${glyph.idle} waiting for the folder (another turn edits it)`, theme.text.muted]
-        : s === "running" ? [`${glyph.running} running ${clock(props.now - (c.turnStartedAt ?? props.now))}`, theme.text.accent]
-        : s === "done" ? [`${glyph.done} done`, theme.status.success]
-        : s === "failed" ? [`${glyph.error} failed`, theme.status.error]
-        : [`${glyph.rejected} cancelled`, undefined];
+        s === "running" && c.status === "waiting" ? [`${g.waiting} waiting for approval`, theme.status.warning]
+        : s === "running" && c.status === "idle" ? [`${g.idle} waiting for the folder (another turn edits it)`, theme.text.muted]
+        : s === "running" ? [`${g.running} running ${clock(props.now - (c.turnStartedAt ?? props.now))}`, theme.text.accent]
+        : s === "done" ? [`${g.done} done`, theme.status.success]
+        : s === "failed" ? [`${g.error} failed`, theme.status.error]
+        : [`${g.rejected} cancelled`, undefined];
       const agent = agentCatalog.find((a) => a.id === c.agentId)?.label ?? c.agentId;
       const result = c.task.result?.split("\n").find((line) => line.trim()) ?? "";
       return (
         <Gutter {...row} onToggle={props.onOpenTask}>
-          <box border={["left"]} borderStyle="single" borderColor={fg ?? theme.border.default} paddingLeft={1} flexDirection="column">
+          <box border={["left"]} borderStyle="single" customBorderChars={g.borderChars} borderColor={fg ?? theme.border.default} paddingLeft={1} flexDirection="column">
             <text>
-              <span fg={theme.text.accent}>{glyph.task} task </span>
-              <span attributes={TextAttributes.BOLD}>{c.task.title}</span>
-              <span attributes={DIM}>{`  ${agent}/${c.model ?? "default model"} · ${c.task.mode}`}</span>
+              <span fg={theme.text.accent}>{g.task} task </span>
+              <span attributes={textStyle.heading}>{c.task.title}</span>
+              <span attributes={DIM}>{`  ${agent}/${c.model ?? "default model"} ${g.sep} ${c.task.mode}`}</span>
             </text>
             <text fg={fg}>{`  ${state}`}</text>
             {result && <text attributes={DIM}>{`  ${shortenMiddle(result, Math.max(20, props.width - 8))}`}</text>}
@@ -202,12 +207,12 @@ export function MessageView(props: {
       );
     }
     case "turn-end": {
-      const [g, word] =
-        m.reason === "end" ? [glyph.done, ""] : m.reason === "cancelled" ? [glyph.rejected, "cancelled after "] : [glyph.error, "error after "];
+      const [sym, word] =
+        m.reason === "end" ? [g.done, ""] : m.reason === "cancelled" ? [g.rejected, "cancelled after "] : [g.error, "error after "];
       return (
         <Gutter {...row}>
           <text attributes={DIM}>
-            {g} {props.agentId} · {word}
+            {sym} {props.agentId} {g.sep} {word}
             {clock(m.ms)}
           </text>
         </Gutter>
@@ -218,6 +223,7 @@ export function MessageView(props: {
 
 type RowProps = {
   theme: AppTheme;
+  g: GlyphSet;
   wide: boolean;
   width: number;
   selected: boolean;
@@ -230,7 +236,7 @@ type RowProps = {
 
 /** The 2-column gutter with the block cursor (or an optional subtle marker such as ● on agent replies). */
 function Gutter(props: RowProps & { marker?: string; children: React.ReactNode }) {
-  const { theme, selected, marker } = props;
+  const { theme, g, selected, marker } = props;
   return (
     <Clickable flexDirection="row" onClick={props.onToggle}>
       <text
@@ -239,7 +245,7 @@ function Gutter(props: RowProps & { marker?: string; children: React.ReactNode }
         flexShrink={0}
         bg={selected ? theme.bg.overlay : undefined}
       >
-        {selected ? `${glyph.cursor} ` : marker ? `${marker} ` : "  "}
+        {selected ? `${g.cursor} ` : marker ? `${marker} ` : "  "}
       </text>
       <box flexDirection="column" flexGrow={1} paddingRight={1}>
         {props.children}
@@ -248,33 +254,34 @@ function Gutter(props: RowProps & { marker?: string; children: React.ReactNode }
   );
 }
 
-function status(call: ToolCall, waitingToolId: string | null, theme: AppTheme, wide: boolean) {
-  if (call.id === waitingToolId) return { g: glyph.waiting, fg: theme.status.warning, word: wide ? "waiting for approval" : "waiting" };
+function status(call: ToolCall, waitingToolId: string | null, theme: AppTheme, g: GlyphSet, wide: boolean) {
+  if (call.id === waitingToolId) return { g: g.waiting, fg: theme.status.warning, word: wide ? "waiting for approval" : "waiting" };
   switch (call.status) {
     case "pending":
-      return { g: glyph.idle, fg: theme.text.muted, word: "pending" };
+      return { g: g.idle, fg: theme.text.muted, word: "pending" };
     case "running":
-      return { g: glyph.running, fg: theme.text.accent, word: "running" };
+      return { g: g.running, fg: theme.text.accent, word: "running" };
     case "done":
-      return { g: glyph.done, fg: theme.status.success, word: "" };
+      return { g: g.done, fg: theme.status.success, word: "" };
     case "failed":
-      return { g: glyph.error, fg: theme.status.error, word: "failed" };
+      return { g: g.error, fg: theme.status.error, word: "failed" };
     case "rejected":
-      return { g: glyph.rejected, fg: theme.status.error, word: "rejected" };
+      return { g: g.rejected, fg: theme.status.error, word: "rejected" };
   }
 }
 
 /** An image: its caption, then the picture, at most 40 columns by 10 rows, aspect kept (docs/DESIGN-transcript.md). */
 function ImageView(props: RowProps & { image: AgentImage }) {
   const { name, width = 4, height = 3, source } = props.image;
+  const { g } = props;
   const inline = props.inlineImages !== false;
   const cols = Math.min(40, props.width - 8);
   const rows = Math.min(10, Math.max(3, Math.round((cols * height) / width / 2))); // a cell is about twice as tall as wide
   return (
     <Clickable flexDirection="column" onClick={() => props.onOpenImage?.(props.image)}>
       <text>
-        <span fg={props.theme.text.accent}>{glyph.image}</span> image   {name}
-        <span attributes={DIM}>{`${props.image.width ? ` · ${width}×${height}` : ""}  ${inline ? "click or o: full size" : "o: open (no inline graphics)"}`}</span>
+        <span fg={props.theme.text.accent}>{g.image}</span> image   {name}
+        <span attributes={DIM}>{`${props.image.width ? ` ${g.sep} ${width}${g.borderChars ? "x" : "×"}${height}` : ""}  ${inline ? "click or o: full size" : "o: open (no inline graphics)"}`}</span>
       </text>
       {inline && <image source={source} fit="fit" width={cols} height={rows} marginLeft={4} />}
     </Clickable>
@@ -283,10 +290,10 @@ function ImageView(props: RowProps & { image: AgentImage }) {
 
 /** One tool call: fold glyph, status glyph, kind word, target (shortened in the middle), summary. */
 function ToolRow(props: RowProps & { call: ToolCall; fold: string; extra: string }) {
-  const { call, theme, wide } = props;
-  const s = status(call, props.waitingToolId, theme, wide);
+  const { call, theme, g, wide } = props;
+  const s = status(call, props.waitingToolId, theme, g, wide);
   const stat = call.diff ? diffStat(call.diff) : "";
-  const summary = [stat, call.summary, s.word].filter(Boolean).join(" · ") + props.extra;
+  const summary = [stat, call.summary, s.word].filter(Boolean).join(` ${g.sep} `) + props.extra;
   const left = 2 + 2 + 8; // fold, status, kind
   const room = props.width - 2 - 1 - left - summary.length - 2; // gutter, right padding
   return (
@@ -308,8 +315,8 @@ function ToolRow(props: RowProps & { call: ToolCall; fold: string; extra: string
 
 /** Output or diff under a tool row: folded keeps the tail or a short diff, unfolded shows it all. */
 function Preview(props: RowProps & { call: ToolCall; folded: boolean }) {
-  const { call, theme, wide, folded } = props;
-  const bar = <span attributes={DIM}>│ </span>;
+  const { call, theme, g, wide, folded } = props;
+  const bar = <span attributes={DIM}>{`${g.bar} `}</span>;
   if (call.diff) {
     if (!folded) {
       const files = fileDiffs(call.diff);
@@ -335,7 +342,7 @@ function Preview(props: RowProps & { call: ToolCall; folded: boolean }) {
             {String(r.n).padStart(3)} {r.sign} {r.text}
           </text>
         ))}
-        {hidden > 0 && <text attributes={DIM}>│ … Ctrl+D full diff</text>}
+        {hidden > 0 && <text attributes={DIM}>{`${g.bar} ${g.ellipsis} Ctrl+D full diff`}</text>}
       </box>
     );
   }
@@ -343,7 +350,7 @@ function Preview(props: RowProps & { call: ToolCall; folded: boolean }) {
   const { lines, hidden } = folded ? tail(call.output, wide ? 3 : 2) : tail(call.output, Infinity);
   return (
     <box paddingLeft={4} flexDirection="column">
-      {hidden > 0 && <text attributes={DIM}>│ … {hidden} earlier lines</text>}
+      {hidden > 0 && <text attributes={DIM}>{`${g.bar} ${g.ellipsis} ${hidden} earlier lines`}</text>}
       {lines.map((line, i) => (
         <text key={i} wrapMode="none" truncate fg={theme.text.muted}>
           {bar}

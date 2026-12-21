@@ -5,13 +5,15 @@ import { join } from "node:path";
 import { agentCatalog, findProvider, instanceProviders, providerRegistry } from "../agents/catalog";
 import type { AgentInstance } from "../agents/instance";
 import { permissionModes, type AgentId, type PermissionMode } from "../agents/types";
-import { themeOptions, type ThemeId } from "../theme";
+import { themeOptions, type GlyphMode, type ThemeId } from "../theme";
 
 export type Settings = {
   notifyApprovals: boolean; // alert when a background thread needs approval
   notifyTurnEnd: boolean; // alert when a background thread finishes or fails
   notifyFallback: NotifyFallback; // when the terminal lacks OSC 9/777 notifications (SPEC-phase3 step 19)
   theme: ThemeId; // "auto" (Midnight/Daylight) or one of the 10 curated developer themes
+  glyphs: GlyphMode; // "unicode" or "ascii" symbols (SPEC-phase3 step 27)
+  density: Density; // "comfortable" or "compact" spacing (SPEC-phase3 step 28)
   defaultPermission: PermissionMode; // for a new thread
   defaultPlan: boolean; // plan mode for a new thread
   defaultAgent: AgentId; // the agent the new-thread screen starts with
@@ -40,6 +42,8 @@ export const withEnabled = (settings: Settings, id: string, enabled: boolean): S
     : [...settings.providers, { id, enabled }],
 });
 
+/** Vertical layout rhythm across the sidebar and transcript (SPEC-phase3 step 28). */
+export type Density = "comfortable" | "compact";
 /** Fallback when the terminal does not support OSC 9/777 desktop notifications (SPEC-phase3 step 19). */
 export type NotifyFallback = "bell" | "none";
 /** A prompt sent while a turn runs: steer it into the turn (agents that can), or queue it for after (T3 Code's names). */
@@ -52,6 +56,8 @@ export const defaultSettings: Settings = {
   notifyTurnEnd: true,
   notifyFallback: "bell",
   theme: "auto",
+  glyphs: "unicode",
+  density: "comfortable",
   defaultPermission: "supervised",
   defaultPlan: false,
   defaultAgent: "claude",
@@ -84,6 +90,8 @@ export type SettingDef = Base &
     | { key: "defaultAgent"; kind: "choice"; options: { value: AgentId; label: string }[] }
     | { key: "followUp"; kind: "choice"; options: { value: FollowUp; label: string }[] }
     | { key: "theme"; kind: "choice"; options: { value: ThemeId; label: string }[] }
+    | { key: "glyphs"; kind: "choice"; options: { value: GlyphMode; label: string }[] }
+    | { key: "density"; kind: "choice"; options: { value: Density; label: string }[] }
     | { key: "thinking"; kind: "choice"; options: { value: Thinking; label: string }[] }
     | { key: string; kind: "info"; value: string } // read-only preview row: not saved, never changes
   );
@@ -132,6 +140,30 @@ export const settingDefs: SettingDef[] = [
     options: themeOptions.map((t) => ({ value: t.id, label: t.label })),
     title: "Theme",
     description: "Colour palette for the UI and code blocks. Or type /theme for live preview.",
+  },
+  {
+    section: "General",
+    group: "Appearance",
+    key: "glyphs",
+    kind: "choice",
+    options: [
+      { value: "unicode", label: "Unicode" },
+      { value: "ascii", label: "ASCII" },
+    ],
+    title: "Glyphs",
+    description: "Symbols and borders across the UI. Switch to ASCII for limited terminal fonts.",
+  },
+  {
+    section: "General",
+    group: "Appearance",
+    key: "density",
+    kind: "choice",
+    options: [
+      { value: "comfortable", label: "Comfortable" },
+      { value: "compact", label: "Compact" },
+    ],
+    title: "Density",
+    description: "Comfortable keeps generous spacing; Compact fits more threads and messages on screen.",
   },
   {
     section: "General",

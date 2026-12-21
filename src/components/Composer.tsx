@@ -1,6 +1,6 @@
+import { textStyle } from "../theme";
 import {
-  SyntaxStyle,
-  TextAttributes,
+  SyntaxStyle, 
   type KeyBinding,
   type TextareaRenderable,
 } from "@opentui/core";
@@ -8,7 +8,7 @@ import { useKeyboard, useRenderer } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { clipboardImage, pastedImagePaths, readImage } from "../workspace/images";
 import { attachmentName, isPastedText, type Attachment, type SlashCommand } from "../agents/types";
-import { useTheme } from "../hooks/useTheme";
+import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { useKeymap } from "../hooks/useKeymap";
 import { matchPulls, pullReference, type PullRequest } from "../workspace/pulls";
 import { matchFiles } from "../workspace/files";
@@ -47,6 +47,7 @@ export function Composer(props: {
   context?: ContextPreview | null; // context window preview for the bottom border (SPEC-phase2 step 28)
 }) {
   const theme = useTheme();
+  const g = useGlyphs();
   const keymap = useKeymap();
   const own = useRef<TextareaRenderable>(null);
   const ref = props.inputRef ?? own;
@@ -228,6 +229,7 @@ export function Composer(props: {
           backgroundColor={theme.bg.surface}
           border={["top", "left", "right"]}
           borderStyle="rounded"
+          customBorderChars={g.borderChars}
           borderColor={theme.border.default}
           paddingLeft={1}
           paddingRight={1}
@@ -242,16 +244,16 @@ export function Composer(props: {
                 <span fg={theme.text.accent}>{c.label}</span>
                 {c.hint ? ` ${c.hint}` : ""}
                 <span
-                  attributes={TextAttributes.DIM}
+                  attributes={textStyle.muted}
                 >{`  ${c.description}`}</span>
               </text>
             </Clickable>
           ))}
           <text
-            attributes={TextAttributes.DIM}
+            attributes={textStyle.muted}
           >{`↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${hashing ? (pulls as PullRequest[]).length : mentioning ? (files as string[]).length : commands.length}`}</text>
           {!hashing && !mentioning && props.agentCommandsPending && (
-            <text attributes={TextAttributes.DIM}>
+            <text attributes={textStyle.muted}>
               {`${props.agentLabel ?? "The agent"} lists its / commands after its first answer.`}
             </text>
           )}
@@ -259,7 +261,7 @@ export function Composer(props: {
       )}
       {props.focused && !closed && hashing && !open && (
         <box flexShrink={0} paddingLeft={2}>
-          <text attributes={TextAttributes.DIM}>
+          <text attributes={textStyle.muted}>
             {pulls === undefined
               ? "Loading open pull requests…"
               : typeof pulls === "string"
@@ -272,7 +274,7 @@ export function Composer(props: {
       )}
       {props.focused && !closed && mentioning && !open && (
         <box flexShrink={0} paddingLeft={2}>
-          <text attributes={TextAttributes.DIM}>
+          <text attributes={textStyle.muted}>
             {files === undefined ? "Loading files…" : typeof files === "string" ? `No files: ${files}` : `No file matches @${mention}.`}
           </text>
         </box>
@@ -284,13 +286,13 @@ export function Composer(props: {
         (commands.length === 0 || props.agentCommandsPending) && (
           <box flexShrink={0} paddingLeft={2}>
             <text
-              attributes={TextAttributes.DIM}
+              attributes={textStyle.muted}
             >{`${props.agentLabel ?? "The agent"} lists its / commands after its first answer.`}</text>
           </box>
         )}
       <box paddingLeft={1} paddingRight={1} flexShrink={0}>
       <Pane
-        title={props.busy ? `Prompt · ${props.busy} · Esc cancel` : "Prompt"}
+        title={props.busy ? `Prompt ${g.sep} ${props.busy} ${g.sep} Esc cancel` : "Prompt"}
         bottomTitle={props.context?.text}
         bottomTitleAlignment="right"
         borderColor={ctxColor && !props.focused ? ctxColor : undefined}
@@ -304,23 +306,23 @@ export function Composer(props: {
             {images.map((image, i) => (
               <Clickable key={i} onClick={() => setImages((now) => now.filter((_, j) => j !== i))}>
                 <text>
-                  <span fg={theme.text.accent}>{isPastedText(image) ? "▤" : "▣"}</span> {attachmentName(image)}
-                  <span attributes={TextAttributes.DIM}> ×</span>
+                  <span fg={theme.text.accent}>{isPastedText(image) ? g.paste : g.image}</span> {attachmentName(image)}
+                  <span attributes={textStyle.muted}>{` ${g.close}`}</span>
                 </text>
               </Clickable>
             ))}
-            <text attributes={TextAttributes.DIM}>
-              {props.busy ? "sent after this turn" : "click × or Backspace"}
+            <text attributes={textStyle.muted}>
+              {props.busy ? "sent after this turn" : `click ${g.close} or Backspace`}
             </text>
           </box>
         )}
         <box flexDirection="row" flexGrow={1}>
-          <text flexShrink={0} fg={props.focused ? theme.text.accent : theme.text.muted}>{"❯ "}</text>
+          <text flexShrink={0} fg={props.focused ? theme.text.accent : theme.text.muted}>{`${g.prompt} `}</text>
           <textarea
             ref={ref}
             flexGrow={1}
             initialValue={props.initialDraft}
-            placeholder="Ask the agent…"
+            placeholder={`Ask the agent${g.ellipsis}`}
             placeholderColor={theme.text.muted}
             wrapMode="word"
             keyBindings={KEYS}

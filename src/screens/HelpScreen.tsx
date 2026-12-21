@@ -1,4 +1,4 @@
-import { TextAttributes } from "@opentui/core";
+import { textStyle } from "../theme";
 import { Pane } from "../components/Pane";
 import { useKeymap } from "../hooks/useKeymap";
 import { useTheme } from "../hooks/useTheme";
@@ -31,13 +31,13 @@ export function HelpScreen(props: { width: number; warnings?: readonly string[] 
               <box key={column[0]} flexDirection="column" flexGrow={1} flexBasis={0}>
                 {column.map((scope, i) => (
                   <box key={scope} flexDirection="column" flexShrink={0} marginTop={i ? 1 : 0}>
-                    <text fg={theme.text.accent} attributes={TextAttributes.BOLD}>{scope}</text>
+                    <text fg={theme.text.accent} attributes={textStyle.heading}>{scope}</text>
                     {keymap.help
                       .filter((k) => k.scope === scope)
                       .map((k, idx) => (
                         <box key={`${k.id ?? k.keys}-${idx}`} flexDirection="row" flexShrink={0}>
                           <text width={KEYS_WIDTH} flexShrink={0}>{`  ${k.keys}`}</text>
-                          <text flexGrow={1} attributes={TextAttributes.DIM}>{k.label}</text>
+                          <text flexGrow={1} attributes={textStyle.muted}>{k.label}</text>
                         </box>
                       ))}
                   </box>
@@ -49,8 +49,8 @@ export function HelpScreen(props: { width: number; warnings?: readonly string[] 
       </Pane>
       <box height={1} flexShrink={0} backgroundColor={theme.bg.surface} paddingLeft={1} paddingRight={1}>
         <text>
-          <span fg={theme.text.accent} attributes={TextAttributes.BOLD}>habi</span>
-          <span attributes={TextAttributes.DIM}>{" │ ↑↓ scroll · ? or Esc close"}</span>
+          <span fg={theme.text.accent} attributes={textStyle.heading}>habi</span>
+          <span attributes={textStyle.muted}>{" │ ↑↓ scroll · ? or Esc close"}</span>
         </text>
       </box>
     </box>

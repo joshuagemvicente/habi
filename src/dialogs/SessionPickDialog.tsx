@@ -1,4 +1,4 @@
-import { TextAttributes } from "@opentui/core";
+import { textStyle } from "../theme";
 import { useEffect, useState } from "react";
 import { sessionTitle, type SavedSession } from "../agents/types";
 import { Backdrop } from "../components/Backdrop";
@@ -34,7 +34,7 @@ export function SessionPickDialog(props: {
             paddingBottom={1}
             title=" Earlier sessions "
           >
-            <text attributes={TextAttributes.DIM}>Looking for earlier sessions…</text>
+            <text attributes={textStyle.muted}>Looking for earlier sessions…</text>
           </box>
         </Backdrop>
       );

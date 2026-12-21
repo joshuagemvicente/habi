@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { useTheme } from "../hooks/useTheme";
-import { glyph } from "../theme";
+import { useGlyphs, useTheme } from "../hooks/useTheme";
 
-/** A bordered box with a title. The focused pane gets a heavy border and ▸, so focus never relies on colour alone. */
+/** A bordered box with a title. The focused pane gets a heavy border and focus glyph, so focus never relies on colour alone. */
 export function Pane(props: {
   title: string;
   bottomTitle?: string;
@@ -18,6 +17,7 @@ export function Pane(props: {
   children: ReactNode;
 }) {
   const theme = useTheme();
+  const g = useGlyphs();
   const {
     title,
     bottomTitle,
@@ -37,8 +37,9 @@ export function Pane(props: {
       flexShrink={size.width || size.height ? 0 : 1}
       border
       borderStyle={focused ? "heavy" : "rounded"}
+      customBorderChars={g.borderChars}
       borderColor={borderColor ?? (focused ? theme.border.focused : theme.border.default)}
-      title={focused ? ` ${glyph.focus} ${title} ` : ` ${title} `}
+      title={focused ? ` ${g.focus} ${title} ` : ` ${title} `}
       titleColor={titleColor}
       bottomTitle={bottomTitle ? ` ${bottomTitle} ` : undefined}
       bottomTitleAlignment={bottomTitleAlignment}

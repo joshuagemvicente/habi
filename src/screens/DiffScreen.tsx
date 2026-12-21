@@ -1,4 +1,5 @@
-import { TextAttributes, type KeyEvent } from "@opentui/core";
+import { textStyle } from "../theme";
+import { type KeyEvent } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useState } from "react";
 import { Pane } from "../components/Pane";
@@ -25,14 +26,14 @@ export function DiffScreen(props: { call: ToolCall | undefined }) {
       <Pane title={title} flexGrow={1} focused>
         <text flexShrink={0}>
           {views.map((v) => (
-            <span key={v} fg={v === view ? theme.text.accent : undefined} attributes={v === view ? TextAttributes.BOLD : TextAttributes.DIM}>
+            <span key={v} fg={v === view ? theme.text.accent : undefined} attributes={v === view ? textStyle.heading : textStyle.muted}>
               {v === view ? `[${v === "unified" ? "Unified" : "Split"}]` : ` ${v === "unified" ? "Unified" : "Split"} `}
               {"  "}
             </span>
           ))}
         </text>
         <scrollbox flexGrow={1} focused>
-          {files.length === 0 && <text attributes={TextAttributes.DIM}>This tool call has no diff (or its thread was deleted).</text>}
+          {files.length === 0 && <text attributes={textStyle.muted}>This tool call has no diff (or its thread was deleted).</text>}
           {files.map((f) => (
             <box key={f.path} flexDirection="column" flexShrink={0}>
               <text fg={theme.text.accent}>{f.path}</text>
@@ -46,8 +47,8 @@ export function DiffScreen(props: { call: ToolCall | undefined }) {
       </Pane>
       <box height={1} flexShrink={0} backgroundColor={theme.bg.surface} paddingLeft={1} paddingRight={1}>
         <text>
-          <span fg={theme.text.accent} attributes={TextAttributes.BOLD}>habi</span>
-          <span attributes={TextAttributes.DIM}>{" │ ←→ unified or split · ↑↓ scroll · Ctrl+D or Esc close"}</span>
+          <span fg={theme.text.accent} attributes={textStyle.heading}>habi</span>
+          <span attributes={textStyle.muted}>{" │ ←→ unified or split · ↑↓ scroll · Ctrl+D or Esc close"}</span>
         </text>
       </box>
     </box>

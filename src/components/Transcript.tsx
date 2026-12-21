@@ -1,4 +1,4 @@
-import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core";
+import { type ScrollBoxRenderable } from "@opentui/core";
 import type { CommandSpan } from "../workspace/skills";
 import { useKeyboard } from "@opentui/react";
 import { homedir } from "node:os";
@@ -6,16 +6,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { agentCatalog } from "../agents/catalog";
 import { permissionModes, type AgentImage } from "../agents/types";
 import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
-import { useTheme } from "../hooks/useTheme";
+import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { useKeymap } from "../hooks/useKeymap";
 import { blockImages, clock, diffCallId, foldedByDefault, isFoldable, shortenMiddle, toolCalls, transcriptBlocks } from "../state/transcript";
 import type { Thread } from "../state/types";
-import { glyph } from "../theme";
+import { textStyle } from "../theme";
 import { Clickable } from "./Clickable";
 import { MessageView } from "./MessageView";
 import { Welcome } from "./Welcome";
 import { Working } from "./Working";
-import type { Thinking } from "../core/settings";
+import type { Density, Thinking } from "../core/settings";
 
 // One thread's conversation as blocks (docs/DESIGN-transcript.md). Folding and the block cursor are
 // view state, kept here: the parent keys this component by thread, so they reset on a thread switch.
@@ -38,6 +38,7 @@ export function Transcript(props: {
   spansOf?: (text: string) => CommandSpan[]; // skill and plugin names in user messages (SPEC-phase2 step 29)
   thinking?: Thinking; // "show": thinking blocks start open (SPEC-phase2 step 30c)
   reduceMotion?: boolean;
+  density?: Density;
   /** False when the thread's agent has no permission modes (SPEC-phase3 D3). */
   showPermission?: boolean;
   inlineImages?: boolean; // false when terminal lacks Kitty graphics and Sixel (SPEC-phase3 step 19)
@@ -45,6 +46,8 @@ export function Transcript(props: {
   const { thread } = props;
   const syntaxStyle = useSyntaxStyle();
   const theme = useTheme();
+  const g = useGlyphs();
+  const compact = props.density === "compact";
   const keymap = useKeymap();
   const blocks = useMemo(() => transcriptBlocks(thread.messages), [thread.messages]);
   const stops = blocks.filter((b) => isFoldable(b) || blockImages(b).length > 0); // where [ and ] stop
@@ -87,11 +90,11 @@ export function Transcript(props: {
 
   const statusBadge =
     thread.status === "running"
-      ? { text: `${glyph.running} running ${clock(now - (thread.turnStartedAt ?? now))}`, fg: theme.text.accent }
+      ? { text: `${g.running} running ${clock(now - (thread.turnStartedAt ?? now))}`, fg: theme.text.accent }
       : thread.status === "waiting"
-        ? { text: `${glyph.waiting} waiting ${clock(now - (thread.turnStartedAt ?? now))}`, fg: theme.status.warning }
+        ? { text: `${g.waiting} waiting ${clock(now - (thread.turnStartedAt ?? now))}`, fg: theme.status.warning }
         : thread.status === "error"
-          ? { text: `${glyph.error} error`, fg: theme.status.error }
+          ? { text: `${g.error} error`, fg: theme.status.error }
           : null;
 
   return (
@@ -104,13 +107,14 @@ export function Transcript(props: {
         paddingRight={1}
         border={["bottom"]}
         borderStyle={props.focused ? "heavy" : "single"}
+        customBorderChars={g.borderChars}
         borderColor={props.focused ? theme.border.focused : theme.border.default}
       >
         <text flexGrow={1} wrapMode="none" truncate paddingRight={1}>
-          <span fg={props.focused ? theme.text.accent : theme.text.primary} attributes={TextAttributes.BOLD}>
-            {props.focused ? `${glyph.focus} ${thread.title}` : thread.title}
+          <span fg={props.focused ? theme.text.accent : theme.text.primary} attributes={textStyle.heading}>
+            {props.focused ? `${g.focus} ${thread.title}` : thread.title}
           </span>
-          <span attributes={TextAttributes.DIM}>{` · ${thread.agentId} · ${props.projectName}`}</span>
+          <span attributes={textStyle.muted}>{` ${g.sep} ${thread.agentId} ${g.sep} ${props.projectName}`}</span>
         </text>
         {statusBadge && (
           <text flexShrink={0} fg={statusBadge.fg}>
@@ -119,7 +123,7 @@ export function Transcript(props: {
         )}
         {props.sidebarHidden && props.onToggleSidebar && (
           <Clickable flexShrink={0} onClick={props.onToggleSidebar}>
-            <text attributes={TextAttributes.DIM}>{statusBadge ? "  ^B sidebar" : "^B sidebar"}</text>
+            <text attributes={textStyle.muted}>{statusBadge ? "  ^B sidebar" : "^B sidebar"}</text>
           </Clickable>
         )}
       </box>
@@ -128,7 +132,7 @@ export function Transcript(props: {
         <Clickable flexShrink={0} paddingLeft={1} paddingRight={1} marginBottom={1} onClick={props.onOpenParent}>
           <text fg={theme.text.accent}>
             {`‹ back to ${props.parent.title}`}
-            <span attributes={TextAttributes.DIM}>{"  Esc when nothing runs"}</span>
+            <span attributes={textStyle.muted}>{"  Esc when nothing runs"}</span>
           </text>
         </Clickable>
       )}
@@ -140,13 +144,13 @@ export function Transcript(props: {
           rows={[
             ["agent", agentCatalog.find((a) => a.id === thread.agentId)?.label ?? thread.agentId],
             ...(props.showPermission !== false
-              ? [["mode", `${permissionModes.find((m) => m.id === thread.permission)?.label ?? thread.permission}${thread.plan ? " · plan" : ""}`] as [string, string]]
+              ? [["mode", `${permissionModes.find((m) => m.id === thread.permission)?.label ?? thread.permission}${thread.plan ? ` ${g.sep} plan` : ""}`] as [string, string]]
               : []),
           ]}
           tips={[
             ["/ @ #", "commands, files, pull requests"],
             ["Ctrl+N", "new thread"],
-            ["F5", "command palette"],
+            ["Ctrl+K", "command palette"],
           ]}
         />
       ) : (
@@ -160,8 +164,8 @@ export function Transcript(props: {
                 marginTop={
                   i === 0 ? 0
                   : stacks(blocks[i - 1]!, block) ? 0
-                  : block.kind === "message" && block.message.role === "user" && !block.message.steer ? 2
-                  : 1
+                  : block.kind === "message" && block.message.role === "user" && !block.message.steer ? (compact ? 1 : 2)
+                  : compact ? 0 : 1
                 }
               >
                 <MessageView
@@ -173,6 +177,7 @@ export function Transcript(props: {
                   waitingToolId={thread.approval?.toolCallId ?? null}
                   now={now}
                   reduceMotion={props.reduceMotion}
+                  density={props.density}
                   syntaxStyle={syntaxStyle}
                   onToggle={isFoldable(block) ? () => (setCursor(block.index), toggle(block.index)) : undefined}
                   task={taskOf(block) ? props.tasks?.find((t) => t.id === taskOf(block)) : undefined}
@@ -185,13 +190,13 @@ export function Transcript(props: {
               </box>
             ))}
             {live && (
-              <box marginTop={1}>
+              <box marginTop={compact ? 0 : 1}>
                 {thread.status === "waiting" ? (
-                  <text attributes={TextAttributes.DIM}>
-                    {`  ${glyph.waiting} ${thread.agentId} · waiting for approval · ${clock(now - (thread.turnStartedAt ?? now))}`}
+                  <text attributes={textStyle.muted}>
+                    {`  ${g.waiting} ${thread.agentId} ${g.sep} waiting for approval ${g.sep} ${clock(now - (thread.turnStartedAt ?? now))}`}
                   </text>
                 ) : (
-                  <Working indent="  " label={thread.agentId} sep=" · " since={thread.turnStartedAt ?? now} reduceMotion={Boolean(props.reduceMotion)} />
+                  <Working indent="  " label={thread.agentId} sep={` ${g.sep} `} since={thread.turnStartedAt ?? now} reduceMotion={Boolean(props.reduceMotion)} />
                 )}
               </box>
             )}

@@ -1,4 +1,4 @@
-import { TextAttributes } from "@opentui/core";
+import { textStyle } from "../theme";
 import { useKeyboard } from "@opentui/react";
 import { useState } from "react";
 import { instanceProviders } from "../agents/catalog";
@@ -92,7 +92,7 @@ export function AddProviderDialog(props: AddProviderDialogProps) {
         focused={field === f}
         onInput={(v) => setValues((old) => ({ ...old, [f]: v }))}
       />
-      {note && <text attributes={TextAttributes.DIM}>{`  ${note}`}</text>}
+      {note && <text attributes={textStyle.muted}>{`  ${note}`}</text>}
     </box>
   );
 
@@ -112,7 +112,7 @@ export function AddProviderDialog(props: AddProviderDialogProps) {
             {tried && error && <text fg={theme.status.error}>{error}</text>}
           </box>
         )}
-        <text marginTop={1} attributes={TextAttributes.DIM}>
+        <text marginTop={1} attributes={textStyle.muted}>
           {page === 1 ? "←→ choose · Enter next · Esc close" : "Tab next field · Enter add · Ctrl+Enter add and sign in · Esc back"}
         </text>
       </box>

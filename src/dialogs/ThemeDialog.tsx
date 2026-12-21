@@ -1,10 +1,9 @@
-import { TextAttributes } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useState } from "react";
 import { Backdrop } from "../components/Backdrop";
 import { Clickable } from "../components/Clickable";
-import { useTheme } from "../hooks/useTheme";
-import { glyph, resolveTheme, themeOptions, type ThemeId } from "../theme";
+import { useGlyphs, useTheme } from "../hooks/useTheme";
+import { resolveTheme, themeOptions, type ThemeId, textStyle } from "../theme";
 
 /**
  * Floating theme picker with 4-dot colour swatches and live preview (/theme or F5 › switch theme).
@@ -17,6 +16,7 @@ export function ThemeDialog(props: {
   onPick: (id: ThemeId) => void;
 }) {
   const theme = useTheme();
+  const g = useGlyphs();
   const [cursor, setCursor] = useState(() => Math.max(0, themeOptions.findIndex((o) => o.id === props.current)));
 
   const { onPreview } = props;
@@ -60,8 +60,8 @@ export function ThemeDialog(props: {
                 onClick={() => props.onPick(opt.id)}
               >
                 <text flexGrow={1} wrapMode="none" truncate>
-                  <span fg={on ? theme.text.accent : theme.text.primary} attributes={on ? TextAttributes.BOLD : 0}>
-                    {`${on ? glyph.cursor : " "} ${opt.label}`}
+                  <span fg={on ? theme.text.accent : theme.text.primary} attributes={on ? textStyle.heading : 0}>
+                    {`${on ? g.cursor : " "} ${opt.label}`}
                   </span>
                   {opt.id === props.current && <span fg={theme.text.muted}>{" (now)"}</span>}
                   <span fg={theme.text.muted}>{`  ${opt.tagline}`}</span>

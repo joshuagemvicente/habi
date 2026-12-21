@@ -12,7 +12,7 @@ import { StatusBar } from "../components/StatusBar";
 import { contextPreview } from "../state/usage";
 import { Transcript } from "../components/Transcript";
 import type { PullRequest } from "../workspace/pulls";
-import type { FollowUp, Thinking } from "../core/settings";
+import type { Density, FollowUp, Thinking } from "../core/settings";
 import type { SidebarRow } from "../state/sidebar";
 import { diffStat } from "../state/transcript";
 import { useKeymap } from "../hooks/useKeymap";
@@ -43,6 +43,7 @@ export function MainScreen(props: {
   sidebarOpen: boolean;
   thinking: Thinking; // SPEC-phase2 step 30c
   reduceMotion: boolean; // SPEC-phase2 step 30d
+  density?: Density; // SPEC-phase3 step 28
   inlineImages?: boolean; // false when terminal lacks Kitty graphics and Sixel (SPEC-phase3 step 19)
   kittyKeyboard?: boolean; // false when terminal lacks Kitty keyboard protocol (SPEC-phase3 step 19)
   gitPane?: GitDiffLoader; // set while the Ctrl+G pane is open
@@ -201,6 +202,7 @@ export function MainScreen(props: {
             onFocus={() => props.onFocus("sidebar")}
             onAction={props.onSidebarAction}
             onNew={props.onNewThread}
+            density={props.density}
           />
         )}
         {showMain && (
@@ -224,6 +226,7 @@ export function MainScreen(props: {
               spansOf={spansOf}
               thinking={props.thinking}
               reduceMotion={props.reduceMotion}
+              density={props.density}
               showPermission={props.showPermission}
               inlineImages={props.inlineImages}
             />

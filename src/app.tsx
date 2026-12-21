@@ -96,7 +96,11 @@ export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: 
 function Themed(props: { children: (onPreview: (id: ThemeId | null) => void) => ReactNode }) {
   const { settings } = useAppState();
   const [preview, setPreview] = useState<ThemeId | null>(null);
-  return <ThemeProvider themeId={preview ?? settings.theme}>{props.children(setPreview)}</ThemeProvider>;
+  return (
+    <ThemeProvider themeId={preview ?? settings.theme} glyphMode={settings.glyphs}>
+      {props.children(setPreview)}
+    </ThemeProvider>
+  );
 }
 
 // The commands habi runs itself (MainScreen), listed when the agent does not list them (the adapter hides /clear).
@@ -663,6 +667,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       sidebarOpen={state.settings.sidebarOpen}
       thinking={state.settings.thinking}
       reduceMotion={state.settings.reduceMotion}
+      density={state.settings.density}
       inlineImages={hasInlineImages(state.capabilities)}
       kittyKeyboard={hasKittyKeyboard(state.capabilities)}
       gitPane={gitPane ? props.gitDiff : undefined}

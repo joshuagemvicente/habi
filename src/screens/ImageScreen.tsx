@@ -1,4 +1,4 @@
-import { TextAttributes } from "@opentui/core";
+import { textStyle } from "../theme";
 import { useKeyboard } from "@opentui/react";
 import type { AgentImage } from "../agents/types";
 import { Pane } from "../components/Pane";
@@ -26,12 +26,12 @@ export function ImageScreen(props: { image: AgentImage; width: number; height: n
         ) : (
           <box flexDirection="column" padding={1} gap={1}>
             <text>Inline images are not supported in this terminal.</text>
-            {filePath && <text attributes={TextAttributes.DIM}>{filePath}</text>}
-            {filePath && <text attributes={TextAttributes.DIM}>Press o to open this image in your system viewer.</text>}
+            {filePath && <text attributes={textStyle.muted}>{filePath}</text>}
+            {filePath && <text attributes={textStyle.muted}>Press o to open this image in your system viewer.</text>}
           </box>
         )}
       </Pane>
-      <text attributes={TextAttributes.DIM} flexShrink={0}>
+      <text attributes={textStyle.muted} flexShrink={0}>
         {!inline && filePath ? " habi │ o open externally · Esc close" : " habi │ Esc close"}
       </text>
     </box>

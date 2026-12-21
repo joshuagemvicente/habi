@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { useTheme } from "../hooks/useTheme";
+import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { clock } from "../state/transcript";
-import { glyph } from "../theme";
 
 // A live "working" row: a turning glyph, a shimmer over the label, and the time (SPEC-phase2 step 30a, 30d).
 // It ticks on its own, so only this row redraws 10 times a second, not the transcript.
@@ -15,16 +14,18 @@ export const shimmerAt = (frame: number, n: number) => frame % (n + PAUSE);
 
 export function Working(props: { label: string; since: number; sep?: string; indent?: string; reduceMotion: boolean }) {
   const theme = useTheme();
+  const g = useGlyphs();
   const [frame, setFrame] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setFrame((f) => f + 1), props.reduceMotion ? 1000 : 100); // 1 s: only the clock moves
     return () => clearInterval(timer);
   }, [props.reduceMotion]);
   const bright = props.reduceMotion ? -1 : shimmerAt(frame, props.label.length);
+  const spin = g.borderChars ? g.spinner[frame % g.spinner.length]! : spinnerFrame(frame);
   return (
     <text>
       {props.indent}
-      <span fg={theme.text.accent}>{props.reduceMotion ? glyph.running : spinnerFrame(frame)}</span>{" "}
+      <span fg={theme.text.accent}>{props.reduceMotion ? g.running : spin}</span>{" "}
       {[...props.label].map((c, i) => (
         <span key={i} fg={i === bright ? theme.text.primary : theme.text.muted}>{c}</span>
       ))}

@@ -1,11 +1,10 @@
-import { TextAttributes } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useState } from "react";
 import { Backdrop } from "../components/Backdrop";
 import { Clickable } from "../components/Clickable";
 import { Pane } from "../components/Pane";
-import { useTheme } from "../hooks/useTheme";
-import { glyph } from "../theme";
+import { useGlyphs, useTheme } from "../hooks/useTheme";
+import { textStyle } from "../theme";
 
 /** Asks before a thread and its messages go. y deletes; n or Esc (in app.tsx) keeps it. */
 export function DeleteThreadDialog(props: {
@@ -16,6 +15,7 @@ export function DeleteThreadDialog(props: {
   dialogWidth?: number;
 }) {
   const theme = useTheme();
+  const g = useGlyphs();
   const choices = [
     { name: "Keep", pick: props.onKeep },
     { name: "Delete", pick: props.onDelete },
@@ -42,12 +42,12 @@ export function DeleteThreadDialog(props: {
           const on = i === cursor;
           return (
             <Clickable key={c.name} flexShrink={0} backgroundColor={on ? theme.bg.surface : undefined} onClick={c.pick}>
-              <text fg={on ? (c.name === "Delete" ? theme.status.error : theme.text.accent) : undefined}>{`${on ? glyph.cursor : " "} ${c.name}`}</text>
+              <text fg={on ? (c.name === "Delete" ? theme.status.error : theme.text.accent) : undefined}>{`${on ? g.cursor : " "} ${c.name}`}</text>
             </Clickable>
           );
         })}
       </box>
-      <text marginTop={1} attributes={TextAttributes.DIM}>y yes · n/Esc no · ↑↓ Enter choose</text>
+      <text marginTop={1} attributes={textStyle.muted}>y yes · n/Esc no · ↑↓ Enter choose</text>
     </>
   );
 

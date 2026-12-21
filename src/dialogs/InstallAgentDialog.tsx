@@ -1,4 +1,4 @@
-import { TextAttributes } from "@opentui/core";
+import { textStyle } from "../theme";
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -145,7 +145,7 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
   });
 
   const dialogWidth = Math.min(72, Math.max(44, props.width - 4));
-  const DIM = TextAttributes.DIM;
+  const DIM = textStyle.muted;
 
   return (
     <Backdrop zIndex={35}>

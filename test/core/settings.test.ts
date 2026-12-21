@@ -38,7 +38,7 @@ describe("parseSettings", () => {
   });
 
   test("keeps valid fields", () => {
-    const raw = { notifyApprovals: false, notifyTurnEnd: false, notifyFallback: "none" as const, theme: "catppuccin" as const, defaultPermission: "full" as const, defaultPlan: true, defaultAgent: "codex" as const, followUp: "queue" as const, thinking: "show" as const, reduceMotion: true, sidebarOpen: false, keybindings: { "git-diff": "ctrl+y" }, providers: [{ id: "codex", enabled: false }] };
+    const raw = { notifyApprovals: false, notifyTurnEnd: false, notifyFallback: "none" as const, theme: "catppuccin" as const, glyphs: "ascii" as const, density: "compact" as const, defaultPermission: "full" as const, defaultPlan: true, defaultAgent: "codex" as const, followUp: "queue" as const, thinking: "show" as const, reduceMotion: true, sidebarOpen: false, keybindings: { "git-diff": "ctrl+y" }, providers: [{ id: "codex", enabled: false }] };
     expect(parseSettings(raw)).toEqual(raw);
   });
 

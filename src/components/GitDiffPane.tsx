@@ -1,10 +1,10 @@
-import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core";
+import { type ScrollBoxRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
 import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
-import { useTheme } from "../hooks/useTheme";
+import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { changeRows, type GitFileDiff } from "../workspace/gitdiff";
-import { glyph } from "../theme";
+import { textStyle } from "../theme";
 import { Pane } from "./Pane";
 
 export type GitDiffLoader = (cwd: string) => Promise<GitFileDiff[] | "not-repo">;
@@ -16,6 +16,7 @@ export type GitDiffLoader = (cwd: string) => Promise<GitFileDiff[] | "not-repo">
  */
 export function GitDiffPane(props: { cwd: string; load: GitDiffLoader; refresh: string; width: number; focused: boolean; onFocus: () => void }) {
   const theme = useTheme();
+  const g = useGlyphs();
   const syntaxStyle = useSyntaxStyle();
   const [files, setFiles] = useState<GitFileDiff[] | "not-repo" | string | null>(null); // string: why git failed
   const [pick, setPick] = useState(0);
@@ -62,14 +63,14 @@ export function GitDiffPane(props: { cwd: string; load: GitDiffLoader; refresh: 
   return (
     <Pane title={`Git diff${shown.length ? ` · ${shown.length} file${shown.length === 1 ? "" : "s"}` : ""}`} width={props.width} focused={props.focused} onFocus={props.onFocus}>
       {message ? (
-        <text attributes={TextAttributes.DIM}>{message}</text>
+        <text attributes={textStyle.muted}>{message}</text>
       ) : (
         <>
           <scrollbox ref={list} height={Math.min(shown.length, 6)} flexShrink={0}>
             {shown.map((f, i) => (
-              <text key={f.path} id={`git-file-${i}`} fg={i === at ? theme.text.accent : undefined} attributes={i === at ? TextAttributes.BOLD : 0} onMouseDown={() => setPick(i)}>
-                {`${i === at ? glyph.focus : " "} ${f.path}  `}
-                <span attributes={TextAttributes.DIM}>{f.stat}</span>
+              <text key={f.path} id={`git-file-${i}`} fg={i === at ? theme.text.accent : undefined} attributes={i === at ? textStyle.heading : 0} onMouseDown={() => setPick(i)}>
+                {`${i === at ? g.focus : " "} ${f.path}  `}
+                <span attributes={textStyle.muted}>{f.stat}</span>
               </text>
             ))}
           </scrollbox>

@@ -1,6 +1,22 @@
-// All colours live here. Components get them through useTheme(), never as hex values.
-import { SyntaxStyle } from "@opentui/core";
-import type { NativeResourceOwner } from "@opentui/core";
+// All colours, text styles, and glyphs live here. Components get them through useTheme()/useGlyphs(), never raw hex or TextAttributes.
+import { SyntaxStyle, TextAttributes, type BorderCharacters, type NativeResourceOwner } from "@opentui/core";
+
+/**
+ * Semantic terminal type scale (SPEC-phase3 step 26):
+ * Every screen, dialog, and component uses these roles instead of raw TextAttributes.
+ */
+export const textStyle = {
+  title: TextAttributes.BOLD,
+  heading: TextAttributes.BOLD,
+  body: TextAttributes.NONE,
+  muted: TextAttributes.DIM,
+  code: TextAttributes.NONE,
+  key: TextAttributes.BOLD,
+  emphasis: TextAttributes.ITALIC,
+  link: TextAttributes.UNDERLINE,
+} as const;
+
+export type TextRole = keyof typeof textStyle;
 
 export type ThemeMode = "dark" | "light";
 
@@ -197,26 +213,109 @@ export function resolveTheme(id: ThemeId, terminalMode: ThemeMode): AppTheme {
   return themePresets.find((p) => p.id === id)?.theme ?? themes[terminalMode];
 }
 
-/** Status and focus symbols, so meaning never relies on colour alone. */
-export const glyph = {
-  idle: "○",
-  running: "◐",
-  waiting: "◆",
-  error: "✕",
-  done: "✓",
-  rejected: "⊘",
-  unread: "•",
-  user: "┃",
-  focus: "▸",
-  image: "▣",
-  folded: "▸",
-  unfolded: "▾",
-  cursor: "▶",
-  permission: "◈",
-  task: "⧉",
-  pinned: "▴",
-  reply: "●",
+export type GlyphMode = "unicode" | "ascii";
+
+export const asciiBorderChars: BorderCharacters = {
+  topLeft: "+",
+  topRight: "+",
+  bottomLeft: "+",
+  bottomRight: "+",
+  horizontal: "-",
+  vertical: "|",
+  topT: "+",
+  bottomT: "+",
+  leftT: "+",
+  rightT: "+",
+  cross: "+",
 };
+
+export type GlyphSet = {
+  idle: string;
+  running: string;
+  waiting: string;
+  error: string;
+  done: string;
+  rejected: string;
+  unread: string;
+  user: string;
+  focus: string;
+  image: string;
+  paste: string;
+  folded: string;
+  unfolded: string;
+  cursor: string;
+  permission: string;
+  task: string;
+  pinned: string;
+  reply: string;
+  prompt: string;
+  sep: string;
+  bar: string;
+  ellipsis: string;
+  close: string;
+  spinner: readonly string[];
+  borderChars?: BorderCharacters;
+};
+
+/** Unified glyph sets with Unicode (default) and pure ASCII choices (SPEC-phase3 step 27). */
+export const glyphSets: Record<GlyphMode, GlyphSet> = {
+  unicode: {
+    idle: "○",
+    running: "◐",
+    waiting: "◆",
+    error: "✕",
+    done: "✓",
+    rejected: "⊘",
+    unread: "•",
+    user: "┃",
+    focus: "▸",
+    image: "▣",
+    paste: "▤",
+    folded: "▸",
+    unfolded: "▾",
+    cursor: "▶",
+    permission: "◈",
+    task: "⧉",
+    pinned: "▴",
+    reply: "●",
+    prompt: "❯",
+    sep: "·",
+    bar: "│",
+    ellipsis: "…",
+    close: "×",
+    spinner: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
+  },
+  ascii: {
+    idle: "o",
+    running: "*",
+    waiting: "!",
+    error: "x",
+    done: "+",
+    rejected: "-",
+    unread: "*",
+    user: "|",
+    focus: ">",
+    image: "[img]",
+    paste: "[txt]",
+    folded: ">",
+    unfolded: "v",
+    cursor: ">",
+    permission: "#",
+    task: "@",
+    pinned: "^",
+    reply: "*",
+    prompt: ">",
+    sep: "|",
+    bar: "|",
+    ellipsis: "...",
+    close: "x",
+    spinner: ["-", "\\", "|", "/"],
+    borderChars: asciiBorderChars,
+  },
+};
+
+/** Default Unicode glyph set; reactive components should call useGlyphs(). */
+export const glyph: GlyphSet = glyphSets.unicode;
 
 /**
  * Colours for markdown and code blocks, made from the theme. Scope names are tree-sitter's

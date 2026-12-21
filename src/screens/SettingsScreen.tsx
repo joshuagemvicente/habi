@@ -1,10 +1,10 @@
-import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core";
+import { type ScrollBoxRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
 import { Clickable } from "../components/Clickable";
 import { useTheme } from "../hooks/useTheme";
 import { changed, defaultSettings, settingDefsFor, settingsSections, type SettingDef, type Settings } from "../core/settings";
-import { glyph } from "../theme";
+import { glyph, textStyle } from "../theme";
 
 // A screen only arranges components; the settings come in and go out through props.
 //
@@ -16,7 +16,7 @@ import { glyph } from "../theme";
 // └───────────────┘└────────────────────────────────────────────────┘
 
 const sections = settingsSections.flatMap((s) => s.sections);
-const DIM = TextAttributes.DIM;
+const DIM = textStyle.muted;
 
 /** The settings that match the search text, or the section's settings when there is none. */
 function visibleDefs(section: string, search: string, settings: Settings): SettingDef[] {
@@ -118,7 +118,7 @@ export function SettingsScreen(props: {
             borderStyle={pane !== "options" ? "heavy" : "single"}
             borderColor={pane !== "options" ? theme.border.focused : theme.border.default}
           >
-            <text fg={pane !== "options" ? theme.text.accent : theme.text.primary} attributes={TextAttributes.BOLD}>
+            <text fg={pane !== "options" ? theme.text.accent : theme.text.primary} attributes={textStyle.heading}>
               {pane !== "options" ? `${glyph.focus} Settings` : "Settings"}
             </text>
           </box>
@@ -163,7 +163,7 @@ export function SettingsScreen(props: {
             borderStyle={pane === "options" ? "heavy" : "single"}
             borderColor={pane === "options" ? theme.border.focused : theme.border.default}
           >
-            <text fg={pane === "options" ? theme.text.accent : theme.text.primary} attributes={TextAttributes.BOLD} flexGrow={1}>
+            <text fg={pane === "options" ? theme.text.accent : theme.text.primary} attributes={textStyle.heading} flexGrow={1}>
               {pane === "options" ? `${glyph.focus} ${title}` : title}
             </text>
             <Clickable flexShrink={0} onClick={restore}>
@@ -178,7 +178,7 @@ export function SettingsScreen(props: {
               {defs.length === 0 && <text attributes={DIM}>No setting matches.</text>}
               {groups.map((group) => (
                 <box key={group} flexDirection="column" flexShrink={0} marginTop={1}>
-                  <text fg={theme.text.accent} attributes={TextAttributes.BOLD} paddingLeft={1}>
+                  <text fg={theme.text.accent} attributes={textStyle.heading} paddingLeft={1}>
                     {group}
                   </text>
                   <box border borderStyle="rounded" borderColor={theme.border.default} flexDirection="column" flexShrink={0}>
@@ -216,7 +216,7 @@ export function SettingsScreen(props: {
           <text fg={theme.status.warning}>{notice}</text>
         ) : (
           <text wrapMode="none" truncate>
-            <span fg={theme.text.accent} attributes={TextAttributes.BOLD}>habi</span>
+            <span fg={theme.text.accent} attributes={textStyle.heading}>habi</span>
             <span attributes={DIM}>
               {section === "Providers"
                 ? " │ Tab pane · ↑↓ move · Enter sign in / install · a add provider · d delete · / search · Esc close"

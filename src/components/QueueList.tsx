@@ -1,4 +1,4 @@
-import { TextAttributes } from "@opentui/core";
+import { textStyle } from "../theme";
 import { useTheme } from "../hooks/useTheme";
 import { Clickable } from "./Clickable";
 
@@ -41,17 +41,17 @@ export function QueueList(props: {
             </text>
             {props.onSteer && (
               <Clickable onClick={() => props.onSteer!(i)}>
-                <text fg={picked ? theme.text.accent : undefined} attributes={picked ? 0 : TextAttributes.DIM}> Steer </text>
+                <text fg={picked ? theme.text.accent : undefined} attributes={picked ? 0 : textStyle.muted}> Steer </text>
               </Clickable>
             )}
             <Clickable onClick={() => props.onSendNow(i)}>
-              <text fg={picked ? theme.text.accent : undefined} attributes={picked ? 0 : TextAttributes.DIM}> Send now </text>
+              <text fg={picked ? theme.text.accent : undefined} attributes={picked ? 0 : textStyle.muted}> Send now </text>
             </Clickable>
             <Clickable onClick={() => props.onEdit(i)}>
-              <text attributes={picked ? 0 : TextAttributes.DIM}> Edit </text>
+              <text attributes={picked ? 0 : textStyle.muted}> Edit </text>
             </Clickable>
             <Clickable onClick={() => props.onDelete(i)}>
-              <text attributes={picked ? 0 : TextAttributes.DIM}> Delete </text>
+              <text attributes={picked ? 0 : textStyle.muted}> Delete </text>
             </Clickable>
           </box>
         );

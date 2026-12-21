@@ -1,14 +1,13 @@
-import { TextAttributes, type BoxRenderable, type MouseEvent, type ScrollBoxRenderable } from "@opentui/core";
+import { type BoxRenderable, type MouseEvent, type ScrollBoxRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
-import { useTheme } from "../hooks/useTheme";
+import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { useKeymap } from "../hooks/useKeymap";
+import type { Density } from "../core/settings";
 import { cursorIndex, type SidebarRow } from "../state/sidebar";
 import type { Action, Project, SidebarCursor, Thread, ThreadStatus } from "../state/types";
-import { glyph, type AppTheme } from "../theme";
+import { type AppTheme, textStyle } from "../theme";
 import { Clickable } from "./Clickable";
-
-const STATUS: Record<ThreadStatus, string> = { idle: glyph.idle, running: glyph.running, waiting: glyph.waiting, error: glyph.error };
 
 function statusColor(status: ThreadStatus, theme: AppTheme): string {
   switch (status) {
@@ -57,8 +56,12 @@ export function Sidebar(props: {
   width?: number;
   onAction: (action: Action) => void;
   onNew: () => void;
+  density?: Density;
 }) {
   const theme = useTheme();
+  const g = useGlyphs();
+  const STATUS: Record<ThreadStatus, string> = { idle: g.idle, running: g.running, waiting: g.waiting, error: g.error };
+  const compact = props.density === "compact";
   const keymap = useKeymap();
   const scroll = useRef<ScrollBoxRenderable>(null);
   const { rows, focused, onAction } = props;
@@ -142,6 +145,7 @@ export function Sidebar(props: {
       flexDirection="column"
       border={props.width ? ["right"] : false}
       borderStyle={focused ? "heavy" : "single"}
+      customBorderChars={g.borderChars}
       borderColor={focused ? theme.border.focused : theme.border.default}
       onMouseDown={props.onFocus}
     >
@@ -153,26 +157,27 @@ export function Sidebar(props: {
         paddingRight={1}
         border={["bottom"]}
         borderStyle={focused ? "heavy" : "single"}
+        customBorderChars={g.borderChars}
         borderColor={focused ? theme.border.focused : theme.border.default}
       >
-        <text fg={focused ? theme.text.accent : theme.text.primary} attributes={TextAttributes.BOLD} flexGrow={1}>
-          {focused ? `${glyph.focus} Threads` : "Threads"}
+        <text fg={focused ? theme.text.accent : theme.text.primary} attributes={textStyle.heading} flexGrow={1}>
+          {focused ? `${g.focus} Threads` : "Threads"}
         </text>
         {totalRunning || totalWaiting ? (
           <text flexShrink={0}>
-            {totalRunning > 0 && <span fg={theme.text.accent}>{`${glyph.running}${totalRunning}`}</span>}
+            {totalRunning > 0 && <span fg={theme.text.accent}>{`${g.running}${totalRunning}`}</span>}
             {totalRunning > 0 && totalWaiting > 0 ? " " : ""}
-            {totalWaiting > 0 && <span fg={theme.status.warning}>{`${glyph.waiting}${totalWaiting}`}</span>}
+            {totalWaiting > 0 && <span fg={theme.status.warning}>{`${g.waiting}${totalWaiting}`}</span>}
           </text>
         ) : (
-          <text attributes={TextAttributes.DIM}>{String(topCount)}</text>
+          <text attributes={textStyle.muted}>{String(topCount)}</text>
         )}
       </box>
 
-      <box flexDirection="column" flexShrink={0} paddingLeft={1} paddingRight={1} marginBottom={1}>
+      <box flexDirection="column" flexShrink={0} paddingLeft={1} paddingRight={1} marginBottom={compact ? 0 : 1}>
         {props.filter !== null ? (
           <box flexDirection="row" flexShrink={0}>
-            <text attributes={TextAttributes.DIM}>/ </text>
+            <text attributes={textStyle.muted}>/ </text>
             <input flexGrow={1} value={props.filter} placeholder="filter threads" focused={editing} onInput={(text) => onAction({ type: "filter", text })} />
           </box>
         ) : (
@@ -180,11 +185,11 @@ export function Sidebar(props: {
           <>
             <Clickable flexDirection="row" flexShrink={0} onClick={props.onNew}>
               <text fg={theme.text.primary} flexGrow={1}>+ New thread</text>
-              <text attributes={TextAttributes.DIM}>^N</text>
+              <text attributes={textStyle.muted}>^N</text>
             </Clickable>
             <Clickable flexDirection="row" flexShrink={0} onClick={() => onAction({ type: "route", route: { name: "group-name", groupId: null } })}>
-              <text attributes={TextAttributes.DIM} flexGrow={1}>+ New group</text>
-              <text attributes={TextAttributes.DIM}>a</text>
+              <text attributes={textStyle.muted} flexGrow={1}>+ New group</text>
+              <text attributes={textStyle.muted}>a</text>
             </Clickable>
           </>
         )}
@@ -193,27 +198,27 @@ export function Sidebar(props: {
       {/* NOTE: own rows, not <select>: select ignores the mouse and cannot draw group headers. */}
       <box ref={area} flexGrow={1} paddingLeft={1} paddingRight={1}>
       <scrollbox ref={scroll} flexGrow={1}>
-        {rows.length === 0 && <text attributes={TextAttributes.DIM}>No threads match</text>}
+        {rows.length === 0 && <text attributes={textStyle.muted}>No threads match</text>}
         {rows.map((r, i) => {
           const bg = i === at ? (focused ? theme.bg.overlay : theme.bg.surface) : undefined;
           if (r.kind === "group") {
             const groupId = r.group?.id ?? null;
             // A collapsed group keeps its running and waiting counts, so an approval is never hidden.
-            const parts = r.collapsed ? [r.running && `${glyph.running}${r.running}`, r.waiting && `${glyph.waiting}${r.waiting}`].filter(Boolean) : [];
+            const parts = r.collapsed ? [r.running && `${g.running}${r.running}`, r.waiting && `${g.waiting}${r.waiting}`].filter(Boolean) : [];
             const counts = parts.length ? `  ${parts.join(" ")}` : "";
             return (
               <Clickable
                 key={`g-${groupId}`}
                 id={`row-${i}`}
                 flexShrink={0}
-                marginTop={i > 0 ? 1 : 0}
+                marginTop={i > 0 && !compact ? 1 : 0}
                 backgroundColor={bg}
                 onClick={() => onAction({ type: "group-toggle", groupId })}
                 onRightClick={groupId ? (e) => openMenu(e, { type: "sidebar-cursor", cursor: { kind: "group", groupId } }) : undefined}
               >
                 <text wrapMode="none" truncate>
-                  <span fg={theme.text.muted}>{r.collapsed ? glyph.folded : glyph.unfolded} </span>
-                  <span fg={theme.text.primary} attributes={TextAttributes.BOLD}>{r.group?.name ?? "Ungrouped"}</span>
+                  <span fg={theme.text.muted}>{r.collapsed ? g.folded : g.unfolded} </span>
+                  <span fg={theme.text.primary} attributes={textStyle.heading}>{r.group?.name ?? "Ungrouped"}</span>
                   <span fg={theme.text.muted}>{` (${r.count})`}</span>
                   <span fg={r.waiting && r.collapsed ? theme.status.warning : theme.text.accent}>{counts}</span>
                 </text>
@@ -226,7 +231,7 @@ export function Sidebar(props: {
           const childWaiting = children.some((c) => c.status === "waiting");
           const effectiveStatus: ThreadStatus = t.status === "waiting" || childWaiting ? "waiting" : t.status;
           const projectName = props.projects.find((p) => p.id === t.projectId)?.name ?? "?";
-          const meta = multiProject ? `${projectName} · ${t.agentId}` : `${projectName} · ${t.agentId}`;
+          const meta = multiProject ? `${projectName} ${g.sep} ${t.agentId}` : `${projectName} ${g.sep} ${t.agentId}`;
           return (
             <Clickable
               key={t.id}
@@ -240,18 +245,23 @@ export function Sidebar(props: {
                 {"  "}
                 <span fg={statusColor(effectiveStatus, theme)}>{STATUS[effectiveStatus]}</span>
                 {" "}
-                <span fg={on ? theme.text.accent : theme.text.primary} attributes={on ? TextAttributes.BOLD : 0}>
+                <span fg={on ? theme.text.accent : theme.text.primary} attributes={on ? textStyle.heading : 0}>
                   {t.title}
                 </span>
-                {t.pinned && <span attributes={TextAttributes.DIM}>{` ${glyph.pinned}`}</span>}
-                {t.unread && <span fg={theme.text.accent}>{` ${glyph.unread}`}</span>}
-              </text>
-              <text wrapMode="none" truncate attributes={TextAttributes.DIM}>
-                {`    ${meta}`}
-                {children.length > 0 && (
-                  <span fg={childWaiting ? theme.status.warning : theme.text.accent}>{` · ${glyph.task}${children.length}`}</span>
+                {t.pinned && <span attributes={textStyle.muted}>{` ${g.pinned}`}</span>}
+                {t.unread && <span fg={theme.text.accent}>{` ${g.unread}`}</span>}
+                {compact && children.length > 0 && (
+                  <span fg={childWaiting ? theme.status.warning : theme.text.accent}>{` ${g.sep} ${g.task}${children.length}`}</span>
                 )}
               </text>
+              {!compact && (
+                <text wrapMode="none" truncate attributes={textStyle.muted}>
+                  {`    ${meta}`}
+                  {children.length > 0 && (
+                    <span fg={childWaiting ? theme.status.warning : theme.text.accent}>{` ${g.sep} ${g.task}${children.length}`}</span>
+                  )}
+                </text>
+              )}
             </Clickable>
           );
         })}
@@ -266,6 +276,7 @@ export function Sidebar(props: {
           width={MENU_WIDTH}
           border
           borderStyle="rounded"
+          customBorderChars={g.borderChars}
           borderColor={theme.border.focused}
           backgroundColor={theme.bg.overlay}
           flexDirection="column"

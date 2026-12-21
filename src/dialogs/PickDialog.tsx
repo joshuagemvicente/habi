@@ -1,11 +1,10 @@
-import { TextAttributes } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useState } from "react";
 import { Backdrop } from "../components/Backdrop";
 import { Clickable } from "../components/Clickable";
 import { Pane } from "../components/Pane";
-import { useTheme } from "../hooks/useTheme";
-import { glyph } from "../theme";
+import { useGlyphs, useTheme } from "../hooks/useTheme";
+import { textStyle } from "../theme";
 
 /** A list to pick one row from: the group of a thread (m), the model of a thread (Ctrl+L). With dialogWidth: over the current view, as ProviderDialog. */
 export function PickDialog(props: {
@@ -18,6 +17,7 @@ export function PickDialog(props: {
   empty?: string; // shown when there is no choice
 }) {
   const theme = useTheme();
+  const g = useGlyphs();
   // NOTE: own rows, not <select>: select ignores the mouse.
   const { choices } = props;
 
@@ -43,7 +43,7 @@ export function PickDialog(props: {
   });
 
   const hint = (
-    <text attributes={TextAttributes.DIM}>
+    <text attributes={textStyle.muted}>
       {choices.length ? `↑↓ choose · Enter ${props.verb} · Esc back` : `${props.empty ?? "Nothing to pick."} Press Esc.`}
     </text>
   );
@@ -59,8 +59,8 @@ export function PickDialog(props: {
               onClick={() => props.onPick(c.id)}
             >
               <text fg={on ? theme.text.accent : undefined}>
-                {`${on ? glyph.cursor : " "} ${c.name}`}
-                <span attributes={TextAttributes.DIM}>
+                {`${on ? g.cursor : " "} ${c.name}`}
+                <span attributes={textStyle.muted}>
                   {c.id === props.current ? "  (now)" : ""}
                 </span>
               </text>

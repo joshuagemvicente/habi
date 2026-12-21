@@ -1,4 +1,4 @@
-import { TextAttributes } from "@opentui/core";
+import { textStyle } from "../theme";
 import { useKeyboard, usePaste } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
 import type { AuthMethod, AuthStatus, ProviderAuth } from "../agents/auth";
@@ -144,16 +144,16 @@ export function ProviderDialog(props: ProviderDialogProps) {
       <box width={width} border borderStyle="rounded" borderColor={theme.border.focused} backgroundColor={theme.bg.overlay} flexDirection="column" paddingLeft={2} paddingRight={2} paddingTop={2} paddingBottom={2}
         title={` ${props.label}${status?.version ? `  ${status.version}` : ""} `}>
         <text>
-          <span attributes={TextAttributes.DIM}>{"Status   "}</span>
+          <span attributes={textStyle.muted}>{"Status   "}</span>
           <span fg={props.enabled ? theme.status.success : theme.text.muted}>{props.enabled ? "on ●" : "off ○"}</span>
         </text>
         <text>
-          <span attributes={TextAttributes.DIM}>{"User     "}</span>
+          <span attributes={textStyle.muted}>{"User     "}</span>
           {userText}
         </text>
         {methodText && (
           <text>
-            <span attributes={TextAttributes.DIM}>{"Method   "}</span>
+            <span attributes={textStyle.muted}>{"Method   "}</span>
             {methodText}
           </text>
         )}
@@ -163,7 +163,7 @@ export function ProviderDialog(props: ProviderDialogProps) {
             {props.onInstall && (
               <Clickable onClick={() => props.onInstall?.()}>
                 <text>
-                  <span attributes={TextAttributes.DIM}>{"Install  "}</span>
+                  <span attributes={textStyle.muted}>{"Install  "}</span>
                   <span fg={theme.text.accent}>{`▸ Install ${props.label}…`}</span>
                 </text>
               </Clickable>
@@ -171,19 +171,19 @@ export function ProviderDialog(props: ProviderDialogProps) {
             {props.docsUrl && (
               <Clickable onClick={() => props.openUrl(props.docsUrl!)}>
                 <text>
-                  <span attributes={TextAttributes.DIM}>{"Docs     "}</span>
+                  <span attributes={textStyle.muted}>{"Docs     "}</span>
                   <span fg={theme.text.muted}>{props.docsUrl}</span>
                 </text>
               </Clickable>
             )}
           </box>
         ) : methods.length === 0 ? (
-          <text attributes={TextAttributes.DIM}>{"Sign in  Managed in the agent's own CLI (terminal)."}</text>
+          <text attributes={textStyle.muted}>{"Sign in  Managed in the agent's own CLI (terminal)."}</text>
         ) : (
           methods.map((m, i) => (
             <Clickable key={m.id} onClick={() => phase.name === "idle" && (setSel(i), m.kind === "key" ? setPhase({ name: "key", value: "", method: m }) : signIn(m))}>
               <text>
-                <span attributes={TextAttributes.DIM}>{i === 0 ? "Sign in  " : "         "}</span>
+                <span attributes={textStyle.muted}>{i === 0 ? "Sign in  " : "         "}</span>
                 <span fg={i === sel ? theme.text.accent : undefined}>{`${i === sel ? "▸" : " "} ${m.label}`}</span>
               </text>
             </Clickable>
@@ -193,7 +193,7 @@ export function ProviderDialog(props: ProviderDialogProps) {
           <box flexDirection="column" marginTop={1}>
             <text>{phase.link ? `Open: ${phase.link}` : `Starting ${phase.label}…`}</text>
             {phase.userCode && <text>{`Code:  ${phase.userCode}`}</text>}
-            {phase.link && <text attributes={TextAttributes.DIM}>Waiting for the browser… Esc stops.</text>}
+            {phase.link && <text attributes={textStyle.muted}>Waiting for the browser… Esc stops.</text>}
           </box>
         )}
         {phase.name === "code" && (
@@ -209,12 +209,12 @@ export function ProviderDialog(props: ProviderDialogProps) {
           <text marginTop={1}>
             {"API key: "}
             {"•".repeat(phase.value.length)}
-            <span attributes={TextAttributes.DIM}>{phase.value ? "" : "type or paste · Enter save · Esc back"}</span>
+            <span attributes={textStyle.muted}>{phase.value ? "" : "type or paste · Enter save · Esc back"}</span>
           </text>
         )}
         {phase.name === "restart" && <text marginTop={1}>{`Restart ${props.label} now? Its running turn stops. y / n`}</text>}
         {message && <text marginTop={1} fg={theme.text.accent}>{message}</text>}
-        <text marginTop={1} attributes={TextAttributes.DIM}>
+        <text marginTop={1} attributes={textStyle.muted}>
           {notInstalled
             ? `${props.onInstall ? "Enter install · " : ""}${props.docsUrl ? "d docs · " : ""}o on/off · r check again · Esc close`
             : "↑↓ choose · Enter sign in · o on/off · s sign out · r check again · Esc close"}
