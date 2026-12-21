@@ -10,6 +10,7 @@ import { themeOptions, type ThemeId } from "../theme";
 export type Settings = {
   notifyApprovals: boolean; // alert when a background thread needs approval
   notifyTurnEnd: boolean; // alert when a background thread finishes or fails
+  notifyFallback: NotifyFallback; // when the terminal lacks OSC 9/777 notifications (SPEC-phase3 step 19)
   theme: ThemeId; // "auto" (Midnight/Daylight) or one of the 10 curated developer themes
   defaultPermission: PermissionMode; // for a new thread
   defaultPlan: boolean; // plan mode for a new thread
@@ -38,6 +39,8 @@ export const withEnabled = (settings: Settings, id: string, enabled: boolean): S
     : [...settings.providers, { id, enabled }],
 });
 
+/** Fallback when the terminal does not support OSC 9/777 desktop notifications (SPEC-phase3 step 19). */
+export type NotifyFallback = "bell" | "none";
 /** A prompt sent while a turn runs: steer it into the turn (agents that can), or queue it for after (T3 Code's names). */
 export type FollowUp = "steer" | "queue";
 /** Thinking blocks start folded (hide) or open (show), as OpenCode's session.thinking. */
@@ -46,6 +49,7 @@ export type Thinking = "hide" | "show";
 export const defaultSettings: Settings = {
   notifyApprovals: true,
   notifyTurnEnd: true,
+  notifyFallback: "bell",
   theme: "auto",
   defaultPermission: "supervised",
   defaultPlan: false,
@@ -73,6 +77,7 @@ type Base = { section: string; group: string; title: string; description: string
 export type SettingDef = Base &
   (
     | { key: { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]; kind: "switch" }
+    | { key: "notifyFallback"; kind: "choice"; options: { value: NotifyFallback; label: string }[] }
     | { key: "defaultPermission"; kind: "choice"; options: { value: PermissionMode; label: string }[] }
     | { key: "defaultAgent"; kind: "choice"; options: { value: AgentId; label: string }[] }
     | { key: "followUp"; kind: "choice"; options: { value: FollowUp; label: string }[] }
@@ -104,6 +109,18 @@ export const settingDefs: SettingDef[] = [
     kind: "switch",
     title: "Turn end alerts",
     description: "Alert when a thread you are not looking at finishes or fails.",
+  },
+  {
+    section: "General",
+    group: "Notifications",
+    key: "notifyFallback",
+    kind: "choice",
+    options: [
+      { value: "bell", label: "Terminal bell" },
+      { value: "none", label: "None" },
+    ],
+    title: "Notification fallback",
+    description: "What to do when the terminal does not support desktop notifications (OSC 9/777).",
   },
   {
     section: "General",

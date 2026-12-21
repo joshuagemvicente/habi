@@ -42,6 +42,8 @@ export function MainScreen(props: {
   sidebarOpen: boolean;
   thinking: Thinking; // SPEC-phase2 step 30c
   reduceMotion: boolean; // SPEC-phase2 step 30d
+  inlineImages?: boolean; // false when terminal lacks Kitty graphics and Sixel (SPEC-phase3 step 19)
+  kittyKeyboard?: boolean; // false when terminal lacks Kitty keyboard protocol (SPEC-phase3 step 19)
   gitPane?: GitDiffLoader; // set while the Ctrl+G pane is open
   onToggleSidebar: () => void;
   agentOff?: boolean; // the open thread's agent is off
@@ -206,6 +208,7 @@ export function MainScreen(props: {
               spansOf={spansOf}
               thinking={props.thinking}
               reduceMotion={props.reduceMotion}
+              inlineImages={props.inlineImages}
             />
             {asker && approval ? (
               <ApprovalBar
@@ -233,7 +236,13 @@ export function MainScreen(props: {
                 <Composer
                   key={`composer-${thread.id}`} // not thread.id: the Transcript sibling uses that key
                   initialDraft={props.drafts[thread.id] ?? ""}
-                  busy={thread.status !== "running" ? null : !props.canSteer ? "Enter queues" : steers(false) ? "Enter steers" : "Enter queues"}
+                  busy={
+                    thread.status !== "running" ? null
+                    : !props.canSteer ? "Enter queues"
+                    : props.kittyKeyboard === false
+                      ? steers(false) ? "Enter steers · ^X queues" : "Enter queues · ^X steers"
+                    : steers(false) ? "Enter steers" : "Enter queues"
+                  }
                   focused={props.focus === "prompt"}
                   onFocus={() => props.onFocus("prompt")}
                   onDraftChange={(text) => props.onDraftChange(thread.id, text)}

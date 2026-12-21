@@ -37,6 +37,7 @@ export function Transcript(props: {
   spansOf?: (text: string) => CommandSpan[]; // skill and plugin names in user messages (SPEC-phase2 step 29)
   thinking?: Thinking; // "show": thinking blocks start open (SPEC-phase2 step 30c)
   reduceMotion?: boolean;
+  inlineImages?: boolean; // false when terminal lacks Kitty graphics and Sixel (SPEC-phase3 step 19)
 }) {
   const { thread } = props;
   const syntaxStyle = useSyntaxStyle();
@@ -172,6 +173,7 @@ export function Transcript(props: {
                   isTaskPrompt={Boolean(props.parent && i === 0 && block.kind === "message" && block.message.role === "user")}
                   onOpenTask={taskOf(block) ? () => props.onOpenTask?.(taskOf(block)!) : undefined}
                   onOpenImage={props.onOpenImage}
+                  inlineImages={props.inlineImages}
                   spansOf={props.spansOf}
                 />
               </box>

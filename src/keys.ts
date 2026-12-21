@@ -19,7 +19,7 @@ export const keyHelp: KeyHint[] = [
   { scope: "Global", keys: "Ctrl+C", label: "quit (press it twice while an agent works)", palette: "quit habi", action: "quit" },
   { scope: "Global", keys: "F5", label: "command palette: run any of these" },
   { scope: "Prompt", keys: "Enter", label: "send; while the agent works, steer or queue it (F2 › Threads › Follow-up)" },
-  { scope: "Prompt", keys: "⌘/^Enter", label: "while the agent works: the other of steer and queue (kitty keyboard terminals)" },
+  { scope: "Prompt", keys: "⌘/^Enter, Ctrl+X", label: "while the agent works: the other of steer and queue (Ctrl+X works in any terminal)" },
   { scope: "Prompt", keys: "Shift+Enter, Ctrl+J", label: "new line" },
   { scope: "Prompt", keys: "Ctrl+P", label: "permission mode", palette: "permission mode", action: "permission" },
   { scope: "Prompt", keys: "Ctrl+O", label: "plan mode", palette: "plan mode", action: "plan" },

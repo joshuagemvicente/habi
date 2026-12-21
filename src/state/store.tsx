@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useRef, useSyncExternalStore, typ
 import type { TaskHost } from "../agents/mcp/habi-server";
 import type { Agent } from "../agents/types";
 import { createEngine, type Engine, type EngineActions } from "../core/engine";
+import { hasNotifications } from "../core/terminal";
 import type { AppState } from "./types";
 
 export type Actions = EngineActions;
@@ -19,9 +20,11 @@ export function AppProvider(props: {
   initialState: AppState;
   settingsPath: string | null;
   db: Database | null;
+  onBell?: () => void;
   children: ReactNode;
 }) {
   const renderer = useRenderer();
+  const ringBell = props.onBell ?? (() => void process.stdout.write("\x07"));
   const engineRef = useRef<Engine | null>(null);
   if (!engineRef.current) {
     engineRef.current = createEngine({
@@ -30,7 +33,14 @@ export function AppProvider(props: {
       initialState: { ...props.initialState, capabilities: props.initialState.capabilities ?? renderer.capabilities },
       settingsPath: props.settingsPath,
       db: props.db,
-      onNotify: (message) => renderer.triggerNotification(message, "habi"),
+      onNotify: (message) => {
+        const current = engineRef.current?.getState();
+        if (hasNotifications(current?.capabilities ?? null)) {
+          renderer.triggerNotification(message, "habi");
+        } else if ((current?.settings.notifyFallback ?? "bell") === "bell") {
+          ringBell();
+        }
+      },
       onQuit: () => renderer.destroy(),
     });
   }

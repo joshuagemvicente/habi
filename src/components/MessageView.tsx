@@ -49,6 +49,7 @@ export function MessageView(props: {
   isTaskPrompt?: boolean; // the opening prompt of a delegated child thread
   onOpenTask?: () => void; // a click on a task card opens the child thread
   onOpenImage?: (image: AgentImage) => void; // a click on an image shows it at full size
+  inlineImages?: boolean; // false when terminal lacks Kitty graphics and Sixel (SPEC-phase3 step 19)
   spansOf?: (text: string) => CommandSpan[]; // a user message's skill and plugin names (SPEC-phase2 step 29)
 }) {
   const theme = useTheme();
@@ -224,6 +225,7 @@ type RowProps = {
   onToggle?: () => void;
   syntaxStyle: SyntaxStyle;
   onOpenImage?: (image: AgentImage) => void;
+  inlineImages?: boolean;
 };
 
 /** The 2-column gutter with the block cursor (or an optional subtle marker such as ● on agent replies). */
@@ -265,15 +267,16 @@ function status(call: ToolCall, waitingToolId: string | null, theme: AppTheme, w
 /** An image: its caption, then the picture, at most 40 columns by 10 rows, aspect kept (docs/DESIGN-transcript.md). */
 function ImageView(props: RowProps & { image: AgentImage }) {
   const { name, width = 4, height = 3, source } = props.image;
+  const inline = props.inlineImages !== false;
   const cols = Math.min(40, props.width - 8);
   const rows = Math.min(10, Math.max(3, Math.round((cols * height) / width / 2))); // a cell is about twice as tall as wide
   return (
     <Clickable flexDirection="column" onClick={() => props.onOpenImage?.(props.image)}>
       <text>
         <span fg={props.theme.text.accent}>{glyph.image}</span> image   {name}
-        <span attributes={DIM}>{`${props.image.width ? ` · ${width}×${height}` : ""}  click or o: full size`}</span>
+        <span attributes={DIM}>{`${props.image.width ? ` · ${width}×${height}` : ""}  ${inline ? "click or o: full size" : "o: open (no inline graphics)"}`}</span>
       </text>
-      <image source={source} fit="fit" width={cols} height={rows} marginLeft={4} />
+      {inline && <image source={source} fit="fit" width={cols} height={rows} marginLeft={4} />}
     </Clickable>
   );
 }

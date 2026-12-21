@@ -42,6 +42,7 @@ import type { Action, AppState } from "./state/types";
 import { openPullRequests, type PullRequest } from "./workspace/pulls";
 import { projectFiles } from "./workspace/files";
 import { workingDiff } from "./workspace/gitdiff";
+import { hasInlineImages, hasKittyKeyboard } from "./core/terminal";
 import type { GitDiffLoader } from "./components/GitDiffPane";
 import { skillNames } from "./workspace/skills";
 
@@ -455,7 +456,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
 
   if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} onOpenProvider={(id: string) => props.openProvider(id as AgentId)} inactive={props.dialogOpen} providerValues={props.providerValues} onAddProvider={props.onAddProvider} onDeleteProvider={props.onDeleteProvider} />;
   if (route.name === "help") return <HelpScreen width={width} />;
-  if (route.name === "image") return <ImageScreen image={route.image} width={width} height={height} />;
+  if (route.name === "image") return <ImageScreen image={route.image} width={width} height={height} inlineImages={hasInlineImages(state.capabilities)} />;
   if (route.name === "diff") {
     const { threadId, toolCallId } = route;
     const call = toolCalls(threads.find((t) => t.id === threadId)?.messages ?? []).find((c) => c.id === toolCallId);
@@ -621,6 +622,8 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       sidebarOpen={state.settings.sidebarOpen}
       thinking={state.settings.thinking}
       reduceMotion={state.settings.reduceMotion}
+      inlineImages={hasInlineImages(state.capabilities)}
+      kittyKeyboard={hasKittyKeyboard(state.capabilities)}
       gitPane={gitPane ? props.gitDiff : undefined}
       onToggleSidebar={toggleSidebar}
       focus={props.dialogOpen || overlayDialog ? null : state.focus} // a dialog over it has the keys

@@ -201,6 +201,11 @@ export function Composer(props: {
     if (props.focused && key.ctrl && key.name === "v") return void clipboardImage().then((image) => image && attach([image]));
     // Backspace in an empty prompt takes the last image off.
     if (props.focused && key.name === "backspace" && !ref.current?.plainText && images.length) return setImages((now) => now.slice(0, -1));
+    // Universal fallback for terminals without Kitty keyboard protocol (SPEC-phase3 step 19).
+    if (props.focused && key.ctrl && key.name === "x") {
+      key.preventDefault();
+      return submit(true);
+    }
     if (!props.focused || key.name !== "return" || !(key.super || key.ctrl))
       return;
     key.preventDefault();

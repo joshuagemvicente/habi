@@ -38,7 +38,7 @@ describe("parseSettings", () => {
   });
 
   test("keeps valid fields", () => {
-    const raw = { notifyApprovals: false, notifyTurnEnd: false, theme: "catppuccin" as const, defaultPermission: "full" as const, defaultPlan: true, defaultAgent: "codex" as const, followUp: "queue" as const, thinking: "show" as const, reduceMotion: true, sidebarOpen: false, providers: [{ id: "codex", enabled: false }] };
+    const raw = { notifyApprovals: false, notifyTurnEnd: false, notifyFallback: "none" as const, theme: "catppuccin" as const, defaultPermission: "full" as const, defaultPlan: true, defaultAgent: "codex" as const, followUp: "queue" as const, thinking: "show" as const, reduceMotion: true, sidebarOpen: false, providers: [{ id: "codex", enabled: false }] };
     expect(parseSettings(raw)).toEqual(raw);
   });
 
@@ -87,18 +87,18 @@ describe("changed", () => {
     expect(changed(defaultSettings, perm, -1).defaultPermission).toBe("full");
   });
 
-  test("Default agent cycles Claude Code → Codex", () => {
+  test("Default agent cycles through registered providers", () => {
     const agent = def("defaultAgent");
     expect(defaultSettings.defaultAgent).toBe("claude");
     expect(changed(defaultSettings, agent, 1).defaultAgent).toBe("codex");
-    expect(changed(defaultSettings, agent, -1).defaultAgent).toBe("codex");
+    expect(changed(defaultSettings, agent, -1).defaultAgent).toBe("gemini");
   });
 });
 
 describe("Providers", () => {
   test("lists the agents as read-only rows, then the Default agent choice", () => {
     const rows = settingDefs.filter((d) => d.section === "Providers");
-    expect(rows.map((d) => d.title)).toEqual(["Claude Code", "Codex", "Antigravity", "OpenCode", "Pi", "Gemini CLI", "Default agent"]);
+    expect(rows.map((d) => d.title)).toEqual(["Claude Code", "Codex", "Antigravity", "Pi", "Gemini CLI", "OpenCode", "Default agent"]);
     expect(rows.map((d) => d.kind)).toEqual(["info", "info", "info", "info", "info", "info", "choice"]);
   });
 
