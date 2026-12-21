@@ -28,8 +28,8 @@ export type EngineActions = {
   togglePlan: (threadId: string) => void;
   /** Applies new settings and saves them to the settings file. */
   changeSettings: (settings: Settings) => void;
-  /** agent.respond, then approval-resolved. */
-  respond: (threadId: string, optionId: string, answer?: FormAnswer) => void; // answer: a questionnaire's
+  /** agent.respond, then approval-resolved. Returns false if no matching approval is open. */
+  respond: (threadId: string, optionId: string, answer?: FormAnswer, expectedRequestId?: string) => boolean; // answer: a questionnaire's
   /** Opens an earlier agent session in a new thread with its history (SPEC-phase2 step 13); the thread is selected. */
   openSession: (projectId: string, agentId: AgentId, session: SavedSession) => void;
   /** The single exit path: flushes the buffers, saves state, stops every agent, calls onQuit. */
@@ -42,6 +42,10 @@ export type Engine = EngineActions & {
   subscribe: (listener: () => void) => () => void;
   /** Opens the active thread's session without a prompt so / commands and models arrive early. */
   openActive: () => void;
+  /** Opens a specific thread's session without a prompt (used by the background service). */
+  openThread: (threadId: string) => void;
+  /** True while any turn is running/waiting or an edit child is queued for its folder. */
+  hasActiveTurns: () => boolean;
   /** Detaches agent onChange listeners (called when a UI provider unmounts). */
   detach: () => void;
 };
@@ -52,6 +56,10 @@ export type EngineOptions = {
   tasks?: TaskHost;
   settingsPath?: string | null;
   db?: Database | null;
+  /** Called synchronously after every state-changing action (used by ServiceCore to sequence and broadcast events). */
+  onAction?: (action: Action) => void;
+  /** Called whenever a turn starts or finishes (used by ServiceCore for idle grace shutdown). */
+  onTurnChange?: () => void;
   /** Called for background thread notifications (e.g. OSC 9/777 in the TUI). */
   onNotify?: (message: string) => void;
   /** Called at the end of quit() after buffers flush, db closes, and agents dispose. */
@@ -60,7 +68,7 @@ export type EngineOptions = {
 };
 
 export function createEngine(options: EngineOptions): Engine {
-  const { agents, tasks, settingsPath = null, db = null, onNotify, onQuit, quitTimeoutMs = 2000 } = options;
+  const { agents, tasks, settingsPath = null, db = null, onAction, onTurnChange, onNotify, onQuit, quitTimeoutMs = 2000 } = options;
 
   let state = options.initialState;
   let savedState = state;
@@ -92,11 +100,8 @@ export function createEngine(options: EngineOptions): Engine {
     }
   };
 
-  const openActive = () => {
-    const activeId = state.activeThreadId;
-    if (!activeId || activeId === lastOpenedThreadId) return;
-    lastOpenedThreadId = activeId;
-    const thread = state.threads.find((t) => t.id === activeId);
+  const openThread = (threadId: string) => {
+    const thread = state.threads.find((t) => t.id === threadId);
     const agent = agents.find((a) => a.id === thread?.agentId);
     if (!thread || !agent || turns.has(thread.id)) return;
     const cwd = state.projects.find((p) => p.id === thread.projectId)?.path ?? process.cwd();
@@ -112,6 +117,13 @@ export function createEngine(options: EngineOptions): Engine {
     });
   };
 
+  const openActive = () => {
+    const activeId = state.activeThreadId;
+    if (!activeId || activeId === lastOpenedThreadId) return;
+    lastOpenedThreadId = activeId;
+    openThread(activeId);
+  };
+
   const dispatch = (action: Action) => {
     const next = reducer(state, action);
     if (next === state) return;
@@ -119,6 +131,7 @@ export function createEngine(options: EngineOptions): Engine {
     const prevActive = state.activeThreadId;
     state = next;
     persist(prevSaved, state);
+    onAction?.(action);
     if (state.activeThreadId !== prevActive) openActive();
     emitChange();
   };
@@ -178,6 +191,7 @@ export function createEngine(options: EngineOptions): Engine {
       dispatch({ type: "agent-events", threadId, events, at: Date.now() });
     });
     turns.set(threadId, buffer);
+    onTurnChange?.();
     if (!thread.plan && thread.task?.mode !== "review") editing.set(threadId, cwd);
 
     let ended: "end" | "cancelled" | "error" = "error";
@@ -233,9 +247,10 @@ export function createEngine(options: EngineOptions): Engine {
         afterCancel.delete(threadId);
         if (next !== undefined) return void start(threadId, next);
         const queued = state.queues[threadId]?.[0];
-        if (ended !== "end" || queued === undefined) return;
+        if (ended !== "end" || queued === undefined) return void onTurnChange?.();
         dispatch({ type: "queue-remove", threadId, index: 0 });
         start(threadId, queued);
+        onTurnChange?.();
       });
     return true;
   };
@@ -359,6 +374,8 @@ export function createEngine(options: EngineOptions): Engine {
       return () => void listeners.delete(listener);
     },
     openActive,
+    openThread,
+    hasActiveTurns: () => turns.size > 0 || forFolder.length > 0,
     detach() {
       agentUnsubs.forEach((off) => off?.());
     },
@@ -426,14 +443,17 @@ export function createEngine(options: EngineOptions): Engine {
     togglePlan(threadId) {
       if (find(threadId).agent?.planMode) dispatch({ type: "plan-toggle", threadId });
     },
-    respond(threadId, optionId, answer) {
+    respond(threadId, optionId, answer, expectedRequestId) {
       const { thread, agent } = find(threadId);
       const request = thread?.approval;
-      if (!thread || !request) return;
+      if (!thread || !request) return false;
+      if (expectedRequestId !== undefined && request.id !== expectedRequestId) return false;
       agent?.respond(threadId, request.id, optionId, answer);
       dispatch({ type: "approval-resolved", threadId });
+      return true;
     },
     async quit() {
+      for (const id of turns.keys()) find(id).agent?.cancel(id);
       for (const buffer of turns.values()) buffer.stop();
       try {
         if (db) saveState(db, null, state, true);

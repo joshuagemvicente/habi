@@ -1,0 +1,295 @@
+// Phase 3 Part A (Steps 5, 6, 7): Unix socket WebSocket server, client connector,
+// protocol version check, slow-consumer protection, singleton lock, and auto-start.
+import type { ServerWebSocket } from "bun";
+import { rmSync } from "node:fs";
+import {
+  decodeFrame,
+  encodeFrame,
+  PROTOCOL_VERSION,
+  type ClientFrame,
+  type ServiceFrame,
+} from "./protocol";
+import type { ClientLink, ServiceCore, ServicePeer } from "./service";
+import {
+  acquireServiceLock,
+  ensureSocketDir,
+  removeServiceInfo,
+  writeServiceInfo,
+  type ServiceLock,
+  type ServicePaths,
+} from "./service-paths";
+
+const SLOW_CLIENT_MAX_BUFFER = 2 * 1024 * 1024; // 2 MiB send buffer ceiling
+export const VERSION_MISMATCH_CLOSE_CODE = 4000;
+
+type WsData = {
+  peer: ServicePeer;
+};
+
+export type SocketServerOptions = {
+  core: ServiceCore;
+  socketPath: string;
+  socketDir: string;
+  lockPath?: string;
+  infoPath?: string;
+  /** Attach SIGTERM/SIGINT handlers for graceful shutdown (true in daemon mode). */
+  installSignals?: boolean;
+  onLog?: (line: string) => void;
+};
+
+export type SocketServer = {
+  readonly socketPath: string;
+  stop: () => Promise<void>;
+};
+
+/**
+ * Starts the Bun Unix-socket WebSocket server around a ServiceCore.
+ * Enforces 0700 socket directory permissions, optional SQLite singleton lock,
+ * protocol v1 check on inbound frames, slow-consumer disconnect, and clean teardown.
+ */
+export function startSocketServer(options: SocketServerOptions): SocketServer {
+  const { core, socketPath, socketDir, lockPath, infoPath, installSignals = false, onLog } = options;
+
+  ensureSocketDir(socketDir);
+
+  let lock: ServiceLock | null = null;
+  if (lockPath) {
+    lock = acquireServiceLock(lockPath);
+    if (!lock) {
+      throw new Error(`Another habi service already holds the lock (${lockPath}).`);
+    }
+  }
+
+  try {
+    rmSync(socketPath, { force: true });
+  } catch {}
+
+  let stopped = false;
+
+  let server: ReturnType<typeof Bun.serve<WsData>>;
+  try {
+    server = Bun.serve<WsData>({
+      unix: socketPath,
+      fetch(req, srv) {
+        if (srv.upgrade(req, { data: { peer: null as unknown as ServicePeer } })) return undefined;
+        return new Response("habi background service\n", { status: 200 });
+      },
+      websocket: {
+        open(ws: ServerWebSocket<WsData>) {
+          const peer: ServicePeer = {
+            send(frame) {
+              try {
+                if (ws.getBufferedAmount() > SLOW_CLIENT_MAX_BUFFER) return false;
+                const sent = ws.send(encodeFrame(frame));
+                return sent !== 0;
+              } catch {
+                return false;
+              }
+            },
+            close(code, reason) {
+              try {
+                ws.close(code, reason);
+              } catch {}
+            },
+          };
+          ws.data = { peer };
+          core.attachPeer(peer);
+        },
+        message(ws: ServerWebSocket<WsData>, raw: string | Buffer) {
+          const text = typeof raw === "string" ? raw : raw.toString("utf8");
+          const decoded = decodeFrame(text);
+          if (!decoded.ok) {
+            if (decoded.reason === "version-mismatch") {
+              const reason = `Protocol version mismatch: client v${decoded.found}, service v${decoded.expected}. Run "habi service restart".`;
+              onLog?.(reason);
+              ws.close(VERSION_MISMATCH_CLOSE_CODE, reason);
+            } else {
+              ws.close(1003, "Invalid protocol frame");
+            }
+            return;
+          }
+          const frame = decoded.frame;
+          if (frame.type !== "hello" && frame.type !== "subscribe" && frame.type !== "command") {
+            ws.close(1003, "Unexpected service frame from client");
+            return;
+          }
+          core.handleFrame(ws.data.peer, frame);
+        },
+        close(ws: ServerWebSocket<WsData>) {
+          if (ws.data?.peer) core.detachPeer(ws.data.peer);
+        },
+      },
+    });
+  } catch (err) {
+    lock?.release();
+    throw err;
+  }
+
+  if (infoPath) {
+    writeServiceInfo(infoPath, {
+      pid: process.pid,
+      serviceId: core.serviceId,
+      version: PROTOCOL_VERSION,
+      socket: socketPath,
+      startedAt: new Date().toISOString(),
+    });
+  }
+
+  const onSignal = () => {
+    onLog?.("Received shutdown signal; stopping service.");
+    void stop();
+  };
+  if (installSignals) {
+    process.on("SIGTERM", onSignal);
+    process.on("SIGINT", onSignal);
+  }
+
+  const stop = async () => {
+    if (stopped) return;
+    stopped = true;
+    if (installSignals) {
+      process.off("SIGTERM", onSignal);
+      process.off("SIGINT", onSignal);
+    }
+    await core.stop();
+    try {
+      server.stop(true);
+    } catch {}
+    try {
+      rmSync(socketPath, { force: true });
+    } catch {}
+    if (infoPath) removeServiceInfo(infoPath);
+    lock?.release();
+  };
+
+  return { socketPath, stop };
+}
+
+/**
+ * Connects a WebSocket client to a Unix-socket habi service and returns a ClientLink.
+ * Resolves once the socket opens; rejects if the connection fails or times out.
+ */
+export function connectSocketClient(
+  socketPath: string,
+  options?: { timeoutMs?: number },
+): Promise<ClientLink> {
+  const timeoutMs = options?.timeoutMs ?? 2000;
+  return new Promise<ClientLink>((resolve, reject) => {
+    const ws = new WebSocket(`ws+unix://${socketPath}`);
+    const frameListeners = new Set<(frame: ServiceFrame) => void>();
+    const closeListeners = new Set<(reason?: string) => void>();
+    let opened = false;
+    let settled = false;
+
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try {
+        ws.close();
+      } catch {}
+      reject(new Error(`Timed out connecting to habi service at ${socketPath}.`));
+    }, timeoutMs);
+
+    ws.onopen = () => {
+      if (settled) return;
+      settled = true;
+      opened = true;
+      clearTimeout(timer);
+      resolve({
+        send(frame: ClientFrame) {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(encodeFrame(frame));
+          }
+        },
+        onFrame(listener) {
+          frameListeners.add(listener);
+          return () => void frameListeners.delete(listener);
+        },
+        onClose(listener) {
+          closeListeners.add(listener);
+          return () => void closeListeners.delete(listener);
+        },
+        close() {
+          try {
+            ws.close();
+          } catch {}
+        },
+      });
+    };
+
+    ws.onmessage = (event) => {
+      const text = typeof event.data === "string" ? event.data : String(event.data);
+      const decoded = decodeFrame(text);
+      if (!decoded.ok) return;
+      const frame = decoded.frame;
+      if (frame.type === "hello" || frame.type === "subscribe" || frame.type === "command") return;
+      for (const listener of [...frameListeners]) listener(frame);
+    };
+
+    ws.onclose = (event) => {
+      const reason = event.reason || (event.code === VERSION_MISMATCH_CLOSE_CODE ? "Protocol version mismatch" : "closed");
+      if (!opened && !settled) {
+        settled = true;
+        clearTimeout(timer);
+        reject(new Error(`Could not connect to habi service at ${socketPath}: ${reason}`));
+        return;
+      }
+      for (const listener of [...closeListeners]) listener(reason);
+    };
+
+    ws.onerror = () => {
+      if (!opened && !settled) {
+        settled = true;
+        clearTimeout(timer);
+        reject(new Error(`Could not connect to habi service at ${socketPath}.`));
+      }
+    };
+  });
+}
+
+/**
+ * Step 6: Connects to the running service, or races safely under the SQLite lock so only one
+ * detached background service is spawned when multiple terminals start simultaneously.
+ */
+export async function ensureService(options: {
+  paths: ServicePaths;
+  spawnService: () => void | Promise<void>;
+  timeoutMs?: number;
+  pollMs?: number;
+}): Promise<ClientLink> {
+  const { paths, spawnService, timeoutMs = 5000, pollMs = 40 } = options;
+
+  // Fast path: service is already listening.
+  try {
+    return await connectSocketClient(paths.socketPath, { timeoutMs: 400 });
+  } catch {}
+
+  ensureSocketDir(paths.socketDir);
+
+  // Coordinate startup via the SQLite singleton lock: only the winner spawns the service.
+  const startLock = acquireServiceLock(paths.lockPath);
+  if (startLock) {
+    // Re-check once after taking the lock in case another service finished starting right before.
+    try {
+      const existing = await connectSocketClient(paths.socketPath, { timeoutMs: 250 });
+      startLock.release();
+      return existing;
+    } catch {}
+    startLock.release();
+    await spawnService();
+  }
+
+  const deadline = Date.now() + timeoutMs;
+  let lastError: unknown;
+  while (Date.now() < deadline) {
+    try {
+      return await connectSocketClient(paths.socketPath, { timeoutMs: 400 });
+    } catch (err) {
+      lastError = err;
+      await Bun.sleep(pollMs);
+    }
+  }
+  throw new Error(
+    `habi service did not start within ${timeoutMs} ms (${lastError instanceof Error ? lastError.message : String(lastError)}).`,
+  );
+}

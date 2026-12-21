@@ -3,6 +3,8 @@
 import type { TerminalCapabilities } from "@opentui/core";
 import { providerRegistry } from "../agents/catalog";
 import { findInstalledBinary } from "../agents/install";
+import { probeServiceStatus } from "./service-cli";
+import { servicePaths } from "./service-paths";
 import {
   colorMode,
   detectCapabilitiesFromEnv,
@@ -152,5 +154,6 @@ export async function runDoctor(options?: {
   const env = options?.env ?? process.env;
   const capabilities = detectCapabilitiesFromEnv(env);
   const agents = await (options?.checkAgents ?? probeAgents)();
-  return formatDoctorReport({ capabilities, agents, service: options?.service ?? { running: false }, env });
+  const service = options?.service ?? (await probeServiceStatus(servicePaths()));
+  return formatDoctorReport({ capabilities, agents, service, env });
 }

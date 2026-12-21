@@ -1,0 +1,233 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createServiceCore } from "../../src/core/service";
+import { createServiceClient } from "../../src/core/service-client";
+import { runServiceCli } from "../../src/core/service-cli";
+import { acquireServiceLock, ensureSocketDir, servicePaths } from "../../src/core/service-paths";
+import {
+  connectSocketClient,
+  ensureService,
+  startSocketServer,
+  VERSION_MISMATCH_CLOSE_CODE,
+  type SocketServer,
+} from "../../src/core/service-server";
+import { createFakeAgent } from "../fixtures/fake-agent";
+import { sampleState } from "../fixtures/sample";
+
+const dirs: string[] = [];
+const servers: SocketServer[] = [];
+const childPids: number[] = [];
+
+const tempDir = () => {
+  const dir = mkdtempSync("/tmp/habi-t-");
+  dirs.push(dir);
+  return dir;
+};
+
+afterEach(async () => {
+  for (const pid of childPids.splice(0)) {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {}
+  }
+  await Promise.all(servers.splice(0).map((s) => s.stop()));
+  for (const d of dirs.splice(0)) {
+    try {
+      rmSync(d, { recursive: true, force: true });
+    } catch {}
+  }
+});
+
+describe("Phase 3 Part A, Step 5: Unix socket server, 0700 check, and version check", () => {
+  test("refuses a socket directory whose permissions allow group/other access", () => {
+    const dir = tempDir();
+    const badDir = join(dir, "bad-sock-dir");
+    mkdirSync(badDir, { mode: 0o755 });
+    chmodSync(badDir, 0o755);
+    expect(() => ensureSocketDir(badDir)).toThrow(/0700/);
+  });
+
+  test("two WebSocket clients over Unix socket sync live events, and wrong protocol version gets closed with clear message", async () => {
+    const home = tempDir();
+    const paths = servicePaths({ name: "test", home });
+    const initialState = sampleState();
+    const core = createServiceCore({
+      agents: [createFakeAgent({ id: "fake", label: "Fake", tickMs: 5 })],
+      initialState,
+    });
+    const server = startSocketServer({
+      core,
+      socketPath: paths.socketPath,
+      socketDir: paths.socketDir,
+      lockPath: paths.lockPath,
+      infoPath: paths.infoPath,
+    });
+    servers.push(server);
+
+    const linkA = await connectSocketClient(paths.socketPath);
+    const linkB = await connectSocketClient(paths.socketPath);
+    const clientA = createServiceClient({ link: linkA, initialState, clientId: "ws-A" });
+    const clientB = createServiceClient({ link: linkB, initialState, clientId: "ws-B" });
+    await Bun.sleep(40);
+
+    const ack = await clientA.sendCommand({ type: "group-create", id: "g-ws", name: "OverSocket" });
+    expect(ack.ok).toBe(true);
+    await Bun.sleep(40);
+    expect(clientB.getState().groups.some((g) => g.id === "g-ws" && g.name === "OverSocket")).toBe(true);
+
+    // Wrong protocol version receives close code 4000 and a clear restart hint
+    const closed = await new Promise<{ code: number; reason: string }>((resolve, reject) => {
+      const ws = new WebSocket(`ws+unix://${paths.socketPath}`);
+      ws.onopen = () => ws.send(JSON.stringify({ v: 99, type: "hello", clientId: "stale-client" }));
+      ws.onclose = (ev) => resolve({ code: ev.code, reason: ev.reason });
+      ws.onerror = () => reject(new Error("unexpected ws error"));
+    });
+    expect(closed.code).toBe(VERSION_MISMATCH_CLOSE_CODE);
+    expect(closed.reason).toContain("Protocol version mismatch");
+    expect(closed.reason).toContain("habi service restart");
+
+    clientA.detach();
+    clientB.detach();
+    linkA.close();
+    linkB.close();
+  });
+});
+
+describe("Phase 3 Part A, Step 6: singleton SQLite lock, kill -9 recovery, and concurrent start", () => {
+  test("second lock fails while held; after SIGKILL of lock owner, the next process acquires it immediately", async () => {
+    const dir = tempDir();
+    const lockPath = join(dir, "lock.sqlite");
+    const readyFile = join(dir, "ready");
+    const holderScript = join(dir, "hold-lock.ts");
+    writeFileSync(
+      holderScript,
+      `
+import { writeFileSync } from "node:fs";
+import { acquireServiceLock } from ${JSON.stringify(join(import.meta.dir, "../../src/core/service-paths.ts"))};
+const lock = acquireServiceLock(${JSON.stringify(lockPath)});
+if (!lock) process.exit(2);
+writeFileSync(${JSON.stringify(readyFile)}, "locked");
+setInterval(() => {}, 1000);
+`,
+    );
+
+    const proc = Bun.spawn([process.execPath, holderScript], { stdio: ["ignore", "ignore", "ignore"] });
+    childPids.push(proc.pid);
+    const deadline = Date.now() + 2000;
+    while (!existsSync(readyFile) && Date.now() < deadline) await Bun.sleep(20);
+    expect(existsSync(readyFile)).toBe(true);
+
+    // Lock is held by child process
+    expect(acquireServiceLock(lockPath)).toBeNull();
+
+    // SIGKILL the lock owner; OS frees the SQLite lock so we acquire it right away
+    process.kill(proc.pid, "SIGKILL");
+    await proc.exited;
+
+    const acquired = acquireServiceLock(lockPath);
+    expect(acquired).not.toBeNull();
+    acquired!.release();
+  });
+
+  test("two concurrent ensureService calls spawn only one service", async () => {
+    const home = tempDir();
+    const paths = servicePaths({ name: "race", home });
+    let spawns = 0;
+
+    const spawnService = () => {
+      spawns++;
+      const core = createServiceCore({
+        agents: [createFakeAgent({ id: "fake", label: "Fake", tickMs: 5 })],
+        initialState: sampleState(),
+      });
+      const srv = startSocketServer({
+        core,
+        socketPath: paths.socketPath,
+        socketDir: paths.socketDir,
+        lockPath: paths.lockPath,
+        infoPath: paths.infoPath,
+      });
+      servers.push(srv);
+    };
+
+    const [link1, link2] = await Promise.all([
+      ensureService({ paths, spawnService }),
+      ensureService({ paths, spawnService }),
+    ]);
+
+    expect(spawns).toBe(1);
+    link1.close();
+    link2.close();
+  });
+});
+
+describe("Phase 3 Part A, Step 8: service status, stop, restart CLI & service.log", () => {
+  test("status, stop (SIGTERM), and restart manage a real detached service process and write service.log", async () => {
+    const home = tempDir();
+    const paths = servicePaths({ name: "cli", home });
+    const daemonScript = join(home, "mini-daemon.ts");
+    writeFileSync(
+      daemonScript,
+      `
+import { createServiceCore } from ${JSON.stringify(join(import.meta.dir, "../../src/core/service.ts"))};
+import { appendServiceLog } from ${JSON.stringify(join(import.meta.dir, "../../src/core/service-cli.ts"))};
+import { startSocketServer } from ${JSON.stringify(join(import.meta.dir, "../../src/core/service-server.ts"))};
+import { defaultSettings } from ${JSON.stringify(join(import.meta.dir, "../../src/core/settings.ts"))};
+import { emptyState } from ${JSON.stringify(join(import.meta.dir, "../../src/app.tsx"))};
+
+const paths = ${JSON.stringify(paths)};
+const log = (m: string) => appendServiceLog(paths.logPath, m);
+const core = createServiceCore({ agents: [], initialState: emptyState(defaultSettings) });
+const srv = startSocketServer({
+  core,
+  socketPath: paths.socketPath,
+  socketDir: paths.socketDir,
+  lockPath: paths.lockPath,
+  infoPath: paths.infoPath,
+  installSignals: false,
+  onLog: log,
+});
+log("mini-daemon started pid=" + process.pid);
+process.on("SIGTERM", () => {
+  log("mini-daemon SIGTERM");
+  void srv.stop().then(() => process.exit(0));
+});
+`,
+    );
+
+    const spawnMini = () => {
+      const p = Bun.spawn([process.execPath, daemonScript], { detached: true, stdio: ["ignore", "ignore", "ignore"] });
+      childPids.push(p.pid);
+      p.unref();
+    };
+
+    // Initially not running
+    const s0 = await runServiceCli("status", { paths });
+    expect(s0.code).toBe(0);
+    expect(s0.output).toContain("not running");
+
+    // Restart starts a fresh daemon
+    const r1 = await runServiceCli("restart", { paths, spawnService: spawnMini });
+    expect(r1.code).toBe(0);
+    expect(r1.output).toContain("Restarted habi service");
+
+    // Status reports running with PID and socket
+    const s1 = await runServiceCli("status", { paths });
+    expect(s1.code).toBe(0);
+    expect(s1.output).toContain("running (pid");
+    expect(s1.output).toContain(paths.socketPath);
+
+    // Stop sends SIGTERM and cleans up the socket
+    const stopRes = await runServiceCli("stop", { paths });
+    expect(stopRes.code).toBe(0);
+    expect(stopRes.output).toContain("Stopped habi service");
+    expect(existsSync(paths.socketPath)).toBe(false);
+
+    // Log file recorded startup and shutdown
+    const logText = readFileSync(paths.logPath, "utf8");
+    expect(logText).toContain("mini-daemon started");
+    expect(logText).toContain("mini-daemon SIGTERM");
+  });
+});

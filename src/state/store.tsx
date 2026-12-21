@@ -1,10 +1,14 @@
-// Thin React context adapter around the headless orchestrator engine (src/core/engine.ts).
+// Thin React context adapter around the Phase 3 ServiceClient (src/core/service-client.ts).
+// When no external ClientLink is provided (e.g. unit/app tests), spins up an in-memory ServiceCore
+// so every test exercises the exact v1 service protocol without sockets or child processes.
 import { useRenderer } from "@opentui/react";
 import type { Database } from "bun:sqlite";
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { TaskHost } from "../agents/mcp/habi-server";
 import type { Agent } from "../agents/types";
-import { createEngine, type Engine, type EngineActions } from "../core/engine";
+import type { EngineActions } from "../core/engine";
+import { createServiceCore, type ClientLink } from "../core/service";
+import { createServiceClient, type ServiceClient } from "../core/service-client";
 import { hasNotifications } from "../core/terminal";
 import type { AppState } from "./types";
 
@@ -13,28 +17,43 @@ export type Actions = EngineActions;
 const StateContext = createContext<AppState | null>(null);
 const ActionsContext = createContext<Actions | null>(null);
 
-/** settingsPath and db null: nothing is saved (tests). tasks: habi MCP server host. */
+/** settingsPath and db null: nothing is saved (tests). link: connects to a shared or background service. */
 export function AppProvider(props: {
   agents: Agent[];
   tasks?: TaskHost;
   initialState: AppState;
   settingsPath: string | null;
   db: Database | null;
+  link?: ClientLink;
   onBell?: () => void;
   children: ReactNode;
 }) {
   const renderer = useRenderer();
   const ringBell = props.onBell ?? (() => void process.stdout.write("\x07"));
-  const engineRef = useRef<Engine | null>(null);
-  if (!engineRef.current) {
-    engineRef.current = createEngine({
+  const clientRef = useRef<ServiceClient | null>(null);
+  if (!clientRef.current) {
+    const initialState: AppState = {
+      ...props.initialState,
+      capabilities: props.initialState.capabilities ?? renderer.capabilities,
+    };
+    const ownedService = props.link
+      ? null
+      : createServiceCore({
+          agents: props.agents,
+          tasks: props.tasks,
+          initialState,
+          settingsPath: props.settingsPath,
+          db: props.db,
+        });
+    const link = props.link ?? ownedService!.connectInMemory();
+    clientRef.current = createServiceClient({
+      link,
+      initialState,
       agents: props.agents,
-      tasks: props.tasks,
-      initialState: { ...props.initialState, capabilities: props.initialState.capabilities ?? renderer.capabilities },
-      settingsPath: props.settingsPath,
-      db: props.db,
+      onOpenThread: ownedService ? (threadId) => ownedService.engine.openThread(threadId) : undefined,
+      stopOwnedService: ownedService ? () => ownedService.stop() : undefined,
       onNotify: (message) => {
-        const current = engineRef.current?.getState();
+        const current = clientRef.current?.getState();
         if (hasNotifications(current?.capabilities ?? null)) {
           renderer.triggerNotification(message, "habi");
         } else if ((current?.settings.notifyFallback ?? "bell") === "bell") {
@@ -44,27 +63,27 @@ export function AppProvider(props: {
       onQuit: () => renderer.destroy(),
     });
   }
-  const engine = engineRef.current;
+  const client = clientRef.current;
 
   useEffect(() => {
-    engine.openActive();
+    client.openActive();
     const onCapabilities = (capabilities: NonNullable<AppState["capabilities"]>) => {
-      engine.dispatch({ type: "capabilities", capabilities });
+      client.dispatch({ type: "capabilities", capabilities });
     };
-    if (renderer.capabilities && engine.getState().capabilities !== renderer.capabilities) {
-      engine.dispatch({ type: "capabilities", capabilities: renderer.capabilities });
+    if (renderer.capabilities && client.getState().capabilities !== renderer.capabilities) {
+      client.dispatch({ type: "capabilities", capabilities: renderer.capabilities });
     }
     renderer.on("capabilities", onCapabilities);
     return () => {
       renderer.off("capabilities", onCapabilities);
-      engine.detach();
+      client.detach();
     };
-  }, [engine, renderer]);
+  }, [client, renderer]);
 
-  const state = useSyncExternalStore(engine.subscribe, engine.getState, engine.getState);
+  const state = useSyncExternalStore(client.subscribe, client.getState, client.getState);
 
   return (
-    <ActionsContext.Provider value={engine}>
+    <ActionsContext.Provider value={client}>
       <StateContext.Provider value={state}>{props.children}</StateContext.Provider>
     </ActionsContext.Provider>
   );

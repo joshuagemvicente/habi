@@ -38,6 +38,7 @@ import { defaultSettings, instances, isEnabled, withEnabled, type Settings } fro
 import { sidebarRows } from "./state/sidebar";
 import { ThemeProvider } from "./hooks/useTheme";
 import { AppProvider, useActions, useAppState } from "./state/store";
+import type { ClientLink } from "./core/service";
 import type { Action, AppState } from "./state/types";
 import { openPullRequests, type PullRequest } from "./workspace/pulls";
 import { projectFiles } from "./workspace/files";
@@ -68,7 +69,7 @@ export const emptyState = (settings: Settings): AppState => ({
  * index.tsx passes the loaded settings and the settings file. Tests pass fake agents or
  * their own state, and no settingsPath or db, so they never write the user's files.
  */
-export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; pulls?: (cwd: string) => Promise<PullRequest[]>; files?: (cwd: string) => Promise<string[]>; skillNames?: (cwd: string) => Set<string>; gitDiff?: GitDiffLoader; openUrl?: (url: string) => void; makeAgent?: (instance: AgentInstance) => Agent; installRunner?: InstallRunner; checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck> }) {
+export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; link?: ClientLink; pulls?: (cwd: string) => Promise<PullRequest[]>; files?: (cwd: string) => Promise<string[]>; skillNames?: (cwd: string) => Set<string>; gitDiff?: GitDiffLoader; openUrl?: (url: string) => void; makeAgent?: (instance: AgentInstance) => Agent; installRunner?: InstallRunner; checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck> }) {
   const agents = useRef(props.agents ?? []).current;
   return (
     <AppProvider
@@ -76,6 +77,7 @@ export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: 
       initialState={props.initialState ?? emptyState(props.settings ?? defaultSettings)}
       settingsPath={props.settingsPath ?? null}
       db={props.db ?? null}
+      link={props.link}
       tasks={props.tasks}
     >
       <Themed>
