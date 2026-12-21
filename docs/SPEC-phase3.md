@@ -6,7 +6,7 @@ Phase 3 also takes in the old Phase 4 of `docs/PLAN.md` ("More agents"), moved h
 Goals:
 
 1. Open likha in terminal A, send a prompt, open likha in terminal B, and see the same thread run live.
-2. Run more agents than Claude Code and Codex: OpenCode, Gemini CLI, Antigravity CLI and the others in `PLAN.md`.
+2. Run more agents than Claude Code and Codex: Antigravity CLI and pi (Gemini CLI is a candidate). OpenCode is left out.
 3. likha works well in the common terminals, not only in Ghostty.
 4. Better typography, layout and key bindings, and settings for each of them.
 
@@ -51,7 +51,7 @@ so they never touch the user's real service.
 | 12a | Make `createAcpAgent` general: mode ids become an agent option, and "no permission modes" is allowed (no `session/set_mode` then) | the Claude and Codex tests still pass; a fake agent with no modes gets no `set_mode` | |
 | 12b | Reopen a saved session with `session/load` when the agent cannot resume | fake-agent test: an agent with load and no resume keeps its history after a restart | |
 | 12c | likha's MCP server (`delegate_task`) also over a local transport (TODO D5), not only the "acp" transport | fake-agent test: an agent that takes only http (or stdio) MCP servers can call `delegate_task` | |
-| 13 | OpenCode v2 (`opencode acp`) | fake-agent test; live check by the user | |
+| 13 | ~~OpenCode v2 (`opencode acp`)~~ left out of Phase 3 by the user on 2026-12-21 | | dropped |
 | 14 | Antigravity CLI (`agy acp`) | fake-agent test; a probe by the user first (section 4) | |
 | 15 | pi (through `pi-acp`, TODO D2) | fake-agent test; live check by the user | |
 | 16 | Gemini CLI (`gemini --acp`), only if TODO D7 keeps it | fake-agent test; live check by the user | |
@@ -102,8 +102,9 @@ TODO: [phase 3] the size of the event ring (T3 Code: 128 events or 1 MiB).
 
 ## 4. More agents (part B)
 
-Agents decided by the user on 2026-12-21: Claude Code, Codex, Antigravity CLI, pi and OpenCode. Gemini CLI
-is a candidate. omp (Oh My Pi) is left out. ("pstack" in the user's first list meant pi.)
+Agents decided by the user on 2026-12-21: Claude Code, Codex, Antigravity CLI and pi. Gemini CLI
+is a candidate. omp (Oh My Pi) and OpenCode are left out (OpenCode: decided by the user on 2026-12-21;
+its research stays below for a later phase). ("pstack" in the user's first list meant pi.)
 
 Research: `docs/RESEARCH-more-agents.md` (2026-12-21, from each agent's docs and source). Summary:
 
@@ -138,12 +139,12 @@ Notes:
   not verified (docs and registry only). TEST: a probe by the user before step 14.
 - WARN: OpenCode v2 uses ACP SDK 1.6.0 and Gemini CLI uses 0.16.1; likha uses 2.15.0. All speak protocol
   version 1, but no one has tested them together.
-- TODO: [phase 3] `catalog.ts` and Settings › Providers say "Phase 4" for OpenCode; change them to Phase 3
-  in step 11 (an app test checks the text).
+- TODO: [phase 3] remove OpenCode from `catalog.ts` in step 11, so Settings › Providers no longer shows it
+  as "Phase 4" (an app test checks the text).
 
 Open decisions (from the research, section 10):
 
-- TODO: [phase 3] D1: OpenCode v2 only, or v1 too.
+- D1 (OpenCode v2 only, or v1 too): no longer needed, OpenCode is left out of Phase 3.
 - TODO: [phase 3] D2: pi through `pi-acp`, or a native `pi --mode rpc` client.
 - TODO: [phase 3] D3: for an agent with no permission modes, hide likha's permission picker, or map "full"
   to the agent's own flags.
