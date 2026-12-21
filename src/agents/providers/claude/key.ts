@@ -1,15 +1,15 @@
-// Claude's API key (docs/SPEC-providers.md, section 2): Claude Code has no key login, so likha keeps the key in
+// Claude's API key (docs/SPEC-providers.md, section 2): Claude Code has no key login, so habi keeps the key in
 // the OS keychain with Bun.secrets, never in a file, and gives it to Claude as ANTHROPIC_API_KEY at start.
-// This is likha's only stored secret. WARN: Bun.secrets is experimental; on Linux it needs libsecret.
+// This is habi's only stored secret. WARN: Bun.secrets is experimental; on Linux it needs libsecret.
 
-/** The part of Bun.secrets likha uses; tests give a Map-backed store. */
+/** The part of Bun.secrets habi uses; tests give a Map-backed store. */
 export type SecretStore = {
   get(o: { service: string; name: string }): Promise<string | null>;
   set(o: { service: string; name: string; value: string }): Promise<void>;
   delete(o: { service: string; name: string }): Promise<boolean>;
 };
 
-const SERVICE = "likha";
+const SERVICE = "habi";
 const name = (instance: string) => `${instance}-api-key`; // "claude-api-key" for the built-in instance
 
 export const claudeKey = (store: SecretStore = Bun.secrets, instance = "claude") => ({

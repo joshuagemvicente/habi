@@ -5,7 +5,7 @@ import { Backdrop } from "../components/Backdrop";
 import { useTheme } from "../hooks/useTheme";
 import { PickDialog } from "./PickDialog";
 
-/** /resume: the agent's earlier sessions of the thread's folder, also ones started outside likha (SPEC-phase2 step 13). */
+/** /resume: the agent's earlier sessions of the thread's folder, also ones started outside habi (SPEC-phase2 step 13). */
 export function SessionPickDialog(props: {
   load: () => Promise<SavedSession[]>;
   onPick: (session: SavedSession) => void;

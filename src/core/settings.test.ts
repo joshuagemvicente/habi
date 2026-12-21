@@ -53,7 +53,7 @@ describe("parseSettings", () => {
 });
 
 describe("the settings file", () => {
-  const dir = mkdtempSync(join(tmpdir(), "likha-settings-"));
+  const dir = mkdtempSync(join(tmpdir(), "habi-settings-"));
 
   test("a missing file gives the defaults and is not created", async () => {
     const path = join(dir, "missing.json");
@@ -110,7 +110,7 @@ describe("Providers", () => {
 
 describe("moveOldSettings", () => {
   test("moves the old file once; an existing new file is never overwritten", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "likha-move-"));
+    const dir = mkdtempSync(join(tmpdir(), "habi-move-"));
     const from = join(dir, "old", "settings.json");
     const to = join(dir, "new", "settings.json");
     await Bun.write(from, '{"defaultPlan":true}');

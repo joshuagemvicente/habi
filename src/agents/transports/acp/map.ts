@@ -1,4 +1,4 @@
-// Phase 2, step 3: pure mappings from ACP messages to likha types (docs/SPEC-phase2.md, section 4).
+// Phase 2, step 3: pure mappings from ACP messages to habi types (docs/SPEC-phase2.md, section 4).
 // No process and no connection here: createAcpAgent (step 4) calls these.
 import type {
   AvailableCommand,
@@ -99,8 +99,8 @@ export function unifiedDiff(
 }
 
 /**
- * Maps one session/update to a likha event. calls keeps tool calls by id and is changed in place.
- * Returns undefined for updates likha does not show (commands, mode, usage, session info, …).
+ * Maps one session/update to a habi event. calls keeps tool calls by id and is changed in place.
+ * Returns undefined for updates habi does not show (commands, mode, usage, session info, …).
  */
 export function mapUpdate(
   update: SessionUpdate,
@@ -168,7 +168,7 @@ export function toCommands(commands: AvailableCommand[]): SlashCommand[] {
   }));
 }
 
-/** requestId is likha's own id for the request; the answer goes back by optionId. */
+/** requestId is habi's own id for the request; the answer goes back by optionId. */
 export function toApprovalRequest(
   params: RequestPermissionRequest,
   requestId: string,
@@ -218,7 +218,7 @@ export function stopEvent(reason: StopReason): AgentEvent {
   };
 }
 
-/** Each adapter's session mode id for a likha permission mode. */
+/** Each adapter's session mode id for a habi permission mode. */
 export type ModeIds = Record<PermissionMode, string>;
 export const claudeModes: ModeIds = {
   supervised: "default",
@@ -234,7 +234,7 @@ export const codexModes: ModeIds = {
   full: "agent-full-access",
 };
 
-/** The adapter's session mode for a likha permission mode; plan mode wins over the permission mode. */
+/** The adapter's session mode for a habi permission mode; plan mode wins over the permission mode. */
 export function sessionMode(permission: PermissionMode, plan: boolean, modes: ModeIds = claudeModes): string {
   return plan ? "plan" : modes[permission];
 }

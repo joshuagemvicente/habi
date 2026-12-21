@@ -1,4 +1,4 @@
-// SPEC-v1 step 3: saving and loading in likha.db.
+// SPEC-v1 step 3: saving and loading in habi.db.
 import { describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtempSync } from "node:fs";
@@ -19,7 +19,7 @@ const saved = (state: AppState) => {
 };
 const thread = (s: AppState, id: string) => s.threads.find((t) => t.id === id)!;
 
-describe("likha.db", () => {
+describe("habi.db", () => {
   test("projects, groups, idle and failed threads come back as they were", () => {
     const before = sampleState();
     const after = loadState(saved(before), defaultSettings, cwd);
@@ -95,17 +95,17 @@ describe("likha.db", () => {
     expect(loadState(db, defaultSettings, "/tmp/somewhere").projects).toEqual(first.projects); // same id, not a second one
   });
 
-  test("a database from a newer likha is refused, not changed", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "likha-db-")), "likha.db");
+  test("a database from a newer habi is refused, not changed", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "habi-db-")), "habi.db");
     const db = new Database(path);
     db.run("PRAGMA user_version = 99");
     db.close();
-    expect(() => openDb(path)).toThrow("newer likha");
+    expect(() => openDb(path)).toThrow("newer habi");
   });
 });
 
 test("E1: a file database uses WAL and waits 2 s for a lock", () => {
-  const db = openDb(join(mkdtempSync(join(tmpdir(), "likha-")), "likha.db"));
+  const db = openDb(join(mkdtempSync(join(tmpdir(), "habi-")), "habi.db"));
   expect(db.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
   expect(db.query("PRAGMA busy_timeout").get()).toEqual({ timeout: 2000 });
   db.close();
@@ -149,7 +149,7 @@ describe("E2: the queue is saved", () => {
   });
 
   test("a version 1 database gets the queue table", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "likha-db-")), "likha.db");
+    const path = join(mkdtempSync(join(tmpdir(), "habi-db-")), "habi.db");
     const old = new Database(path);
     old.run("PRAGMA user_version = 1");
     old.close();
@@ -168,13 +168,13 @@ describe("SPEC-v2 step 3: the thread's model", () => {
   });
 
   test("a version 2 database gets the model column, and its threads load", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "likha-db-")), "likha.db");
+    const path = join(mkdtempSync(join(tmpdir(), "habi-db-")), "habi.db");
     const old = new Database(path);
     old.run(`CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE);
       CREATE TABLE threads (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), group_id TEXT,
         title TEXT NOT NULL, agent_id TEXT NOT NULL, status TEXT NOT NULL,
         permission TEXT NOT NULL, plan INTEGER NOT NULL, session_id TEXT, updated_at INTEGER NOT NULL);
-      INSERT INTO projects VALUES ('p1', 'likha', '${cwd}');
+      INSERT INTO projects VALUES ('p1', 'habi', '${cwd}');
       INSERT INTO threads VALUES ('old', 'p1', NULL, 'Old', 'claude', 'idle', 'supervised', 0, NULL, 1);
       PRAGMA user_version = 2;`);
     old.close();
@@ -227,7 +227,7 @@ describe("SPEC-v2 step 4: child threads", () => {
   });
 
   test("a version 3 database gets parent_id and task", () => {
-    const path = join(mkdtempSync(join(tmpdir(), "likha-db-")), "likha.db");
+    const path = join(mkdtempSync(join(tmpdir(), "habi-db-")), "habi.db");
     const old = new Database(path);
     old.run(`CREATE TABLE threads (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, group_id TEXT, title TEXT NOT NULL, agent_id TEXT NOT NULL,
       status TEXT NOT NULL, permission TEXT NOT NULL, plan INTEGER NOT NULL, session_id TEXT, updated_at INTEGER NOT NULL, model TEXT);

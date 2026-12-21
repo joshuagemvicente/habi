@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { codexModes } from "./map";
 import { createAcpAgent } from "./client";
-import { likhaServer } from "./mcp";
-import { startingHost } from "../../mcp/likha-server";
+import { habiServer } from "./mcp";
+import { startingHost } from "../../mcp/habi-server";
 import { createFakeAgent } from "../../fixtures/fake-agent";
 import type { Agent, AgentEvent, AgentImage, PermissionMode } from "../../types";
 
@@ -13,7 +13,7 @@ const fake = `${import.meta.dir}/fixtures/fake-acp-agent.ts`;
 const agents: Agent[] = [];
 const pidFiles: string[] = [];
 /** A fresh path for the fake's FAKE_PID_FILE; deleted after the test, also when it fails. */
-const pidFile = () => pidFiles[pidFiles.push(join(tmpdir(), `likha-fake-${crypto.randomUUID()}.pid`)) - 1]!;
+const pidFile = () => pidFiles[pidFiles.push(join(tmpdir(), `habi-fake-${crypto.randomUUID()}.pid`)) - 1]!;
 afterEach(async () => {
   await Promise.all(agents.splice(0).map((a) => a.dispose()));
   await Promise.all(pidFiles.splice(0).map((f) => Bun.file(f).delete().catch(() => {})));
@@ -32,7 +32,7 @@ async function allEvents(agent: Agent, text: string, opts: TurnOptions = {}) {
   await agent.prompt({ threadId, cwd: process.cwd(), text, images, permission, plan, sessionId, model, effort, tools }, (e) => events.push(e));
   return events;
 }
-/** Starts a turn; `sent` resolves at its session event, just before likha sends the prompt (REVIEW-acp X5: no fixed sleep). */
+/** Starts a turn; `sent` resolves at its session event, just before habi sends the prompt (REVIEW-acp X5: no fixed sleep). */
 function started(agent: Agent, text: string) {
   let sent!: () => void;
   const ready = new Promise<void>((resolve) => (sent = resolve));
@@ -164,7 +164,7 @@ test("a second prompt in a running thread is refused", async () => {
 // SPEC-v1 step 13: claude-agent-acp's _session/steering extension.
 test("steer puts a prompt into the running turn; with no turn it is not taken", async () => {
   const agent = make();
-  expect(agent.canSteer).toBe(true); // not known before initialize: likha tries, and queues if it cannot
+  expect(agent.canSteer).toBe(true); // not known before initialize: habi tries, and queues if it cannot
   expect(await agent.steer("t1", "no turn")).toBe(false);
   const waiting = started(agent, "wait");
   await waiting.sent; // initialize has answered
@@ -392,7 +392,7 @@ test("dispose kills an adapter that ignores stdin EOF and SIGTERM, within the qu
   expect([alive(adapter!), alive(child!)]).toEqual([false, false]);
 });
 
-// REVIEW-acp X1 and X2: likha owns the adapter's process group from the spawn on, not from initialize's answer.
+// REVIEW-acp X1 and X2: habi owns the adapter's process group from the spawn on, not from initialize's answer.
 const pidsOf = async (file: string) => {
   for (let i = 0; i < 100 && !(await Bun.file(file).exists()); i++) await Bun.sleep(20);
   return (await Bun.file(file).text()).split(" ").map(Number);
@@ -461,10 +461,10 @@ test("a session that cannot be resumed: a notice, a new session, and the turn en
   expect(said(events)).not.toBe("bad-1");
 });
 
-describe("SPEC-v2 step 5: the likha MCP server over ACP", () => {
+describe("SPEC-v2 step 5: the habi MCP server over ACP", () => {
   const withServer = () => {
     const listed = [createFakeAgent()];
-    const agent = createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised"], planMode: true, servers: [likhaServer(startingHost(() => listed, "no"))] });
+    const agent = createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised"], planMode: true, servers: [habiServer(startingHost(() => listed, "no"))] });
     agents.push(agent);
     return agent;
   };
@@ -475,7 +475,7 @@ describe("SPEC-v2 step 5: the likha MCP server over ACP", () => {
   });
 
   test("a session without tools (a child thread) is not declared the server", async () => {
-    expect(said(await turn(withServer(), "tools?", { tools: false }))).toBe("no likha server");
+    expect(said(await turn(withServer(), "tools?", { tools: false }))).toBe("no habi server");
   });
 
   test("a resumed session is declared the server again", async () => {
@@ -557,7 +557,7 @@ test("a handoff goes as its own text block before the prompt (SPEC-phase2 step 2
 });
 
 test("an @path of a file in the folder also goes as a resource link; other @words do not (SPEC-phase2 step 17)", async () => {
-  const dir = (await import("node:fs")).mkdtempSync(join(tmpdir(), "likha-at-"));
+  const dir = (await import("node:fs")).mkdtempSync(join(tmpdir(), "habi-at-"));
   await Bun.write(join(dir, "src/a b.ts"), "x");
   await Bun.write(join(dir, "README.md"), "x");
   const events: AgentEvent[] = [];
@@ -572,7 +572,7 @@ test("a pasted text attachment goes as an embedded text resource (SPEC-phase2 st
   const events: AgentEvent[] = [];
   const images = [{ name: "pasted text 1", text: "z".repeat(40_000) }];
   await make().prompt({ threadId: "t1", cwd: process.cwd(), text: "resources?", images, permission: "supervised", plan: false }, (e) => events.push(e));
-  expect(said(events)).toBe("resources: likha:paste/1 40000");
+  expect(said(events)).toBe("resources: habi:paste/1 40000");
 });
 
 test("quota/status_update: the agent keeps each limit's use and reset time, and says it changed (SPEC-phase2 step 16)", async () => {
@@ -595,7 +595,7 @@ test("effort: the agent lists its levels; the thread's effort is set before the 
   expect(events).toContainEqual({ type: "notice", text: "The agent does not offer the effort max; this turn uses high." });
 });
 
-describe("sessions started outside likha (SPEC-phase2 step 13)", () => {
+describe("sessions started outside habi (SPEC-phase2 step 13)", () => {
   test("listSessions gives the folder's earlier sessions", async () => {
     const agent = make();
     expect(await agent.listSessions?.("/work")).toEqual([

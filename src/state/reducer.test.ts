@@ -24,7 +24,7 @@ const thread = (id: string, extra: Partial<Thread> = {}): Thread => ({
 });
 
 const start = (): AppState => ({
-  projects: [{ id: "p1", name: "likha", path: "/tmp/likha" }],
+  projects: [{ id: "p1", name: "habi", path: "/tmp/habi" }],
   threads: [thread("t1"), thread("t2")],
   activeThreadId: "t1",
   route: { name: "main" },
@@ -237,7 +237,7 @@ describe("groups", () => {
   const grouped = (): AppState => ({
     ...start(),
     projects: [
-      { id: "p1", name: "likha", path: "/tmp/likha" },
+      { id: "p1", name: "habi", path: "/tmp/habi" },
       { id: "p2", name: "api", path: "/tmp/api" },
     ],
     threads: [

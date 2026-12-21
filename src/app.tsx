@@ -14,7 +14,7 @@ import type { Database } from "bun:sqlite";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { homedir } from "node:os";
 import { basename } from "node:path";
-import type { TaskHost } from "./agents/mcp/likha-server";
+import type { TaskHost } from "./agents/mcp/habi-server";
 import type { Agent, AgentId, SlashCommand } from "./agents/types";
 import { MainScreen, sidebarFits } from "./screens/MainScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
@@ -43,7 +43,7 @@ import { workingDiff } from "./workspace/gitdiff";
 import type { GitDiffLoader } from "./components/GitDiffPane";
 import { skillNames } from "./workspace/skills";
 
-/** A first start: no threads; the folder likha was started in is the first project (spec decision 2). */
+/** A first start: no threads; the folder habi was started in is the first project (spec decision 2). */
 export const emptyState = (settings: Settings): AppState => ({
   projects: [{ id: crypto.randomUUID(), name: basename(process.cwd()), path: process.cwd() }],
   threads: [],
@@ -92,17 +92,17 @@ function Themed(props: { children: (onPreview: (id: ThemeId | null) => void) => 
   return <ThemeProvider themeId={preview ?? settings.theme}>{props.children(setPreview)}</ThemeProvider>;
 }
 
-// The commands likha runs itself (MainScreen), listed when the agent does not list them (the adapter hides /clear).
-const likhaCommands: SlashCommand[] = [
-  { name: "clear", description: "Start a fresh thread on this folder and agent (likha)" },
-  { name: "model", description: "Pick the thread's model (likha)" },
-  { name: "effort", description: "Pick the thread's reasoning effort (likha)" },
-  { name: "resume", description: "Open an earlier session of this folder (likha)" },
-  { name: "theme", description: "Pick a colour theme with live preview (likha)" },
+// The commands habi runs itself (MainScreen), listed when the agent does not list them (the adapter hides /clear).
+const habiCommands: SlashCommand[] = [
+  { name: "clear", description: "Start a fresh thread on this folder and agent (habi)" },
+  { name: "model", description: "Pick the thread's model (habi)" },
+  { name: "effort", description: "Pick the thread's reasoning effort (habi)" },
+  { name: "resume", description: "Open an earlier session of this folder (habi)" },
+  { name: "theme", description: "Pick a colour theme with live preview (habi)" },
 ];
 // Not before the agent's own list comes, so the popup can still say when that comes; a typed /clear works anyway.
-const withLikhaCommands = (commands: SlashCommand[]) =>
-  commands.length ? [...commands, ...likhaCommands.filter((l) => !commands.some((c) => c.name === l.name))] : [];
+const withHabiCommands = (commands: SlashCommand[]) =>
+  commands.length ? [...commands, ...habiCommands.filter((l) => !commands.some((c) => c.name === l.name))] : [];
 
 type ScreensProps = {
   agents: Agent[];
@@ -351,7 +351,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   if (width < 80 || height < 24) {
     return (
       <text>
-        likha needs 80x24 (now {width}x{height})
+        habi needs 80x24 (now {width}x{height})
       </text>
     );
   }
@@ -509,7 +509,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     return (
       <>
         <Welcome
-          title="likha"
+          title="habi"
           subtitle="Run coding agents in your terminal"
           rows={[["folder", shortenMiddle(home.replace(homedir(), "~"), width - 16)]]}
           tips={[
@@ -548,7 +548,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       onSidebarAction={sidebarAction}
       onFocus={(pane) => dispatch({ type: "focus", pane })}
       onCursorDiff={onCursorDiff}
-      commands={withLikhaCommands(props.agents.find((a) => a.id === thread.agentId)?.commands ?? [])}
+      commands={withHabiCommands(props.agents.find((a) => a.id === thread.agentId)?.commands ?? [])}
       onSlashOpen={onSlashOpen}
       pulls={props.pulls}
       files={props.files}

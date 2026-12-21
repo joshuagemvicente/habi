@@ -1,4 +1,4 @@
-// Sign-in for each agent, as T3 Code does it (docs/SPEC-providers.md, sections 1 and 2). likha never reads,
+// Sign-in for each agent, as T3 Code does it (docs/SPEC-providers.md, sections 1 and 2). habi never reads,
 // stores or sends an agent's credentials: the agent's own CLI keeps them, and success is what that CLI reports.
 // No React.
 
@@ -126,7 +126,7 @@ type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => vo
 
 /**
  * A `codex app-server` over stdio: one JSON object per line, JSON-RPC without the "jsonrpc" field.
- * WARN: the message shapes are read in T3 Code's source, not run by likha; scripts/probe-auth.ts checks them.
+ * WARN: the message shapes are read in T3 Code's source, not run by habi; scripts/probe-auth.ts checks them.
  */
 async function appServer(cli: Cli) {
   const proc = Bun.spawn([...cli.command, "app-server"], { env: env(cli), stdin: "pipe", stdout: "pipe", stderr: "pipe" });
@@ -165,7 +165,7 @@ async function appServer(cli: Cli) {
       pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
       write({ id, method, ...(params === undefined ? {} : { params }) });
     });
-  await request("initialize", { clientInfo: { name: "likha", title: "likha", version: "0" }, capabilities: { experimentalApi: true } });
+  await request("initialize", { clientInfo: { name: "habi", title: "habi", version: "0" }, capabilities: { experimentalApi: true } });
   write({ method: "initialized" });
   return { request, listeners, close: () => proc.kill() };
 }

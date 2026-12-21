@@ -62,7 +62,7 @@ export function Composer(props: {
     const ta = ref.current;
     if (!ta) return;
     const { extmarks, editBuffer } = ta;
-    const type = extmarks.getTypeId("likha-command") ?? extmarks.registerType("likha-command");
+    const type = extmarks.getTypeId("habi-command") ?? extmarks.registerType("habi-command");
     const text = ta.plainText;
     const key = (s: { start: number; end: number }) => `${s.start}:${s.end}`;
     // A mark stays while its text is still a whole known name (also at the end, after its space is deleted).

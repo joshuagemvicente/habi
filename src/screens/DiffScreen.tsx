@@ -46,7 +46,7 @@ export function DiffScreen(props: { call: ToolCall | undefined }) {
       </Pane>
       <box height={1} flexShrink={0} backgroundColor={theme.bg.surface} paddingLeft={1} paddingRight={1}>
         <text>
-          <span fg={theme.text.accent} attributes={TextAttributes.BOLD}>likha</span>
+          <span fg={theme.text.accent} attributes={TextAttributes.BOLD}>habi</span>
           <span attributes={TextAttributes.DIM}>{" │ ←→ unified or split · ↑↓ scroll · F3 or Esc close"}</span>
         </text>
       </box>

@@ -2,7 +2,7 @@
 // folder-level edit serialization, delegation claims, queues/steers, persistence, and clean shutdown.
 import type { Database } from "bun:sqlite";
 import { bufferEvents } from "../agents/buffer";
-import type { TaskHost, TaskState } from "../agents/mcp/likha-server";
+import type { TaskHost, TaskState } from "../agents/mcp/habi-server";
 import { sessionTitle, type Agent, type AgentEvent, type AgentId, type Attachment, type FormAnswer, type SavedSession, type TaskStatus } from "../agents/types";
 import { handoffText } from "../state/handoff";
 import { reducer } from "../state/reducer";
@@ -88,7 +88,7 @@ export function createEngine(options: EngineOptions): Engine {
       saveState(db, prev, next);
       savedState = next;
     } catch (error) {
-      console.error("likha: could not save the threads", error);
+      console.error("habi: could not save the threads", error);
     }
   };
 
@@ -314,7 +314,7 @@ export function createEngine(options: EngineOptions): Engine {
     };
     tasks.delegate = (sessionId, input) => {
       const parent = parentOf(sessionId);
-      if (!parent) return { error: "This session is not a likha thread." };
+      if (!parent) return { error: "This session is not a habi thread." };
       if (parent.parentId) return { error: "A child thread cannot delegate (depth 1)." };
       if (input.wait && input.mode === "edit") return { error: 'wait is only for mode "review": an edit task waits for the folder while this turn runs.' };
       const agentId = input.agent ?? parent.agentId;
@@ -421,7 +421,7 @@ export function createEngine(options: EngineOptions): Engine {
       if (!settingsPath) return;
       saving = saving
         .then(() => saveSettings(settings, settingsPath))
-        .catch((error) => console.error("likha: could not save the settings", error));
+        .catch((error) => console.error("habi: could not save the settings", error));
     },
     togglePlan(threadId) {
       if (find(threadId).agent?.planMode) dispatch({ type: "plan-toggle", threadId });
@@ -438,7 +438,7 @@ export function createEngine(options: EngineOptions): Engine {
       try {
         if (db) saveState(db, null, state, true);
       } catch (error) {
-        console.error("likha: could not save the threads", error);
+        console.error("habi: could not save the threads", error);
       }
       const stopped = Promise.allSettled(agents.map((agent) => agent.dispose()));
       await Promise.race([stopped, Bun.sleep(quitTimeoutMs)]);

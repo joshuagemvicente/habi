@@ -1,11 +1,11 @@
 import type { ProviderAuth } from "./auth";
 import type { AgentInstance } from "./instance";
-import type { TaskHost } from "./mcp/likha-server";
-// Coding agents ("harnesses") that likha runs: Codex, Claude Code, Gemini CLI, Antigravity, pi, …
+import type { TaskHost } from "./mcp/habi-server";
+// Coding agents ("harnesses") that habi runs: Codex, Claude Code, Gemini CLI, Antigravity, pi, …
 
 export type AgentId = string; // "claude", "codex", or an instance id from settings.json
 
-/** How likha connects to a provider: generic ACP or a provider-native SDK / RPC adapter. */
+/** How habi connects to a provider: generic ACP or a provider-native SDK / RPC adapter. */
 export type TransportKind = "acp" | "native";
 
 export type ProviderCreateOptions = {
@@ -31,7 +31,7 @@ export type ProviderDefinition = {
 /** How a delegated child task stands (SPEC-v2 section 4). task_status reports "waiting-approval" from the thread's status. */
 export type TaskStatus = "running" | "done" | "failed" | "cancelled";
 
-/** A model the agent offers (ACP's "model" config option): id is what likha sends back, name is shown. */
+/** A model the agent offers (ACP's "model" config option): id is what habi sends back, name is shown. */
 export type Model = { id: string; name: string };
 
 export type ToolCall = {
@@ -96,7 +96,7 @@ export type AgentEvent =
   | { type: "done"; reason: "end" | "cancelled" }
   | { type: "error"; message: string; kind: "usage-limit" | "auth" | "other" }; // ends the turn; no "done" follows
 
-/** An agent session that likha may not have started (SPEC-phase2 step 13). */
+/** An agent session that habi may not have started (SPEC-phase2 step 13). */
 export type SavedSession = { sessionId: string; title?: string; updatedAt?: string };
 export const sessionTitle = (s: SavedSession) => s.title ?? "Untitled session";
 
@@ -115,13 +115,13 @@ export type PromptRequest = {
   sessionId?: string; // the thread's saved agent session, resumed when the agent has none in memory
   model?: string; // the thread's model id; none = the agent's default (SPEC-v2 step 3)
   effort?: string; // the thread's reasoning effort id; none = the agent's default (SPEC-phase2 step 18)
-  tools?: boolean; // declare likha's MCP server to the session (SPEC-v2 step 5); false for a child thread (depth 1)
+  tools?: boolean; // declare habi's MCP server to the session (SPEC-v2 step 5); false for a child thread (depth 1)
 };
 
 export interface Agent {
   readonly id: AgentId;
   readonly label: string;
-  /** The permission modes this agent enforces itself. The UI offers only these; likha never fakes one by answering approvals. */
+  /** The permission modes this agent enforces itself. The UI offers only these; habi never fakes one by answering approvals. */
   readonly permissions: PermissionMode[];
   /** Whether the agent has a plan mode. The UI hides the plan toggle otherwise. */
   readonly planMode: boolean;
@@ -136,7 +136,7 @@ export interface Agent {
   readonly efforts?: Model[];
   /** The account's limits (ACP quota/status_update), for every thread of the agent; empty until the agent reports them. */
   readonly limits?: Limit[];
-  /** The folder's earlier sessions, also ones started outside likha (ACP session/list); [] when the agent cannot list them (SPEC-phase2 step 13). Never rejects. */
+  /** The folder's earlier sessions, also ones started outside habi (ACP session/list); [] when the agent cannot list them (SPEC-phase2 step 13). Never rejects. */
   listSessions?(cwd: string): Promise<SavedSession[]>;
   /**
    * Opens the request's sessionId in the thread (ACP session/load): emits its replayed history, then resolves; the next prompt

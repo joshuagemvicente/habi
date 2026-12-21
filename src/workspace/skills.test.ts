@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { commandSpans, shownName, skillNames } from "./skills";
 
 test("skillNames: the project's and the user's SKILL.md folders, and the built-in skills; shownName adds skill: or plugin:", () => {
-  const root = mkdtempSync(join(tmpdir(), "likha-skills-"));
+  const root = mkdtempSync(join(tmpdir(), "habi-skills-"));
   const skill = (...parts: string[]) => (mkdirSync(join(root, ...parts), { recursive: true }), writeFileSync(join(root, ...parts, "SKILL.md"), "---\n---\n"));
   skill("project/.claude/skills/deploy");
   skill("home/.agents/skills/notes");

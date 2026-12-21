@@ -1,7 +1,7 @@
 // Data-driven provider registry (docs/PLAN.md): adding a new harness is one folder under
 // src/agents/providers/<id>/ and one entry in `providerRegistry`.
 import type { AgentInstance } from "./instance";
-import type { TaskHost } from "./mcp/likha-server";
+import type { TaskHost } from "./mcp/habi-server";
 import { claudeProvider } from "./providers/claude";
 import { codexProvider } from "./providers/codex";
 import type { Agent, AgentId, ProviderDefinition } from "./types";
@@ -9,7 +9,7 @@ import type { Agent, AgentId, ProviderDefinition } from "./types";
 export type CatalogEntry = {
   id: AgentId;
   label: string;
-  how: string; // how likha starts and talks to it
+  how: string; // how habi starts and talks to it
   phase: number; // the phase in which it works (1 = now)
 };
 

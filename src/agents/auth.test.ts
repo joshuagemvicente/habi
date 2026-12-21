@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { claudeAuth, claudeSignInUrl, codexAuth, type Cli } from "./auth";
 
 const fixture = (name: string) => join(import.meta.dir, "fixtures", name);
-const temp = () => mkdtempSync(join(tmpdir(), "likha-auth-"));
+const temp = () => mkdtempSync(join(tmpdir(), "habi-auth-"));
 const cli = (name: string, env: Record<string, string> = {}): Cli & { file: string } => {
   const file = join(temp(), "auth.json");
   return { command: [process.execPath, fixture(name)], env: { FAKE_AUTH_FILE: file, ...env }, file };

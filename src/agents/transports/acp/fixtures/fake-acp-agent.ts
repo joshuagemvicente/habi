@@ -6,9 +6,9 @@
 // session/resume: an id that starts with "bad" fails; any other id becomes a known session (then "session?" says it).
 // session/list (SPEC-phase2 step 13): two earlier sessions of the cwd, as claude-agent-acp's listSessions; session/load replays
 // one (a user message in two chunks, a reply) before it answers, as its loadAndReplay; an id that starts with "bad" fails.
-// SPEC-v2 step 5: "tools?" lists the tools of the session's "likha" server and calls list_agents, as Claude Code does over
+// SPEC-v2 step 5: "tools?" lists the tools of the session's "habi" server and calls list_agents, as Claude Code does over
 // MCP-over-ACP; "delegate:<json>" calls delegate_task, and "delegate:<json>;status" or ";cancel" then calls task_status or
-// cancel_task on its taskId ("@<ms>" after it: wait first), ";again" delegates the same task a second time, and ";hold" keeps the turn open until a steer, as "wait" (";hold@<ms>": that long, then it ends); "tool:<name>:<json>" calls any likha tool; a 'Task "…' prompt (a child's report) gets "read: <prompt>"; "tools:nosession", "tools:other" and "tools:as:<id>" call list_agents naming no session, another one, or that one. No server: "no likha server".
+// cancel_task on its taskId ("@<ms>" after it: wait first), ";again" delegates the same task a second time, and ";hold" keeps the turn open until a steer, as "wait" (";hold@<ms>": that long, then it ends); "tool:<name>:<json>" calls any habi tool; a 'Task "…' prompt (a child's report) gets "read: <prompt>"; "tools:nosession", "tools:other" and "tools:as:<id>" call list_agents naming no session, another one, or that one. No server: "no habi server".
 // FAKE_STUBBORN=1: ignore stdin EOF and SIGTERM, so only SIGKILL stops it.
 // FAKE_NO_INIT=1: never answer initialize, and start a `sleep` in the process group (REVIEW-acp X1).
 // FAKE_PID_FILE=<path>: write "<own pid> <sleep pid>" there at start (the sleep only with FAKE_NO_INIT).
@@ -35,11 +35,11 @@ const modelConfig = (sessionId: string) => [
   },
 ];
 const caller = new McpOverAcpCaller({ clientInfo: { name: "fake-acp-agent", version: "1" } });
-const likhaServers = new Map<string, string>(); // session → serverId of its declared "likha" server
+const habiServers = new Map<string, string>(); // session → serverId of its declared "habi" server
 const noteServers = (sessionId: string, servers: McpServer[]) => {
-  const likha = servers.find((s) => "type" in s && s.type === "acp" && s.name === "likha");
-  if (likha && "serverId" in likha) likhaServers.set(sessionId, likha.serverId);
-  else likhaServers.delete(sessionId);
+  const habi = servers.find((s) => "type" in s && s.type === "acp" && s.name === "habi");
+  if (habi && "serverId" in habi) habiServers.set(sessionId, habi.serverId);
+  else habiServers.delete(sessionId);
 };
 /** As claude-agent-acp: the command list right after a session setup answers, before any prompt. */
 const sendCommands = (client: { notify: (method: "session/update", params: { sessionId: string; update: SessionUpdate }) => unknown }, sessionId: string) =>
@@ -169,8 +169,8 @@ const app = agent()
       return { stopReason: "end_turn" };
     }
     if (text === "tools?" || text.startsWith("tools:")) {
-      const serverId = likhaServers.get(sessionId);
-      if (!serverId) return await say("no likha server"), { stopReason: "end_turn" };
+      const serverId = habiServers.get(sessionId);
+      if (!serverId) return await say("no habi server"), { stopReason: "end_turn" };
       const list = await caller.request(client, serverId, "tools/list", {});
       const names = "result" in list ? (list.result as { tools: { name: string }[] }).tools.map((t) => t.name).join(",") : "list failed";
       const as = text === "tools:nosession" ? {} : { sessionId: text === "tools:other" ? "other" : text.startsWith("tools:as:") ? text.slice(9) : sessionId };
@@ -186,9 +186,9 @@ const app = agent()
     const delegated = /^delegate:(\{.*\})(?:;(status|cancel|hold|again)(?:@(\d+))?)?$/.exec(text);
     const named = /^tool:(\w+):(\{.*\})$/.exec(text);
     if (delegated || named) {
-      // SPEC-v2 steps 6 and 7: calls likha's tools and says each tool's text, joined by " / ".
-      const serverId = likhaServers.get(sessionId);
-      if (!serverId) return await say("no likha server"), { stopReason: "end_turn" };
+      // SPEC-v2 steps 6 and 7: calls habi's tools and says each tool's text, joined by " / ".
+      const serverId = habiServers.get(sessionId);
+      if (!serverId) return await say("no habi server"), { stopReason: "end_turn" };
       const callTool = async (name: string, args: unknown) => {
         const call = await caller.request(client, serverId, "tools/call", { name, arguments: args }, { sessionId });
         const result = "result" in call ? (call.result as { content: { text: string }[]; isError?: boolean }) : undefined;

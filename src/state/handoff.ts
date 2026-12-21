@@ -43,7 +43,7 @@ export function handoffText(messages: Message[], opts: { from: string; to: strin
   const cap = opts.cap ?? HANDOFF_CAP;
   const entries = messages.flatMap((m) => entry(m) ?? []);
   if (!entries.length) return null;
-  const head = `<chat-history-summary>\nChat history from this likha conversation before switching from ${opts.from} to ${opts.to}.\nDirectory: ${opts.cwd}\n\n`;
+  const head = `<chat-history-summary>\nChat history from this habi conversation before switching from ${opts.from} to ${opts.to}.\nDirectory: ${opts.cwd}\n\n`;
   const tail = `\n\n${CLOSING}\n</chat-history-summary>`;
   const room = cap - head.length - tail.length;
   if (room < OMITTED.length + 3) return null; // NOTE: a cap this small holds no history; no block is better than a longer one

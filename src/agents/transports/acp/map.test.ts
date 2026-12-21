@@ -35,7 +35,7 @@ describe("session/update", () => {
     expect(calls.get("c1")?.status).toBe("done");
   });
 
-  test("plan entries become text and likha statuses", () => {
+  test("plan entries become text and habi statuses", () => {
     const event = map({
       sessionUpdate: "plan",
       entries: [
@@ -61,7 +61,7 @@ describe("session/update", () => {
     ]);
   });
 
-  test("updates likha does not show give no event", () => {
+  test("updates habi does not show give no event", () => {
     const ignored: SessionUpdate[] = [
       { sessionUpdate: "available_commands_update", availableCommands: [] },
       { sessionUpdate: "session_info_update", title: "Ping pong" },
@@ -89,7 +89,7 @@ describe("tool calls", () => {
   const kind = (k: string): string => (map({ sessionUpdate: "tool_call", toolCallId: "c", title: "t", kind: k as never }) as { call: ToolCall }).call.kind;
   const status = (s: string) => (map({ sessionUpdate: "tool_call", toolCallId: "c", title: "t", status: s as never }) as { call: ToolCall }).call.status;
 
-  test("kinds likha knows stay; the others are other", () => {
+  test("kinds habi knows stay; the others are other", () => {
     for (const k of ["read", "edit", "search", "execute", "fetch"]) expect(kind(k)).toBe(k);
     for (const k of ["think", "switch_mode", "delete", "move", "other"]) expect(kind(k)).toBe("other");
   });
@@ -175,7 +175,7 @@ describe("session/request_permission", () => {
 });
 
 describe("permission mode → session mode", () => {
-  test("each likha mode has its adapter mode; plan wins", () => {
+  test("each habi mode has its adapter mode; plan wins", () => {
     expect(sessionMode("supervised", false)).toBe("default");
     expect(sessionMode("auto-edits", false)).toBe("acceptEdits");
     expect(sessionMode("auto", false)).toBe("auto");

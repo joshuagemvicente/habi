@@ -1,22 +1,22 @@
-// Saves projects, groups, threads and messages in ~/.likha/likha.db, and loads them on start (SPEC-v1 sections 4–6).
+// Saves projects, groups, threads and messages in ~/.habi/habi.db, and loads them on start (SPEC-v1 sections 4–6).
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { likhaHome, type Settings } from "./settings";
+import { habiHome, type Settings } from "./settings";
 import { reducer } from "../state/reducer";
 import { taskReport } from "../state/tasks";
 import type { AppState, Group, Message, Project, Thread } from "../state/types";
 
-export const dbPath = join(likhaHome, "likha.db");
+export const dbPath = join(habiHome, "habi.db");
 const version = 7; // 2: the queue table (feedback.md E2); 3: threads.model (SPEC-v2 step 3); 4: threads.parent_id and task; 5: threads.handoff (SPEC-phase2 step 25); 6: threads.pinned (step 22); 7: threads.effort (step 18)
 
 export function openDb(path = dbPath): Database {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path, { create: true });
-  // busy_timeout: a write that meets a second likha's lock waits up to 2 s, not fails at once (feedback.md E1).
+  // busy_timeout: a write that meets a second habi's lock waits up to 2 s, not fails at once (feedback.md E1).
   db.run("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 2000;");
   const found = (db.query("PRAGMA user_version").get() as { user_version: number }).user_version;
-  if (found > version) throw new Error(`${path} is from a newer likha (schema ${found}, this likha knows ${version}).`);
+  if (found > version) throw new Error(`${path} is from a newer habi (schema ${found}, this habi knows ${version}).`);
   db.run(`
     CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE);
     CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, collapsed INTEGER NOT NULL, position INTEGER NOT NULL);
@@ -48,7 +48,7 @@ const fromJson = (json: string): Message =>
   JSON.parse(json, (_, v) => (v && typeof v === "object" && typeof v.base64 === "string" && Object.keys(v).length === 1 ? Uint8Array.from(Buffer.from(v.base64, "base64")) : v));
 
 /**
- * Loads the saved state. The folder likha starts in becomes a project (and is saved) if it is not one.
+ * Loads the saved state. The folder habi starts in becomes a project (and is saved) if it is not one.
  * A thread that was running or waiting loads as ended (cancelled), so no turn seems to run without an agent.
  */
 export function loadState(db: Database, settings: Settings, cwd: string): AppState {

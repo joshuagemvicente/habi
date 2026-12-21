@@ -1,4 +1,4 @@
-// Every key likha has, as the help screen (F1) lists it. The handlers are still in app.tsx and the
+// Every key habi has, as the help screen (F1) lists it. The handlers are still in app.tsx and the
 // components (see the HACK in app.tsx): when a key changes there, change its row here.
 
 // action: the command palette (F5, SPEC-phase2 step 23) can run it; app.tsx maps each id to its handler.
@@ -16,7 +16,7 @@ export const keyHelp: KeyHint[] = [
   { scope: "Global", keys: "F3", label: "diff of the edit at the cursor, waiting for approval, or the latest", palette: "view diff", action: "diff" },
   { scope: "Global", keys: "Ctrl+G", label: "git diff pane: the project's changes, each file whole ([ ] file, n p change, r reload)", palette: "git diff pane", action: "git-diff" },
   { scope: "Global", keys: "F12", label: "logs", palette: "toggle logs", action: "logs" },
-  { scope: "Global", keys: "Ctrl+C", label: "quit (press it twice while an agent works)", palette: "quit likha", action: "quit" },
+  { scope: "Global", keys: "Ctrl+C", label: "quit (press it twice while an agent works)", palette: "quit habi", action: "quit" },
   { scope: "Global", keys: "F5", label: "command palette: run any of these" },
   { scope: "Prompt", keys: "Enter", label: "send; while the agent works, steer or queue it (F2 › Threads › Follow-up)" },
   { scope: "Prompt", keys: "⌘/^Enter", label: "while the agent works: the other of steer and queue (kitty keyboard terminals)" },

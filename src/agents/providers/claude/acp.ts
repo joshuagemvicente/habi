@@ -8,7 +8,7 @@ import type { ToolServer } from "../../transports/acp/mcp";
 import type { Agent } from "../../types";
 import { claudeKey, type SecretStore } from "./key";
 
-/** servers: likha's MCP server (SPEC-v2 step 5); instance: a second account (SPEC-providers step 7). */
+/** servers: habi's MCP server (SPEC-v2 step 5); instance: a second account (SPEC-providers step 7). */
 export function createClaudeAgent(servers: ToolServer[] = [], secrets?: SecretStore, instance?: AgentInstance): Agent {
   const adapter = join(dirname(createRequire(import.meta.url).resolve("@agentclientprotocol/claude-agent-acp/package.json")), "dist/index.js");
   // The user's own signed-in claude; without it the adapter uses its bundled one.

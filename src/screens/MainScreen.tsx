@@ -238,7 +238,7 @@ export function MainScreen(props: {
                   onFocus={() => props.onFocus("prompt")}
                   onDraftChange={(text) => props.onDraftChange(thread.id, text)}
                   inputRef={input}
-                  // As T3 Code, likha runs commands itself: a bare /model opens its picker (with no argument the SDK shows
+                  // As T3 Code, habi runs commands itself: a bare /model opens its picker (with no argument the SDK shows
                   // nothing), and /clear starts a fresh thread (the adapter refuses /clear: it would change the session id).
                   onSubmit={(text, other, images) =>
                     !images.length && text.trim() === "/model" ? (props.onPickModel(), true)

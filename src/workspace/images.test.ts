@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { imageBlock, pastedImagePaths } from "./images";
 
 test("pastedImagePaths: a dropped image file's path, quoted or with escaped spaces, one or several; anything else is text", () => {
-  const dir = mkdtempSync(join(tmpdir(), "likha-paste-"));
+  const dir = mkdtempSync(join(tmpdir(), "habi-paste-"));
   const a = join(dir, "a.png"), b = join(dir, "b c.JPG"), notes = join(dir, "notes.txt");
   for (const f of [a, b, notes]) writeFileSync(f, "x");
   expect(pastedImagePaths(a)).toEqual([a]);

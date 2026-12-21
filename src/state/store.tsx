@@ -2,7 +2,7 @@
 import { useRenderer } from "@opentui/react";
 import type { Database } from "bun:sqlite";
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
-import type { TaskHost } from "../agents/mcp/likha-server";
+import type { TaskHost } from "../agents/mcp/habi-server";
 import type { Agent } from "../agents/types";
 import { createEngine, type Engine, type EngineActions } from "../core/engine";
 import type { AppState } from "./types";
@@ -12,7 +12,7 @@ export type Actions = EngineActions;
 const StateContext = createContext<AppState | null>(null);
 const ActionsContext = createContext<Actions | null>(null);
 
-/** settingsPath and db null: nothing is saved (tests). tasks: likha MCP server host. */
+/** settingsPath and db null: nothing is saved (tests). tasks: habi MCP server host. */
 export function AppProvider(props: {
   agents: Agent[];
   tasks?: TaskHost;
@@ -30,7 +30,7 @@ export function AppProvider(props: {
       initialState: props.initialState,
       settingsPath: props.settingsPath,
       db: props.db,
-      onNotify: (message) => renderer.triggerNotification(message, "likha"),
+      onNotify: (message) => renderer.triggerNotification(message, "habi"),
       onQuit: () => renderer.destroy(),
     });
   }

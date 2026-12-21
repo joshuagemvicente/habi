@@ -4,7 +4,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { listFolders, resolveFolder } from "./projects";
 
-const dir = mkdtempSync(join(tmpdir(), "likha-"));
+const dir = mkdtempSync(join(tmpdir(), "habi-"));
 writeFileSync(join(dir, "file.txt"), "x");
 
 test("absolute, relative and ~ paths resolve to folders", () => {
@@ -20,7 +20,7 @@ test("a file, a missing path and an empty input are errors", () => {
 });
 
 test("listFolders lists folders inside the typed path, filtered by what follows the last /", () => {
-  const root = mkdtempSync(join(tmpdir(), "likha-list-"));
+  const root = mkdtempSync(join(tmpdir(), "habi-list-"));
   for (const name of ["Projects", "photos", "docs", ".config"]) mkdirSync(join(root, name));
   writeFileSync(join(root, "plan.txt"), "x");
   symlinkSync(join(root, "docs"), join(root, "pdocs"));

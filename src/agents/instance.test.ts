@@ -14,7 +14,7 @@ test("an instance's config folder goes in CLAUDE_CONFIG_DIR or CODEX_HOME (~ exp
 });
 
 test("a Claude instance: its id, its name, and a sign-in CLI that runs its binary with its config folder", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "likha-instance-"));
+  const dir = mkdtempSync(join(tmpdir(), "habi-instance-"));
   const binary = join(dir, "claude");
   writeFileSync(binary, `#!/bin/sh\nexec "${process.execPath}" "${import.meta.dir}/fixtures/fake-claude-cli.ts" "$@"\n`);
   chmodSync(binary, 0o755);

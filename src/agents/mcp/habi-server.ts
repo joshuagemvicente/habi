@@ -1,4 +1,4 @@
-// Transport-agnostic likha MCP tool server ("likha", docs/SPEC-v2.md section 4).
+// Transport-agnostic habi MCP tool server ("habi", docs/SPEC-v2.md section 4).
 // Zero ACP/SDK transport imports: ACP binds via transports/acp/mcp.ts, native adapters bind in-process or via stdio/HTTP.
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
@@ -10,7 +10,7 @@ export type DelegateInput = { agent?: string; model?: string; title: string; pro
 export type TaskState = { taskId: string; status: TaskStatus | "waiting-approval"; result?: string };
 
 /**
- * What the tools need from likha. The orchestrator engine fills these hooks on startup, so the
+ * What the tools need from habi. The orchestrator engine fills these hooks on startup, so the
  * server can be constructed alongside the agents before the UI mounts.
  */
 export type TaskHost = {
@@ -25,21 +25,21 @@ export type TaskHost = {
 };
 
 /** A host before the engine fills it (and for probes and tests): every task tool answers `error`. */
-export function startingHost(agents: () => Agent[], error = "likha is still starting."): TaskHost {
+export function startingHost(agents: () => Agent[], error = "habi is still starting."): TaskHost {
   return { agents, delegate: () => ({ error }), wait: async () => null, status: () => ({ error }), cancel: async () => ({ error }) };
 }
 
 const text = (value: string, isError = false) => ({ content: [{ type: "text" as const, text: value }], ...(isError ? { isError } : {}) });
 
-/** Builds the pure likha McpServer for one session (list_agents, delegate_task, task_status, cancel_task). */
-export function createLikhaMcpServer(host: TaskHost, getSessionId: () => string, { waitMs = 45_000 } = {}): McpServer {
-  const server = new McpServer({ name: "likha", version: "1.0.0" });
+/** Builds the pure habi McpServer for one session (list_agents, delegate_task, task_status, cancel_task). */
+export function createHabiMcpServer(host: TaskHost, getSessionId: () => string, { waitMs = 45_000 } = {}): McpServer {
+  const server = new McpServer({ name: "habi", version: "1.0.0" });
   server.registerTool(
     "list_agents",
     {
       description:
-        "Lists the coding agents likha can start as a child agent, with their models and permission modes. " +
-        "An agent's models are listed once it has run a turn in likha; until then pass no model, or the model id the user names.",
+        "Lists the coding agents habi can start as a child agent, with their models and permission modes. " +
+        "An agent's models are listed once it has run a turn in habi; until then pass no model, or the model id the user names.",
       inputSchema: z.object({}),
     },
     async () => {
@@ -51,7 +51,7 @@ export function createLikhaMcpServer(host: TaskHost, getSessionId: () => string,
     "delegate_task",
     {
       description:
-        "Starts a child agent on a task, in a new likha thread in the same folder, and returns at once with its taskId. " +
+        "Starts a child agent on a task, in a new habi thread in the same folder, and returns at once with its taskId. " +
         "Completion wakes this thread with the child's last reply. Do not wait on it or poll it. " +
         "The child gets only `prompt` (none of this conversation), so write the whole task into it. " +
         'mode "review": the child changes no files; "edit": it may change files, with this thread\'s permission mode. ' +
@@ -60,7 +60,7 @@ export function createLikhaMcpServer(host: TaskHost, getSessionId: () => string,
       inputSchema: z.object({
         agent: z.string().optional().describe("Agent id from list_agents"),
         model: z.string().optional().describe("Model id of that agent"),
-        title: z.string().describe("A short name for the task, shown in likha"),
+        title: z.string().describe("A short name for the task, shown in habi"),
         prompt: z.string().describe("The whole task for the child"),
         mode: z.enum(["review", "edit"]),
         wait: z.boolean().optional().describe("Wait for a review task's result, briefly"),

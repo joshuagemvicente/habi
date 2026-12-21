@@ -5,8 +5,8 @@ import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { createAcpAgent } from "./agents/transports/acp/client";
-import { likhaServer } from "./agents/transports/acp/mcp";
-import { startingHost } from "./agents/mcp/likha-server";
+import { habiServer } from "./agents/transports/acp/mcp";
+import { startingHost } from "./agents/mcp/habi-server";
 import { createFakeAgent } from "./agents/fixtures/fake-agent";
 import { agentCatalog } from "./agents/catalog";
 import type { Agent, AgentEvent } from "./agents/types";
@@ -15,7 +15,7 @@ import { loadState, openDb, saveState } from "./core/db";
 import { sampleState } from "./state/fixtures/sample";
 import { defaultSettings } from "./core/settings";
 
-// Most tests start from the sample threads; likha itself starts empty (see the empty-start test).
+// Most tests start from the sample threads; habi itself starts empty (see the empty-start test).
 const noSkills = () => new Set<string>(); // the tests do not read this machine's skill folders
 const App = (props: Parameters<typeof RealApp>[0]) => <RealApp agents={props.agents ?? [createFakeAgent()]} initialState={sampleState(props.settings)} skillNames={noSkills} {...props} />;
 
@@ -47,7 +47,7 @@ test("hides the thread sidebar under 90 columns", async () => {
 test("asks for a bigger terminal under 80x24", async () => {
   const { renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 70, height: 20 });
   await renderOnce();
-  expect(captureCharFrame()).toContain("likha needs 80x24 (now 70x20)");
+  expect(captureCharFrame()).toContain("habi needs 80x24 (now 70x20)");
   renderer.destroy();
 });
 
@@ -90,7 +90,7 @@ test("Ctrl+N, Enter on a project starts a thread there, named after its first pr
 });
 
 test("a typed folder path becomes a project; a missing one shows an error", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "likha-app-"));
+  const dir = mkdtempSync(join(tmpdir(), "habi-app-"));
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 24 });
   await renderOnce();
   mockInput.pressKey("n", { ctrl: true });
@@ -112,7 +112,7 @@ test("a typed folder path becomes a project; a missing one shows an error", asyn
 });
 
 test("↓ and → browse into a folder; Enter opens the highlighted one", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "likha-browse-"));
+  const dir = mkdtempSync(join(tmpdir(), "habi-browse-"));
   mkdirSync(join(dir, "alpha", "inner"), { recursive: true });
   mkdirSync(join(dir, "beta"));
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 30 });
@@ -263,7 +263,7 @@ test("the transcript scrolls on the wheel and on ↑ / PgUp / Home when focused 
   expect(captureCharFrame()).not.toContain("Thought for 3s");
   for (let i = 0; i < 40; i++) await mockMouse.scroll(60, 10, "up");
   await renderOnce();
-  expect(captureCharFrame()).toContain("Thought for 3s"); // the wheel scrolled it, with no handler of likha's
+  expect(captureCharFrame()).toContain("Thought for 3s"); // the wheel scrolled it, with no handler of habi's
   for (let i = 0; i < 40; i++) await mockMouse.scroll(60, 10, "down");
   await renderOnce();
   expect(captureCharFrame()).not.toContain("Thought for 3s");
@@ -570,17 +570,17 @@ test("a bare /clear starts a fresh thread on the same folder and agent and is no
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
   await renderOnce();
   const before = captureCharFrame();
-  expect(before).toContain("design demo · fake · likha");
+  expect(before).toContain(`design demo · fake · ${basename(process.cwd())}`);
   await mockInput.typeText("/cle");
   await renderOnce();
-  expect(captureCharFrame()).toContain("Start a fresh thread on this folder and agent (likha)"); // listed, though the agent does not list it
+  expect(captureCharFrame()).toContain("Start a fresh thread on this folder and agent (habi)"); // listed, though the agent does not list it
   mockInput.pressEnter(); // picks "/clear "
   await renderOnce();
   mockInput.pressEnter(); // runs it
   await Bun.sleep(50), await renderOnce();
   const after = captureCharFrame();
   expect(sent).toEqual([]);
-  expect(after).toContain("New thread · fake · likha"); // the fresh thread is open
+  expect(after).toContain(`New thread · fake · ${basename(process.cwd())}`); // the fresh thread is open
   expect(after).toContain("design demo"); // the old one is still in the list
   renderer.destroy();
 });
@@ -676,7 +676,7 @@ test("Ctrl+O turns plan mode on: an edit prompt gives a plan and no approval", a
 });
 
 test("F2 opens settings; Space changes a switch and saves the file; F2 closes", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "likha-settings-")), "settings.json");
+  const path = join(mkdtempSync(join(tmpdir(), "habi-settings-")), "settings.json");
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App settingsPath={path} />, { width: 120, height: 32 });
   await renderOnce();
   mockInput.pressKey("F2");
@@ -784,7 +784,7 @@ test("a background thread that needs approval sends a notification; the open thr
 });
 
 test("settings: fast changes are saved in order, so the file has the last value", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "likha-settings-")), "settings.json");
+  const path = join(mkdtempSync(join(tmpdir(), "habi-settings-")), "settings.json");
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App settingsPath={path} />, { width: 120, height: 32 });
   await renderOnce();
   mockInput.pressKey("F2");
@@ -802,7 +802,7 @@ test("settings: fast changes are saved in order, so the file has the last value"
 });
 
 test("settings: Providers previews the agents; its rows do not change or save anything", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "likha-settings-")), "settings.json");
+  const path = join(mkdtempSync(join(tmpdir(), "habi-settings-")), "settings.json");
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App settingsPath={path} />, { width: 120, height: 40 });
   await renderOnce();
   mockInput.pressKey("F2");
@@ -934,7 +934,7 @@ test("SPEC-v2 step 4: deleting a parent stops its running child's turn, and the 
   renderer.destroy();
 });
 
-test("SPEC-v2 step 5: a thread's prompt asks for likha's tools; a child thread's does not (depth 1)", async () => {
+test("SPEC-v2 step 5: a thread's prompt asks for habi's tools; a child thread's does not (depth 1)", async () => {
   for (const [parentId, tools] of [[undefined, true], ["t4", false]] as const) {
     const mock = createFakeAgent({ tickMs: 1 });
     const sent: (boolean | undefined)[] = [];
@@ -1188,7 +1188,7 @@ test("a first start is empty: no sample threads, and Ctrl+N starts one", async (
   expect(captureCharFrame()).not.toContain("fix login bug");
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
-  expect(captureCharFrame()).toContain(basename(process.cwd())); // the folder likha started in is a project
+  expect(captureCharFrame()).toContain(basename(process.cwd())); // the folder habi started in is a project
   renderer.destroy();
 });
 
@@ -1245,7 +1245,7 @@ test("a new thread shows a welcome: project, path, agent, mode and keys; the fir
   renderer.destroy();
 });
 
-test("the first-start welcome shows the folder likha started in, not the oldest project", async () => {
+test("the first-start welcome shows the folder habi started in, not the oldest project", async () => {
   const empty = sampleState();
   const projects = [{ id: "old", name: "old", path: "/tmp/an-old-project" }, { id: "here", name: basename(process.cwd()), path: process.cwd() }];
   const state = { ...empty, projects, threads: [], activeThreadId: null, groups: [], sidebarCursor: { kind: "group", groupId: null } as const };
@@ -1306,7 +1306,7 @@ test("the mouse wheel scrolls a long thread list in the sidebar", async () => {
 });
 
 test("the mouse wheel moves the highlight in a long folder list", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "likha-wheel-"));
+  const dir = mkdtempSync(join(tmpdir(), "habi-wheel-"));
   for (let i = 10; i < 25; i++) mkdirSync(join(dir, `f${i}`));
   const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 30, useMouse: true, autoFocus: false });
   await renderOnce();
@@ -1567,7 +1567,7 @@ describe("/ commands", () => {
 });
 
 test("settings: Default agent → Codex is saved, and Ctrl+N then starts with Codex", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "likha-settings-")), "settings.json");
+  const path = join(mkdtempSync(join(tmpdir(), "habi-settings-")), "settings.json");
   const agents = [createFakeAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 })];
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} settingsPath={path} />, {
     width: 120,
@@ -1876,9 +1876,9 @@ test("queue keys: ↑ from an empty prompt picks the last queued row; x deletes,
   renderer.destroy();
 });
 
-// NOTE: macOS's SQLite keeps an empty likha.db-wal after a clean close; the log is moved into likha.db all the same.
-test("E1: quit closes the database, so likha.db-wal is gone or empty", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "likha-")), "likha.db");
+// NOTE: macOS's SQLite keeps an empty habi.db-wal after a clean close; the log is moved into habi.db all the same.
+test("E1: quit closes the database, so habi.db-wal is gone or empty", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "habi-")), "habi.db");
   const db = openDb(path);
   const start = loadState(db, defaultSettings, process.cwd());
   const { mockInput, renderOnce } = await testRender(<RealApp agents={[createFakeAgent({ tickMs: 1 })]} db={db} initialState={start} />, { width: 100, height: 24 });
@@ -1945,13 +1945,13 @@ test("SPEC-phase2 10a: a second Send now before the cancelled turn ends keeps th
 });
 
 describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Esc, the card, the folder", () => {
-  /** A parent thread (t1) on the fake ACP agent with likha's server, and the mock agent for children. */
+  /** A parent thread (t1) on the fake ACP agent with habi's server, and the mock agent for children. */
   async function delegating({ waitMs = 45_000, permission = "auto" as const as "auto" | "supervised", settings = defaultSettings } = {}) {
     const agents: Agent[] = [];
     const tasks = startingHost(() => agents, "not ready");
     const fake = `${import.meta.dir}/agents/transports/acp/fixtures/fake-acp-agent.ts`;
     agents.push(
-      createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised", "auto"], planMode: true, servers: [likhaServer(tasks, { waitMs })] }),
+      createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised", "auto"], planMode: true, servers: [habiServer(tasks, { waitMs })] }),
       createFakeAgent({ tickMs: 1 }),
       // An agent without plan mode, as Codex: its review child runs supervised, not in plan mode.
       createAcpAgent({ id: "codex", label: "Fake C", command: [process.execPath, fake], permissions: ["supervised", "auto"], planMode: false }),
@@ -1960,7 +1960,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     const initial = { ...s, threads: s.threads.map((t) => (t.id === "t1" ? { ...t, agentId: "claude" as const, permission } : t)) };
     const ui = await testRender(<RealApp agents={agents} tasks={tasks} initialState={initial} />, { width: 180, height: 50, kittyKeyboard: true }); // kitty: Ctrl+Enter is its own key
     await ui.renderOnce();
-    ui.renderer.triggerNotification = () => true; // a child ends in a thread that is not open: likha notifies
+    ui.renderer.triggerNotification = () => true; // a child ends in a thread that is not open: habi notifies
     // A live turn makes the renderer draw on its own; a capture during that draw throws OutputBusy, so render, then read.
     const captureCharFrame = async (): Promise<string> => {
       await ui.renderOnce();
@@ -2151,7 +2151,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.mockMouse.click(40, y);
     await ui.renderOnce();
     frame = await ui.frame();
-    expect(frame).toContain("▸ Add the toggle · fake · likha"); // the child thread is open (and focused)
+    expect(frame).toContain(`▸ Add the toggle · fake · ${basename(process.cwd())}`); // the child thread is open (and focused)
     const back = frame.split("\n").findIndex((line) => line.includes("‹ back to design demo"));
     expect(back).toBeGreaterThan(-1);
     await ui.mockMouse.click(40, back);
@@ -2212,7 +2212,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.until("waiting for the folder");
     await Bun.sleep(100), await ui.renderOnce(); // the transcript settles: the card's row must not move under the click
     await ui.mockMouse.click(40, (await ui.frame()).split("\n").findIndex((line) => line.includes("⧉ task"))); // open the child
-    expect(await ui.until("▸ Edit · fake · likha")).toContain("▸ Edit · fake · likha");
+    expect(await ui.until(`▸ Edit · fake · ${basename(process.cwd())}`)).toContain(`▸ Edit · fake · ${basename(process.cwd())}`);
     ui.mockInput.pressEscape(); // focus: the transcript → the prompt
     await Bun.sleep(50), await ui.renderOnce();
     ui.mockInput.pressEscape();
@@ -2326,7 +2326,7 @@ describe("provider dialog", () => {
   };
 
   test("F4 opens the thread's agent; o turns it off and the setting is saved; Esc closes", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "likha-providers-"));
+    const dir = mkdtempSync(join(tmpdir(), "habi-providers-"));
     const settingsPath = join(dir, "settings.json");
     const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[withAuth()]} settingsPath={settingsPath} />, { width: 120, height: 32 });
     await renderOnce();
@@ -2380,7 +2380,7 @@ describe("provider dialog", () => {
   });
 
   test("Add provider (step 8): a in Providers, a name, Ctrl+Enter: saved, made, and its sign-in opens; d deletes it", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "likha-add-"));
+    const dir = mkdtempSync(join(tmpdir(), "habi-add-"));
     const settingsPath = join(dir, "settings.json");
     const made: string[] = [];
     const agents: Agent[] = [withAuth()];
@@ -2578,7 +2578,7 @@ test("Ctrl+L lists every agent's models; a pick from another agent switches the 
   expect(got).toHaveLength(1);
   expect(got[0]!.text).toBe("go on");
   expect(got[0]!.sessionId).toBeUndefined();
-  expect(got[0]!.context).toStartWith("<chat-history-summary>\nChat history from this likha conversation before switching from Fake to Codex.");
+  expect(got[0]!.context).toStartWith("<chat-history-summary>\nChat history from this habi conversation before switching from Fake to Codex.");
   expect(got[0]!.context).toContain("[Switched agent: Fake -> Codex]");
   renderer.destroy();
 });
@@ -2718,7 +2718,7 @@ test("the composer bottom border shows the context window; the status bar shows 
 });
 
 test("Ctrl+B collapses and restores the sidebar on wide terminals, skips it on Tab, moves focus to transcript when hidden, and saves to settings (SPEC-phase2 step 26)", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "likha-sidebar-"));
+  const dir = mkdtempSync(join(tmpdir(), "habi-sidebar-"));
   const path = join(dir, "settings.json");
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App settingsPath={path} />, { width: 120, height: 28 });
   await renderOnce();
@@ -2761,13 +2761,13 @@ test("Ctrl+B collapses and restores the sidebar on wide terminals, skips it on T
 test("clicking the waiting fleet counter in the status bar jumps straight to the thread waiting for approval", async () => {
   const { mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 28, useMouse: true, autoFocus: false });
   await renderOnce();
-  expect(captureCharFrame()).toContain("design demo · fake · likha");
+  expect(captureCharFrame()).toContain(`design demo · fake · ${basename(process.cwd())}`);
   const lines = captureCharFrame().trimEnd().split("\n");
   const y = lines.length - 1;
   const x = lines[y]!.indexOf("◆ 1 waiting") + 2;
   await mockMouse.click(x, y);
   await renderOnce();
-  expect(captureCharFrame()).toContain("add dark mode · fake · likha");
+  expect(captureCharFrame()).toContain(`add dark mode · fake · ${basename(process.cwd())}`);
   expect(captureCharFrame()).toContain("◆ Approval needed");
   renderer.destroy();
 });
@@ -2817,7 +2817,7 @@ test("user prompts render as elevated surface cards and agent replies use the �
 });
 
 test("/theme opens the live theme picker with 10 presets; Enter saves to settings.json and Esc reverts", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "likha-theme-"));
+  const dir = mkdtempSync(join(tmpdir(), "habi-theme-"));
   const path = join(dir, "settings.json");
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App settingsPath={path} />, { width: 120, height: 28 });
   const show = async () => (await Bun.sleep(20), await renderOnce(), captureCharFrame());

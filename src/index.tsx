@@ -1,13 +1,13 @@
 import { ConsolePosition, createCliRenderer } from "@opentui/core";
 import { createRoot } from "@opentui/react";
 import { createAgentForInstance, providerRegistry } from "./agents/catalog";
-import { startingHost } from "./agents/mcp/likha-server";
+import { startingHost } from "./agents/mcp/habi-server";
 import type { Agent } from "./agents/types";
 import { App } from "./app";
 import { loadState, openDb } from "./core/db";
 import { instances, loadSettings, moveOldSettings, settingsPath } from "./core/settings";
 
-// Before the screen opens, so an error (such as a database from a newer likha) shows in the terminal.
+// Before the screen opens, so an error (such as a database from a newer habi) shows in the terminal.
 await moveOldSettings();
 const settings = await loadSettings(settingsPath);
 const db = openDb();

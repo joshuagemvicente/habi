@@ -11,15 +11,15 @@ export function memoryStore(): SecretStore & { map: Map<string, string> } {
   };
 }
 
-test("the key is saved under likha/<instance>-api-key, trimmed, and becomes ANTHROPIC_API_KEY", async () => {
+test("the key is saved under habi/<instance>-api-key, trimmed, and becomes ANTHROPIC_API_KEY", async () => {
   const store = memoryStore();
   const key = claudeKey(store);
   expect(await key.env()).toEqual({});
   await key.set("  sk-ant-1 ");
-  expect([...store.map]).toEqual([["likha/claude-api-key", "sk-ant-1"]]);
+  expect([...store.map]).toEqual([["habi/claude-api-key", "sk-ant-1"]]);
   expect(await key.env()).toEqual({ ANTHROPIC_API_KEY: "sk-ant-1" });
   await claudeKey(store, "claude_personal").set("sk-2");
-  expect(store.map.get("likha/claude_personal-api-key")).toBe("sk-2");
+  expect(store.map.get("habi/claude_personal-api-key")).toBe("sk-2");
   expect(await key.delete()).toBe(true);
   expect(await key.env()).toEqual({});
 });

@@ -7,7 +7,7 @@ import { matchFiles, projectFiles } from "./files";
 
 // SPEC-phase2 step 17: the @ popup's list.
 const folder = (files: Record<string, string>) => {
-  const dir = mkdtempSync(join(tmpdir(), "likha-files-"));
+  const dir = mkdtempSync(join(tmpdir(), "habi-files-"));
   for (const [path, text] of Object.entries(files)) mkdirSync(join(dir, path, ".."), { recursive: true }), writeFileSync(join(dir, path), text);
   return dir;
 };

@@ -57,12 +57,12 @@ export const defaultSettings: Settings = {
   providers: [],
 };
 
-/** All of likha's files (SPEC-v1 section 3). LIKHA_HOME replaces it, for tests and a second likha. */
-export const likhaHome = process.env.LIKHA_HOME || join(homedir(), ".likha");
-export const settingsPath = join(likhaHome, "settings.json");
-const oldSettingsPath = join(homedir(), ".config", "likha", "settings.json");
+/** All of habi's files (SPEC-v1 section 3). HABI_HOME replaces it, for tests and a second habi. */
+export const habiHome = process.env.HABI_HOME || join(homedir(), ".habi");
+export const settingsPath = join(habiHome, "settings.json");
+const oldSettingsPath = join(homedir(), ".config", "habi", "settings.json");
 
-/** Moves the settings file from where likha kept it before V1, once: only if the new one does not exist. */
+/** Moves the settings file from where habi kept it before V1, once: only if the new one does not exist. */
 export async function moveOldSettings(from = oldSettingsPath, to = settingsPath): Promise<void> {
   if ((await Bun.file(to).exists()) || !(await Bun.file(from).exists())) return;
   await Bun.write(to, Bun.file(from)); // makes the folder; a copy, then the old file goes
@@ -142,7 +142,7 @@ export const settingDefs: SettingDef[] = [
     kind: "info",
     title: a.label,
     description: a.how,
-    value: findProvider(a.id) ? "Enter: sign in" : a.phase <= 2 ? "● active" : `Phase ${a.phase}`, // NOTE: 2 = the phase likha is in
+    value: findProvider(a.id) ? "Enter: sign in" : a.phase <= 2 ? "● active" : `Phase ${a.phase}`, // NOTE: 2 = the phase habi is in
   })),
   {
     section: "Providers",
@@ -227,7 +227,7 @@ export function parseSettings(raw: unknown): Settings {
       const { id, enabled, agent, name, configDir, binary, env } = (p ?? {}) as Record<string, unknown>;
       if (typeof id !== "string" || typeof enabled !== "boolean") return [];
       if (agent === undefined) return [{ id, enabled }];
-      // An instance: a bad field drops the whole entry, so likha never starts a half-set account.
+      // An instance: a bad field drops the whole entry, so habi never starts a half-set account.
       const str = (v: unknown) => v === undefined || typeof v === "string";
       const envOk = env === undefined || (env !== null && typeof env === "object" && Object.values(env).every((v) => typeof v === "string"));
       const validAgent = typeof agent === "string" && instanceProviders().some((p) => p.id === agent);

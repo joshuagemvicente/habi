@@ -29,7 +29,7 @@ type Phase =
   | { name: "key"; value: string; method: AuthMethod } // masked
   | { name: "restart" }; // a turn runs: restart now?
 
-const KEY_METHOD: AuthMethod = { id: "likha-api-key", label: "API key …", kind: "key" };
+const KEY_METHOD: AuthMethod = { id: "habi-api-key", label: "API key …", kind: "key" };
 
 export function ProviderDialog(props: ProviderDialogProps) {
   const theme = useTheme();

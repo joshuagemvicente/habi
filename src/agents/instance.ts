@@ -6,10 +6,10 @@ import { join } from "node:path";
 export type AgentInstance = {
   id: string; // e.g. claude_personal: the thread's agentId, and the keychain name <id>-api-key
   agent: string; // provider id from providerRegistry (e.g. "claude", "codex", ...)
-  name: string; // the label in likha
+  name: string; // the label in habi
   configDir?: string; // empty: the agent's default folder
   binary?: string; // empty: the provider's binary on PATH
-  env?: Record<string, string>; // e.g. ANTHROPIC_BASE_URL; never a secret likha keeps
+  env?: Record<string, string>; // e.g. ANTHROPIC_BASE_URL; never a secret habi keeps
 };
 
 /** Default config-dir env vars by provider id when a caller does not pass `configDirEnv` explicitly. */

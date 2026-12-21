@@ -32,7 +32,7 @@ export async function clipboardImage(): Promise<AgentImage | undefined> {
   const copied = await $`osascript -e ${"POSIX path of (the clipboard as «class furl»)"}`.quiet().nothrow();
   const path = copied.exitCode === 0 ? pastedImagePaths(copied.stdout.toString())[0] : undefined;
   if (path) return readImage(path);
-  const file = join(tmpdir(), `likha-paste-${process.pid}.png`);
+  const file = join(tmpdir(), `habi-paste-${process.pid}.png`);
   const script = `set f to open for access POSIX file "${file}" with write permission
 set eof f to 0
 write (the clipboard as «class PNGf») to f

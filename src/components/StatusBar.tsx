@@ -38,8 +38,8 @@ export function StatusBar(props: {
     (props.plan ? " · plan".length : 0) +
     (runningText ? 3 + runningText.length : 0) +
     (waitingText ? 3 + waitingText.length : 0);
-  // 2 outer padding + "likha │ " (8) + 2 gap before right side
-  const hintText = fitHints(props.hints, Math.max(0, props.width - rightLen - 12));
+  // 2 outer padding + "habi │ " (7) + 2 gap before right side
+  const hintText = fitHints(props.hints, Math.max(0, props.width - rightLen - 11));
 
   return (
     <box height={1} flexShrink={0} flexDirection="row" backgroundColor={theme.bg.surface} paddingLeft={1} paddingRight={1}>
@@ -49,7 +49,7 @@ export function StatusBar(props: {
         </text>
       ) : (
         <text flexGrow={1} flexShrink={1} wrapMode="none" paddingRight={2}>
-          <span fg={theme.text.accent} attributes={TextAttributes.BOLD}>likha</span>
+          <span fg={theme.text.accent} attributes={TextAttributes.BOLD}>habi</span>
           {hintText ? <span fg={theme.text.muted}>{` │ ${hintText}`}</span> : ""}
         </text>
       )}

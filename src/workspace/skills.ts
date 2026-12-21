@@ -1,5 +1,5 @@
 // How the / popup names a command: /skill:name, /plugin:<plugin>:name, or /name. claude-agent-acp marks skills
-// only for JetBrains AIR, so likha finds them itself, as the adapter's resolveSkillPath does
+// only for JetBrains AIR, so habi finds them itself, as the adapter's resolveSkillPath does
 // (tool-calls/reporters/interaction.js): a <name>/SKILL.md in the project's or the user's skill folders.
 import { homedir } from "node:os";
 

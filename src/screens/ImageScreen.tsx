@@ -11,7 +11,7 @@ export function ImageScreen(props: { image: AgentImage; width: number; height: n
         <image source={props.image.source} fit="fit" width={props.width - 4} height={props.height - 3} />
       </Pane>
       <text attributes={TextAttributes.DIM} flexShrink={0}>
-        {" likha │ Esc close"}
+        {" habi │ Esc close"}
       </text>
     </box>
   );

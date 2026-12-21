@@ -14,11 +14,11 @@ const messages: Message[] = [
 ];
 
 test("each kept message is one entry; thinking and turn footers are left out", () => {
-  expect(handoffText(messages, { from: "Claude Code", to: "Codex", cwd: "/p/likha" })).toBe(
+  expect(handoffText(messages, { from: "Claude Code", to: "Codex", cwd: "/p/habi" })).toBe(
     [
       "<chat-history-summary>",
-      "Chat history from this likha conversation before switching from Claude Code to Codex.",
-      "Directory: /p/likha",
+      "Chat history from this habi conversation before switching from Claude Code to Codex.",
+      "Directory: /p/habi",
       "",
       "[User] Add dark mode",
       "",

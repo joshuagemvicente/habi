@@ -3,7 +3,7 @@ import type { ApprovalRequest, ToolCall } from "../../agents/types";
 import { defaultSettings, type Settings } from "../../core/settings";
 import type { AppState, Group, Message, Project, Thread } from "../types";
 
-// Sample data for tests only: likha starts empty (SPEC-v1 step 2). The threads cover every transcript
+// Sample data for tests only: habi starts empty (SPEC-v1 step 2). The threads cover every transcript
 // block and every thread status (DESIGN-transcript.md).
 
 export const seedProjects: Project[] = [{ id: "p1", name: basename(process.cwd()), path: process.cwd() }];

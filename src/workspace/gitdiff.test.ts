@@ -7,7 +7,7 @@ import { changeRows, workingDiff } from "./gitdiff";
 
 // SPEC-phase2 step 27: the Ctrl+G pane's data.
 const folder = (files: Record<string, string>) => {
-  const dir = mkdtempSync(join(tmpdir(), "likha-gitdiff-"));
+  const dir = mkdtempSync(join(tmpdir(), "habi-gitdiff-"));
   for (const [path, text] of Object.entries(files)) mkdirSync(join(dir, path, ".."), { recursive: true }), writeFileSync(join(dir, path), text);
   return dir;
 };

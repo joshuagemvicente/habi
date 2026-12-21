@@ -1,5 +1,5 @@
 // Self-describing Claude Code provider entry (ready to host native sdk.ts alongside acp.ts in Phase 7).
-import { likhaServer } from "../../transports/acp/mcp";
+import { habiServer } from "../../transports/acp/mcp";
 import type { ProviderDefinition } from "../../types";
 import { createClaudeAgent } from "./acp";
 
@@ -16,5 +16,5 @@ export const claudeProvider: ProviderDefinition = {
   supportsInstances: true,
   transports: ["acp"],
   defaultTransport: "acp",
-  create: (options) => createClaudeAgent(options?.tasks ? [likhaServer(options.tasks)] : [], undefined, options?.instance),
+  create: (options) => createClaudeAgent(options?.tasks ? [habiServer(options.tasks)] : [], undefined, options?.instance),
 };

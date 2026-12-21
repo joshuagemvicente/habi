@@ -26,7 +26,7 @@ export type Message =
   | { role: "task"; threadId: string }; // a child thread's card, drawn from the child's live state (SPEC-v2 step 9)
 
 /**
- * A steered prompt (SPEC-v1 step 13). claude-agent-acp tells the client nothing when Claude Code reads it, so likha
+ * A steered prompt (SPEC-v1 step 13). claude-agent-acp tells the client nothing when Claude Code reads it, so habi
  * guesses: "read" at the next finished tool call (Claude Code reads steers at tool boundaries) or when the turn ends
  * well; "unread" when the turn is cancelled or fails first. Until then it waits in Thread.steers, above the composer.
  */

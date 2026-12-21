@@ -216,7 +216,7 @@ export function SettingsScreen(props: {
           <text fg={theme.status.warning}>{notice}</text>
         ) : (
           <text wrapMode="none" truncate>
-            <span fg={theme.text.accent} attributes={TextAttributes.BOLD}>likha</span>
+            <span fg={theme.text.accent} attributes={TextAttributes.BOLD}>habi</span>
             <span attributes={DIM}>
               {section === "Providers"
                 ? " │ Tab pane · ↑↓ move · Enter sign in · a add provider · d delete · / search · Esc close"

@@ -43,7 +43,7 @@ export type AcpAgentOptions = {
   permissions: PermissionMode[];
   planMode: boolean;
   modes?: ModeIds; // the adapter's mode ids; claude-agent-acp's when not given
-  servers?: ToolServer[]; // MCP servers likha serves over this connection, to sessions whose request has tools: true
+  servers?: ToolServer[]; // MCP servers habi serves over this connection, to sessions whose request has tools: true
   signIn?: string; // how this agent's user signs in, for the "Not signed in" error; Claude's when not given
   startEnv?: () => Promise<Record<string, string>>; // read at each start, e.g. Claude's API key from the keychain
 };
@@ -194,7 +194,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       .onRequest("mcp/message", mcp.handleRequest)
       .onRequest("session/request_permission", ({ params }) => {
         const turn = bySession.get(params.sessionId);
-        if (!turn || turn.cancelled) return cancelledOutcome; // NOTE: likha never answers yes by itself
+        if (!turn || turn.cancelled) return cancelledOutcome; // NOTE: habi never answers yes by itself
         const request = toApprovalRequest(params, `approval-${++nextRequest}`);
         return new Promise<RequestPermissionResponse>((resolve) => {
           ask(turn, request, (optionId) => resolve(optionId ? { outcome: { outcome: "selected", optionId } } : cancelledOutcome));
@@ -330,7 +330,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       ...(text.trim() ? [{ type: "text" as const, text }] : []),
       ...(await mentionLinks(text, request.cwd)),
       ...(await Promise.all(
-        (images ?? []).map((a) => (isPastedText(a) ? { type: "resource" as const, resource: { uri: `likha:paste/${++pastes}`, text: a.text, mimeType: "text/plain" } } : imageBlock(a))),
+        (images ?? []).map((a) => (isPastedText(a) ? { type: "resource" as const, resource: { uri: `habi:paste/${++pastes}`, text: a.text, mimeType: "text/plain" } } : imageBlock(a))),
       )),
     ];
     if (turn.cancelled) return { type: "done", reason: "cancelled" }; // never prompted, so nothing to cancel
@@ -397,7 +397,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     },
 
     async prompt(request, outer) {
-      if (disposed) return; // REVIEW-acp X3: likha is quitting; no new process, no event
+      if (disposed) return; // REVIEW-acp X3: habi is quitting; no new process, no event
       const emit = (event: AgentEvent) => void (disposed || outer(event)); // no event after dispose, also from updates
       if (turns.has(request.threadId)) return emit({ type: "error", message: "A turn is already running in this thread.", kind: "other" });
       let markPrompted!: () => void;
