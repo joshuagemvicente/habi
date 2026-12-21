@@ -120,11 +120,13 @@ Each phase ends with something runnable and tested.
    above, detects which are installed, and the new-thread screen offers them. Done when: two different agents run side by side.
 5. **Worktrees and persistence.** (Opening a folder as a project is already in Phase 1.) Each thread gets its own `git worktree`
    and branch; projects, groups, threads and messages saved in SQLite and reloaded on start.
-   Done when: restart likha and everything comes back.
+   Done when: restart likha and everything comes back. Spec: `docs/SPEC-phase5.md` (2026-12-21); the
+   SQLite half is already built (SPEC-v1), so the spec covers the worktrees.
 6. **Real diffs.** `git diff` inside the thread's worktree replaces the mock diff in the diff
-   screen. Done when: you can review what an agent changed before merging.
+   screen. Done when: you can review what an agent changed before merging. Spec: `docs/SPEC-phase6.md`
+   (2026-12-21): diff views per thread, then commit, merge, push and pull request.
 7. **Native adapters, as needed.** The Claude Agent SDK first (our main agent), then Codex
-   app-server.
+   app-server. Spec: `docs/SPEC-phase7.md` (2026-12-21): only for a proven gap in ACP.
 
 ## V2: several agents in one thread
 
