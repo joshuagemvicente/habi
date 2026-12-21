@@ -8,7 +8,7 @@ import { useTheme } from "../hooks/useTheme";
 import { glyph } from "../theme";
 
 /** A list to pick one row from: the group of a thread (m), the model of a thread (Ctrl+L). With dialogWidth: over the current view, as ProviderDialog. */
-export function PickScreen(props: {
+export function PickDialog(props: {
   title: string;
   verb: string; // the hint's "Enter <verb>"
   choices: { id: string | null; name: string }[];

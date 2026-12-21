@@ -3,8 +3,8 @@ import { useKeyboard, usePaste } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
 import type { AuthMethod, AuthStatus, ProviderAuth } from "../agents/auth";
 import { useTheme } from "../hooks/useTheme";
-import { Backdrop } from "./Backdrop";
-import { Clickable } from "./Clickable";
+import { Backdrop } from "../components/Backdrop";
+import { Clickable } from "../components/Clickable";
 
 // One agent's sign-in, over the current view (docs/SPEC-providers.md, section 3): status, the sign-in methods,
 // the link (and device code), the code and key fields, on/off, sign out. Esc closes it, or stops what runs.

@@ -3,7 +3,7 @@ import { useKeyboard } from "@opentui/react";
 import { useState } from "react";
 import type { AgentInstance } from "../agents/instance";
 import { useTheme } from "../hooks/useTheme";
-import { Backdrop } from "./Backdrop";
+import { Backdrop } from "../components/Backdrop";
 import { instanceIdOk } from "../state/settings";
 
 // "Add provider" (docs/SPEC-providers.md, section 4): page 1 picks the agent, page 2 names the instance and

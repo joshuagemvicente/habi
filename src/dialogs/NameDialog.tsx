@@ -4,7 +4,7 @@ import { Pane } from "../components/Pane";
 import { useTheme } from "../hooks/useTheme";
 
 /** Name a new group, or rename a group or a thread. Enter saves; Esc (in app.tsx) goes back. */
-export function NameScreen(props: {
+export function NameDialog(props: {
   title: string;
   label: string;
   initialName: string;

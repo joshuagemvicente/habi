@@ -1,8 +1,8 @@
-import { SessionPickScreen } from "./screens/SessionPickScreen";
-import { ThemePickScreen } from "./screens/ThemePickScreen";
+import { SessionPickDialog } from "./dialogs/SessionPickDialog";
+import { ThemeDialog } from "./dialogs/ThemeDialog";
 import type { ThemeId } from "./theme";
 import { usageText } from "./state/usage";
-import { PaletteScreen } from "./screens/PaletteScreen";
+import { PaletteDialog } from "./dialogs/PaletteDialog";
 import type { PaletteAction } from "./keys";
 import { OpenUrlContext, openInBrowser } from "./hooks/useOpenUrl";
 import {
@@ -19,14 +19,14 @@ import { createMockAgent } from "./agents/mock";
 import type { Agent, AgentId, SlashCommand } from "./agents/types";
 import { MainScreen, sidebarFits } from "./screens/MainScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
-import { NameScreen } from "./screens/NameScreen";
-import { DeleteThreadScreen } from "./screens/DeleteThreadScreen";
-import { PickScreen } from "./screens/PickScreen";
+import { NameDialog } from "./dialogs/NameDialog";
+import { DeleteThreadDialog } from "./dialogs/DeleteThreadDialog";
+import { PickDialog } from "./dialogs/PickDialog";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { HelpScreen } from "./screens/HelpScreen";
 import { ImageScreen } from "./screens/ImageScreen";
-import { ProviderDialog } from "./components/ProviderDialog";
-import { AddProviderDialog } from "./components/AddProviderDialog";
+import { ProviderDialog } from "./dialogs/ProviderDialog";
+import { AddProviderDialog } from "./dialogs/AddProviderDialog";
 import { expandHome, type AgentInstance } from "./agents/instance";
 import { agentCatalog } from "./agents/catalog";
 import { mkdirSync } from "node:fs";
@@ -383,10 +383,10 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   // Floating dialogs over MainScreen keep spatial context visible behind them; MainScreen gets focus=null while open.
   let overlayDialog: ReactNode = null;
   if (route.name === "palette") {
-    overlayDialog = <PaletteScreen dialogWidth={width} onRun={runAction} />;
+    overlayDialog = <PaletteDialog dialogWidth={width} onRun={runAction} />;
   } else if (route.name === "theme-pick") {
     overlayDialog = (
-      <ThemePickScreen
+      <ThemeDialog
         current={state.settings.theme}
         dialogWidth={width}
         onPreview={props.onPreviewTheme}
@@ -397,7 +397,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     const { groupId } = route;
     const group = state.groups.find((g) => g.id === groupId);
     overlayDialog = (
-      <NameScreen
+      <NameDialog
         dialogWidth={width}
         title={group ? "Rename group" : "New group"}
         label="Group name"
@@ -432,7 +432,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
         toMain();
       };
       overlayDialog = (
-        <PickScreen
+        <PickDialog
           dialogWidth={width}
           empty="The agent has not listed its models yet (they come with the first turn)."
           title={`Model for "${target.title}"${idle ? "" : " (switch agents once the turn ends)"}`}
@@ -449,7 +449,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     if (!target) return <text>The thread no longer exists. Press Esc.</text>;
     if (route.name === "thread-name") {
       overlayDialog = (
-        <NameScreen
+        <NameDialog
           dialogWidth={width}
           title="Rename thread"
           label="Thread name"
@@ -464,7 +464,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       );
     } else if (route.name === "thread-delete") {
       overlayDialog = (
-        <DeleteThreadScreen
+        <DeleteThreadDialog
           dialogWidth={width}
           title={target.title}
           childCount={state.threads.filter((t) => t.parentId === threadId).length}
@@ -478,11 +478,11 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       const open = new Set(threads.map((t) => t.sessionId));
       // Sessions open in a thread already are left out: a second thread on one session would fight over it.
       const load = async () => ((await agent?.listSessions?.(cwd)) ?? []).filter((s) => !open.has(s.sessionId));
-      overlayDialog = <SessionPickScreen dialogWidth={width} load={load} onPick={(session) => openSession(target.projectId, target.agentId, session)} />;
+      overlayDialog = <SessionPickDialog dialogWidth={width} load={load} onPick={(session) => openSession(target.projectId, target.agentId, session)} />;
     } else if (route.name === "effort-pick") {
       const efforts = props.agents.find((a) => a.id === target.agentId)?.efforts ?? [];
       overlayDialog = (
-        <PickScreen
+        <PickDialog
           dialogWidth={width}
           empty="The agent lists no effort levels for this model (yet: they come with the first turn)."
           title={`Effort for "${target.title}"`}
@@ -494,7 +494,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       );
     } else {
       overlayDialog = (
-        <PickScreen
+        <PickDialog
           dialogWidth={width}
           title={`Move "${target.title}" to`}
           verb="move"

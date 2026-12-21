@@ -11,7 +11,7 @@ import { glyph } from "../theme";
 // SPEC-phase2 step 23, as T3 Code's mod+K: every action that has a key, from keyHelp, so a new key shows here and in F1.
 const actions = keyHelp.filter((k): k is typeof k & { action: PaletteAction } => Boolean(k.action));
 
-export function PaletteScreen(props: { onRun: (action: PaletteAction) => void; dialogWidth?: number }) {
+export function PaletteDialog(props: { onRun: (action: PaletteAction) => void; dialogWidth?: number }) {
   const theme = useTheme();
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);

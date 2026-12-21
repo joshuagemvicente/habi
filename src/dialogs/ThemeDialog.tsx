@@ -10,7 +10,7 @@ import { glyph, resolveTheme, themeOptions, type ThemeId } from "../theme";
  * Floating theme picker with 4-dot colour swatches and live preview (/theme or F5 › switch theme).
  * Moving ↑/↓ previews each theme live behind the dialog; Enter saves; Esc reverts.
  */
-export function ThemePickScreen(props: {
+export function ThemeDialog(props: {
   current: ThemeId;
   dialogWidth: number;
   onPreview: (id: ThemeId | null) => void;

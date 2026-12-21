@@ -8,7 +8,7 @@ import { useTheme } from "../hooks/useTheme";
 import { glyph } from "../theme";
 
 /** Asks before a thread and its messages go. y deletes; n or Esc (in app.tsx) keeps it. */
-export function DeleteThreadScreen(props: {
+export function DeleteThreadDialog(props: {
   title: string;
   childCount?: number;
   onDelete: () => void;

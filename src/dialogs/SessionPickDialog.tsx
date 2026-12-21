@@ -3,10 +3,10 @@ import { useEffect, useState } from "react";
 import { sessionTitle, type SavedSession } from "../agents/types";
 import { Backdrop } from "../components/Backdrop";
 import { useTheme } from "../hooks/useTheme";
-import { PickScreen } from "./PickScreen";
+import { PickDialog } from "./PickDialog";
 
 /** /resume: the agent's earlier sessions of the thread's folder, also ones started outside likha (SPEC-phase2 step 13). */
-export function SessionPickScreen(props: {
+export function SessionPickDialog(props: {
   load: () => Promise<SavedSession[]>;
   onPick: (session: SavedSession) => void;
   dialogWidth?: number;
@@ -42,7 +42,7 @@ export function SessionPickScreen(props: {
     return <text>Looking for earlier sessions…</text>;
   }
   return (
-    <PickScreen
+    <PickDialog
       dialogWidth={props.dialogWidth}
       title="Earlier sessions of this folder"
       verb="open"
