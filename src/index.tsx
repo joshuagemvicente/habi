@@ -5,7 +5,13 @@ import { startingHost } from "./agents/mcp/habi-server";
 import type { Agent } from "./agents/types";
 import { App } from "./app";
 import { loadState, openDb } from "./core/db";
+import { runDoctor } from "./core/doctor";
 import { instances, loadSettings, moveOldSettings, settingsPath } from "./core/settings";
+
+if (process.argv[2] === "doctor") {
+  console.log(await runDoctor());
+  process.exit(0);
+}
 
 // Before the screen opens, so an error (such as a database from a newer habi) shows in the terminal.
 await moveOldSettings();
