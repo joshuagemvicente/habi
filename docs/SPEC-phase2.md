@@ -340,8 +340,8 @@ Step 27, git diff pane (asked for by the user on 2026-12-20):
   changes or a tool call finishes. When the sidebar does not fit beside a 40-column main column and the pane, the
   pane hides it (not saved). NOTE: the diff does not wrap (`wrapMode: "none"`), so its box height and the `n` `p`
   rows stay right; a long line is cut at the pane's edge. NOTE: found on the way: `fileDiffs` named a deleted file
-  `/dev/null`; it now uses the old name. FIX: F3's `DiffScreen` wraps long lines, so a file's end can be cut (left
-  as a `FIX:` there).
+  `/dev/null`; it now uses the old name. F3's `DiffScreen` had the same wrap bug (a file's end was cut); it
+  also uses `wrapMode: "none"` now, fixed 2026-12-21 (`DiffScreen.test.tsx`, unified and split).
 
 Step 28, context window preview (asked for by the user on 2026-12-20):
 - The composer's bottom border shows the context window at the right, for example
