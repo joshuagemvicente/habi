@@ -80,6 +80,7 @@ export function MainScreen(props: {
   onDeleteQueued: (index: number) => void;
   /** threadId: the thread the shown approval belongs to, this thread or one of its children. */
   onRespond: (threadId: string, optionId: string, answer?: FormAnswer) => void;
+  showPermission?: boolean; // false when the thread's agent has no permission modes (SPEC-phase3 D3)
   onCyclePermission: () => void;
   onTogglePlan: () => void;
   model: string; // the thread's model name, shown in the status bar
@@ -208,6 +209,7 @@ export function MainScreen(props: {
               spansOf={spansOf}
               thinking={props.thinking}
               reduceMotion={props.reduceMotion}
+              showPermission={props.showPermission}
               inlineImages={props.inlineImages}
             />
             {asker && approval ? (
@@ -287,6 +289,7 @@ export function MainScreen(props: {
         waiting={props.threads.filter((t) => t.status === "waiting").length}
         width={props.width}
         permission={thread.permission}
+        showPermission={props.showPermission}
         plan={thread.plan}
         onCyclePermission={props.onCyclePermission}
         onTogglePlan={props.onTogglePlan}

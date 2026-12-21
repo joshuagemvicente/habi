@@ -812,7 +812,7 @@ test("settings: Providers previews the agents; its rows do not change or save an
   await renderOnce();
   const frame = captureCharFrame();
   expect(frame).toContain("Settings / Providers");
-  for (const text of ["Claude Code", "Codex", "Antigravity", "OpenCode", "Pi", "Gemini CLI", "Enter: sign in", "Phase 3", "Default agent", "‹ Claude Code ›"])
+  for (const text of ["Claude Code", "Codex", "Antigravity", "Pi", "Gemini CLI", "OpenCode", "Enter: sign in", "Phase 4", "Default agent", "‹ Claude Code ›"])
     expect(frame).toContain(text);
 
   mockInput.pressEnter(); // into the rows
@@ -1585,7 +1585,7 @@ test("settings: Default agent → Codex is saved, and Ctrl+N then starts with Co
     mockInput.pressArrow("down"); // to Default agent, after the built-in agent rows
     await renderOnce();
   }
-  mockInput.pressArrow("left"); // Claude Code ← Codex
+  mockInput.pressArrow("right"); // Claude Code → Codex
   await Bun.sleep(50);
   await renderOnce();
   expect(captureCharFrame()).toContain("‹ Codex ›");
@@ -3190,7 +3190,7 @@ describe("in-app agent installation and hiding uninstalled agents", () => {
     renderer.destroy();
   });
 
-  test("F2 › Providers: Enter on a planned agent (Antigravity) opens its install & docs dialog", async () => {
+  test("F2 › Providers: Enter on a planned agent (OpenCode) opens its install & docs dialog", async () => {
     const opened: string[] = [];
     const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
       <App openUrl={(u) => opened.push(u)} />,
@@ -3201,16 +3201,37 @@ describe("in-app agent installation and hiding uninstalled agents", () => {
     mockInput.pressKey("F2"), await frame();
     mockInput.pressArrow("down"), await frame(); // General → Providers
     mockInput.pressEnter(), await frame(); // into rows: Claude Code (0)
-    mockInput.pressArrow("down"), await frame(); // Codex (1)
-    mockInput.pressArrow("down"), await frame(); // Antigravity (2)
+    for (let i = 0; i < agentCatalog.findIndex((a) => a.id === "opencode"); i++) {
+      mockInput.pressArrow("down"), await frame();
+    }
     mockInput.pressEnter();
     const shown = await frame();
-    expect(shown).toContain("Install Antigravity");
-    expect(shown).toContain("agy acp");
-    expect(shown).toContain("https://antigravity.google/docs/cli/overview");
+    expect(shown).toContain("Install OpenCode");
+    expect(shown).toContain("opencode acp");
+    expect(shown).toContain("https://opencode.ai/docs");
     mockInput.pressKey("d");
     await frame();
-    expect(opened).toEqual(["https://antigravity.google/docs/cli/overview"]);
+    expect(opened).toEqual(["https://opencode.ai/docs"]);
+    renderer.destroy();
+  });
+
+  test("SPEC-phase3 step 12a (D3): an agent with no permission modes hides the permission picker and ignores Ctrl+P", async () => {
+    const noModeAgent: Agent = { ...createFakeAgent({ id: "pi", label: "Pi", tickMs: 1 }), permissions: [], planMode: false };
+    const s0 = sampleState();
+    const initialState = { ...s0, threads: s0.threads.map((t, i) => (i === 0 ? { ...t, agentId: "pi", messages: [] } : t)) };
+    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
+      <RealApp agents={[noModeAgent]} initialState={initialState} skillNames={noSkills} />,
+      { width: 120, height: 32 },
+    );
+    await renderOnce();
+    let shown = captureCharFrame();
+    expect(shown).toContain("Pi");
+    expect(shown).not.toContain("Supervised");
+    mockInput.pressKey("p", { ctrl: true });
+    await renderOnce();
+    shown = captureCharFrame();
+    expect(shown).not.toContain("Auto-accept edits");
+    expect(shown).not.toContain("Supervised");
     renderer.destroy();
   });
 });

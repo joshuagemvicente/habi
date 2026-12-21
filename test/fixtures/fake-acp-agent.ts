@@ -36,11 +36,28 @@ const modelConfig = (sessionId: string) => [
 ];
 const caller = new McpOverAcpCaller({ clientInfo: { name: "fake-acp-agent", version: "1" } });
 const habiServers = new Map<string, string>(); // session → serverId of its declared "habi" server
+const httpServers = new Map<string, { url: string; headers: Record<string, string> }>(); // session → HTTP "habi" server
 const noteServers = (sessionId: string, servers: McpServer[]) => {
   const habi = servers.find((s) => "type" in s && s.type === "acp" && s.name === "habi");
   if (habi && "serverId" in habi) habiServers.set(sessionId, habi.serverId);
   else habiServers.delete(sessionId);
+  const http = servers.find((s) => "type" in s && s.type === "http" && s.name === "habi");
+  if (http && "url" in http) {
+    const headers: Record<string, string> = {};
+    for (const h of http.headers ?? []) headers[h.name] = h.value;
+    httpServers.set(sessionId, { url: http.url, headers });
+  } else httpServers.delete(sessionId);
 };
+const legacyModelsPayload = (sessionId: string) => ({
+  currentModelId: sessionModels.get(sessionId) ?? "legacy-a",
+  availableModels: [
+    { modelId: "legacy-a", name: "Legacy A" },
+    { modelId: "legacy-b", name: "Legacy B" },
+  ],
+});
+const noModes = process.env.FAKE_NO_MODES === "1";
+const noResume = process.env.FAKE_NO_RESUME === "1";
+const legacyModels = process.env.FAKE_LEGACY_MODELS === "1";
 /** As claude-agent-acp: the command list right after a session setup answers, before any prompt. */
 const sendCommands = (client: { notify: (method: "session/update", params: { sessionId: string; update: SessionUpdate }) => unknown }, sessionId: string) =>
   setTimeout(() => client.notify("session/update", { sessionId, update: { sessionUpdate: "available_commands_update", availableCommands: [{ name: "init", description: "Set up the project" }] } }), 0);
@@ -51,7 +68,7 @@ const sessionModes = new Map<string, string>(); // a new claude-agent-acp sessio
 const app = agent()
   .onRequest("initialize", ({ params }) => (formOk = Boolean(params.clientCapabilities?.elicitation?.form), process.env.FAKE_NO_INIT === "1" ? new Promise<never>(() => {}) : ({
     protocolVersion: PROTOCOL_VERSION,
-    agentCapabilities: { loadSession: true, sessionCapabilities: { resume: {}, list: {} } },
+    agentCapabilities: { loadSession: true, sessionCapabilities: { ...(noResume ? {} : { resume: {} }), list: {} } },
     authMethods: [],
     _meta: { steering: { supported: true } },
   })))
@@ -69,8 +86,12 @@ const app = agent()
     sendCommands(client, sessionId);
     noteServers(sessionId, params.mcpServers);
     sessionModes.set(sessionId, "auto");
-    sessionModels.set(sessionId, "fake-a");
-    return { sessionId, modes: { currentModeId: "auto", availableModes: modes }, configOptions: modelConfig(sessionId) };
+    sessionModels.set(sessionId, legacyModels ? "legacy-a" : "fake-a");
+    return {
+      sessionId,
+      modes: { currentModeId: "auto", availableModes: modes },
+      ...(legacyModels ? { models: legacyModelsPayload(sessionId) } : { configOptions: modelConfig(sessionId) }),
+    };
   })
   .onRequest("session/list", ({ params }) => ({
     sessions: [
@@ -86,20 +107,31 @@ const app = agent()
     await update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "A missing import." } });
     noteServers(params.sessionId, params.mcpServers ?? []);
     sessionModes.set(params.sessionId, "auto");
-    sessionModels.set(params.sessionId, "fake-a");
-    return { modes: { currentModeId: "auto", availableModes: modes }, configOptions: modelConfig(params.sessionId) };
+    sessionModels.set(params.sessionId, legacyModels ? "legacy-a" : "fake-a");
+    return {
+      modes: { currentModeId: "auto", availableModes: modes },
+      ...(legacyModels ? { models: legacyModelsPayload(params.sessionId) } : { configOptions: modelConfig(params.sessionId) }),
+    };
   })
   .onRequest("session/resume", ({ params, client }) => {
     if (params.sessionId.startsWith("bad")) throw RequestError.resourceNotFound(params.sessionId);
     sendCommands(client, params.sessionId);
     noteServers(params.sessionId, params.mcpServers ?? []);
     sessionModes.set(params.sessionId, "auto");
-    sessionModels.set(params.sessionId, "fake-a");
-    return { modes: { currentModeId: "auto", availableModes: modes }, configOptions: modelConfig(params.sessionId) };
+    sessionModels.set(params.sessionId, legacyModels ? "legacy-a" : "fake-a");
+    return {
+      modes: { currentModeId: "auto", availableModes: modes },
+      ...(legacyModels ? { models: legacyModelsPayload(params.sessionId) } : { configOptions: modelConfig(params.sessionId) }),
+    };
   })
   .onRequest("session/set_mode", ({ params }) => {
+    if (noModes) throw RequestError.invalidParams(undefined, "session/set_mode is not allowed when FAKE_NO_MODES=1");
     if (!modes.some((m) => m.id === params.modeId)) throw RequestError.invalidParams(undefined, `no mode ${params.modeId}`);
     sessionModes.set(params.sessionId, params.modeId);
+    return {};
+  })
+  .onRequest("session/set_model", (p: unknown) => p as { sessionId: string; modelId: string }, ({ params }) => {
+    sessionModels.set(params.sessionId, params.modelId);
     return {};
   })
   .onRequest("session/set_config_option", ({ params }) => {
@@ -167,6 +199,23 @@ const app = agent()
     if (text === "mode?" || text === "session?" || text === "model?") {
       await say(text === "mode?" ? sessionModes.get(sessionId)! : text === "model?" ? sessionModels.get(sessionId)! : sessionId);
       return { stopReason: "end_turn" };
+    }
+    if (text === "http-tools?" || text === "http-tools:notoken") {
+      const srv = httpServers.get(sessionId);
+      if (!srv) return await say("no http habi server"), { stopReason: "end_turn" };
+      const headers: Record<string, string> = {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        ...(text === "http-tools:notoken" ? {} : srv.headers),
+      };
+      const rpc = async (id: number, method: string, p: object) => {
+        const res = await fetch(srv.url, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id, method, params: p }) });
+        return { status: res.status, text: await res.text() };
+      };
+      const list = await rpc(1, "tools/list", {});
+      if (list.status !== 200) return await say(`status ${list.status}`), { stopReason: "end_turn" };
+      const call = await rpc(2, "tools/call", { name: "list_agents", arguments: {} });
+      return await say(`http ${call.status} | ${call.text}`), { stopReason: "end_turn" };
     }
     if (text === "tools?" || text.startsWith("tools:")) {
       const serverId = habiServers.get(sessionId);

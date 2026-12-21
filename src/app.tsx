@@ -315,7 +315,12 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     dispatch({ type: "project-add", project });
     createThread(project.id, agentId);
   };
-  const cyclePermission = () => thread && dispatch({ type: "permission-cycle", threadId: thread.id });
+  const currentAgent = thread ? props.agents.find((a) => a.id === thread.agentId) : undefined;
+  const showPermission = (currentAgent?.permissions.length ?? 1) > 0;
+  const cyclePermission = () => {
+    if (!thread || !showPermission) return;
+    dispatch({ type: "permission-cycle", threadId: thread.id, allowed: currentAgent?.permissions });
+  };
   const pickModel = () => thread && dispatch({ type: "route", route: { name: "model-pick", threadId: thread.id } });
   const pickEffort = () => thread && dispatch({ type: "route", route: { name: "effort-pick", threadId: thread.id } });
   const resume = () => thread && dispatch({ type: "route", route: { name: "session-pick", threadId: thread.id } });
@@ -660,6 +665,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       onSendNow={(index) => sendNow(thread.id, index)}
       onDeleteQueued={(index) => dispatch({ type: "queue-remove", threadId: thread.id, index })}
       onRespond={respond}
+      showPermission={showPermission}
       onCyclePermission={cyclePermission}
       onTogglePlan={() => togglePlan(thread.id)}
       model={(() => {

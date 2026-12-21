@@ -30,6 +30,8 @@ const sameKinds = new Set<string>([
   "fetch",
 ]);
 
+export type ParentIdExtractor = (update: { _meta?: { [key: string]: unknown } | null }) => string | undefined;
+
 /** The Task call a subagent's update belongs to: claude-agent-acp's `_meta.claudeCode.parentToolUseId` (sdk-to-acp.js:9-16). */
 export function parentToolUseId(update: { _meta?: { [key: string]: unknown } | null }): string | undefined {
   const id = (update._meta?.claudeCode as { parentToolUseId?: unknown } | undefined)?.parentToolUseId;
@@ -46,13 +48,14 @@ function toImage(block: { data: string; mimeType: string }): AgentImage {
 export function mergeToolCall(
   prev: ToolCall | undefined,
   acp: AcpToolCall | ToolCallUpdate,
+  extractParentId: ParentIdExtractor = parentToolUseId,
 ): ToolCall {
   const call: ToolCall = prev
     ? { ...prev }
     : { id: acp.toolCallId, title: "", kind: "other", status: "running" };
 
   if (acp.title) call.title = acp.title;
-  const parent = parentToolUseId(acp);
+  const parent = extractParentId(acp);
   if (parent) call.parentId = parent;
   if (acp.kind)
     call.kind = sameKinds.has(acp.kind)
@@ -105,7 +108,8 @@ export function unifiedDiff(
 export function mapUpdate(
   update: SessionUpdate,
   calls: Map<string, ToolCall>,
-  modes: ModeIds = claudeModes,
+  modes: ModeIds | null = claudeModes,
+  extractParentId: ParentIdExtractor = parentToolUseId,
 ): AgentEvent | undefined {
   switch (update.sessionUpdate) {
     case "agent_message_chunk":
@@ -123,7 +127,7 @@ export function mapUpdate(
     }
     case "tool_call":
     case "tool_call_update": {
-      const call = mergeToolCall(calls.get(update.toolCallId), update);
+      const call = mergeToolCall(calls.get(update.toolCallId), update, extractParentId);
       calls.set(call.id, call);
       return { type: "tool-call", call };
     }
@@ -218,8 +222,25 @@ export function stopEvent(reason: StopReason): AgentEvent {
   };
 }
 
-/** Each adapter's session mode id for a habi permission mode. */
-export type ModeIds = Record<PermissionMode, string>;
+/** Legacy ACP `models` block (used by Gemini CLI instead of configOptions). */
+export type LegacyModelsBlock = {
+  currentModelId?: string | null;
+  availableModels?: Array<{ modelId: string; name?: string | null }> | null;
+};
+
+export function legacyModelOption(raw: unknown): { current?: string; models: Model[] } | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const block = raw as LegacyModelsBlock;
+  if (!Array.isArray(block.availableModels) || block.availableModels.length === 0) return undefined;
+  const models = block.availableModels
+    .filter((m): m is { modelId: string; name?: string | null } => Boolean(m && typeof m.modelId === "string"))
+    .map((m) => ({ id: m.modelId, name: m.name?.trim() || m.modelId }));
+  if (models.length === 0) return undefined;
+  return { current: typeof block.currentModelId === "string" ? block.currentModelId : undefined, models };
+}
+
+/** Each adapter's session mode id for a habi permission mode. Partial when an agent supports a subset. */
+export type ModeIds = Partial<Record<PermissionMode, string>>;
 export const claudeModes: ModeIds = {
   supervised: "default",
   "auto-edits": "acceptEdits",
@@ -233,14 +254,29 @@ export const codexModes: ModeIds = {
   auto: "agent",
   full: "agent-full-access",
 };
+// Antigravity CLI (`agy acp`): default, accept-edits, auto, plan.
+export const antigravityModes: ModeIds = {
+  supervised: "default",
+  "auto-edits": "accept-edits",
+  auto: "auto",
+};
+// Gemini CLI (`gemini --acp`): default, autoEdit, yolo, plan.
+export const geminiModes: ModeIds = {
+  supervised: "default",
+  "auto-edits": "autoEdit",
+  full: "yolo",
+};
 
-/** The adapter's session mode for a habi permission mode; plan mode wins over the permission mode. */
-export function sessionMode(permission: PermissionMode, plan: boolean, modes: ModeIds = claudeModes): string {
-  return plan ? "plan" : modes[permission];
+/** The adapter's session mode for a habi permission mode; plan mode wins over the permission mode. Returns undefined when modes is null. */
+export function sessionMode(permission: PermissionMode, plan: boolean, modes: ModeIds | null = claudeModes): string | undefined {
+  if (modes === null) return undefined;
+  if (plan) return "plan";
+  return modes[permission] ?? modes.supervised;
 }
 
-/** The reverse of sessionMode, for a mode the agent changed by itself (current_mode_update). An unknown mode gives no event. */
-export function modeEvent(modeId: string, modes: ModeIds = claudeModes): AgentEvent | undefined {
+/** The reverse of sessionMode, for a mode the agent changed by itself (current_mode_update). An unknown mode or null modes gives no event. */
+export function modeEvent(modeId: string, modes: ModeIds | null = claudeModes): AgentEvent | undefined {
+  if (modes === null) return undefined;
   if (modeId === "plan") return { type: "mode", plan: true };
   const permission = (Object.keys(modes) as PermissionMode[]).find((p) => modes[p] === modeId);
   return permission && { type: "mode", permission, plan: false };
@@ -248,6 +284,9 @@ export function modeEvent(modeId: string, modes: ModeIds = claudeModes): AgentEv
 
 export const claudeSignIn = "Press F4 to sign in (or run `claude`, then /login)";
 export const codexSignIn = "Press F4 to sign in (or run `codex login`)";
+export const antigravitySignIn = "Press F4 to sign in (or run `agy login`)";
+export const piSignIn = "Run `pi` and `/login` in your terminal";
+export const geminiSignIn = "Run `gemini` in your terminal to sign in";
 
 /** Maps a rejected ACP request (a RequestError or any thrown value) to the turn's error event. signIn: how this agent's user signs in. */
 export function errorEvent(error: unknown, signIn = claudeSignIn): AgentEvent {

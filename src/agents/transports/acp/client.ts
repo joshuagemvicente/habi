@@ -3,7 +3,7 @@
 import { resolve, sep } from "node:path";
 import { Readable, Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
-import { errorEvent, mapUpdate, modelOption, parentToolUseId, sessionMode, stopEvent, toApprovalRequest, toCommands, toFormRequest, type ModeIds } from "./map";
+import { errorEvent, legacyModelOption, mapUpdate, modelOption, parentToolUseId, sessionMode, stopEvent, toApprovalRequest, toCommands, toFormRequest, type ModeIds, type ParentIdExtractor } from "./map";
 // NOTE: the unstable entry: its types have mcp/message and "acp" MCP servers (SPEC-v2 section 5). WARN: re-check on an SDK update.
 import {
   client,
@@ -18,6 +18,8 @@ import {
 } from "@agentclientprotocol/sdk/unstable";
 import { imageBlock } from "../../../workspace/images";
 import type { ToolServer } from "./mcp";
+import type { TaskHost } from "../../mcp/habi-server";
+import { startLocalHttpMcpServer, type HttpMcpSlot, type LocalHttpMcpServer } from "../../mcp/http-server";
 import { spawnManagedProcess, stopProcessGroup, type ManagedProcess } from "../process";
 import { isPastedText } from "../../types";
 import type { Agent, AgentEvent, AgentId, ApprovalRequest, FormAnswer, Limit, Model, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "../../types";
@@ -42,8 +44,13 @@ export type AcpAgentOptions = {
   env?: Record<string, string>;
   permissions: PermissionMode[];
   planMode: boolean;
-  modes?: ModeIds; // the adapter's mode ids; claude-agent-acp's when not given
-  servers?: ToolServer[]; // MCP servers habi serves over this connection, to sessions whose request has tools: true
+  /** The adapter's permission mode ids; omit for claudeModes, pass null when the agent has no permission modes (e.g. pi). */
+  modes?: ModeIds | null;
+  servers?: ToolServer[]; // MCP servers habi serves over MCP-over-ACP, to sessions whose request has tools: true
+  /** Local token-authenticated HTTP MCP server host (SPEC-phase3 step 12c) for agents that take HTTP MCP servers. */
+  httpMcp?: { host: TaskHost; waitMs?: number };
+  /** Optional custom subagent parent-id extractor; defaults to Claude Code's _meta.claudeCode.parentToolUseId. */
+  parentId?: ParentIdExtractor;
   signIn?: string; // how this agent's user signs in, for the "Not signed in" error; Claude's when not given
   startEnv?: () => Promise<Record<string, string>>; // read at each start, e.g. Claude's API key from the keychain
 };
@@ -76,7 +83,7 @@ type Process = {
 export function createAcpAgent(options: AcpAgentOptions): Agent {
   // tools: declared the servers when made. notice: why a resume failed, shown by the first prompt (open() has no turn).
   // fresh: made by session/new and not prompted yet, so it knows nothing of the thread (audit finding 3).
-  type Session = { sessionId: string; fresh?: boolean; mode?: string; model?: string; modelConfig?: string; effort?: string; effortConfig?: string; tools: boolean; notice?: string };
+  type Session = { sessionId: string; fresh?: boolean; mode?: string; model?: string; modelConfig?: string; legacyModel?: boolean; effort?: string; effortConfig?: string; tools: boolean; notice?: string };
   const sessions = new Map<string, Session>(); // by thread
   const turns = new Map<string, Turn>(); // by thread
   const bySession = new Map<string, Turn>();
@@ -87,20 +94,32 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   const listeners = new Set<() => void>(); // onChange: commands or models changed
   const changed = () => listeners.forEach((listener) => listener());
   const opening = new Map<string, Promise<Session>>(); // by thread: a session setup in flight (open, or a prompt)
+  const extractParentId = options.parentId ?? parentToolUseId;
+  let httpMcpServer: LocalHttpMcpServer | undefined;
 
-  /** Keeps the session's model and the agent's model list from a configOptions answer or update. */
-  function noteModels(session: Session, options: SessionConfigOption[] | null | undefined) {
-    const effort = modelOption(options, "thought_level");
+  /** Keeps the session's model and the agent's model list from a configOptions answer/update or legacy `models` block. */
+  function noteModels(session: Session, configOptions: SessionConfigOption[] | null | undefined, rawModels?: unknown) {
+    const effort = modelOption(configOptions, "thought_level");
     if (JSON.stringify(effort?.models ?? []) !== JSON.stringify(efforts)) queueMicrotask(changed);
     efforts = effort?.models ?? [];
     session.effort = effort?.current;
     session.effortConfig = effort?.configId;
-    const option = modelOption(options);
-    if (!option) return;
-    if (JSON.stringify(option.models) !== JSON.stringify(models)) queueMicrotask(changed);
-    models = option.models;
-    session.model = option.current;
-    session.modelConfig = option.configId;
+    const option = modelOption(configOptions);
+    if (option) {
+      if (JSON.stringify(option.models) !== JSON.stringify(models)) queueMicrotask(changed);
+      models = option.models;
+      session.model = option.current;
+      session.modelConfig = option.configId;
+      session.legacyModel = false;
+      return;
+    }
+    const legacy = legacyModelOption(rawModels);
+    if (!legacy) return;
+    if (JSON.stringify(legacy.models) !== JSON.stringify(models)) queueMicrotask(changed);
+    models = legacy.models;
+    session.model = legacy.current ?? session.model;
+    session.modelConfig = undefined;
+    session.legacyModel = true;
   }
   let started: Promise<Process> | undefined;
   // The adapter that runs now, from its spawn on: dispose and a crash stop its process group even before
@@ -178,7 +197,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         // A subagent's own text is its Task call's output, not the reply (PLAN-inline-subagents phase 3); its thinking is dropped.
         const u = params.update;
         if (turn.loading && u.sessionUpdate === "user_message_chunk") return void (u.content.type === "text" && turn.emit({ type: "user", text: u.content.text }));
-        const parent = (u.sessionUpdate === "agent_message_chunk" || u.sessionUpdate === "agent_thought_chunk") && parentToolUseId(u);
+        const parent = (u.sessionUpdate === "agent_message_chunk" || u.sessionUpdate === "agent_thought_chunk") && extractParentId(u);
         if (parent) {
           const call = turn.calls.get(parent);
           if (call && u.sessionUpdate === "agent_message_chunk" && u.content.type === "text") {
@@ -188,7 +207,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
           }
           return;
         }
-        const event = mapUpdate(params.update, turn.calls, options.modes);
+        const event = mapUpdate(params.update, turn.calls, options.modes, extractParentId);
         if (event) turn.emit(event);
       })
       .onRequest("mcp/message", mcp.handleRequest)
@@ -257,36 +276,74 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     }
   }
 
-  /** The thread's session: known, in setup (open, or another call), or set up now: resume, else new. No prompt. */
+  /** Allocates MCP server declarations for one session setup (MCP-over-ACP and/or local HTTP MCP). */
+  function allocateMcpServers(proc: Process, wantTools: boolean | undefined): { mcpServers: McpServer[]; bind: (sessionId: string) => void; revoke: () => void } {
+    if (!wantTools) return { mcpServers: [], bind: () => {}, revoke: () => {} };
+    const slots: HttpMcpSlot[] = [];
+    if (options.httpMcp) {
+      httpMcpServer ??= startLocalHttpMcpServer(options.httpMcp.host, { waitMs: options.httpMcp.waitMs });
+      slots.push(httpMcpServer.createSlot((sessionId) => withTools.has(sessionId)));
+    }
+    return {
+      mcpServers: [...proc.servers, ...slots.map((s) => s.declaration)],
+      bind: (sessionId) => slots.forEach((s) => s.bind(sessionId)),
+      revoke: () => slots.forEach((s) => s.revoke()),
+    };
+  }
+
+  /** The thread's session: known, in setup (open, or another call), or set up now: resume, else load (step 12b), else new. No prompt. */
   function sessionFor(proc: Process, threadId: string, { cwd, sessionId: saved, tools }: Omit<PromptRequest, "text">): Promise<Session> {
     const known = sessions.get(threadId);
     if (known) return Promise.resolve(known);
     const pending = opening.get(threadId);
     if (pending) return pending;
     const setup = (async () => {
-      // Declared on new and on resume: a resumed session has only the servers its setup request names.
-      const mcpServers = tools ? proc.servers : [];
+      // Declared on new, resume, and load: a reopened session has only the servers its setup request names.
       const agent = proc.connection.agent;
       let reason = "";
       // After a restart the thread has a saved session but this process does not know it yet.
       if (saved) {
         reason = "the agent cannot resume sessions";
         if (proc.canResume) {
+          const alloc = allocateMcpServers(proc, tools);
           try {
-            const resumed = await agent.request("session/resume", { sessionId: saved, cwd, mcpServers });
-            const session: Session = { sessionId: saved, mode: resumed.modes?.currentModeId, tools: mcpServers.length > 0 };
-            noteModels(session, resumed.configOptions);
+            const resumed = await agent.request("session/resume", { sessionId: saved, cwd, mcpServers: alloc.mcpServers });
+            alloc.bind(saved);
+            const session: Session = { sessionId: saved, mode: resumed.modes?.currentModeId, tools: alloc.mcpServers.length > 0 };
+            noteModels(session, resumed.configOptions, (resumed as { models?: unknown }).models);
             return session;
           } catch (error) {
+            alloc.revoke();
+            reason = error instanceof Error ? error.message : String(error);
+          }
+        } else if (proc.canLoad) {
+          // Step 12b: agents with loadSession but no session/resume (e.g. Gemini CLI) reopen via session/load.
+          // No turn is registered in bySession during this call, so replayed history chunks are dropped cleanly.
+          const alloc = allocateMcpServers(proc, tools);
+          try {
+            const loaded = await agent.request("session/load", { sessionId: saved, cwd, mcpServers: alloc.mcpServers });
+            alloc.bind(saved);
+            const session: Session = { sessionId: saved, mode: loaded.modes?.currentModeId, tools: alloc.mcpServers.length > 0 };
+            noteModels(session, loaded.configOptions, (loaded as { models?: unknown }).models);
+            return session;
+          } catch (error) {
+            alloc.revoke();
             reason = error instanceof Error ? error.message : String(error);
           }
         }
       }
-      const made = await agent.request("session/new", { cwd, mcpServers });
-      const session: Session = { sessionId: made.sessionId, fresh: true, mode: made.modes?.currentModeId, tools: mcpServers.length > 0 };
-      if (reason) session.notice = `Could not resume the earlier session (${reason}). This is a new session; the agent does not remember this thread.`;
-      noteModels(session, made.configOptions);
-      return session;
+      const alloc = allocateMcpServers(proc, tools);
+      try {
+        const made = await agent.request("session/new", { cwd, mcpServers: alloc.mcpServers });
+        alloc.bind(made.sessionId);
+        const session: Session = { sessionId: made.sessionId, fresh: true, mode: made.modes?.currentModeId, tools: alloc.mcpServers.length > 0 };
+        if (reason) session.notice = `Could not resume the earlier session (${reason}). This is a new session; the agent does not remember this thread.`;
+        noteModels(session, made.configOptions, (made as { models?: unknown }).models);
+        return session;
+      } catch (error) {
+        alloc.revoke();
+        throw error;
+      }
     })();
     // Kept only while this process runs: an exit clears sessions, and a session of a gone process is no use.
     const tracked = setup.then((session) => (current?.child === proc.managed.child && sessions.set(threadId, session), session)).finally(() => opening.delete(threadId));
@@ -300,17 +357,23 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     const session = await sessionFor(proc, turn.threadId, request);
     if (session.notice) turn.emit({ type: "notice", text: session.notice }), delete session.notice;
     // A new session can start in "auto", so the mode is set before the prompt whenever it differs.
+    // When options.modes is null (e.g. pi), sessionMode returns undefined and session/set_mode is never sent.
     const mode = sessionMode(permission, plan, options.modes);
-    if (session.mode !== mode && !turn.cancelled) {
+    if (mode !== undefined && session.mode !== mode && !turn.cancelled) {
       await agent.request("session/set_mode", { sessionId: session.sessionId, modeId: mode });
       session.mode = mode;
     }
     // The thread's model, as for the mode: set before the prompt whenever it differs (SPEC-v2 step 3).
-    if (model && session.modelConfig && session.model !== model && !turn.cancelled) {
+    if (model && (session.modelConfig || session.legacyModel) && session.model !== model && !turn.cancelled) {
       if (models.some((m) => m.id === model)) {
-        const set = await agent.request("session/set_config_option", { sessionId: session.sessionId, configId: session.modelConfig, value: model });
-        session.model = model;
-        noteModels(session, set.configOptions);
+        if (session.modelConfig) {
+          const set = await agent.request("session/set_config_option", { sessionId: session.sessionId, configId: session.modelConfig, value: model });
+          session.model = model;
+          noteModels(session, set.configOptions);
+        } else {
+          await agent.request("session/set_model", { sessionId: session.sessionId, modelId: model });
+          session.model = model;
+        }
       } else turn.emit({ type: "notice", text: `The agent does not offer the model ${model}; this turn uses ${session.model}.` });
     }
     if (session.model && session.model !== model) turn.emit({ type: "model", model: session.model });
@@ -439,11 +502,18 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       try {
         const proc = await (started ??= start());
         if (!proc.canLoad) return emit({ type: "error", message: "The agent cannot open earlier sessions.", kind: "other" });
-        const mcpServers = request.tools ? proc.servers : [];
+        const alloc = allocateMcpServers(proc, request.tools);
         bySession.set(sessionId, turn);
-        const loaded = await proc.connection.agent.request("session/load", { sessionId, cwd: request.cwd, mcpServers });
-        const session: Session = { sessionId, mode: loaded.modes?.currentModeId, tools: mcpServers.length > 0 };
-        noteModels(session, loaded.configOptions);
+        let loaded;
+        try {
+          loaded = await proc.connection.agent.request("session/load", { sessionId, cwd: request.cwd, mcpServers: alloc.mcpServers });
+          alloc.bind(sessionId);
+        } catch (error) {
+          alloc.revoke();
+          throw error;
+        }
+        const session: Session = { sessionId, mode: loaded.modes?.currentModeId, tools: alloc.mcpServers.length > 0 };
+        noteModels(session, loaded.configOptions, (loaded as { models?: unknown }).models);
         sessions.set(request.threadId, session);
       } catch (error) {
         emit(errorEvent(error, options.signIn));
@@ -507,6 +577,8 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       disposed = true;
       for (const turn of turns.values()) dropApprovals(turn);
       await stopCurrent();
+      await httpMcpServer?.close();
+      httpMcpServer = undefined;
     },
     // After a sign-in change (SPEC-providers): the next prompt starts a new process, which resumes saved sessions.
     restart: stopCurrent,

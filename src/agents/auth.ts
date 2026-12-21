@@ -235,3 +235,100 @@ export function codexAuth(cli: Cli): ProviderAuth {
     },
   };
 }
+
+// ---------- Antigravity CLI (`agy login --status`, `agy login`) ----------
+
+/** An https sign-in link printed by `agy login` (accounts.google.com or antigravity.google). */
+export function antigravitySignInUrl(line: string): string | undefined {
+  const match = /https:\/\/\S+/.exec(line);
+  if (!match) return undefined;
+  try {
+    const url = match[0].replace(/[).,;]+$/, "");
+    const host = new URL(url).hostname;
+    return ["accounts.google.com", "antigravity.google", "google.com"].some((h) => host === h || host.endsWith(`.${h}`)) ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function antigravityAuth(cli: Cli): ProviderAuth {
+  const auth: ProviderAuth = {
+    methods: [{ id: "browser", label: "Google account (browser)", kind: "link" }],
+    async status() {
+      const v = await version(cli);
+      if (!v) return { installed: false, signedIn: false };
+      const r = await run(cli, ["login", "--status"]);
+      return {
+        installed: true,
+        version: v,
+        signedIn: r.code === 0,
+        method: r.code === 0 ? "Google account" : undefined,
+      };
+    },
+    async signIn(_method, io) {
+      const proc = Bun.spawn([...cli.command, "login"], { env: env(cli), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+      const stop = () => proc.kill();
+      io.signal?.addEventListener("abort", stop);
+      let stderrText = "";
+      const watch = async (stream: ReadableStream<Uint8Array>, isStderr: boolean) => {
+        let sent = false;
+        const decoder = new TextDecoder();
+        let rest = "";
+        for await (const chunk of stream) {
+          const text = decoder.decode(chunk, { stream: true });
+          if (isStderr) stderrText += text;
+          rest += text;
+          const lines = rest.split("\n");
+          rest = lines.pop()!;
+          for (const line of lines) {
+            const url = antigravitySignInUrl(line);
+            if (url && !sent) {
+              sent = true;
+              io.link(url);
+            }
+          }
+        }
+      };
+      try {
+        const [code] = await Promise.all([proc.exited, watch(proc.stdout, false), watch(proc.stderr, true)]);
+        if (io.signal?.aborted) throw new Error("Sign-in stopped.");
+        if (code !== 0) throw new Error(firstLine(stderrText) || `agy login ended with ${code}`);
+        if (!(await auth.status()).signedIn) throw new Error("agy login ended, but agy says it is not signed in.");
+      } finally {
+        io.signal?.removeEventListener("abort", stop);
+      }
+    },
+    async signOut() {
+      const r = await run(cli, ["logout"]);
+      if (r.code !== 0) throw new Error(firstLine(r.stderr) || "agy logout failed");
+    },
+  };
+  return auth;
+}
+
+// ---------- CLI-only auth (Pi + pi-acp, Gemini CLI): no status command, terminal sign-in ----------
+
+export function cliOnlyAuth(options: {
+  cli: Cli;
+  extraCheck?: () => Promise<boolean> | boolean;
+  missingExtraError?: string;
+  signInHint: string;
+}): ProviderAuth {
+  return {
+    methods: [],
+    async status() {
+      const v = await version(options.cli);
+      if (!v) return { installed: false, signedIn: false };
+      if (options.extraCheck && !(await options.extraCheck())) {
+        return { installed: false, signedIn: false, version: v, error: options.missingExtraError };
+      }
+      return { installed: true, version: v, signedIn: false, error: options.signInHint };
+    },
+    async signIn() {
+      throw new Error(options.signInHint);
+    },
+    async signOut() {
+      throw new Error("Sign out directly in the agent's CLI.");
+    },
+  };
+}

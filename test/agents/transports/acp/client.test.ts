@@ -653,3 +653,35 @@ describe("handoff delivery (audit findings 2 and 3)", () => {
     expect(events).not.toContainEqual({ type: "context-sent" });
   });
 });
+
+describe("SPEC-phase3 part B: general ACP client (steps 12a, 12b, 12c)", () => {
+  test("step 12a: modes: null never sends session/set_mode", async () => {
+    const agent = make({ modes: null, permissions: [], planMode: false, env: { FAKE_NO_MODES: "1" } });
+    expect(said(await turn(agent, "ping"))).toBe("pong");
+    expect(said(await turn(agent, "ping", { permission: "full", plan: true }))).toBe("pong");
+  });
+
+  test("step 12b: falls back to session/load when session/resume is unsupported, without replaying duplicate history", async () => {
+    const agent = make({ env: { FAKE_NO_RESUME: "1" } });
+    const events = await withSession(agent, "session?", { sessionId: "saved-99" });
+    expect(said(events)).toBe("saved-99");
+    expect(events.some((e) => e.type === "notice")).toBe(false);
+    expect(events.some((e) => e.type === "user")).toBe(false); // silent reopen drops replayed chunks
+  });
+
+  test("step 12a/16: legacy models block populates agent.models and uses session/set_model", async () => {
+    const agent = make({ env: { FAKE_LEGACY_MODELS: "1" } });
+    const first = await allEvents(agent, "model?");
+    expect(said(first)).toBe("legacy-a");
+    expect(agent.models).toEqual([{ id: "legacy-a", name: "Legacy A" }, { id: "legacy-b", name: "Legacy B" }]);
+    expect(said(await allEvents(agent, "model?", { model: "legacy-b" }))).toBe("legacy-b");
+  });
+
+  test("step 12c: local HTTP MCP server serves habi tools with bearer token and rejects unauthenticated calls", async () => {
+    const host = startingHost(() => [createFakeAgent({ id: "codex", label: "Codex" })]);
+    const agent = make({ httpMcp: { host } });
+    expect(said(await turn(agent, "http-tools?", { tools: true }))).toContain("Codex");
+    expect(said(await turn(agent, "http-tools:notoken", { tools: true }))).toBe("status 401");
+    expect(said(await turn(agent, "http-tools?", { threadId: "t-notools", tools: false }))).toBe("no http habi server");
+  });
+});

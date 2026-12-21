@@ -122,7 +122,7 @@ export type Action =
   | { type: "thread-move"; threadId: string; groupId: string | null } // expands the target group
   | { type: "thread-rename"; threadId: string; title: string }
   | { type: "thread-delete"; threadId: string } // the store cancels a running turn first; the next visible thread becomes active
-  | { type: "permission-cycle"; threadId: string }
+  | { type: "permission-cycle"; threadId: string; allowed?: PermissionMode[] }
   | { type: "plan-toggle"; threadId: string }
   | { type: "thread-agent"; threadId: string; agentId: AgentId; model?: string; from: string; to: string } // from, to: the agents' labels; only while idle
   | { type: "handoff-sent"; threadId: string }

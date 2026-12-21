@@ -37,6 +37,8 @@ export function Transcript(props: {
   spansOf?: (text: string) => CommandSpan[]; // skill and plugin names in user messages (SPEC-phase2 step 29)
   thinking?: Thinking; // "show": thinking blocks start open (SPEC-phase2 step 30c)
   reduceMotion?: boolean;
+  /** False when the thread's agent has no permission modes (SPEC-phase3 D3). */
+  showPermission?: boolean;
   inlineImages?: boolean; // false when terminal lacks Kitty graphics and Sixel (SPEC-phase3 step 19)
 }) {
   const { thread } = props;
@@ -135,7 +137,9 @@ export function Transcript(props: {
           subtitle={shortenMiddle(props.projectPath.replace(homedir(), "~"), Math.max(20, props.width - 6))}
           rows={[
             ["agent", agentCatalog.find((a) => a.id === thread.agentId)?.label ?? thread.agentId],
-            ["mode", `${permissionModes.find((m) => m.id === thread.permission)?.label ?? thread.permission}${thread.plan ? " · plan" : ""}`],
+            ...(props.showPermission !== false
+              ? [["mode", `${permissionModes.find((m) => m.id === thread.permission)?.label ?? thread.permission}${thread.plan ? " · plan" : ""}`] as [string, string]]
+              : []),
           ]}
           tips={[
             ["/ @ #", "commands, files, pull requests"],

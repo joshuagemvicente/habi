@@ -3,8 +3,11 @@
 import { findInstallSpec, type InstallSpec } from "./install";
 import type { AgentInstance } from "./instance";
 import type { TaskHost } from "./mcp/habi-server";
+import { antigravityProvider } from "./providers/antigravity";
 import { claudeProvider } from "./providers/claude";
 import { codexProvider } from "./providers/codex";
+import { geminiProvider } from "./providers/gemini";
+import { piProvider } from "./providers/pi";
 import type { Agent, AgentId, ProviderDefinition } from "./types";
 
 export type CatalogEntry = {
@@ -16,7 +19,13 @@ export type CatalogEntry = {
 };
 
 /** Registered real providers, in the order shown in New Thread and Settings › Providers. */
-export const providerRegistry: readonly ProviderDefinition[] = [claudeProvider, codexProvider];
+export const providerRegistry: readonly ProviderDefinition[] = [
+  claudeProvider,
+  codexProvider,
+  antigravityProvider,
+  piProvider,
+  geminiProvider,
+];
 
 export const findProvider = (id: string): ProviderDefinition | undefined => providerRegistry.find((p) => p.id === id);
 
@@ -36,35 +45,14 @@ export function createAgentForInstance(instance: AgentInstance, tasks?: TaskHost
   return provider.create({ tasks, instance });
 }
 
-/** Full catalog shown in Settings › Providers (real providers + upcoming Phase 3 ACP harnesses). */
+/** Full catalog shown in Settings › Providers (real providers + planned harnesses). */
 export const agentCatalog: CatalogEntry[] = [
   ...providerRegistry.map(({ id, label, how, phase, install }) => ({ id, label, how, phase, install })),
-  {
-    id: "antigravity",
-    label: "Antigravity",
-    how: "Through ACP with `agy acp`, on your signed-in Antigravity CLI.",
-    phase: 3,
-    install: findInstallSpec("antigravity"),
-  },
   {
     id: "opencode",
     label: "OpenCode",
     how: "Through ACP with `opencode acp`, which runs a private opencode server.",
-    phase: 3,
+    phase: 4,
     install: findInstallSpec("opencode"),
-  },
-  {
-    id: "pi",
-    label: "Pi",
-    how: "Through ACP with `pi-acp`, wrapping your local `pi` coding agent.",
-    phase: 3,
-    install: findInstallSpec("pi"),
-  },
-  {
-    id: "gemini",
-    label: "Gemini CLI",
-    how: "Through ACP with `gemini --acp`, on your signed-in Gemini CLI.",
-    phase: 3,
-    install: findInstallSpec("gemini"),
   },
 ];

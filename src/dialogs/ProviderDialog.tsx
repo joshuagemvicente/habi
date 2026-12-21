@@ -114,11 +114,13 @@ export function ProviderDialog(props: ProviderDialogProps) {
       if (key.name === "r") return check();
       return;
     }
-    if (key.name === "up") return setSel((sel - 1 + methods.length) % methods.length);
-    if (key.name === "down") return setSel((sel + 1) % methods.length);
-    if (key.name === "return") {
-      const method = methods[sel]!;
-      return method.kind === "key" ? setPhase({ name: "key", value: "", method }) : signIn(method);
+    if (methods.length > 0) {
+      if (key.name === "up") return setSel((sel - 1 + methods.length) % methods.length);
+      if (key.name === "down") return setSel((sel + 1) % methods.length);
+      if (key.name === "return") {
+        const method = methods[sel]!;
+        return method.kind === "key" ? setPhase({ name: "key", value: "", method }) : signIn(method);
+      }
     }
     if (key.name === "o") return props.onToggle();
     if (key.name === "s") return signOut();
@@ -175,6 +177,8 @@ export function ProviderDialog(props: ProviderDialogProps) {
               </Clickable>
             )}
           </box>
+        ) : methods.length === 0 ? (
+          <text attributes={TextAttributes.DIM}>{"Sign in  Managed in the agent's own CLI (terminal)."}</text>
         ) : (
           methods.map((m, i) => (
             <Clickable key={m.id} onClick={() => phase.name === "idle" && (setSel(i), m.kind === "key" ? setPhase({ name: "key", value: "", method: m }) : signIn(m))}>

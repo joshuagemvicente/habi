@@ -14,6 +14,8 @@ export function StatusBar(props: {
   waiting: number;
   width: number;
   permission: PermissionMode;
+  /** False when the thread's agent has no permission modes (e.g. pi; SPEC-phase3 D3): hides the mode pill. */
+  showPermission?: boolean;
   plan: boolean;
   onCyclePermission: () => void;
   onTogglePlan: () => void;
@@ -24,17 +26,18 @@ export function StatusBar(props: {
   usage?: string; // usageText(); left of the model
 }) {
   const theme = useTheme();
+  const showPermission = props.showPermission !== false;
   const mode = permissionModes.find((m) => m.id === props.permission)!;
   // Full access in the error colour: the one mode where nothing asks first.
   const modeFg = props.permission === "full" ? theme.status.error : props.permission === "supervised" ? undefined : theme.status.warning;
   const runningText = props.running > 0 ? (props.width >= 96 ? `${glyph.running} ${props.running} running` : `${glyph.running} ${props.running}`) : "";
   const waitingText = props.waiting > 0 ? (props.width >= 96 ? `${glyph.waiting} ${props.waiting} waiting` : `${glyph.waiting} ${props.waiting}`) : "";
-  const modeLabel = `${glyph.permission} ${props.width >= 90 ? mode.label : mode.short}`;
+  const modeLabel = showPermission ? `${glyph.permission} ${props.width >= 90 ? mode.label : mode.short}` : "";
   const rightLen =
     (props.agentOff ? "agent off (F4) · ".length : 0) +
     (props.usage ? props.usage.length + 3 : 0) +
-    props.model.length + 3 +
-    modeLabel.length +
+    props.model.length +
+    (showPermission ? 3 + modeLabel.length : 0) +
     (props.plan ? " · plan".length : 0) +
     (runningText ? 3 + runningText.length : 0) +
     (waitingText ? 3 + waitingText.length : 0);
@@ -56,11 +59,13 @@ export function StatusBar(props: {
       {props.agentOff && <text flexShrink={0} fg={theme.status.warning}>{"agent off (F4) · "}</text>}
       {props.usage && <text flexShrink={0} fg={theme.text.muted}>{`${props.usage} · `}</text>}
       <Clickable flexShrink={0} onClick={props.onPickModel}>
-        <text fg={theme.text.primary}>{`${props.model} · `}</text>
+        <text fg={theme.text.primary}>{showPermission ? `${props.model} · ` : props.model}</text>
       </Clickable>
-      <Clickable flexShrink={0} onClick={props.onCyclePermission}>
-        <text fg={modeFg ?? theme.text.primary}>{modeLabel}</text>
-      </Clickable>
+      {showPermission && (
+        <Clickable flexShrink={0} onClick={props.onCyclePermission}>
+          <text fg={modeFg ?? theme.text.primary}>{modeLabel}</text>
+        </Clickable>
+      )}
       {props.plan && (
         <Clickable flexShrink={0} onClick={props.onTogglePlan}>
           <text fg={theme.text.accent}> · plan</text>

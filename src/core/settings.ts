@@ -2,7 +2,7 @@
 import { rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { agentCatalog, findProvider, instanceProviders } from "../agents/catalog";
+import { agentCatalog, findProvider, instanceProviders, providerRegistry } from "../agents/catalog";
 import type { AgentInstance } from "../agents/instance";
 import { permissionModes, type AgentId, type PermissionMode } from "../agents/types";
 import { themeOptions, type ThemeId } from "../theme";
@@ -166,10 +166,8 @@ export const settingDefs: SettingDef[] = [
     group: "Selection",
     key: "defaultAgent",
     kind: "choice",
-    // Only the agents that work now, in the catalog's order (Claude Code first).
-    options: agentCatalog
-      .filter((a) => a.phase <= 2)
-      .map((a) => ({ value: a.id, label: a.label })),
+    // Only the registered providers that work now, in registry order (Claude Code first).
+    options: providerRegistry.map((a) => ({ value: a.id, label: a.label })),
     title: "Default agent",
     description: "The agent a new thread starts with. The new-thread screen can still pick another one.",
   },

@@ -199,10 +199,12 @@ function apply(state: AppState, action: Action): AppState {
     }
     case "permission-cycle":
       return update(state, action.threadId, (t) => {
-        const at = permissionModes.findIndex((m) => m.id === t.permission);
+        const list = action.allowed ? permissionModes.filter((m) => action.allowed!.includes(m.id)) : permissionModes;
+        if (list.length === 0) return t;
+        const at = list.findIndex((m) => m.id === t.permission);
         return {
           ...t,
-          permission: permissionModes[(at + 1) % permissionModes.length]!.id,
+          permission: list[(at + 1) % list.length]!.id,
         };
       });
     case "plan-toggle":
