@@ -46,13 +46,15 @@ so they never touch the user's real service.
 | 8 | `likha service status`, `likha service stop`, `likha service restart`, and `~/.likha/service.log` | app or CLI tests for each command | |
 | 9 | Live check by the user: two terminals, one prompt, both show it live; close both, open one, the turn is still there | the user | |
 | **B** | **More agents (the old Phase 4)** | | |
-| 10 | Research: each agent's ACP command, install check, sign-in, modes, models and session load (section 4) | a table in this spec, from each agent's docs or source | |
-| 11 | A registry: `catalog.ts` gets each agent's command and an "is it installed?" check; the new-thread screen shows the installed agents | unit test with a fake `PATH`; app test | |
-| 12 | Make `createAcpAgent` general: the parts that are only for Claude or Codex (mode ids, `_meta`) move into each agent's options | the Claude and Codex tests still pass; a fake third agent works with no special code | |
-| 13 | OpenCode (`opencode acp`) | fake-agent test; live check by the user | |
-| 14 | Gemini CLI (`gemini --acp`) | fake-agent test; live check by the user | |
-| 15 | Antigravity CLI (`agy acp`) | fake-agent test; live check by the user | |
-| 16 | pi | fake-agent test; live check by the user | |
+| 10 | Research: each agent's ACP command, install check, sign-in, modes, models and session load (section 4) | `docs/RESEARCH-more-agents.md` | ✓ 2026-12-21 |
+| 11 | A registry: `catalog.ts` gets each agent's command, its sign-in check and an "is it installed?" check; the new-thread screen shows the installed agents | unit test with a fake `PATH`; app test | |
+| 12a | Make `createAcpAgent` general: mode ids become an agent option, and "no permission modes" is allowed (no `session/set_mode` then) | the Claude and Codex tests still pass; a fake agent with no modes gets no `set_mode` | |
+| 12b | Reopen a saved session with `session/load` when the agent cannot resume | fake-agent test: an agent with load and no resume keeps its history after a restart | |
+| 12c | likha's MCP server (`delegate_task`) also over a local transport (TODO D5), not only the "acp" transport | fake-agent test: an agent that takes only http (or stdio) MCP servers can call `delegate_task` | |
+| 13 | OpenCode v2 (`opencode acp`) | fake-agent test; live check by the user | |
+| 14 | Antigravity CLI (`agy acp`) | fake-agent test; a probe by the user first (section 4) | |
+| 15 | pi (through `pi-acp`, TODO D2) | fake-agent test; live check by the user | |
+| 16 | Gemini CLI (`gemini --acp`), only if TODO D7 keeps it | fake-agent test; live check by the user | |
 | **C** | **Terminal support** | | |
 | 17 | Research and a terminal table (section 5): what each terminal supports | the table in this spec, from each terminal's docs | |
 | 18 | Read `renderer.capabilities` (OpenTUI) at start and keep it in the state | test with OpenTUI's test capabilities | |
@@ -100,27 +102,57 @@ TODO: [phase 3] the size of the event ring (T3 Code: 128 events or 1 MiB).
 
 ## 4. More agents (part B)
 
-From `docs/PLAN.md` (written 2026-12-15; step 10 checks each row again):
+Agents decided by the user on 2026-12-21: Claude Code, Codex, Antigravity CLI, pi and OpenCode. Gemini CLI
+is a candidate. omp (Oh My Pi) is left out. ("pstack" in the user's first list meant pi.)
 
-| Agent | ACP command | Note |
-|---|---|---|
-| OpenCode | `opencode acp` | in `catalog.ts` today, shown as "Phase 4" |
-| Gemini CLI | `gemini --acp` | |
-| Antigravity CLI | `agy acp` | Google's docs: `agy acp` runs an ACP server over stdio (antigravity.google/docs/cli/acp). Extra flags go after `acp`, for example `--sandbox` |
-| pi | `pi-acp` (a community adapter) | |
+Research: `docs/RESEARCH-more-agents.md` (2026-12-21, from each agent's docs and source). Summary:
 
-- NOTE: the ACP site lists more agents (agentclientprotocol.com/get-started/agents) and has a registry of
-  agents that support sign-in (agentclientprotocol.com/registry). Step 10 reads both. A registry can
-  replace the fixed list in `catalog.ts`.
-- WARN: a secondary blog says that Google's terms allow third-party ACP clients for Antigravity. No primary
-  source was found. Step 15 checks Google's terms before it ships.
-- WARN: each agent has its own modes, models and sign-in. likha's permission modes, model picker and
-  `/` commands must work when an agent does not send them.
-- NOTE: B1 decided by the user on 2026-12-21: "pstack" meant pi. omp (Oh My Pi) is left out (the user, 2026-12-21).
-  The Phase 3 agents are Claude Code, Codex, Antigravity CLI, pi and OpenCode (Gemini CLI stays a candidate). Research for
-  step 10: `docs/RESEARCH-more-agents.md`.
+| Agent | ACP command | Load / list / resume | Modes | Models, effort | likha's MCP server | Sign-in check | Maturity |
+|---|---|---|---|---|---|---|---|
+| OpenCode v2 | `opencode acp` | yes / yes / yes | OpenCode's agents, not permission modes | `model`, `effort` | stdio, http | `opencode auth list --format json` | open source |
+| Antigravity CLI | `agy acp` | yes / yes / yes | default, accept-edits, auto, plan | `model`, `thought_level` | http (unverified) | `agy login --status` exit code | closed source |
+| pi | `pi-acp` (runs `pi --mode rpc`) | yes / yes / resume not released | pi's thinking levels | `model`, `thought_level` | none (pi-acp does not pass them on) | none; `auth_required` on `session/new` | community adapter |
+| Gemini CLI | `gemini --acp` | yes / no / no | default, autoEdit, yolo, plan | older `models` field; no effort | stdio, http, sse | none; `auth_required` on `session/new` | official |
+| Claude Code, Codex | no change: 0.118.1 and 2.16.1 are still the current adapters | | | | | | |
+
+What likha must change first (steps 12a to 12c):
+
+1. likha serves `delegate_task` only over the "acp" MCP transport (`McpOverAcpProvider`,
+   `src/agents/acp-agent.ts`). None of the new agents take that transport. Checked in likha's code 2026-12-21.
+2. likha always sends `session/set_mode` with permission mode ids. pi-acp's modes are thinking levels and
+   OpenCode's modes are its agents, so this is wrong for both.
+3. likha reopens a thread only with `session/resume` (`acp-agent.ts`, the session setup). Gemini CLI has load
+   but no resume, so its threads would forget their history. Checked in likha's code 2026-12-21.
+
+Notes:
+
+- NOTE: Antigravity's terms allow likha. Google's Additional Terms, section 6, allow "wrapping it with a
+  third-party user interface (e.g., via agent client protocol)". Using agy's tokens outside agy is not allowed,
+  and likha never reads them (SPEC-providers).
+- NOTE: the ACP registry (`cdn.agentclientprotocol.com/registry/v1/latest/registry.json`) gives each
+  agent's launch command, arguments and sign-in arguments. likha can read it as data and still run the
+  agent that the user installed (TODO D4).
+- WARN: there are two OpenCode products. The npm package `opencode-ai` (1.19.6) is the old v1. The current
+  v2 is `@opencode/cli` (2.6.6), and it starts its own private `opencode serve`. They act differently over ACP.
+- WARN: Antigravity's start-up reply, approval option ids, tool kinds, plan updates and question method are
+  not verified (docs and registry only). TEST: a probe by the user before step 14.
+- WARN: OpenCode v2 uses ACP SDK 1.6.0 and Gemini CLI uses 0.16.1; likha uses 2.15.0. All speak protocol
+  version 1, but no one has tested them together.
 - TODO: [phase 3] `catalog.ts` and Settings › Providers say "Phase 4" for OpenCode; change them to Phase 3
   in step 11 (an app test checks the text).
+
+Open decisions (from the research, section 10):
+
+- TODO: [phase 3] D1: OpenCode v2 only, or v1 too.
+- TODO: [phase 3] D2: pi through `pi-acp`, or a native `pi --mode rpc` client.
+- TODO: [phase 3] D3: for an agent with no permission modes, hide likha's permission picker, or map "full"
+  to the agent's own flags.
+- TODO: [phase 3] D4: the ACP registry: not used, used as data only, or also used to install agents.
+- TODO: [phase 3] D5: how `delegate_task` reaches agents that are not Claude: a local http server, stdio, or
+  Claude and Codex only.
+- TODO: [phase 3] D6: Antigravity's flags (`--sandbox`, `--process-per-session`) and its auto-update.
+- TODO: [phase 3] D7: Gemini CLI in Phase 3, or later.
+- TODO: [phase 3] D8: second accounts (instances, SPEC-providers step 7) for the new agents.
 
 ## 5. Terminal support (part C)
 
