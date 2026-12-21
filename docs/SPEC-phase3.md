@@ -160,7 +160,6 @@ Decided by the user on 2026-12-21:
 - NOTE: D7: Gemini CLI is a Phase 3 agent. It needs step 12b (load when it cannot resume) and has no effort option.
 - NOTE: D8: no second accounts for the new agents in Phase 3; Claude and Codex keep them.
 - TODO: [phase 3] D6: Antigravity's flags (`--sandbox`, `--process-per-session`) and its auto-update.
-- TODO: [phase 3] D8: second accounts (instances, SPEC-providers step 7) for the new agents.
 
 ## 5. Terminal support (part C)
 
