@@ -142,16 +142,18 @@ that likha stores is a Claude API key, if you give one, in the system keychain.
 ## How it works
 
 ```
-UI         src/app.tsx, screens/, components/   shows state, reads keys
-State      src/state/                           one reducer holds all data
-Agents     src/agents/                          turns agent messages into likha events
-Process    claude-agent-acp → your claude       a child process, over stdin and stdout
+UI         src/app.tsx, screens/, dialogs/, components/   shows state, reads keys
+State      src/state/                                     pure reducer, selectors, React store adapter
+Core       src/core/                                      headless orchestrator engine, SQLite, settings
+Workspace  src/workspace/                                 git diffs, files, projects, skills, images
+Agents     src/agents/                                    Agent seam, MCP server, transports, providers
+Process    claude-agent-acp → your claude                 child processes managed per transport/provider
            codex-acp → your codex
 ```
 
-likha talks to agents through [ACP](https://agentclientprotocol.com), the Agent Client Protocol. Each
-agent implements one small interface, `Agent` in [`src/agents/types.ts`](src/agents/types.ts), and
-reports the same events. The UI does not know which agent it shows.
+likha talks to agents behind one small interface, `Agent` in [`src/agents/types.ts`](src/agents/types.ts), so
+both [ACP](https://agentclientprotocol.com) and future native SDK adapters emit the same events. The UI and
+core engine do not know which harness or transport is running.
 
 [`docs/PLAN.md`](docs/PLAN.md) has the full design and the reasons for it.
 
@@ -168,11 +170,17 @@ src/
   index.tsx     starts the app: renderer, settings, agents
   app.tsx       global keys, screen choice, size check
   theme.ts      every colour, for dark and light terminals
+  core/         headless orchestrator engine, SQLite persistence, settings
+  state/        data types, pure reducer, selectors, React store adapter
+  workspace/    git diffs, file picker, projects, skills, PRs, images
+  agents/       Agent interface, provider registry, and mock
+    mcp/        transport-agnostic likha orchestration MCP server
+    transports/ shared process lifecycle and ACP client/mapper
+    providers/  one folder per harness (claude/, codex/, …)
   screens/      whole screens; they arrange components
+  dialogs/      floating modal overlays
   components/   UI pieces: props in, JSX out
-  hooks/        theme and syntax colours
-  state/        data types, reducer, store, settings, sample data
-  agents/       the Agent interface, the ACP client, Claude Code, Codex, the mock
+  hooks/        theme, syntax colours, and URL opening
 docs/           plan, specs and design notes
 scripts/        manual checks of the agent adapters and sign-in
 ```
