@@ -52,7 +52,7 @@ so they never touch the user's real service.
 | 13 | OpenCode (`opencode acp`) | fake-agent test; live check by the user | |
 | 14 | Gemini CLI (`gemini --acp`) | fake-agent test; live check by the user | |
 | 15 | Antigravity CLI (`agy acp`) | fake-agent test; live check by the user | |
-| 16 | The other agents in `PLAN.md` (omp, pi) and the user's choice in TODO B1 | one fake-agent test each; live check by the user | |
+| 16 | pi and omp (Oh My Pi) | one fake-agent test each; live check by the user | |
 | **C** | **Terminal support** | | |
 | 17 | Research and a terminal table (section 5): what each terminal supports | the table in this spec, from each terminal's docs | |
 | 18 | Read `renderer.capabilities` (OpenTUI) at start and keep it in the state | test with OpenTUI's test capabilities | |
@@ -117,8 +117,9 @@ From `docs/PLAN.md` (written 2026-12-15; step 10 checks each row again):
   source was found. Step 15 checks Google's terms before it ships.
 - WARN: each agent has its own modes, models and sign-in. likha's permission modes, model picker and
   `/` commands must work when an agent does not send them.
-- TODO: [phase 3] B1: the user named "pstack" as a harness. pstack in this setup is a set of Claude Code
-  skills, not a separate CLI. Ask the user which agent they mean.
+- NOTE: B1 decided by the user on 2026-12-21: "pstack" meant pi and omp (Oh My Pi). The Phase 3 agents are
+  Claude Code, Codex, Antigravity CLI, pi, omp and OpenCode (Gemini CLI stays a candidate). Research for
+  step 10: `docs/RESEARCH-more-agents.md`.
 - TODO: [phase 3] `catalog.ts` and Settings › Providers say "Phase 4" for OpenCode; change them to Phase 3
   in step 11 (an app test checks the text).
 
