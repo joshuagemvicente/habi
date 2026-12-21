@@ -2,11 +2,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { codexModes } from "./acp";
-import { createAcpAgent } from "./acp-agent";
-import { likhaServer, startingHost } from "./likha-mcp";
-import { createMockAgent } from "./mock";
-import type { Agent, AgentEvent, AgentImage, PermissionMode } from "./types";
+import { codexModes } from "./map";
+import { createAcpAgent } from "./client";
+import { likhaServer } from "./mcp";
+import { startingHost } from "../../mcp/likha-server";
+import { createMockAgent } from "../../mock";
+import type { Agent, AgentEvent, AgentImage, PermissionMode } from "../../types";
 
 const fake = `${import.meta.dir}/fixtures/fake-acp-agent.ts`;
 const agents: Agent[] = [];

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { claudeKey, type SecretStore } from "./claude-key";
+import { claudeKey, type SecretStore } from "./key";
 
 export function memoryStore(): SecretStore & { map: Map<string, string> } {
   const map = new Map<string, string>();

@@ -20,7 +20,7 @@ import type {
   PlanEntry,
   SlashCommand,
   ToolCall,
-} from "./types";
+} from "../../types";
 
 const sameKinds = new Set<string>([
   "read",

@@ -1,6 +1,6 @@
 // Headless unit tests for the orchestrator engine (src/core/engine.ts) — zero React, zero OpenTUI.
 import { describe, expect, test } from "bun:test";
-import { startingHost } from "../agents/likha-mcp";
+import { startingHost } from "../agents/mcp/likha-server";
 import { createMockAgent } from "../agents/mock";
 import type { Agent, AgentEvent } from "../agents/types";
 import { sampleState } from "../state/fixtures/sample";

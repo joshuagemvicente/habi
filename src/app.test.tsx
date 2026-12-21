@@ -4,8 +4,9 @@ import { testRender } from "@opentui/react/test-utils";
 import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { createAcpAgent } from "./agents/acp-agent";
-import { likhaServer, startingHost } from "./agents/likha-mcp";
+import { createAcpAgent } from "./agents/transports/acp/client";
+import { likhaServer } from "./agents/transports/acp/mcp";
+import { startingHost } from "./agents/mcp/likha-server";
 import { createMockAgent } from "./agents/mock";
 import { agentCatalog } from "./agents/catalog";
 import type { Agent, AgentEvent } from "./agents/types";
@@ -1948,7 +1949,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
   async function delegating({ waitMs = 45_000, permission = "auto" as const as "auto" | "supervised", settings = defaultSettings } = {}) {
     const agents: Agent[] = [];
     const tasks = startingHost(() => agents, "not ready");
-    const fake = `${import.meta.dir}/agents/fixtures/fake-acp-agent.ts`;
+    const fake = `${import.meta.dir}/agents/transports/acp/fixtures/fake-acp-agent.ts`;
     agents.push(
       createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised", "auto"], planMode: true, servers: [likhaServer(tasks, { waitMs })] }),
       createMockAgent({ tickMs: 1 }),

@@ -1,8 +1,8 @@
 // Phase 2, step 3: one test per row of docs/SPEC-phase2.md, section 4.
 import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
 import { describe, expect, test } from "bun:test";
-import { codexModes, codexSignIn, errorEvent, mapUpdate, modelOption, modeEvent, sessionMode, stopEvent, toApprovalRequest, toCommands, unifiedDiff } from "./acp";
-import type { ToolCall } from "./types";
+import { codexModes, codexSignIn, errorEvent, mapUpdate, modelOption, modeEvent, sessionMode, stopEvent, toApprovalRequest, toCommands, unifiedDiff } from "./map";
+import type { ToolCall } from "../../types";
 
 const map = (update: SessionUpdate, calls = new Map<string, ToolCall>()) => mapUpdate(update, calls);
 

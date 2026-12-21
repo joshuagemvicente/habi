@@ -1,10 +1,9 @@
 // Phase 2, step 4: an Agent that talks ACP to an adapter process (docs/SPEC-phase2.md, sections 4 and 5).
 // One process for all threads, one ACP session per thread. The mappings are in ./acp.
-import { spawn, type ChildProcess } from "node:child_process";
 import { resolve, sep } from "node:path";
 import { Readable, Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
-import { errorEvent, mapUpdate, modelOption, parentToolUseId, sessionMode, stopEvent, toApprovalRequest, toCommands, toFormRequest, type ModeIds } from "./acp";
+import { errorEvent, mapUpdate, modelOption, parentToolUseId, sessionMode, stopEvent, toApprovalRequest, toCommands, toFormRequest, type ModeIds } from "./map";
 // NOTE: the unstable entry: its types have mcp/message and "acp" MCP servers (SPEC-v2 section 5). WARN: re-check on an SDK update.
 import {
   client,
@@ -17,10 +16,11 @@ import {
   type RequestPermissionResponse,
   type SessionConfigOption,
 } from "@agentclientprotocol/sdk/unstable";
-import { imageBlock } from "../workspace/images";
-import type { ToolServer } from "./likha-mcp";
-import { isPastedText } from "./types";
-import type { Agent, AgentEvent, AgentId, ApprovalRequest, FormAnswer, Limit, Model, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "./types";
+import { imageBlock } from "../../../workspace/images";
+import type { ToolServer } from "./mcp";
+import { spawnManagedProcess, stopProcessGroup, type ManagedProcess } from "../process";
+import { isPastedText } from "../../types";
+import type { Agent, AgentEvent, AgentId, ApprovalRequest, FormAnswer, Limit, Model, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "../../types";
 
 /** The @path words of a prompt that name a file in its folder, as ACP resource links (SPEC-phase2 step 17). */
 async function mentionLinks(text: string, cwd: string) {
@@ -62,11 +62,9 @@ type Turn = {
   markPrompted: () => void;
 };
 const cancelledOutcome: RequestPermissionResponse = { outcome: { outcome: "cancelled" } };
-type Exit = { code: number | null; signal: NodeJS.Signals | null; error?: Error };
 type Process = {
   connection: ClientConnection;
-  child: ChildProcess;
-  exited: Promise<Exit>;
+  managed: ManagedProcess;
   canResume: boolean;
   canLoad?: boolean;
   canList?: boolean;
@@ -82,7 +80,6 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   const sessions = new Map<string, Session>(); // by thread
   const turns = new Map<string, Turn>(); // by thread
   const bySession = new Map<string, Turn>();
-  const stderr: string[] = [];
   let commands: SlashCommand[] = [];
   let models: Model[] = []; // the last list a session gave
   let limits: Limit[] = []; // quota/status_update: the account's, not a session's
@@ -108,7 +105,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   let started: Promise<Process> | undefined;
   // The adapter that runs now, from its spawn on: dispose and a crash stop its process group even before
   // initialize answers (REVIEW-acp X1, X2).
-  let current: Pick<Process, "child" | "exited"> | undefined;
+  let current: ManagedProcess | undefined;
   let disposed = false;
   let nextRequest = 0;
   let canSteer: boolean | undefined; // undefined until initialize answers
@@ -116,17 +113,6 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   // The live sessions of this process that may call a tool now: declared the servers, and prompted with tools.
   // forget, a prompt without tools, and the process's exit take a session out (REVIEW-acp X4).
   const withTools = new Set<string>();
-
-  /** If the process has stopped (or stops soon), the error names the exit and the last stderr lines. */
-  async function crashed(proc: Process, error: unknown): Promise<unknown> {
-    const exit = await Promise.race([proc.exited, Bun.sleep(500).then(() => undefined)]);
-    if (!exit) return error;
-    const command = options.command.join(" ");
-    if (exit.error) return new Error(`Could not start the agent (${command}): ${exit.error.message}`);
-    const how = exit.code !== null ? `exit code ${exit.code}` : `signal ${exit.signal}`;
-    const tail = stderr.slice(-5).join("\n");
-    return new Error(`The agent stopped (${how}).${tail ? `\n${tail}` : ""}`);
-  }
 
   /** Sets a tool call's status and shows it. */
   function setStatus(turn: Turn, toolCallId: string, status: ToolCall["status"]) {
@@ -149,55 +135,23 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     for (const approval of turn.approvals.splice(0)) approval.answer(null);
   }
 
-  /** Stops a process group: SIGTERM, up to 500 ms to go, then SIGKILL. */
-  async function stopGroup(pid: number) {
-    const signal = (s: NodeJS.Signals | 0) => {
-      try {
-        process.kill(-pid, s);
-        return true;
-      } catch {
-        return false; // ESRCH: no process of the group is left
-      }
-    };
-    signal("SIGTERM");
-    for (let i = 0; i < 10 && signal(0); i++) await Bun.sleep(50);
-    signal("SIGKILL");
-  }
-
   /** Stops the running adapter and its group. Not `started`: one that never answers initialize must stop too (X1). */
   async function stopCurrent() {
-    const running = current;
-    if (!running?.child.pid) return;
-    // Stop the whole group: the agent's own child can outlive the adapter (probe run 2). Within quitTimeoutMs.
-    running.child.stdin!.end(); // the adapter exits on stdin EOF
-    await Promise.race([running.exited, Bun.sleep(1000)]);
-    await stopGroup(running.child.pid);
+    await current?.stop();
   }
 
   async function start(): Promise<Process> {
-    const [cmd, ...args] = options.command;
     const extra = (await options.startEnv?.()) ?? {};
-    const child = spawn(cmd!, args, {
-      detached: true, // its own process group: dispose() kills the adapter and the agent it starts
-      stdio: ["pipe", "pipe", "pipe"], // NOTE: stderr is never inherited, it would draw over the TUI
-      env: { ...process.env, ...options.env, ...extra },
-    });
-    child.stderr!.on("data", (chunk: Buffer) => stderr.push(...chunk.toString().split("\n").filter(Boolean)) > 20 && stderr.splice(0, stderr.length - 20));
-    child.stdin!.on("error", () => {}); // EPIPE when the adapter is gone; the exit reports it
-    // A spawn failure (ENOENT) gives "error" and no "exit".
-    const exited = new Promise<Exit>((resolve) => {
-      child.on("exit", (code, signal) => resolve({ code, signal }));
-      child.on("error", (error) => resolve({ code: null, signal: null, error }));
-    });
-    const owned = { child, exited };
-    current = owned;
+    const managed = spawnManagedProcess(options.command, { ...process.env, ...options.env, ...extra });
+    const { child, exited } = managed;
+    current = managed;
     void exited.then(() => {
       started = undefined; // the next prompt starts a new process
       sessions.clear();
       withTools.clear();
-      if (current === owned) current = undefined; // NOTE: so dispose never signals a group id the OS may give to another process
+      if (current === managed) current = undefined; // NOTE: so dispose never signals a group id the OS may give to another process
       // The adapter is gone, but the agent it started can live on in its group (probe run 2): stop that too.
-      if (!disposed && child.pid) void stopGroup(child.pid);
+      if (!disposed && child.pid) void stopProcessGroup(child.pid);
     });
 
     const connection = client()
@@ -269,7 +223,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
           },
         }).declaration,
     );
-    const proc = { connection, child, exited, canResume: false, canClose: false, canSteer: false, servers };
+    const proc = { connection, managed, canResume: false, canClose: false, canSteer: false, servers };
     // An adapter that exits before it answers ends the startup too, so no prompt waits for ever.
     const stopped = exited.then((exit) => Promise.reject(new Error(`The agent stopped before it started (${exit.code ?? exit.signal ?? exit.error?.message}).`)));
     return Promise.race([connection.agent.request("initialize", { protocolVersion: PROTOCOL_VERSION, clientCapabilities: { elicitation: { form: {} } } }), stopped])
@@ -290,7 +244,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         try {
           process.kill(-child.pid!, "SIGKILL"); // a process that started but did not initialize
         } catch {}
-        return Promise.reject(await crashed(proc, error));
+        return Promise.reject(await managed.formatCrash(error));
       });
   }
 
@@ -299,7 +253,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     try {
       return await prompt(proc, turn, request);
     } catch (error) {
-      throw await crashed(proc, error);
+      throw await proc.managed.formatCrash(error);
     }
   }
 
@@ -335,7 +289,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       return session;
     })();
     // Kept only while this process runs: an exit clears sessions, and a session of a gone process is no use.
-    const tracked = setup.then((session) => (current?.child === proc.child && sessions.set(threadId, session), session)).finally(() => opening.delete(threadId));
+    const tracked = setup.then((session) => (current?.child === proc.managed.child && sessions.set(threadId, session), session)).finally(() => opening.delete(threadId));
     opening.set(threadId, tracked);
     return tracked;
   }

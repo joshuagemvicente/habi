@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { createClaudeAgent } from "./claude";
+import { createClaudeAgent } from "./providers/claude";
 import { instanceSetup } from "./instance";
 
 test("an instance's config folder goes in CLAUDE_CONFIG_DIR or CODEX_HOME (~ expanded), with its own env", () => {

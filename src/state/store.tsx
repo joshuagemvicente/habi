@@ -2,7 +2,7 @@
 import { useRenderer } from "@opentui/react";
 import type { Database } from "bun:sqlite";
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
-import type { TaskHost } from "../agents/likha-mcp";
+import type { TaskHost } from "../agents/mcp/likha-server";
 import type { Agent } from "../agents/types";
 import { createEngine, type Engine, type EngineActions } from "../core/engine";
 import type { AppState } from "./types";

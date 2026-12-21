@@ -19,8 +19,9 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { Readable, Writable } from "node:stream";
-import { modelOption } from "../src/agents/acp";
-import { likhaServer, startingHost, type TaskHost } from "../src/agents/likha-mcp";
+import { modelOption } from "../src/agents/transports/acp/map";
+import { likhaServer } from "../src/agents/transports/acp/mcp";
+import { startingHost, type TaskHost } from "../src/agents/mcp/likha-server";
 import { createMockAgent } from "../src/agents/mock";
 
 const args = process.argv.slice(2);

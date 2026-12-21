@@ -1,10 +1,9 @@
 import { ConsolePosition, createCliRenderer } from "@opentui/core";
 import { createRoot } from "@opentui/react";
-import { createClaudeAgent } from "./agents/claude";
-import { createCodexAgent } from "./agents/codex";
-import { likhaServer, startingHost } from "./agents/likha-mcp";
-import type { Agent } from "./agents/types";
+import { createAgentForInstance, providerRegistry } from "./agents/catalog";
+import { startingHost } from "./agents/mcp/likha-server";
 import { createMockAgent } from "./agents/mock";
+import type { Agent } from "./agents/types";
 import { App } from "./app";
 import { loadState, openDb } from "./core/db";
 import { instances, loadSettings, moveOldSettings, settingsPath } from "./core/settings";
@@ -23,9 +22,21 @@ const renderer = await createCliRenderer({
   consoleOptions: { position: ConsolePosition.BOTTOM, sizePercent: 30 },
 });
 const agents: Agent[] = [];
-const tasks = startingHost(() => agents); // AppProvider fills the task tools
-// The order the new-thread screen shows; the first is used when the Default agent setting is not here.
-// Instances (SPEC-providers step 7) follow the built-in agents; each is its own process with its own account.
-const instanceAgent = (p: ReturnType<typeof instances>[number]) => (p.agent === "claude" ? createClaudeAgent([likhaServer(tasks)], undefined, p) : createCodexAgent(p));
-agents.push(createClaudeAgent([likhaServer(tasks)]), createCodexAgent(), ...instances(settings).map(instanceAgent), createMockAgent());
-createRoot(renderer).render(<App agents={agents} makeAgent={(i) => instanceAgent({ ...i, enabled: true })} tasks={tasks} settings={settings} settingsPath={settingsPath} db={db} initialState={initialState} />);
+const tasks = startingHost(() => agents); // AppProvider / Engine fills the task tools
+// Built-in providers from the registry, then user-configured instances, then Mock.
+agents.push(
+  ...providerRegistry.map((p) => p.create({ tasks })),
+  ...instances(settings).map((inst) => createAgentForInstance(inst, tasks)),
+  createMockAgent(),
+);
+createRoot(renderer).render(
+  <App
+    agents={agents}
+    makeAgent={(i) => createAgentForInstance(i, tasks)}
+    tasks={tasks}
+    settings={settings}
+    settingsPath={settingsPath}
+    db={db}
+    initialState={initialState}
+  />,
+);

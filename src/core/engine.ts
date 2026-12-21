@@ -2,7 +2,7 @@
 // folder-level edit serialization, delegation claims, queues/steers, persistence, and clean shutdown.
 import type { Database } from "bun:sqlite";
 import { bufferEvents } from "../agents/buffer";
-import type { TaskHost, TaskState } from "../agents/likha-mcp";
+import type { TaskHost, TaskState } from "../agents/mcp/likha-server";
 import { sessionTitle, type Agent, type AgentEvent, type AgentId, type Attachment, type FormAnswer, type SavedSession, type TaskStatus } from "../agents/types";
 import { handoffText } from "../state/handoff";
 import { reducer } from "../state/reducer";

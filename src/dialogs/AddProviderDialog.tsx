@@ -1,6 +1,7 @@
 import { TextAttributes } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useState } from "react";
+import { instanceProviders } from "../agents/catalog";
 import type { AgentInstance } from "../agents/instance";
 import { useTheme } from "../hooks/useTheme";
 import { Backdrop } from "../components/Backdrop";
@@ -16,10 +17,6 @@ export type AddProviderDialogProps = {
   width: number;
 };
 
-const AGENTS = [
-  { id: "claude", label: "Claude", dirVar: "CLAUDE_CONFIG_DIR" },
-  { id: "codex", label: "Codex", dirVar: "CODEX_HOME" },
-] as const;
 const FIELDS = ["name", "configDir", "binary", "env"] as const;
 type Field = (typeof FIELDS)[number];
 
@@ -44,12 +41,14 @@ export function parseEnv(text: string): Record<string, string> | string {
 
 export function AddProviderDialog(props: AddProviderDialogProps) {
   const theme = useTheme();
+  const providers = instanceProviders();
   const [page, setPage] = useState<1 | 2>(1);
   const [agent, setAgent] = useState(0);
   const [field, setField] = useState<Field>("name");
   const [values, setValues] = useState<Record<Field, string>>({ name: "", configDir: "", binary: "", env: "" });
   const [tried, setTried] = useState(false); // show the errors after the first Enter
-  const pick = AGENTS[agent]!;
+  const pick = providers[agent]!;
+  const shortLabel = pick.label.split(" ")[0]!;
   const id = idFromName(values.name);
   const env = parseEnv(values.env);
   const error = !id
@@ -65,7 +64,7 @@ export function AddProviderDialog(props: AddProviderDialogProps) {
   useKeyboard((key) => {
     if (key.name === "escape") return page === 2 ? setPage(1) : props.onClose();
     if (page === 1) {
-      if (key.name === "left" || key.name === "right" || key.name === "up" || key.name === "down") return setAgent((agent + 1) % AGENTS.length);
+      if (key.name === "left" || key.name === "right" || key.name === "up" || key.name === "down") return setAgent((agent + 1) % providers.length);
       if (key.name === "return") return setPage(2);
       return;
     }
@@ -102,13 +101,13 @@ export function AddProviderDialog(props: AddProviderDialogProps) {
       <box width={Math.min(72, props.width - 4)} border borderStyle="rounded" borderColor={theme.border.focused} backgroundColor={theme.bg.overlay} flexDirection="column" paddingLeft={1} paddingRight={1} title=" Add provider ">
         <text>
           <span fg={page === 1 ? theme.text.accent : undefined}>{"1 Agent    "}</span>
-          {AGENTS.map((a, i) => (i === agent ? `▸ ${a.label}   ` : `  ${a.label}   `)).join("")}
+          {providers.map((a, i) => (i === agent ? `▸ ${a.label.split(" ")[0]}   ` : `  ${a.label.split(" ")[0]}   `)).join("")}
         </text>
         {page === 2 && (
           <box flexDirection="column">
-            {row("name", "2 Name", `${pick.label} Personal`, id ? `id ${id}` : "")}
-            {row("configDir", "  Config", id ? `~/.${id}  (empty: the default folder)` : "empty: the default folder", `(${pick.dirVar})`)}
-            {row("binary", "  Binary", pick.id)}
+            {row("name", "2 Name", `${shortLabel} Personal`, id ? `id ${id}` : "")}
+            {row("configDir", "  Config", id ? `~/.${id}  (empty: the default folder)` : "empty: the default folder", pick.configDirEnv ? `(${pick.configDirEnv})` : "")}
+            {row("binary", "  Binary", pick.binary)}
             {row("env", "  Env", "KEY=value KEY2=value")}
             {tried && error && <text fg={theme.status.error}>{error}</text>}
           </box>

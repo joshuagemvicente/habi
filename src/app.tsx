@@ -14,7 +14,7 @@ import type { Database } from "bun:sqlite";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { homedir } from "node:os";
 import { basename } from "node:path";
-import type { TaskHost } from "./agents/likha-mcp";
+import type { TaskHost } from "./agents/mcp/likha-server";
 import { createMockAgent } from "./agents/mock";
 import type { Agent, AgentId, SlashCommand } from "./agents/types";
 import { MainScreen, sidebarFits } from "./screens/MainScreen";

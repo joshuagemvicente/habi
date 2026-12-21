@@ -2,7 +2,7 @@
 import { rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { agentCatalog } from "../agents/catalog";
+import { agentCatalog, findProvider, instanceProviders } from "../agents/catalog";
 import type { AgentInstance } from "../agents/instance";
 import { permissionModes, type AgentId, type PermissionMode } from "../agents/types";
 import { themeOptions, type ThemeId } from "../theme";
@@ -142,7 +142,7 @@ export const settingDefs: SettingDef[] = [
     kind: "info",
     title: a.label,
     description: a.how,
-    value: a.id === "claude" || a.id === "codex" ? "Enter: sign in" : a.phase <= 2 ? "● active" : `Phase ${a.phase}`, // NOTE: 2 = the phase likha is in
+    value: findProvider(a.id) ? "Enter: sign in" : a.phase <= 2 ? "● active" : `Phase ${a.phase}`, // NOTE: 2 = the phase likha is in
   })),
   {
     section: "Providers",
@@ -230,7 +230,8 @@ export function parseSettings(raw: unknown): Settings {
       // An instance: a bad field drops the whole entry, so likha never starts a half-set account.
       const str = (v: unknown) => v === undefined || typeof v === "string";
       const envOk = env === undefined || (env !== null && typeof env === "object" && Object.values(env).every((v) => typeof v === "string"));
-      if ((agent !== "claude" && agent !== "codex") || typeof name !== "string" || !name.trim() || !instanceIdOk(id) || !str(configDir) || !str(binary) || !envOk) return [];
+      const validAgent = typeof agent === "string" && instanceProviders().some((p) => p.id === agent);
+      if (!validAgent || typeof name !== "string" || !name.trim() || !instanceIdOk(id) || !str(configDir) || !str(binary) || !envOk) return [];
       return [{ id, enabled, agent, name, configDir: configDir as string | undefined, binary: binary as string | undefined, env: env as Record<string, string> | undefined }];
     });
   return settings;

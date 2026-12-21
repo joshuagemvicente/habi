@@ -1,8 +1,32 @@
 import type { ProviderAuth } from "./auth";
-// Coding agents ("harnesses") that likha runs: Codex, Claude Code, Antigravity, opencode, …
-// Phase 1 uses a fake agent; real ones are added here in Phase 2 (see docs/PLAN.md).
+import type { AgentInstance } from "./instance";
+import type { TaskHost } from "./mcp/likha-server";
+// Coding agents ("harnesses") that likha runs: Codex, Claude Code, Gemini CLI, Antigravity, pi, …
 
 export type AgentId = string; // "claude", "codex", "mock", or an instance id from settings.json (SPEC-providers step 7)
+
+/** How likha connects to a provider: generic ACP or a provider-native SDK / RPC adapter. */
+export type TransportKind = "acp" | "native";
+
+export type ProviderCreateOptions = {
+  tasks?: TaskHost;
+  instance?: AgentInstance;
+  transport?: TransportKind;
+};
+
+/** Self-describing harness registration: adding a new provider is one folder + one entry in catalog.ts. */
+export type ProviderDefinition = {
+  readonly id: string;
+  readonly label: string;
+  readonly how: string;
+  readonly phase: number;
+  readonly binary: string;
+  readonly configDirEnv?: string; // e.g. CLAUDE_CONFIG_DIR, CODEX_HOME
+  readonly supportsInstances: boolean;
+  readonly transports: readonly TransportKind[];
+  readonly defaultTransport: TransportKind;
+  readonly create: (options?: ProviderCreateOptions) => Agent;
+};
 
 /** How a delegated child task stands (SPEC-v2 section 4). task_status reports "waiting-approval" from the thread's status. */
 export type TaskStatus = "running" | "done" | "failed" | "cancelled";
