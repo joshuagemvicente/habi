@@ -1,0 +1,196 @@
+// Phase 3 background service protocol (v1): shared JSON frame types, binary-safe encoding,
+// UI vs. domain action classification, and pure catch-up resume decision (SPEC-phase3 step 1).
+import type { AgentId, Attachment, FormAnswer, SavedSession } from "../agents/types";
+import type { Action, AppState } from "../state/types";
+
+export const PROTOCOL_VERSION = 1 as const;
+export type ProtocolVersion = typeof PROTOCOL_VERSION;
+
+export const DEFAULT_RING_MAX_EVENTS = 128;
+export const DEFAULT_RING_MAX_BYTES = 1024 * 1024; // 1 MiB
+export const DEFAULT_IDLE_GRACE_SECONDS = 60;
+
+/** Actions that stay local to each terminal client (selection, cursor, modals, filters). */
+export const UI_ACTION_TYPES = [
+  "route",
+  "focus",
+  "focus-cycle",
+  "thread-select",
+  "sidebar-move",
+  "sidebar-cursor",
+  "filter",
+  "sidebar-menu",
+  "queue-pick",
+] as const;
+
+export type UiActionType = (typeof UI_ACTION_TYPES)[number];
+export type UiAction = Extract<Action, { type: UiActionType }>;
+export type DomainAction = Exclude<Action, { type: UiActionType }>;
+
+const uiActionSet = new Set<string>(UI_ACTION_TYPES);
+
+export const isUiAction = (action: Action): action is UiAction => uiActionSet.has(action.type);
+export const isDomainAction = (action: Action): action is DomainAction => !uiActionSet.has(action.type);
+
+/** The shared domain slice of AppState owned by the service and sent in snapshots. */
+export type DomainState = Pick<
+  AppState,
+  "projects" | "threads" | "settings" | "groups" | "ungroupedCollapsed" | "queues"
+>;
+
+export function toDomainState(state: AppState): DomainState {
+  return {
+    projects: state.projects,
+    threads: state.threads,
+    settings: state.settings,
+    groups: state.groups,
+    ungroupedCollapsed: state.ungroupedCollapsed,
+    queues: state.queues,
+  };
+}
+
+/** Side-effectful orchestrator commands executed by the service beyond pure reducer actions. */
+export type ServiceCommand =
+  | { type: "send"; threadId: string; text: string; images?: Attachment[] }
+  | { type: "steer"; threadId: string; text: string }
+  | { type: "send-now"; threadId: string; index: number }
+  | { type: "open-session"; projectId: string; agentId: AgentId; session: SavedSession }
+  | { type: "respond"; threadId: string; requestId: string; optionId: string; answer?: FormAnswer }
+  | { type: "cancel"; threadId: string };
+
+export type Command = DomainAction | ServiceCommand;
+
+/** Client-to-service WebSocket frames (every frame carries v: 1). */
+export type ClientFrame =
+  | { v: ProtocolVersion; type: "hello"; clientId: string }
+  | { v: ProtocolVersion; type: "subscribe"; afterSeq?: number }
+  | { v: ProtocolVersion; type: "command"; commandId: string; cmd: Command };
+
+/** Service-to-client WebSocket frames (every frame carries v: 1). */
+export type ServiceFrame =
+  | { v: ProtocolVersion; type: "welcome"; serviceId: string; pid: number }
+  | { v: ProtocolVersion; type: "snapshot"; seq: number; state: DomainState }
+  | { v: ProtocolVersion; type: "event"; seq: number; action: DomainAction }
+  | { v: ProtocolVersion; type: "synced" }
+  | { v: ProtocolVersion; type: "ack"; commandId: string; ok: boolean; error?: string };
+
+export type ProtocolFrame = ClientFrame | ServiceFrame;
+
+export type SequencedEvent = {
+  seq: number;
+  action: DomainAction;
+};
+
+export type ResumeInput = {
+  afterSeq: number | undefined;
+  currentSeq: number;
+  ring: readonly SequencedEvent[];
+};
+
+export type ResumeDecision =
+  | { kind: "replay"; events: SequencedEvent[] }
+  | { kind: "snapshot"; reason: "initial" | "invalid-cursor" | "cursor-ahead" | "gap" };
+
+/**
+ * Pure catch-up decision (T3 Code's decideThreadResume pattern):
+ * - No cursor → initial snapshot.
+ * - Invalid or ahead cursor → snapshot (e.g. service restarted with seq reset).
+ * - Caught up (`afterSeq === currentSeq`) → empty replay (just `synced`).
+ * - Behind and every missed seq `afterSeq + 1 .. currentSeq` is contiguous in `ring` → replay.
+ * - Otherwise → snapshot due to gap.
+ */
+export function decideResume(input: ResumeInput): ResumeDecision {
+  const { afterSeq, currentSeq, ring } = input;
+  if (afterSeq === undefined) return { kind: "snapshot", reason: "initial" };
+  if (!Number.isInteger(afterSeq) || afterSeq < 0) return { kind: "snapshot", reason: "invalid-cursor" };
+  if (afterSeq > currentSeq) return { kind: "snapshot", reason: "cursor-ahead" };
+  if (afterSeq === currentSeq) return { kind: "replay", events: [] };
+
+  const startSeq = afterSeq + 1;
+  const startIdx = ring.findIndex((e) => e.seq === startSeq);
+  if (startIdx === -1) return { kind: "snapshot", reason: "gap" };
+
+  const expectedCount = currentSeq - afterSeq;
+  if (ring.length - startIdx !== expectedCount) return { kind: "snapshot", reason: "gap" };
+
+  const events = ring.slice(startIdx);
+  for (let i = 0; i < events.length; i++) {
+    if (events[i]!.seq !== startSeq + i) return { kind: "snapshot", reason: "gap" };
+  }
+  return { kind: "replay", events };
+}
+
+const U8_KEY = "$habi_u8";
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Encodes a protocol frame to JSON, preserving Uint8Array payloads (e.g. image attachments). */
+export function encodeFrame(frame: ProtocolFrame): string {
+  return JSON.stringify(frame, (_, value: unknown) =>
+    value instanceof Uint8Array ? { [U8_KEY]: Buffer.from(value).toString("base64") } : value,
+  );
+}
+
+export type DecodeResult =
+  | { ok: true; frame: ProtocolFrame }
+  | { ok: false; reason: "invalid-json" | "invalid-frame" }
+  | { ok: false; reason: "version-mismatch"; found: number; expected: ProtocolVersion };
+
+function isValidFrameShape(raw: Record<string, unknown>): boolean {
+  switch (raw.type) {
+    case "hello":
+      return typeof raw.clientId === "string" && raw.clientId.length > 0;
+    case "subscribe":
+      return raw.afterSeq === undefined || typeof raw.afterSeq === "number";
+    case "command":
+      return (
+        typeof raw.commandId === "string" &&
+        raw.commandId.length > 0 &&
+        isRecord(raw.cmd) &&
+        typeof raw.cmd.type === "string"
+      );
+    case "welcome":
+      return typeof raw.serviceId === "string" && typeof raw.pid === "number";
+    case "snapshot":
+      return typeof raw.seq === "number" && isRecord(raw.state);
+    case "event":
+      return typeof raw.seq === "number" && isRecord(raw.action) && typeof raw.action.type === "string";
+    case "synced":
+      return true;
+    case "ack":
+      return (
+        typeof raw.commandId === "string" &&
+        typeof raw.ok === "boolean" &&
+        (raw.error === undefined || typeof raw.error === "string")
+      );
+    default:
+      return false;
+  }
+}
+
+/** Decodes and validates a JSON protocol frame, restoring Uint8Array payloads and checking version. */
+export function decodeFrame(raw: string): DecodeResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw, (_, value: unknown) => {
+      if (isRecord(value) && typeof value[U8_KEY] === "string" && Object.keys(value).length === 1) {
+        return Uint8Array.from(Buffer.from(value[U8_KEY], "base64"));
+      }
+      return value;
+    });
+  } catch {
+    return { ok: false, reason: "invalid-json" };
+  }
+
+  if (!isRecord(parsed) || typeof parsed.v !== "number") {
+    return { ok: false, reason: "invalid-frame" };
+  }
+  if (parsed.v !== PROTOCOL_VERSION) {
+    return { ok: false, reason: "version-mismatch", found: parsed.v, expected: PROTOCOL_VERSION };
+  }
+  if (!isValidFrameShape(parsed)) {
+    return { ok: false, reason: "invalid-frame" };
+  }
+  return { ok: true, frame: parsed as ProtocolFrame };
+}
