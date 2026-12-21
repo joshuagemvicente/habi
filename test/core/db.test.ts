@@ -1,0 +1,278 @@
+// SPEC-v1 step 3: saving and loading in habi.db.
+import { describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { loadState, openDb, saveState } from "../../src/core/db";
+import { sampleState } from "../fixtures/sample";
+import { reducer } from "../../src/state/reducer";
+import { defaultSettings } from "../../src/core/settings";
+import type { AppState } from "../../src/state/types";
+
+const cwd = sampleState().projects[0]!.path;
+const fresh = () => openDb(":memory:");
+const saved = (state: AppState) => {
+  const db = fresh();
+  saveState(db, null, state);
+  return db;
+};
+const thread = (s: AppState, id: string) => s.threads.find((t) => t.id === id)!;
+
+describe("habi.db", () => {
+  test("projects, groups, idle and failed threads come back as they were", () => {
+    const before = sampleState();
+    const after = loadState(saved(before), defaultSettings, cwd);
+    expect(after.projects).toEqual(before.projects);
+    expect(after.groups).toEqual(before.groups);
+    expect(after.threads.map((t) => t.id)).toEqual(["t1", "t4"]); // t2 waits and t3 runs: written when their turn ends
+    expect(thread(after, "t1")).toEqual(thread(before, "t1"));
+    expect(thread(after, "t4")).toEqual(thread(before, "t4"));
+    expect(after.activeThreadId).toBe("t1");
+  });
+
+  test("on quit (all) a running or waiting thread is written, and loads as ended: no approval, no open call", () => {
+    const db = fresh();
+    saveState(db, null, sampleState(), true);
+    const after = loadState(db, defaultSettings, cwd);
+    for (const id of ["t2", "t3"]) {
+      const t = thread(after, id);
+      expect(t).toMatchObject({ status: "idle", approval: null, turnStartedAt: null, unread: false });
+      expect(t.messages.at(-1)).toMatchObject({ role: "turn-end", reason: "cancelled" });
+      expect(t.messages.some((m) => m.role === "tool" && (m.call.status === "running" || m.call.status === "pending"))).toBe(false);
+    }
+  });
+
+  test("the agent's session id is saved and comes back", () => {
+    const s = sampleState();
+    const t1 = { ...s.threads[0]!, sessionId: "s-1" };
+    const after = loadState(saved({ ...s, threads: [t1] }), defaultSettings, cwd);
+    expect(after.threads[0]!.sessionId).toBe("s-1");
+  });
+
+  test("image bytes come back as bytes", () => {
+    const s = sampleState();
+    const bytes = Uint8Array.from([1, 2, 255]);
+    const t1 = { ...s.threads[0]!, messages: [{ role: "image" as const, image: { name: "a.png", source: bytes } }] };
+    const after = loadState(saved({ ...s, threads: [t1] }), defaultSettings, cwd);
+    expect(after.threads[0]!.messages).toEqual([{ role: "image", image: { name: "a.png", source: bytes } }]);
+  });
+
+  test("a tool result's image bytes come back as bytes too", () => {
+    const s = sampleState();
+    const call = { id: "r1", title: "a.png", kind: "read" as const, status: "done" as const, images: [{ name: "image.png", source: Uint8Array.from([9, 0]) }] };
+    const t1 = { ...s.threads[0]!, messages: [{ role: "tool" as const, call }] };
+    expect(loadState(saved({ ...s, threads: [t1] }), defaultSettings, cwd).threads[0]!.messages).toEqual([{ role: "tool", call }]);
+  });
+
+  test("only what changed is written; a deleted group leaves its threads ungrouped", () => {
+    const s0 = sampleState();
+    const db = saved(s0);
+    const s1 = reducer(s0, { type: "group-delete", groupId: "g1" });
+    const s2 = reducer(s1, { type: "thread-move", threadId: "t4", groupId: "g2" });
+    saveState(db, s0, s1);
+    saveState(db, s1, s2);
+    const after = loadState(db, defaultSettings, cwd);
+    expect(after.groups.map((g) => g.id)).toEqual(["g2"]);
+    expect(thread(after, "t1").groupId).toBeNull();
+    expect(thread(after, "t4").groupId).toBe("g2");
+  });
+
+  test("a removed thread is deleted with its messages", () => {
+    const s0 = sampleState();
+    const db = saved(s0);
+    saveState(db, s0, { ...s0, threads: s0.threads.filter((t) => t.id !== "t1") });
+    expect(db.query("SELECT count(*) AS n FROM messages WHERE thread_id = 't1'").get()).toEqual({ n: 0 });
+    expect(loadState(db, defaultSettings, cwd).threads.map((t) => t.id)).toEqual(["t4"]);
+  });
+
+  test("the start folder becomes a saved project; an empty database gives no threads", () => {
+    const db = fresh();
+    const first = loadState(db, defaultSettings, "/tmp/somewhere");
+    expect(first.projects).toEqual([{ id: expect.any(String), name: "somewhere", path: "/tmp/somewhere" }]);
+    expect(first.threads).toEqual([]);
+    expect(first.activeThreadId).toBeNull();
+    expect(loadState(db, defaultSettings, "/tmp/somewhere").projects).toEqual(first.projects); // same id, not a second one
+  });
+
+  test("a database from a newer habi is refused, not changed", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "habi-db-")), "habi.db");
+    const db = new Database(path);
+    db.run("PRAGMA user_version = 99");
+    db.close();
+    expect(() => openDb(path)).toThrow("newer habi");
+  });
+});
+
+test("E1: a file database uses WAL and waits 2 s for a lock", () => {
+  const db = openDb(join(mkdtempSync(join(tmpdir(), "habi-")), "habi.db"));
+  expect(db.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
+  expect(db.query("PRAGMA busy_timeout").get()).toEqual({ timeout: 2000 });
+  db.close();
+});
+
+describe("E2: the queue is saved", () => {
+  const add = (s: AppState, threadId: string, text: string) => reducer(s, { type: "queue-add", threadId, text });
+
+  test("two queued prompts come back in order; a removed one stays removed; a deleted thread takes its rows", () => {
+    const s0 = sampleState();
+    const db = saved(s0);
+    const s1 = add(add(s0, "t1", "one"), "t1", "two");
+    saveState(db, s0, s1);
+    expect(loadState(db, defaultSettings, cwd).queues).toEqual({ t1: ["one", "two"] });
+    const s2 = reducer(s1, { type: "queue-remove", threadId: "t1", index: 0 });
+    saveState(db, s1, s2);
+    expect(loadState(db, defaultSettings, cwd).queues).toEqual({ t1: ["two"] });
+    const s3 = reducer(s2, { type: "thread-delete", threadId: "t1" });
+    saveState(db, s2, s3);
+    expect(db.query("SELECT count(*) AS n FROM queue").get()).toEqual({ n: 0 });
+  });
+
+  test("a new thread that never had a turn keeps its queue", () => {
+    const s0 = sampleState();
+    const db = saved(s0);
+    const s1 = reducer(s0, { type: "thread-create", id: "new", projectId: s0.projects[0]!.id, agentId: "claude" });
+    saveState(db, s0, s1);
+    const s2 = add(s1, "new", "later");
+    saveState(db, s1, s2);
+    expect(loadState(db, defaultSettings, cwd).queues).toEqual({ new: ["later"] });
+  });
+
+  test("a queue of a thread not written yet does not stop the save (foreign key)", () => {
+    const s0 = sampleState(); // t3 runs, so it has no row yet
+    const db = saved(s0);
+    const s1 = reducer(add(add(s0, "t3", "x"), "t1", "kept"), { type: "group-delete", groupId: "g2" });
+    saveState(db, s0, s1);
+    const after = loadState(db, defaultSettings, cwd);
+    expect(after.queues).toEqual({ t1: ["kept"] });
+    expect(after.groups.map((g) => g.id)).toEqual(["g1"]); // the rest of the save went through
+  });
+
+  test("a version 1 database gets the queue table", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "habi-db-")), "habi.db");
+    const old = new Database(path);
+    old.run("PRAGMA user_version = 1");
+    old.close();
+    const db = openDb(path);
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 7 });
+    expect(db.query("SELECT count(*) AS n FROM queue").get()).toEqual({ n: 0 });
+    db.close();
+  });
+});
+
+describe("SPEC-v2 step 3: the thread's model", () => {
+  test("is saved and comes back; none stays none", () => {
+    const s = sampleState();
+    const after = loadState(saved({ ...s, threads: [{ ...s.threads[0]!, model: "fake-b" }, s.threads[3]!] }), defaultSettings, cwd);
+    expect(after.threads.map((t) => t.model)).toEqual(["fake-b", undefined]);
+  });
+
+  test("a version 2 database gets the model column, and its threads load", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "habi-db-")), "habi.db");
+    const old = new Database(path);
+    old.run(`CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE);
+      CREATE TABLE threads (id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), group_id TEXT,
+        title TEXT NOT NULL, agent_id TEXT NOT NULL, status TEXT NOT NULL,
+        permission TEXT NOT NULL, plan INTEGER NOT NULL, session_id TEXT, updated_at INTEGER NOT NULL);
+      INSERT INTO projects VALUES ('p1', 'habi', '${cwd}');
+      INSERT INTO threads VALUES ('old', 'p1', NULL, 'Old', 'claude', 'idle', 'supervised', 0, NULL, 1);
+      PRAGMA user_version = 2;`);
+    old.close();
+    const db = openDb(path);
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 7 });
+    const loaded = loadState(db, defaultSettings, cwd);
+    expect(thread(loaded, "old")).toMatchObject({ title: "Old", model: undefined });
+    saveState(db, loaded, reducer(loaded, { type: "thread-model", threadId: "old", model: "m1" }));
+    expect(thread(loadState(db, defaultSettings, cwd), "old").model).toBe("m1");
+    db.close();
+  });
+});
+
+describe("SPEC-v2 step 4: child threads", () => {
+  const family = (childStatus: "idle" | "running", taskStatus: "running" | "done") => {
+    const s = sampleState();
+    const parent = s.threads[0]!;
+    const child = { ...s.threads[3]!, id: "c1", title: "review", agentId: "claude", parentId: parent.id, model: "m1", status: childStatus,
+      task: { title: "Review the fix", mode: "review" as const, status: taskStatus, ...(taskStatus === "done" ? { result: "looks good" } : {}) } };
+    return { ...s, threads: [parent, child] };
+  };
+
+  test("parentId and task are saved and come back", () => {
+    const before = family("idle", "done");
+    const after = loadState(saved(before), defaultSettings, cwd);
+    expect(thread(after, "c1")).toMatchObject({ parentId: "t1", task: { title: "Review the fix", mode: "review", status: "done", result: "looks good" } });
+    expect(thread(after, "t1").parentId).toBeUndefined();
+  });
+
+  test("a child is written while its parent's first turn runs (no foreign key stops the save)", () => {
+    const s = family("idle", "done");
+    const db = fresh();
+    saveState(db, null, { ...s, threads: [{ ...s.threads[0]!, id: "p-new", status: "running" }, { ...s.threads[1]!, parentId: "p-new" }] });
+    expect(db.query("SELECT parent_id FROM threads WHERE id = 'c1'").get()).toEqual({ parent_id: "p-new" });
+  });
+
+  test("a task that ran at quit loads as failed, and its parent gets the report queued", () => {
+    const db = fresh();
+    saveState(db, null, family("running", "running"), true);
+    const after = loadState(db, defaultSettings, cwd);
+    expect(thread(after, "c1").task).toEqual({ title: "Review the fix", mode: "review", status: "failed", result: "stopped by quit" });
+    expect(after.queues.t1).toEqual(['Task "Review the fix" on Claude Code/m1 failed: stopped by quit']);
+    expect(after.queues.c1).toBeUndefined();
+  });
+
+  test("a child whose parent is gone loads as a thread of its own", () => {
+    const s = family("idle", "done");
+    const after = loadState(saved({ ...s, threads: [s.threads[1]!] }), defaultSettings, cwd);
+    expect(thread(after, "c1").parentId).toBeUndefined();
+  });
+
+  test("a version 3 database gets parent_id and task", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "habi-db-")), "habi.db");
+    const old = new Database(path);
+    old.run(`CREATE TABLE threads (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, group_id TEXT, title TEXT NOT NULL, agent_id TEXT NOT NULL,
+      status TEXT NOT NULL, permission TEXT NOT NULL, plan INTEGER NOT NULL, session_id TEXT, updated_at INTEGER NOT NULL, model TEXT);
+      PRAGMA user_version = 3;`);
+    old.close();
+    const db = openDb(path);
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 7 });
+    const columns = (db.query("PRAGMA table_info(threads)").all() as { name: string }[]).map((c) => c.name);
+    expect(columns).toContain("parent_id");
+    expect(columns).toContain("task");
+    db.close();
+  });
+});
+
+test("SPEC-phase2 step 25: the other agents' sessions and a pending handoff are saved and come back", () => {
+  const s = sampleState();
+  const t = { ...s.threads[0]!, agentSessions: { claude: { sessionId: "c-1", seen: 4 } }, handoffFrom: 4 };
+  const after = loadState(saved({ ...s, threads: [t, ...s.threads.slice(1)] }), defaultSettings, cwd);
+  expect(thread(after, t.id)).toMatchObject({ agentSessions: { claude: { sessionId: "c-1", seen: 4 } }, handoffFrom: 4 });
+  expect(after.threads.filter((x) => x.id !== t.id).every((x) => x.agentSessions === undefined && x.handoffFrom === undefined)).toBe(true);
+});
+
+test("SPEC-phase2 step 22: a pin is saved and comes back", () => {
+  const s = sampleState();
+  const t = { ...s.threads[0]!, pinned: true };
+  const after = loadState(saved({ ...s, threads: [t, ...s.threads.slice(1)] }), defaultSettings, cwd);
+  expect(thread(after, t.id).pinned).toBe(true);
+  expect(after.threads.filter((x) => x.id !== t.id).every((x) => !x.pinned)).toBe(true);
+});
+
+test("SPEC-phase2 step 18: a thread's effort is saved and comes back", () => {
+  const s = sampleState();
+  const t = { ...s.threads[0]!, effort: "high" };
+  const after = loadState(saved({ ...s, threads: [t, ...s.threads.slice(1)] }), defaultSettings, cwd);
+  expect(thread(after, t.id).effort).toBe("high");
+  expect(after.threads.filter((x) => x.id !== t.id).every((x) => x.effort === undefined)).toBe(true);
+});
+
+test("audit finding 1: after switches before any prompt, the pending handoff and what each agent saw survive a restart", () => {
+  const s = sampleState();
+  const switchTo = (st: typeof s, agentId: string) => reducer(st, { type: "thread-agent", threadId: st.threads[0]!.id, agentId, from: "A", to: "B" });
+  const first = { ...s.threads[0]!, status: "idle" as const, approval: null, agentId: "claude", sessionId: "c-1" };
+  let st = { ...s, threads: [first, ...s.threads.slice(1)] };
+  st = switchTo(switchTo(switchTo(st, "codex"), "claude"), "codex");
+  const after = thread(loadState(saved(st), defaultSettings, cwd), first.id);
+  expect(after.handoffFrom).toBe(0);
+  expect(after.agentSessions?.claude).toEqual({ sessionId: "c-1", seen: first.messages.length });
+});

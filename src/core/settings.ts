@@ -142,7 +142,7 @@ export const settingDefs: SettingDef[] = [
     kind: "info",
     title: a.label,
     description: a.how,
-    value: findProvider(a.id) ? "Enter: sign in" : a.phase <= 2 ? "● active" : `Phase ${a.phase}`, // NOTE: 2 = the phase habi is in
+    value: findProvider(a.id) ? "Enter: sign in" : `Phase ${a.phase}`,
   })),
   {
     section: "Providers",

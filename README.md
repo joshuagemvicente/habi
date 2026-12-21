@@ -166,6 +166,7 @@ src/
   dialogs/      floating modal overlays
   components/   UI pieces: props in, JSX out
   hooks/        theme, syntax colours, and URL opening
+test/           unit & integration tests mirroring src/, plus test/fixtures/
 ```
 
 Rules of thumb:
@@ -174,7 +175,7 @@ Rules of thumb:
 - Types live once, in `state/types.ts` or `agents/types.ts`, and are imported everywhere else.
 - Components never use hex colours: call `useTheme()`.
 - Components never hold app data: the screen or `app.tsx` passes it in as props.
-- Tests sit next to the file they test.
+- Tests mirror `src/` under `test/`, with shared fakes in `test/fixtures/`.
 
 ## Roadmap
 

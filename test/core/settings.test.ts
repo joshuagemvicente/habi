@@ -1,0 +1,124 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { changed, defaultSettings, instances, isEnabled, settingDefsFor, loadSettings, moveOldSettings, parseSettings, saveSettings, settingDefs, withEnabled } from "../../src/core/settings";
+
+const def = (key: string) => settingDefs.find((d) => d.key === key)!;
+
+describe("parseSettings", () => {
+  test("instances (SPEC-providers step 7): kept when every field is right; a bad one is dropped whole", () => {
+    const good = { id: "claude_work", enabled: true, agent: "claude", name: "Claude Work", configDir: "~/.claude_work", env: { ANTHROPIC_BASE_URL: "https://gw" } };
+    const parsed = parseSettings({
+      providers: [
+        good,
+        { ...good, id: "Bad Id" },
+        { ...good, id: "codex" }, // a built-in id
+        { ...good, id: "c2", agent: "gemini" },
+        { ...good, id: "c3", name: " " },
+        { ...good, id: "c4", env: { A: 1 } },
+        { ...good, id: "c5", binary: 5 },
+      ],
+    });
+    expect(parsed.providers).toEqual([good as never]);
+    expect(instances(parsed).map((p) => p.id)).toEqual(["claude_work"]);
+    // on/off keeps the instance's fields
+    expect(withEnabled(parsed, "claude_work", false).providers).toEqual([{ ...good, enabled: false } as never]);
+    // its row in F2 › Providers comes after the built-in agents, before Default agent
+    const keys = settingDefsFor(parsed).filter((d) => d.section === "Providers").map((d) => d.key);
+    expect(keys.slice(keys.indexOf("provider-opencode"))).toContain("provider-claude_work");
+    expect(keys.indexOf("provider-claude_work")).toBe(keys.indexOf("defaultAgent") - 1);
+  });
+
+  test("providers: only entries with a string id and a boolean enabled; an agent with no entry is on", () => {
+    const parsed = parseSettings({ providers: [{ id: "codex", enabled: false }, { id: 3, enabled: true }, { id: "x" }, null] });
+    expect(parsed.providers).toEqual([{ id: "codex", enabled: false }]);
+    expect([isEnabled(parsed, "codex"), isEnabled(parsed, "claude")]).toEqual([false, true]);
+    expect(withEnabled(parsed, "codex", true).providers).toEqual([{ id: "codex", enabled: true }]);
+  });
+
+  test("keeps valid fields", () => {
+    const raw = { notifyApprovals: false, notifyTurnEnd: false, theme: "catppuccin" as const, defaultPermission: "full" as const, defaultPlan: true, defaultAgent: "codex" as const, followUp: "queue" as const, thinking: "show" as const, reduceMotion: true, sidebarOpen: false, providers: [{ id: "codex", enabled: false }] };
+    expect(parseSettings(raw)).toEqual(raw);
+  });
+
+  test("a wrong type or an unknown value gets the default; extra fields are dropped", () => {
+    const raw = { notifyApprovals: "no", defaultPermission: "root", defaultPlan: 1, defaultAgent: "opencode", extra: 5 };
+    expect(parseSettings(raw)).toEqual(defaultSettings);
+  });
+
+  test("not an object gives the defaults", () => {
+    for (const raw of [null, 3, "x", []]) expect(parseSettings(raw)).toEqual(defaultSettings);
+  });
+});
+
+describe("the settings file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "habi-settings-"));
+
+  test("a missing file gives the defaults and is not created", async () => {
+    const path = join(dir, "missing.json");
+    expect(await loadSettings(path)).toEqual(defaultSettings);
+    expect(await Bun.file(path).exists()).toBe(false);
+  });
+
+  test("invalid JSON gives the defaults and the file is left as it was", async () => {
+    const path = join(dir, "bad.json");
+    await Bun.write(path, "{ not json");
+    expect(await loadSettings(path)).toEqual(defaultSettings);
+    expect(await Bun.file(path).text()).toBe("{ not json");
+  });
+
+  test("save then load gives the same settings, in a folder that did not exist", async () => {
+    const path = join(dir, "new", "folder", "settings.json");
+    const settings = { ...defaultSettings, defaultPermission: "auto-edits" as const, defaultPlan: true, defaultAgent: "codex" as const, followUp: "queue" as const };
+    await saveSettings(settings, path);
+    expect(await loadSettings(path)).toEqual(settings);
+  });
+});
+
+describe("changed", () => {
+  test("a switch flips", () => {
+    expect(changed(defaultSettings, def("defaultPlan")).defaultPlan).toBe(true);
+  });
+
+  test("a choice moves both ways and wraps", () => {
+    const perm = def("defaultPermission");
+    expect(changed(defaultSettings, perm, 1).defaultPermission).toBe("auto-edits");
+    expect(changed(defaultSettings, perm, -1).defaultPermission).toBe("full");
+  });
+
+  test("Default agent cycles Claude Code → Codex", () => {
+    const agent = def("defaultAgent");
+    expect(defaultSettings.defaultAgent).toBe("claude");
+    expect(changed(defaultSettings, agent, 1).defaultAgent).toBe("codex");
+    expect(changed(defaultSettings, agent, -1).defaultAgent).toBe("codex");
+  });
+});
+
+describe("Providers", () => {
+  test("lists the agents as read-only rows, then the Default agent choice", () => {
+    const rows = settingDefs.filter((d) => d.section === "Providers");
+    expect(rows.map((d) => d.title)).toEqual(["Claude Code", "Codex", "OpenCode", "Default agent"]);
+    expect(rows.map((d) => d.kind)).toEqual(["info", "info", "info", "choice"]);
+  });
+
+  test("a preview row never changes the settings, and the file cannot set it", () => {
+    expect(changed(defaultSettings, def("provider-claude"))).toBe(defaultSettings);
+    expect(parseSettings({ "provider-claude": true })).toEqual(defaultSettings);
+  });
+});
+
+describe("moveOldSettings", () => {
+  test("moves the old file once; an existing new file is never overwritten", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "habi-move-"));
+    const from = join(dir, "old", "settings.json");
+    const to = join(dir, "new", "settings.json");
+    await Bun.write(from, '{"defaultPlan":true}');
+    await moveOldSettings(from, to);
+    expect(await Bun.file(to).text()).toBe('{"defaultPlan":true}');
+    expect(await Bun.file(from).exists()).toBe(false);
+    await Bun.write(from, '{"defaultPlan":false}');
+    await moveOldSettings(from, to);
+    expect(await Bun.file(to).text()).toBe('{"defaultPlan":true}');
+  });
+});
