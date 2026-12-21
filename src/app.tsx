@@ -26,8 +26,10 @@ import { HelpScreen } from "./screens/HelpScreen";
 import { ImageScreen } from "./screens/ImageScreen";
 import { ProviderDialog } from "./dialogs/ProviderDialog";
 import { AddProviderDialog } from "./dialogs/AddProviderDialog";
+import { InstallAgentDialog } from "./dialogs/InstallAgentDialog";
 import { expandHome, type AgentInstance } from "./agents/instance";
-import { agentCatalog } from "./agents/catalog";
+import { agentCatalog, findProvider, installSpecFor } from "./agents/catalog";
+import type { BinaryCheck, InstallRunner, InstallSpec } from "./agents/install";
 import { mkdirSync } from "node:fs";
 import { DiffScreen } from "./screens/DiffScreen";
 import { Welcome } from "./components/Welcome";
@@ -64,7 +66,7 @@ export const emptyState = (settings: Settings): AppState => ({
  * index.tsx passes the loaded settings and the settings file. Tests pass fake agents or
  * their own state, and no settingsPath or db, so they never write the user's files.
  */
-export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; pulls?: (cwd: string) => Promise<PullRequest[]>; files?: (cwd: string) => Promise<string[]>; skillNames?: (cwd: string) => Set<string>; gitDiff?: GitDiffLoader; openUrl?: (url: string) => void; makeAgent?: (instance: AgentInstance) => Agent }) {
+export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; pulls?: (cwd: string) => Promise<PullRequest[]>; files?: (cwd: string) => Promise<string[]>; skillNames?: (cwd: string) => Set<string>; gitDiff?: GitDiffLoader; openUrl?: (url: string) => void; makeAgent?: (instance: AgentInstance) => Agent; installRunner?: InstallRunner; checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck> }) {
   const agents = useRef(props.agents ?? []).current;
   return (
     <AppProvider
@@ -77,7 +79,7 @@ export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: 
       <Themed>
         {(onPreviewTheme) => (
           <OpenUrlContext.Provider value={props.openUrl ?? openInBrowser}>
-            <Screens agents={agents} pulls={props.pulls ?? openPullRequests} files={props.files ?? projectFiles} skillNames={props.skillNames ?? skillNames} gitDiff={props.gitDiff ?? workingDiff} openUrl={props.openUrl} makeAgent={props.makeAgent} onPreviewTheme={onPreviewTheme} />
+            <Screens agents={agents} pulls={props.pulls ?? openPullRequests} files={props.files ?? projectFiles} skillNames={props.skillNames ?? skillNames} gitDiff={props.gitDiff ?? workingDiff} openUrl={props.openUrl} makeAgent={props.makeAgent} installRunner={props.installRunner} checkBinary={props.checkBinary} onPreviewTheme={onPreviewTheme} />
           </OpenUrlContext.Provider>
         )}
       </Themed>
@@ -112,33 +114,60 @@ type ScreensProps = {
   gitDiff: GitDiffLoader;
   openUrl?: (url: string) => void;
   makeAgent?: (instance: AgentInstance) => Agent; // an added provider instance (SPEC-providers step 8)
+  installRunner?: InstallRunner;
+  checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck>;
   onPreviewTheme: (id: ThemeId | null) => void;
 };
 
 
-// The provider dialog (SPEC-providers section 3) sits over whatever screen is open; while it is open, it has the keys.
+// The provider and install dialogs sit over whatever screen is open; while one is open, it has the keys.
 function Screens(props: ScreensProps) {
   const state = useAppState();
   const { changeSettings } = useActions();
   const { width } = useTerminalDimensions();
   const [provider, setProvider] = useState<AgentId | null>(null);
   const [adding, setAdding] = useState(false);
+  const [installTarget, setInstallTarget] = useState<{ id: AgentId; spec: InstallSpec; planned: boolean; reopenProvider?: boolean } | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
   const agent = props.agents.find((a) => a.id === provider && a.auth);
-  // F2 › Providers shows each agent's sign-in, checked when the screen opens and after each dialog closes.
+  // Check installation and sign-in status on startup, when Settings › Providers opens, and after an install.
   const [statuses, setStatuses] = useState<Record<string, string>>({});
-  const onSettings = state.route.name === "settings" && !provider && !adding;
+  const [installed, setInstalled] = useState<Record<string, boolean>>({});
+  const onSettings = state.route.name === "settings" && !provider && !adding && !installTarget;
   useEffect(() => {
-    if (!onSettings) return;
     let live = true;
     for (const a of props.agents) {
       if (!a.auth) continue;
-      void Promise.all([a.auth.status().catch(() => null), a.apiKey?.saved().catch(() => false)]).then(
-        ([s, key]) => live && setStatuses((old) => ({ ...old, [a.id]: !s ? "Enter: sign in" : !s.installed ? "not installed" : s.signedIn ? "● signed in" : key ? "● API key" : "Enter: sign in" })),
-      );
+      void Promise.all([a.auth.status().catch(() => null), a.apiKey?.saved().catch(() => false)]).then(([s, key]) => {
+        if (!live) return;
+        if (s) setInstalled((old) => (old[a.id] === s.installed ? old : { ...old, [a.id]: s.installed }));
+        setStatuses((old) => ({
+          ...old,
+          [a.id]: !s ? "Enter: sign in" : !s.installed ? "not installed" : s.signedIn ? "● signed in" : key ? "● API key" : "Enter: sign in",
+        }));
+      });
     }
     return () => void (live = false);
-  }, [onSettings, props.agents, state.settings.providers]);
+  }, [onSettings, refreshKey, props.agents, state.settings.providers]);
   const providerValues = Object.fromEntries(Object.entries(statuses).map(([id, v]) => [id, isEnabled(state.settings, id) ? v : "○ off"]));
+  const isInstalled = (id: AgentId) => installed[id] !== false;
+
+  const specForAgent = (id: AgentId): InstallSpec | undefined => {
+    const inst = instances(state.settings).find((p) => p.id === id);
+    return installSpecFor(id, inst?.agent);
+  };
+
+  const openInstall = (id: AgentId, reopenProvider = false) => {
+    const spec = specForAgent(id);
+    if (!spec) return;
+    setProvider(null);
+    setInstallTarget({ id, spec, planned: !findProvider(id) && !props.agents.some((a) => a.id === id), reopenProvider });
+  };
+
+  const openProvider = (id: AgentId) => {
+    if (props.agents.some((a) => a.id === id && a.auth)) return setProvider(id);
+    openInstall(id, false);
+  };
 
   const add = (instance: AgentInstance, signIn: boolean) => {
     if (instance.configDir) mkdirSync(expandHome(instance.configDir), { recursive: true }); // the dialog makes a folder that is not there
@@ -146,6 +175,7 @@ function Screens(props: ScreensProps) {
     // shortcut: pushed into the same array, so the store's agent onChange subscription misses it until restart.
     if (props.makeAgent) props.agents.push(props.makeAgent(instance));
     setAdding(false);
+    setRefreshKey((k) => k + 1);
     if (signIn) setProvider(instance.id);
   };
   const remove = (id: string): string | undefined => {
@@ -162,9 +192,21 @@ function Screens(props: ScreensProps) {
     return `Deleted ${id}.`;
   };
 
+  const activeSpec = agent ? specForAgent(agent.id) : undefined;
+  const dialogOpen = Boolean(agent) || adding || Boolean(installTarget);
+
   return (
     <>
-      <Routed {...props} providerValues={providerValues} openProvider={setProvider} onAddProvider={() => setAdding(true)} onDeleteProvider={remove} dialogOpen={Boolean(agent) || adding} />
+      <Routed
+        {...props}
+        providerValues={providerValues}
+        isInstalled={isInstalled}
+        openProvider={openProvider}
+        openInstall={(id) => openInstall(id, false)}
+        onAddProvider={() => setAdding(true)}
+        onDeleteProvider={remove}
+        dialogOpen={dialogOpen}
+      />
       {adding && <AddProviderDialog taken={[...agentCatalog.map((a) => a.id), ...state.settings.providers.map((p) => p.id)]} onAdd={add} onClose={() => setAdding(false)} width={width} />}
       {agent?.auth && (
         <ProviderDialog
@@ -176,8 +218,32 @@ function Screens(props: ScreensProps) {
           onToggle={() => changeSettings(withEnabled(state.settings, agent.id, !isEnabled(state.settings, agent.id)))}
           busy={state.threads.some((t) => t.agentId === agent.id && (t.status === "running" || t.status === "waiting"))}
           onRestart={async () => agent.restart?.()}
+          onInstall={activeSpec ? () => openInstall(agent.id, true) : undefined}
+          docsUrl={activeSpec?.docsUrl}
           openUrl={props.openUrl ?? openInBrowser}
           onClose={() => setProvider(null)}
+          width={width}
+        />
+      )}
+      {installTarget && (
+        <InstallAgentDialog
+          key={installTarget.id}
+          spec={installTarget.spec}
+          planned={installTarget.planned}
+          run={props.installRunner}
+          checkBinary={props.checkBinary}
+          openUrl={props.openUrl ?? openInBrowser}
+          onInstalled={() => {
+            setRefreshKey((k) => k + 1);
+            const installedAgent = props.agents.find((a) => a.id === installTarget.id);
+            void installedAgent?.restart?.();
+          }}
+          onContinue={() => {
+            const reopen = installTarget.reopenProvider ? installTarget.id : null;
+            setInstallTarget(null);
+            if (reopen) setProvider(reopen);
+          }}
+          onClose={() => setInstallTarget(null)}
           width={width}
         />
       )}
@@ -186,7 +252,7 @@ function Screens(props: ScreensProps) {
 }
 
 // Routed owns the global keys and picks the screen. Screens and components only display.
-function Routed(props: ScreensProps & { providerValues: Record<string, string>; openProvider: (id: AgentId) => void; onAddProvider: () => void; onDeleteProvider: (id: string) => string | undefined; dialogOpen: boolean }) {
+function Routed(props: ScreensProps & { providerValues: Record<string, string>; isInstalled: (id: AgentId) => boolean; openProvider: (id: AgentId) => void; openInstall: (id: AgentId) => void; onAddProvider: () => void; onDeleteProvider: (id: string) => string | undefined; dialogOpen: boolean }) {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
   const state = useAppState();
@@ -293,6 +359,18 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     run[action]();
   };
 
+  const availableAgents = props.agents.filter((a) => isEnabled(state.settings, a.id) && props.isInstalled(a.id));
+  const hasAnyInstalled = props.agents.some((a) => props.isInstalled(a.id));
+  const allInstalledOff = hasAnyInstalled && availableAgents.length === 0;
+  const noInstalledAgents = props.agents.some((a) => Boolean(a.auth)) && !hasAnyInstalled;
+  const installableAgents = props.agents
+    .filter((a) => !props.isInstalled(a.id))
+    .flatMap((a) => {
+      const inst = instances(state.settings).find((p) => p.id === a.id);
+      const spec = installSpecFor(a.id, inst?.agent);
+      return spec ? [{ id: a.id, label: a.label, binary: spec.binary, docsUrl: spec.docsUrl }] : [];
+    });
+
   // NOTE: OpenTUI has no automatic Tab order: the app decides what is focused.
   // HACK: keys inline until keys.ts (spec step 4) holds both keymaps.
   useKeyboard((key) => {
@@ -309,7 +387,8 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       quitTimer.current = setTimeout(() => setQuitWarning(""), 3000);
       return;
     }
-    if (props.dialogOpen) return; // the provider dialog has the keys
+    if (props.dialogOpen) return; // the provider or install dialog has the keys
+    if (!thread && route.name === "main" && noInstalledAgents && key.name === "i") return (handled(), newThread());
     // F4: sign in to this thread's agent (SPEC-providers step 5).
     if (key.name === "f4" && thread && route.name === "main") return (handled(), props.openProvider(thread.agentId));
     if (key.name === "f12") return (handled(), renderer.console.toggle());
@@ -360,8 +439,13 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     return (
       <NewThreadScreen
         projects={projects}
-        agents={props.agents.filter((a) => isEnabled(state.settings, a.id))} // SPEC-providers step 6: off agents are hidden
+        agents={availableAgents} // hidden when off in settings or not installed
         defaultAgent={state.settings.defaultAgent}
+        installable={installableAgents}
+        allOff={allInstalledOff}
+        inactive={props.dialogOpen}
+        onInstallAgent={props.openInstall}
+        onOpenSettings={() => toRoute("settings")}
         onPick={createThread}
         onOpenFolder={openFolder}
       />
@@ -415,7 +499,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       // SPEC-phase2 step 25: as T3 Code's picker, every enabled agent's models; another agent's switches the thread (only while idle).
       const own = props.agents.find((a) => a.id === target.agentId);
       const idle = target.status !== "running" && target.status !== "waiting";
-      const others = idle ? props.agents.filter((a) => a.id !== target.agentId && isEnabled(state.settings, a.id)) : [];
+      const others = idle ? props.agents.filter((a) => a.id !== target.agentId && isEnabled(state.settings, a.id) && props.isInstalled(a.id)) : [];
       const choices = [
         ...(own?.models ?? []).map((m) => ({ id: `${target.agentId}\n${m.id}`, name: m.name })),
         ...others.flatMap((a) =>
@@ -511,9 +595,12 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
         <Welcome
           title="habi"
           subtitle="Run coding agents in your terminal"
-          rows={[["folder", shortenMiddle(home.replace(homedir(), "~"), width - 16)]]}
+          rows={[
+            ["folder", shortenMiddle(home.replace(homedir(), "~"), width - 16)],
+            ...(noInstalledAgents ? [["agents", "none installed · press i to install"] as [string, string]] : []),
+          ]}
           tips={[
-            ["Ctrl+N", "start a thread"],
+            ...(noInstalledAgents ? [["i", "install an agent"] as [string, string]] : [["Ctrl+N", "start a thread"] as [string, string]]),
             ["F2", "settings"],
             ["Ctrl+C", "quit"],
           ]}

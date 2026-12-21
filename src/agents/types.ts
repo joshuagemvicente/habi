@@ -1,4 +1,5 @@
 import type { ProviderAuth } from "./auth";
+import type { InstallSpec } from "./install";
 import type { AgentInstance } from "./instance";
 import type { TaskHost } from "./mcp/habi-server";
 // Coding agents ("harnesses") that habi runs: Codex, Claude Code, Gemini CLI, Antigravity, pi, …
@@ -25,6 +26,7 @@ export type ProviderDefinition = {
   readonly supportsInstances: boolean;
   readonly transports: readonly TransportKind[];
   readonly defaultTransport: TransportKind;
+  readonly install?: InstallSpec;
   readonly create: (options?: ProviderCreateOptions) => Agent;
 };
 

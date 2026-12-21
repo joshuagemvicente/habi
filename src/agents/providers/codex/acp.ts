@@ -10,8 +10,9 @@ import type { Agent } from "../../types";
 /** instance: a second account (SPEC-providers step 7); none is the built-in "codex". */
 export function createCodexAgent(instance?: AgentInstance): Agent {
   const adapter = join(dirname(createRequire(import.meta.url).resolve("@agentclientprotocol/codex-acp/package.json")), "dist/index.js");
-  // The user's own signed-in codex; without it the adapter uses its bundled @openai/codex.
-  const { binary: codex, env } = instanceSetup("codex", instance, "CODEX_HOME");
+  // The user's own signed-in codex; resolved dynamically on start too so an in-app install works immediately.
+  const resolveSetup = () => instanceSetup("codex", instance, "CODEX_HOME");
+  const { binary: codex, env } = resolveSetup();
   const agent = createAcpAgent({
     id: instance?.id ?? "codex",
     label: instance?.name ?? "Codex",
@@ -22,6 +23,10 @@ export function createCodexAgent(instance?: AgentInstance): Agent {
     planMode: false,
     modes: codexModes,
     signIn: codexSignIn,
+    startEnv: async (): Promise<Record<string, string>> => {
+      const latest = resolveSetup().binary;
+      return latest ? { CODEX_PATH: latest } : {};
+    },
   });
   return Object.assign(agent, { auth: codexAuth({ command: [codex ?? "codex"], env }) }); // not a spread: the getters stay live
 }

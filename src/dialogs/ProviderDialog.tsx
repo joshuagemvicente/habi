@@ -17,6 +17,10 @@ export type ProviderDialogProps = {
   apiKey?: { save: (key: string) => Promise<void>; remove: () => Promise<unknown>; saved: () => Promise<boolean> }; // Claude: the keychain key (step 3)
   busy: boolean; // a turn of this agent runs: ask before the restart
   onRestart: () => Promise<void>; // after a sign-in change, so the next turn uses the new account
+  /** Offered when the agent CLI is not installed on PATH. */
+  onInstall?: () => void;
+  /** Official docs URL shown when the CLI is not installed. */
+  docsUrl?: string;
   openUrl: (url: string) => void;
   onClose: () => void;
   width: number;
@@ -86,6 +90,8 @@ export function ProviderDialog(props: ProviderDialogProps) {
       .then(() => props.apiKey?.remove())
       .then(() => changed("Signed out."), fail);
 
+  const notInstalled = Boolean(status && !status.installed);
+
   useKeyboard((key) => {
     if (phase.name === "key") {
       if (key.name === "escape") return setPhase({ name: "idle" });
@@ -101,6 +107,13 @@ export function ProviderDialog(props: ProviderDialogProps) {
     }
     if (key.name === "escape") return phase.name === "idle" ? props.onClose() : (stop.current?.abort(), setPhase({ name: "idle" }));
     if (phase.name !== "idle") return; // the code field has its own keys
+    if (notInstalled) {
+      if ((key.name === "return" || key.name === "i") && props.onInstall) return props.onInstall();
+      if (key.name === "d" && props.docsUrl) return props.openUrl(props.docsUrl);
+      if (key.name === "o") return props.onToggle();
+      if (key.name === "r") return check();
+      return;
+    }
     if (key.name === "up") return setSel((sel - 1 + methods.length) % methods.length);
     if (key.name === "down") return setSel((sel + 1) % methods.length);
     if (key.name === "return") {
@@ -143,14 +156,35 @@ export function ProviderDialog(props: ProviderDialogProps) {
           </text>
         )}
         <text> </text>
-        {methods.map((m, i) => (
-          <Clickable key={m.id} onClick={() => phase.name === "idle" && (setSel(i), m.kind === "key" ? setPhase({ name: "key", value: "", method: m }) : signIn(m))}>
-            <text>
-              <span attributes={TextAttributes.DIM}>{i === 0 ? "Sign in  " : "         "}</span>
-              <span fg={i === sel ? theme.text.accent : undefined}>{`${i === sel ? "▸" : " "} ${m.label}`}</span>
-            </text>
-          </Clickable>
-        ))}
+        {notInstalled ? (
+          <box flexDirection="column">
+            {props.onInstall && (
+              <Clickable onClick={() => props.onInstall?.()}>
+                <text>
+                  <span attributes={TextAttributes.DIM}>{"Install  "}</span>
+                  <span fg={theme.text.accent}>{`▸ Install ${props.label}…`}</span>
+                </text>
+              </Clickable>
+            )}
+            {props.docsUrl && (
+              <Clickable onClick={() => props.openUrl(props.docsUrl!)}>
+                <text>
+                  <span attributes={TextAttributes.DIM}>{"Docs     "}</span>
+                  <span fg={theme.text.muted}>{props.docsUrl}</span>
+                </text>
+              </Clickable>
+            )}
+          </box>
+        ) : (
+          methods.map((m, i) => (
+            <Clickable key={m.id} onClick={() => phase.name === "idle" && (setSel(i), m.kind === "key" ? setPhase({ name: "key", value: "", method: m }) : signIn(m))}>
+              <text>
+                <span attributes={TextAttributes.DIM}>{i === 0 ? "Sign in  " : "         "}</span>
+                <span fg={i === sel ? theme.text.accent : undefined}>{`${i === sel ? "▸" : " "} ${m.label}`}</span>
+              </text>
+            </Clickable>
+          ))
+        )}
         {phase.name === "signing" && (
           <box flexDirection="column" marginTop={1}>
             <text>{phase.link ? `Open: ${phase.link}` : `Starting ${phase.label}…`}</text>
@@ -177,7 +211,9 @@ export function ProviderDialog(props: ProviderDialogProps) {
         {phase.name === "restart" && <text marginTop={1}>{`Restart ${props.label} now? Its running turn stops. y / n`}</text>}
         {message && <text marginTop={1} fg={theme.text.accent}>{message}</text>}
         <text marginTop={1} attributes={TextAttributes.DIM}>
-          {"↑↓ choose · Enter sign in · o on/off · s sign out · r check again · Esc close"}
+          {notInstalled
+            ? `${props.onInstall ? "Enter install · " : ""}${props.docsUrl ? "d docs · " : ""}o on/off · r check again · Esc close`
+            : "↑↓ choose · Enter sign in · o on/off · s sign out · r check again · Esc close"}
         </text>
       </box>
     </Backdrop>

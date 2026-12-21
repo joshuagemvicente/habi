@@ -165,4 +165,34 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
     expect(ui.log).toContain("restart");
     ui.renderer.destroy();
   });
+
+  test("when not installed, offers Install and Docs actions instead of sign-in methods", async () => {
+    const auth: ProviderAuth = {
+      methods: [{ id: "claudeai", label: "Claude subscription (claude.ai)", kind: "link" }],
+      status: async (): Promise<AuthStatus> => ({ installed: false, signedIn: false }),
+      signIn: async () => {},
+      signOut: async () => {},
+    };
+    let installClicked = 0;
+    const ui = await open({
+      auth,
+      label: "Claude Code",
+      docsUrl: "https://code.claude.com/docs",
+      onInstall: () => void installClicked++,
+    });
+    const frame = await ui.frame();
+    expect(frame).toContain("Not installed: Claude Code's CLI");
+    expect(frame).toContain("Install Claude Code…");
+    expect(frame).toContain("https://code.claude.com/docs");
+    expect(frame).not.toContain("Claude subscription");
+
+    ui.mockInput.pressKey("d");
+    await ui.frame();
+    expect(ui.log).toContain("open https://code.claude.com/docs");
+
+    ui.mockInput.pressEnter();
+    await ui.frame();
+    expect(installClicked).toBe(1);
+    ui.renderer.destroy();
+  });
 });

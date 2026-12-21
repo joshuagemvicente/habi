@@ -98,8 +98,8 @@ describe("changed", () => {
 describe("Providers", () => {
   test("lists the agents as read-only rows, then the Default agent choice", () => {
     const rows = settingDefs.filter((d) => d.section === "Providers");
-    expect(rows.map((d) => d.title)).toEqual(["Claude Code", "Codex", "OpenCode", "Default agent"]);
-    expect(rows.map((d) => d.kind)).toEqual(["info", "info", "info", "choice"]);
+    expect(rows.map((d) => d.title)).toEqual(["Claude Code", "Codex", "Antigravity", "OpenCode", "Pi", "Gemini CLI", "Default agent"]);
+    expect(rows.map((d) => d.kind)).toEqual(["info", "info", "info", "info", "info", "info", "choice"]);
   });
 
   test("a preview row never changes the settings, and the file cannot set it", () => {

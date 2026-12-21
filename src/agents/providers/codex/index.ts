@@ -1,4 +1,5 @@
 // Self-describing Codex provider entry (ready to host native app-server.ts alongside acp.ts in Phase 7).
+import { installSpecs } from "../../install";
 import type { ProviderDefinition } from "../../types";
 import { createCodexAgent } from "./acp";
 
@@ -14,5 +15,6 @@ export const codexProvider: ProviderDefinition = {
   supportsInstances: true,
   transports: ["acp"],
   defaultTransport: "acp",
+  install: installSpecs.codex,
   create: (options) => createCodexAgent(options?.instance),
 };

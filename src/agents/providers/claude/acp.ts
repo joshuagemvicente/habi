@@ -11,8 +11,9 @@ import { claudeKey, type SecretStore } from "./key";
 /** servers: habi's MCP server (SPEC-v2 step 5); instance: a second account (SPEC-providers step 7). */
 export function createClaudeAgent(servers: ToolServer[] = [], secrets?: SecretStore, instance?: AgentInstance): Agent {
   const adapter = join(dirname(createRequire(import.meta.url).resolve("@agentclientprotocol/claude-agent-acp/package.json")), "dist/index.js");
-  // The user's own signed-in claude; without it the adapter uses its bundled one.
-  const { binary: claude, env } = instanceSetup("claude", instance, "CLAUDE_CONFIG_DIR");
+  // The user's own signed-in claude; resolved dynamically on start too so an in-app install works immediately.
+  const resolveSetup = () => instanceSetup("claude", instance, "CLAUDE_CONFIG_DIR");
+  const { binary: claude, env } = resolveSetup();
   const key = claudeKey(secrets, instance?.id);
   const agent = createAcpAgent({
     id: instance?.id ?? "claude",
@@ -22,7 +23,10 @@ export function createClaudeAgent(servers: ToolServer[] = [], secrets?: SecretSt
     permissions: ["supervised", "auto-edits", "auto", "full"],
     planMode: true,
     servers,
-    startEnv: key.env, // an API key saved in the provider dialog (SPEC-providers step 3)
+    startEnv: async () => {
+      const latest = resolveSetup().binary;
+      return { ...(latest ? { CLAUDE_CODE_EXECUTABLE: latest } : {}), ...(await key.env()) };
+    },
   });
   // Object.assign, not a spread: the agent's getters (commands, models) must stay live.
   return Object.assign(agent, { auth: claudeAuth({ command: [claude ?? "claude"], env }), apiKey: { save: key.set, remove: key.delete, saved: key.saved } });

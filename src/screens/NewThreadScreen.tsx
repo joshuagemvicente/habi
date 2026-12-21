@@ -1,7 +1,7 @@
 import { TextAttributes } from "@opentui/core";
 import { Clickable } from "../components/Clickable";
 import { useKeyboard } from "@opentui/react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pane } from "../components/Pane";
 import { useTheme } from "../hooks/useTheme";
 import { listFolders, resolveFolder } from "../workspace/projects";
@@ -9,21 +9,47 @@ import type { Project } from "../state/types";
 import type { AgentId } from "../agents/types";
 
 // Picks the folder a new thread works in: any folder reached by path from ~/, or a known project
-// (spec section 4), and the agent it runs (the Default agent setting, else the first; decision 14).
+// (spec section 4), and the agent it runs (only installed & enabled agents; the Default agent setting,
+// else the first). When no agent is installed, offers in-app installation instead of a broken picker.
 
 const ROWS = 10; // folder rows shown at once; the list scrolls with the highlight
+
+export type InstallableAgent = {
+  id: AgentId;
+  label: string;
+  binary: string;
+  docsUrl?: string;
+};
 
 export function NewThreadScreen(props: {
   projects: Project[];
   agents: { id: AgentId; label: string }[];
   defaultAgent: AgentId;
+  /** Missing agents that can be installed in-app when no installed agent is available. */
+  installable?: InstallableAgent[];
+  /** True when at least one agent is installed, but all of them are switched off in settings. */
+  allOff?: boolean;
+  /** True while a modal overlay (e.g. InstallAgentDialog) is open above this screen. */
+  inactive?: boolean;
+  onInstallAgent?: (agentId: AgentId) => void;
+  onOpenSettings?: () => void;
   onPick: (projectId: string, agentId: AgentId) => void;
   onOpenFolder: (path: string, agentId: AgentId) => void;
 }) {
   const theme = useTheme();
   const [field, setField] = useState<"path" | "list" | "agent">("path");
   const [agentIndex, setAgentIndex] = useState(() => Math.max(0, props.agents.findIndex((a) => a.id === props.defaultAgent)));
-  const agentId = props.agents[agentIndex]?.id ?? props.defaultAgent;
+  const [installIndex, setInstallIndex] = useState(0);
+  // Keep agentIndex valid if installed agents arrive or change (e.g. after installing one in-app).
+  useEffect(() => {
+    const preferred = props.agents.findIndex((a) => a.id === props.defaultAgent);
+    setAgentIndex((i) => (i >= 0 && i < props.agents.length ? i : preferred >= 0 ? preferred : 0));
+  }, [props.agents, props.defaultAgent]);
+  const safeAgentIndex = Math.min(agentIndex, Math.max(0, props.agents.length - 1));
+  const agentId = props.agents[safeAgentIndex]?.id ?? props.defaultAgent;
+  const installable = props.installable ?? [];
+  const noAgents = props.agents.length === 0 && (Boolean(props.allOff) || installable.length > 0);
+  const safeInstallIndex = Math.min(installIndex, Math.max(0, installable.length - 1));
   // Tab goes through the fields that are shown.
   const fields = (["path", "list", "agent"] as const).filter(
     (f) => f === "path" || (f === "list" ? props.projects.length > 0 : props.agents.length > 1),
@@ -42,12 +68,38 @@ export function NewThreadScreen(props: {
   };
   const enter = (name: string) => edit(`${base}${name}/`);
   const open = (value: string) => {
+    if (!agentId) return;
     const result = resolveFolder(value);
     if ("error" in result) return setError(result.error);
     props.onOpenFolder(result.path, agentId);
   };
 
   useKeyboard((key) => {
+    if (props.inactive) return;
+    if (noAgents) {
+      if (props.allOff) {
+        if (key.name === "return") {
+          key.preventDefault();
+          props.onOpenSettings?.();
+        }
+        return;
+      }
+      if (installable.length === 0) return;
+      if (key.name === "down" || key.name === "j") {
+        key.preventDefault();
+        return setInstallIndex((i) => (i + 1) % installable.length);
+      }
+      if (key.name === "up" || key.name === "k") {
+        key.preventDefault();
+        return setInstallIndex((i) => (i - 1 + installable.length) % installable.length);
+      }
+      if (key.name === "return") {
+        key.preventDefault();
+        const picked = installable[safeInstallIndex];
+        if (picked) props.onInstallAgent?.(picked.id);
+      }
+      return;
+    }
     if (key.name === "tab") {
       key.preventDefault();
       return setField((f) => fields[(fields.indexOf(f) + 1) % fields.length]!);
@@ -70,19 +122,89 @@ export function NewThreadScreen(props: {
     }
   });
 
+  if (noAgents) {
+    return (
+      <Pane title="New thread" flexGrow={1} focused={!props.inactive}>
+        {props.allOff ? (
+          <box flexDirection="column" flexGrow={1} marginTop={1} gap={1}>
+            <text fg={theme.status.warning} attributes={TextAttributes.BOLD}>
+              All installed coding agents are turned off.
+            </text>
+            <text attributes={TextAttributes.DIM}>
+              Enable an installed agent in Settings › Providers (F2) to start a thread.
+            </text>
+            {props.onOpenSettings && (
+              <Clickable onClick={() => props.onOpenSettings?.()}>
+                <text fg={theme.text.accent}>{"▸ Open Settings › Providers"}</text>
+              </Clickable>
+            )}
+          </box>
+        ) : (
+          <box flexDirection="column" flexGrow={1} marginTop={1}>
+            <text fg={theme.status.warning} attributes={TextAttributes.BOLD}>
+              No coding agent installed
+            </text>
+            <text attributes={TextAttributes.DIM} marginTop={1}>
+              habi did not find Claude Code, Codex, or another supported agent CLI on your PATH.
+            </text>
+            {installable.length > 0 && (
+              <box flexDirection="column" marginTop={1}>
+                <text fg={theme.text.accent}>Install an agent inside habi</text>
+                <box
+                  border
+                  borderStyle="rounded"
+                  borderColor={theme.border.focused}
+                  flexDirection="column"
+                  paddingLeft={1}
+                  paddingRight={1}
+                  marginTop={1}
+                >
+                  {installable.map((item, i) => {
+                    const on = i === safeInstallIndex;
+                    return (
+                      <Clickable
+                        key={item.id}
+                        flexShrink={0}
+                        backgroundColor={on ? theme.bg.overlay : undefined}
+                        onClick={() => (setInstallIndex(i), props.onInstallAgent?.(item.id))}
+                      >
+                        <text>
+                          <span fg={on ? theme.text.accent : undefined} attributes={on ? TextAttributes.BOLD : undefined}>
+                            {`${on ? "▸ " : "  "}Install ${item.label}`}
+                          </span>
+                          <span attributes={TextAttributes.DIM}>{`  (${item.binary})`}</span>
+                        </text>
+                      </Clickable>
+                    );
+                  })}
+                </box>
+              </box>
+            )}
+            <text attributes={TextAttributes.DIM} marginTop={1}>
+              Once installed, the agent will appear in the picker automatically. Open F2 › Providers for upcoming agents (Antigravity, OpenCode, Pi, Gemini CLI).
+            </text>
+          </box>
+        )}
+        <text attributes={TextAttributes.DIM}>
+          {props.allOff ? "Enter settings · Esc back" : "↑↓ agent · Enter install · F2 providers · Esc back"}
+        </text>
+      </Pane>
+    );
+  }
+
   const first = Math.max(0, Math.min(highlight - ROWS + 1, folders.length - ROWS));
   const muted = field === "path" ? undefined : TextAttributes.DIM;
 
   return (
-    <Pane title="New thread" flexGrow={1} focused>
+    <Pane title="New thread" flexGrow={1} focused={!props.inactive}>
       <text attributes={TextAttributes.DIM}>Choose the folder this thread works in.</text>
       {props.agents.length > 1 && (
         <box flexDirection="row" flexShrink={0} gap={2} marginTop={1}>
           <text fg={field === "agent" ? theme.text.accent : theme.text.muted}>Agent</text>
           {props.agents.map((a, i) => (
             <Clickable key={a.id} onClick={() => (setField("agent"), setAgentIndex(i))}>
-              <text attributes={i === agentIndex ? TextAttributes.BOLD : TextAttributes.DIM}>
-                {i === agentIndex ? "● " : "○ "}
+              <text attributes={i === safeAgentIndex ? TextAttributes.BOLD : TextAttributes.DIM}>
+                {i === safeAgentIndex ? "● " : "○ "}
                 {a.label}
               </text>
             </Clickable>
@@ -100,7 +222,7 @@ export function NewThreadScreen(props: {
       >
         <input
           value={text}
-          focused={field === "path"}
+          focused={field === "path" && !props.inactive}
           onInput={edit}
           // The input's own value, not `text`: a paste then Enter can arrive before the next render.
           onSubmit={(value) => open(highlight >= 0 ? `${base}${folders[highlight]}` : value)}
@@ -143,10 +265,10 @@ export function NewThreadScreen(props: {
             height={Math.min(props.projects.length, 3) * 2}
             flexShrink={0}
             options={props.projects.map((p) => ({ name: p.name, description: p.path }))}
-            focused={field === "list"}
+            focused={field === "list" && !props.inactive}
             onSelect={(index) => {
               const project = props.projects[index];
-              if (project) props.onPick(project.id, agentId);
+              if (project && agentId) props.onPick(project.id, agentId);
             }}
             onMouseDown={() => setField("list")}
           />

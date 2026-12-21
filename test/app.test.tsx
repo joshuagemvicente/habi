@@ -9,6 +9,7 @@ import { habiServer } from "../src/agents/transports/acp/mcp";
 import { startingHost } from "../src/agents/mcp/habi-server";
 import { createFakeAgent } from "./fixtures/fake-agent";
 import { agentCatalog } from "../src/agents/catalog";
+import type { ProviderAuth } from "../src/agents/auth";
 import type { Agent, AgentEvent } from "../src/agents/types";
 import { App as RealApp } from "../src/app";
 import { loadState, openDb, saveState } from "../src/core/db";
@@ -811,7 +812,7 @@ test("settings: Providers previews the agents; its rows do not change or save an
   await renderOnce();
   const frame = captureCharFrame();
   expect(frame).toContain("Settings / Providers");
-  for (const text of ["Claude Code", "Codex", "OpenCode", "Enter: sign in", "Phase 4", "Default agent", "‹ Claude Code ›"])
+  for (const text of ["Claude Code", "Codex", "Antigravity", "OpenCode", "Pi", "Gemini CLI", "Enter: sign in", "Phase 3", "Default agent", "‹ Claude Code ›"])
     expect(frame).toContain(text);
 
   mockInput.pressEnter(); // into the rows
@@ -3093,4 +3094,123 @@ test("skill names are purple and plugin commands blue, in the composer as one bl
   expect(bgOf("/claude-mem:make-plan")).toBe(blue); // the sent message's card
   expect(bgOf("/deploy")).toBe(purple);
   renderer.destroy();
+});
+
+describe("in-app agent installation and hiding uninstalled agents", () => {
+  const makeCheckableAgent = (id: string, label: string, getInstalled: () => boolean): Agent => {
+    const auth: ProviderAuth = {
+      methods: [{ id: "link", label: "Browser", kind: "link" }],
+      status: async () => ({ installed: getInstalled(), version: getInstalled() ? "2.0.0" : undefined, signedIn: false }),
+      signIn: async () => {},
+      signOut: async () => {},
+    };
+    return Object.assign(createFakeAgent({ id, label, tickMs: 1 }), { auth });
+  };
+
+  test("uninstalled agents are hidden from the new-thread picker and Ctrl+L agent switcher", async () => {
+    const agents = [
+      makeCheckableAgent("claude", "Claude Code", () => false),
+      makeCheckableAgent("codex", "Codex", () => true),
+    ];
+    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 36 });
+    const frame = async () => (await Bun.sleep(40), await renderOnce(), captureCharFrame());
+    await frame(); // let startup detection resolve
+
+    // Open New Thread: Claude Code is not installed, so it must not appear; Codex is picked automatically
+    mockInput.pressTab();
+    mockInput.pressKey("n", { ctrl: true });
+    let shown = await frame();
+    expect(shown).not.toContain("Claude Code");
+    mockInput.pressTab(); // path → projects
+    mockInput.pressEnter();
+    shown = await frame();
+    expect(shown).toContain("New thread · codex");
+
+    // Ctrl+L model switcher must also omit uninstalled Claude Code
+    mockInput.pressKey("l", { ctrl: true });
+    shown = await frame();
+    expect(shown).not.toContain("Claude Code");
+    renderer.destroy();
+  });
+
+  test("when no agents are installed, offers in-app install on Welcome and New thread, then reveals the agent once installed", async () => {
+    let claudeInstalled = false;
+    const ran: string[] = [];
+    const agents = [
+      makeCheckableAgent("claude", "Claude Code", () => claudeInstalled),
+      makeCheckableAgent("codex", "Codex", () => false),
+    ];
+    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
+      <RealApp
+        agents={agents}
+        skillNames={noSkills}
+        installRunner={async (method, opts) => {
+          ran.push(method.id);
+          opts?.onOutput?.("Installing...");
+          claudeInstalled = true;
+          return { ok: true, code: 0, output: "Installing..." };
+        }}
+        checkBinary={() => ({ installed: true, path: "/usr/local/bin/claude" })}
+      />,
+      { width: 120, height: 36 },
+    );
+    const frame = async () => (await Bun.sleep(40), await renderOnce(), captureCharFrame());
+
+    // Welcome screen notices no agents are installed
+    let shown = await frame();
+    expect(shown).toContain("none installed");
+    expect(shown).toContain("install an agent");
+
+    // Pressing i opens New thread in install mode
+    mockInput.pressKey("i");
+    shown = await frame();
+    expect(shown).toContain("No coding agent installed");
+    expect(shown).toContain("Install Claude Code");
+    expect(shown).toContain("Install Codex");
+
+    // Enter on Install Claude Code opens InstallAgentDialog with command preview (not yet run)
+    mockInput.pressEnter();
+    shown = await frame();
+    expect(shown).toContain("Install Claude Code");
+    expect(shown).toContain("https://code.claude.com/docs");
+    expect(ran).toEqual([]);
+
+    // Enter confirms and runs the installer
+    mockInput.pressEnter();
+    shown = await frame();
+    expect(ran.length).toBe(1);
+    expect(shown).toContain("Claude Code installed");
+
+    // Enter continues back to New thread, which now shows the normal folder picker (Claude Code is installed)
+    mockInput.pressEnter();
+    shown = await frame();
+    expect(shown).toContain("Choose the folder this thread works in.");
+    expect(shown).not.toContain("No coding agent installed");
+    expect(shown).not.toContain("Codex"); // Codex is still uninstalled, so still hidden
+    renderer.destroy();
+  });
+
+  test("F2 › Providers: Enter on a planned agent (Antigravity) opens its install & docs dialog", async () => {
+    const opened: string[] = [];
+    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
+      <App openUrl={(u) => opened.push(u)} />,
+      { width: 120, height: 36 },
+    );
+    const frame = async () => (await Bun.sleep(30), await renderOnce(), captureCharFrame());
+    await renderOnce();
+    mockInput.pressKey("F2"), await frame();
+    mockInput.pressArrow("down"), await frame(); // General → Providers
+    mockInput.pressEnter(), await frame(); // into rows: Claude Code (0)
+    mockInput.pressArrow("down"), await frame(); // Codex (1)
+    mockInput.pressArrow("down"), await frame(); // Antigravity (2)
+    mockInput.pressEnter();
+    const shown = await frame();
+    expect(shown).toContain("Install Antigravity");
+    expect(shown).toContain("agy acp");
+    expect(shown).toContain("https://antigravity.google/docs/cli/overview");
+    mockInput.pressKey("d");
+    await frame();
+    expect(opened).toEqual(["https://antigravity.google/docs/cli/overview"]);
+    renderer.destroy();
+  });
 });

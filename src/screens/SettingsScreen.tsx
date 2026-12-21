@@ -219,7 +219,7 @@ export function SettingsScreen(props: {
             <span fg={theme.text.accent} attributes={TextAttributes.BOLD}>habi</span>
             <span attributes={DIM}>
               {section === "Providers"
-                ? " │ Tab pane · ↑↓ move · Enter sign in · a add provider · d delete · / search · Esc close"
+                ? " │ Tab pane · ↑↓ move · Enter sign in / install · a add provider · d delete · / search · Esc close"
                 : " │ Tab pane · ↑↓ move · ←→ change · Space toggle · / search · R restore · Esc close"}
             </span>
           </text>
