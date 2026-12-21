@@ -82,9 +82,8 @@ function script(request: PromptRequest, id: (name: string) => string): Step[] {
           { text: "Add a theme setting", status: "pending" },
           { text: "Add the toggle to src/settings.tsx", status: "pending" },
         ] },
-        // TODO: [phase 2] Claude Code ends plan mode with an approval ("Yes, and use auto mode", "Yes, manually
-        // approve edits", "No, keep planning"; claude-agent-acp permissions/options/tools.js) that changes the
-        // session mode. likha has no "mode changed" event yet, so the mock tells the user to press Ctrl+O.
+        // NOTE: Claude Code ends plan mode with an approval that changes the session mode (a "mode" event,
+        // modeEvent in acp.ts); the mock has no such approval, so it tells the user to press Ctrl+O.
         ...words("This is the plan. Switch off plan mode to apply it."),
       ];
     const search: ToolCall = { id: id("search"), title: "theme", kind: "search", status: "done", summary: "6 matches" };

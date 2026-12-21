@@ -101,7 +101,6 @@ export type AppState = {
 };
 
 // Every state change is one action; state/reducer.ts applies it (spec section 7).
-// TODO: [phase 1] notice actions.
 export type Action =
   | { type: "route"; route: Route }
   | { type: "focus"; pane: FocusPane }

@@ -29,8 +29,7 @@ export const isPastedText = (a: Attachment): a is PastedText => "text" in a;
 /** An attachment's row label: a pasted text with its size. */
 export const attachmentName = (a: Attachment) => (isPastedText(a) ? `${a.name} · ${Math.round(new TextEncoder().encode(a.text).length / 1000)} KB` : a.name);
 
-/** How much the agent may do without asking. Passed to the agent session in Phase 2; UI only for now. */
-// TODO: [phase 2] map each mode to the agent's own setting. WARN: which modes each agent supports is unverified ("auto" is provider-dependent).
+/** How much the agent may do without asking; `sessionMode` in acp.ts maps it to each adapter's session mode. */
 export type PermissionMode = "supervised" | "auto-edits" | "auto" | "full";
 export const permissionModes: { id: PermissionMode; label: string; short: string; description: string }[] = [
   { id: "supervised", label: "Supervised", short: "supervised", description: "Ask before commands and file changes." },
