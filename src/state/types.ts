@@ -1,5 +1,5 @@
 // The app's data shapes. Every file imports these from here, so they are defined only once.
-import type { Settings } from "./settings";
+import type { Settings } from "../core/settings";
 import type { AgentEvent, AgentId, AgentImage, ApprovalRequest, Attachment, PermissionMode, PlanEntry, TaskStatus, ToolCall } from "../agents/types";
 export type { TaskStatus };
 

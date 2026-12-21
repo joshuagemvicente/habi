@@ -14,7 +14,7 @@ import { Clickable } from "./Clickable";
 import { MessageView } from "./MessageView";
 import { Welcome } from "./Welcome";
 import { Working } from "./Working";
-import type { Thinking } from "../state/settings";
+import type { Thinking } from "../core/settings";
 
 // One thread's conversation as blocks (docs/DESIGN-transcript.md). Folding and the block cursor are
 // view state, kept here: the parent keys this component by thread, so they reset on a thread switch.

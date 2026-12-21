@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import type { ApprovalRequest, ToolCall } from "../../agents/types";
-import { defaultSettings, type Settings } from "../settings";
+import { defaultSettings, type Settings } from "../../core/settings";
 import type { AppState, Group, Message, Project, Thread } from "../types";
 
 // Sample data for tests only: likha starts empty (SPEC-v1 step 2). The threads cover every transcript

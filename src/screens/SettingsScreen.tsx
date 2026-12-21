@@ -3,7 +3,7 @@ import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
 import { Clickable } from "../components/Clickable";
 import { useTheme } from "../hooks/useTheme";
-import { changed, defaultSettings, settingDefsFor, settingsSections, type SettingDef, type Settings } from "../state/settings";
+import { changed, defaultSettings, settingDefsFor, settingsSections, type SettingDef, type Settings } from "../core/settings";
 import { glyph } from "../theme";
 
 // A screen only arranges components; the settings come in and go out through props.

@@ -12,7 +12,7 @@ import { StatusBar } from "../components/StatusBar";
 import { contextPreview } from "../state/usage";
 import { Transcript } from "../components/Transcript";
 import type { PullRequest } from "../workspace/pulls";
-import type { FollowUp, Thinking } from "../state/settings";
+import type { FollowUp, Thinking } from "../core/settings";
 import type { SidebarRow } from "../state/sidebar";
 import { diffStat } from "../state/transcript";
 import { commandSpans } from "../workspace/skills";

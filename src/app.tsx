@@ -33,7 +33,7 @@ import { mkdirSync } from "node:fs";
 import { DiffScreen } from "./screens/DiffScreen";
 import { Welcome } from "./components/Welcome";
 import { diffTarget, shortenMiddle, toolCalls } from "./state/transcript";
-import { defaultSettings, instances, isEnabled, withEnabled, type Settings } from "./state/settings";
+import { defaultSettings, instances, isEnabled, withEnabled, type Settings } from "./core/settings";
 import { sidebarRows } from "./state/sidebar";
 import { ThemeProvider } from "./hooks/useTheme";
 import { AppProvider, useActions, useAppState } from "./state/store";

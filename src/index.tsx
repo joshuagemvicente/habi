@@ -6,8 +6,8 @@ import { likhaServer, startingHost } from "./agents/likha-mcp";
 import type { Agent } from "./agents/types";
 import { createMockAgent } from "./agents/mock";
 import { App } from "./app";
-import { loadState, openDb } from "./state/db";
-import { instances, loadSettings, moveOldSettings, settingsPath } from "./state/settings";
+import { loadState, openDb } from "./core/db";
+import { instances, loadSettings, moveOldSettings, settingsPath } from "./core/settings";
 
 // Before the screen opens, so an error (such as a database from a newer likha) shows in the terminal.
 await moveOldSettings();

@@ -10,9 +10,9 @@ import { createMockAgent } from "./agents/mock";
 import { agentCatalog } from "./agents/catalog";
 import type { Agent, AgentEvent } from "./agents/types";
 import { App as RealApp } from "./app";
-import { loadState, openDb, saveState } from "./state/db";
+import { loadState, openDb, saveState } from "./core/db";
 import { sampleState } from "./state/fixtures/sample";
-import { defaultSettings } from "./state/settings";
+import { defaultSettings } from "./core/settings";
 
 // Most tests start from the sample threads; likha itself starts empty (see the empty-start test).
 const noSkills = () => new Set<string>(); // the tests do not read this machine's skill folders

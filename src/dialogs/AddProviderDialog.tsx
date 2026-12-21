@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { AgentInstance } from "../agents/instance";
 import { useTheme } from "../hooks/useTheme";
 import { Backdrop } from "../components/Backdrop";
-import { instanceIdOk } from "../state/settings";
+import { instanceIdOk } from "../core/settings";
 
 // "Add provider" (docs/SPEC-providers.md, section 4): page 1 picks the agent, page 2 names the instance and
 // sets its config folder, binary and env. Enter adds it; Ctrl+Enter adds it and opens its sign-in. Esc goes back.

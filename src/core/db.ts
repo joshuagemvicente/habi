@@ -3,9 +3,9 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { likhaHome, type Settings } from "./settings";
-import { reducer } from "./reducer";
-import { taskReport } from "./tasks";
-import type { AppState, Group, Message, Project, Thread } from "./types";
+import { reducer } from "../state/reducer";
+import { taskReport } from "../state/tasks";
+import type { AppState, Group, Message, Project, Thread } from "../state/types";
 
 export const dbPath = join(likhaHome, "likha.db");
 const version = 7; // 2: the queue table (feedback.md E2); 3: threads.model (SPEC-v2 step 3); 4: threads.parent_id and task; 5: threads.handoff (SPEC-phase2 step 25); 6: threads.pinned (step 22); 7: threads.effort (step 18)

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { createMockAgent } from "../agents/mock";
 import type { AgentEvent, ToolCall } from "../agents/types";
 import { reducer } from "./reducer";
-import { defaultSettings } from "./settings";
+import { defaultSettings } from "../core/settings";
 import { cursorIndex, sidebarRows } from "./sidebar";
 import type { AppState, Thread } from "./types";
 

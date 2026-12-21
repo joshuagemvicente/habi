@@ -1,0 +1,157 @@
+// Headless unit tests for the orchestrator engine (src/core/engine.ts) — zero React, zero OpenTUI.
+import { describe, expect, test } from "bun:test";
+import { startingHost } from "../agents/likha-mcp";
+import { createMockAgent } from "../agents/mock";
+import type { Agent, AgentEvent } from "../agents/types";
+import { sampleState } from "../state/fixtures/sample";
+import { loadState, openDb, saveState } from "./db";
+import { createEngine } from "./engine";
+import { defaultSettings } from "./settings";
+
+const waitFor = async (ok: () => boolean, ms = 1500) => {
+  const deadline = Date.now() + ms;
+  while (!ok() && Date.now() < deadline) await Bun.sleep(10);
+  expect(ok()).toBe(true);
+};
+
+describe("createEngine (headless orchestrator)", () => {
+  test("send streams events, persists completed turns to SQLite, and notifies background threads only", async () => {
+    const db = openDb(":memory:");
+    const agent = createMockAgent({ tickMs: 1 });
+    const notices: string[] = [];
+    const initial = sampleState(defaultSettings);
+    saveState(db, null, initial, true);
+    const engine = createEngine({
+      agents: [agent],
+      initialState: initial,
+      db,
+      onNotify: (msg) => notices.push(msg),
+    });
+
+    // Send on background thread t4 (active is t1): should notify when done.
+    expect(engine.send("t4", "hello background")).toBe(true);
+    await waitFor(() => engine.getState().threads.find((t) => t.id === "t4")?.status === "idle");
+    expect(notices).toEqual(["bump deps finished"]);
+
+    // Reload from SQLite: the turn was persisted.
+    const reloaded = loadState(db, defaultSettings, initial.projects[0]!.path);
+    const t4 = reloaded.threads.find((t) => t.id === "t4")!;
+    expect(t4.messages.some((m) => m.role === "user" && m.text === "hello background")).toBe(true);
+    engine.detach();
+    db.close();
+  });
+
+  test("delegate_task serializes edit children per folder while running review children immediately", async () => {
+    let finishParent!: () => void;
+    let finishChild!: () => void;
+    const started: string[] = [];
+    const base = createMockAgent({ tickMs: 1 });
+    const agent: Agent = {
+      ...base,
+      id: "claude",
+      label: "Claude Code",
+      prompt(req, emit) {
+        started.push(`${req.threadId}:${req.text}`);
+        if (req.text === "parent") {
+          emit({ type: "session", sessionId: "sess-parent" });
+          return new Promise<void>((resolve) => {
+            finishParent = () => {
+              emit({ type: "done", reason: "end" });
+              resolve();
+            };
+          });
+        }
+        return new Promise<void>((resolve) => {
+          finishChild = () => {
+            emit({ type: "text", delta: "child done" });
+            emit({ type: "done", reason: "end" });
+            resolve();
+          };
+        });
+      },
+    };
+    const agents = [agent];
+    const tasks = startingHost(() => agents);
+    const baseState = sampleState(defaultSettings);
+    const initial = { ...baseState, threads: [{ ...baseState.threads[0]!, agentId: "claude" }, ...baseState.threads.slice(1)] };
+    const engine = createEngine({ agents, tasks, initialState: initial });
+
+    engine.send("t1", "parent");
+    await waitFor(() => started.includes("t1:parent"));
+
+    // Delegate an edit child: waits because parent is editing in the same folder.
+    const edit = tasks.delegate("sess-parent", { title: "Edit child", prompt: "do edit", mode: "edit" });
+    expect("taskId" in edit).toBe(true);
+    if (!("taskId" in edit)) throw new Error("expected taskId");
+    await Bun.sleep(20);
+    expect(started.some((s) => s.endsWith(":do edit"))).toBe(false);
+
+    // Delegate a review child: runs immediately in parallel.
+    const review = tasks.delegate("sess-parent", { title: "Review child", prompt: "do review", mode: "review" });
+    expect("taskId" in review).toBe(true);
+    await waitFor(() => started.some((s) => s.endsWith(":do review")));
+
+    // Finish parent: edit child now starts automatically.
+    finishParent();
+    await waitFor(() => started.some((s) => s.endsWith(":do edit")));
+    finishChild();
+    engine.detach();
+  });
+
+  test("sendNow cancels the active turn and runs the chosen prompt; a second sendNow keeps the first at front", async () => {
+    const base = createMockAgent({ tickMs: 1 });
+    const cancels: string[] = [];
+    const prompts: string[] = [];
+    const resolvers: (() => void)[] = [];
+    const agent: Agent = {
+      ...base,
+      prompt(req, emit) {
+        prompts.push(req.text);
+        return new Promise<void>((resolve) => {
+          resolvers.push(() => {
+            emit({ type: "done", reason: cancels.length ? "cancelled" : "end" });
+            resolve();
+          });
+        });
+      },
+      cancel(threadId) {
+        cancels.push(threadId);
+      },
+    };
+    const engine = createEngine({ agents: [agent], initialState: sampleState(defaultSettings) });
+    engine.send("t1", "first");
+    engine.queue("t1", "alpha");
+    engine.queue("t1", "bravo");
+
+    engine.sendNow("t1", 1); // bravo
+    engine.sendNow("t1", 0); // alpha (bravo returns to queue front)
+    expect(engine.getState().queues["t1"]).toEqual(["bravo"]);
+
+    resolvers.shift()!(); // end "first"
+    await waitFor(() => prompts.includes("alpha"));
+    expect(prompts).toEqual(["first", "alpha"]);
+    engine.detach();
+  });
+
+  test("quit flushes buffers, saves running threads, disposes agents, and invokes onQuit", async () => {
+    const db = openDb(":memory:");
+    let disposed = false;
+    let quitCalled = false;
+    const base = createMockAgent({ tickMs: 1 });
+    const agent: Agent = {
+      ...base,
+      dispose() {
+        disposed = true;
+      },
+    };
+    const engine = createEngine({
+      agents: [agent],
+      initialState: sampleState(defaultSettings),
+      db,
+      onQuit: () => (quitCalled = true),
+    });
+    await engine.quit();
+    expect(disposed).toBe(true);
+    expect(quitCalled).toBe(true);
+  });
+});

@@ -5,10 +5,10 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadState, openDb, saveState } from "./db";
-import { sampleState } from "./fixtures/sample";
-import { reducer } from "./reducer";
+import { sampleState } from "../state/fixtures/sample";
+import { reducer } from "../state/reducer";
 import { defaultSettings } from "./settings";
-import type { AppState } from "./types";
+import type { AppState } from "../state/types";
 
 const cwd = sampleState().projects[0]!.path;
 const fresh = () => openDb(":memory:");
