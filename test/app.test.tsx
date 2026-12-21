@@ -1431,11 +1431,11 @@ describe("/ commands", () => {
     const { mockInput, show, renderer } = await start();
     await mockInput.typeText("/");
     let frame = await show();
-    for (const text of ["/compact", "Summarise the conversation", "/review [branch]", "7 of 7"]) expect(frame).toContain(text);
+    for (const text of ["/compact", "Summarise the conversation", "/review [branch]", "14 of 14"]) expect(frame).toContain(text);
     await mockInput.typeText("rev");
     frame = await show();
     expect(frame).not.toContain("/compact");
-    expect(frame).toContain("1 of 7");
+    expect(frame).toContain("1 of 14");
     mockInput.pressEnter(); // picks: the prompt holds "/review "
     frame = await show();
     expect(frame).not.toContain("Tab or Enter pick");
@@ -1453,7 +1453,7 @@ describe("/ commands", () => {
     mockInput.pressEnter(); // picks "/review "
     await show();
     await mockInput.typeText("and /comp");
-    expect(await show()).toContain("1 of 7");
+    expect(await show()).toContain("1 of 14");
     mockInput.pressEnter(); // picks: "/review and /compact "
     await show();
     await mockInput.typeText("now");
@@ -1475,7 +1475,7 @@ describe("/ commands", () => {
     expect(frame).toContain("/plugin:tools:lint");
     await ui.mockInput.typeText("skill");
     frame = await show();
-    expect(frame).toContain("1 of 8");
+    expect(frame).toContain("1 of 15");
     ui.mockInput.pressEnter(); // picks
     await show();
     await ui.mockInput.typeText("main");

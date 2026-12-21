@@ -38,7 +38,7 @@ import { diffTarget, shortenMiddle, toolCalls } from "./state/transcript";
 import { defaultSettings, instances, isEnabled, withEnabled, type Settings } from "./core/settings";
 import { sidebarRows } from "./state/sidebar";
 import { ThemeProvider } from "./hooks/useTheme";
-import { AppProvider, useActions, useAppState } from "./state/store";
+import { AppProvider, useActions, useAgentMeta, useAppState } from "./state/store";
 import type { ClientLink } from "./core/service";
 import type { Action, AppState } from "./state/types";
 import { openPullRequests, type PullRequest } from "./workspace/pulls";
@@ -114,9 +114,11 @@ const habiCommands: SlashCommand[] = [
   { name: "diff", description: "Open the latest edit diff (habi)" },
   { name: "logs", description: "Toggle the debug log console (habi)" },
 ];
-// Not before the agent's own list comes, so the popup can still say when that comes; a typed /clear works anyway.
-const withHabiCommands = (commands: SlashCommand[]) =>
-  commands.length ? [...commands, ...habiCommands.filter((l) => !commands.some((c) => c.name === l.name))] : [];
+// Always include habi's own / commands even before the agent sends its own list, so /help, /config, /model, etc. are always discoverable.
+const withHabiCommands = (commands: SlashCommand[]) => [
+  ...commands,
+  ...habiCommands.filter((l) => !commands.some((c) => c.name === l.name)),
+];
 
 type ScreensProps = {
   agents: Agent[];
@@ -269,7 +271,19 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
   const state = useAppState();
+  const agentMeta = useAgentMeta();
   const { dispatch, send, queue, steer, sendNow, respond, cancel, deleteThread, togglePlan, changeSettings, quit, openSession } = useActions();
+  const metaOf = (id: AgentId) => {
+    const local = props.agents.find((a) => a.id === id);
+    const live = agentMeta[id];
+    return {
+      commands: live?.commands.length ? live.commands : (local?.commands ?? []),
+      models: live?.models.length ? live.models : (local?.models ?? []),
+      efforts: live?.efforts.length ? live.efforts : (local?.efforts ?? []),
+      limits: live?.limits.length ? live.limits : (local?.limits ?? []),
+      canSteer: live ? live.canSteer : (local?.canSteer ?? false),
+    };
+  };
   const drafts = useRef<Record<string, string>>({}); // thread id → unsent prompt; not state, so typing never re-renders
   const cursorDiff = useRef<string | undefined>(undefined); // the edit under the transcript's block cursor
   const onCursorDiff = useCallback((id: string | undefined) => void (cursorDiff.current = id), []);
@@ -524,13 +538,15 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       const threadId = target.id;
       // SPEC-phase2 step 25: as T3 Code's picker, every enabled agent's models; another agent's switches the thread (only while idle).
       const own = props.agents.find((a) => a.id === target.agentId);
+      const ownModels = metaOf(target.agentId).models;
       const idle = target.status !== "running" && target.status !== "waiting";
       const others = idle ? props.agents.filter((a) => a.id !== target.agentId && isEnabled(state.settings, a.id) && props.isInstalled(a.id)) : [];
       const choices = [
-        ...(own?.models ?? []).map((m) => ({ id: `${target.agentId}\n${m.id}`, name: m.name })),
-        ...others.flatMap((a) =>
-          a.models.length ? a.models.map((m) => ({ id: `${a.id}\n${m.id}`, name: `${a.label} · ${m.name}` })) : [{ id: `${a.id}\n`, name: `${a.label} · default model` }],
-        ),
+        ...ownModels.map((m) => ({ id: `${target.agentId}\n${m.id}`, name: m.name })),
+        ...others.flatMap((a) => {
+          const models = metaOf(a.id).models;
+          return models.length ? models.map((m) => ({ id: `${a.id}\n${m.id}`, name: `${a.label} · ${m.name}` })) : [{ id: `${a.id}\n`, name: `${a.label} · default model` }];
+        }),
       ];
       const pick = (id: string | null) => {
         const [agentId, model] = (id ?? "").split("\n") as [string, string];
@@ -588,7 +604,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       const load = async () => ((await agent?.listSessions?.(cwd)) ?? []).filter((s) => !open.has(s.sessionId));
       overlayDialog = <SessionPickDialog dialogWidth={width} load={load} onPick={(session) => openSession(target.projectId, target.agentId, session)} />;
     } else if (route.name === "effort-pick") {
-      const efforts = props.agents.find((a) => a.id === target.agentId)?.efforts ?? [];
+      const efforts = metaOf(target.agentId).efforts;
       overlayDialog = (
         <PickDialog
           dialogWidth={width}
@@ -664,7 +680,8 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       onSidebarAction={sidebarAction}
       onFocus={(pane) => dispatch({ type: "focus", pane })}
       onCursorDiff={onCursorDiff}
-      commands={withHabiCommands(props.agents.find((a) => a.id === thread.agentId)?.commands ?? [])}
+      commands={withHabiCommands(metaOf(thread.agentId).commands)}
+      agentCommandsPending={metaOf(thread.agentId).commands.length === 0}
       onSlashOpen={onSlashOpen}
       pulls={props.pulls}
       files={props.files}
@@ -673,7 +690,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       onDraftChange={(id, text) => (drafts.current[id] = text)}
       onSend={(text, images) => send(thread.id, text, images)}
       onQueue={(text) => queue(thread.id, text)}
-      canSteer={props.agents.find((a) => a.id === thread.agentId)?.canSteer ?? false}
+      canSteer={metaOf(thread.agentId).canSteer}
       followUp={state.settings.followUp}
       onSteer={(text) => steer(thread.id, text)}
       onSteerQueued={(index) => {
@@ -689,10 +706,9 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       onCyclePermission={cyclePermission}
       onTogglePlan={() => togglePlan(thread.id)}
       model={(() => {
-        const models = props.agents.find((a) => a.id === thread.agentId)?.models ?? [];
-        const name = thread.model ? (models.find((m) => m.id === thread.model)?.name ?? thread.model) : "default model";
-        const efforts = props.agents.find((a) => a.id === thread.agentId)?.efforts ?? [];
-        return thread.effort ? `${name} · ${efforts.find((e) => e.id === thread.effort)?.name ?? thread.effort}` : name;
+        const meta = metaOf(thread.agentId);
+        const name = thread.model ? (meta.models.find((m) => m.id === thread.model)?.name ?? thread.model) : "default model";
+        return thread.effort ? `${name} · ${meta.efforts.find((e) => e.id === thread.effort)?.name ?? thread.effort}` : name;
       })()}
       onPickModel={pickModel}
       onPickEffort={pickEffort}
@@ -703,7 +719,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       onConnect={() => props.openProvider(thread.agentId)}
       onOpenDiff={openDiff}
       onToggleLogs={() => renderer.console.toggle()}
-      usage={usageText(thread.usage, props.agents.find((a) => a.id === thread.agentId)?.limits)}
+      usage={usageText(thread.usage, metaOf(thread.agentId).limits)}
       onClear={() => createThread(thread.projectId, thread.agentId)}
     />
     {overlayDialog}

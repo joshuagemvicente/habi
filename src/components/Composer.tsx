@@ -37,7 +37,8 @@ export function Composer(props: {
   onFocus: () => void;
   onSubmit: (text: string, other: boolean, images: Attachment[]) => boolean; // other: Cmd+Enter or Ctrl+Enter; false when the prompt was not sent
   onDraftChange: (text: string) => void; // called on unmount, saves the draft
-  commands?: SlashCommand[]; // the agent's / commands (SPEC-phase2 step 11)
+  commands?: SlashCommand[]; // the agent's / commands + habi's built-in / commands (SPEC-phase2 step 11)
+  agentCommandsPending?: boolean; // true while the agent itself has not sent its / commands yet
   agentLabel?: string;
   onSlashOpen?: (open: boolean) => void; // while true, the popup owns Tab and Esc (app.tsx skips them)
   loadPulls?: () => Promise<PullRequest[]>; // the # popup: the project's open pull requests
@@ -249,6 +250,11 @@ export function Composer(props: {
           <text
             attributes={TextAttributes.DIM}
           >{`↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${hashing ? (pulls as PullRequest[]).length : mentioning ? (files as string[]).length : commands.length}`}</text>
+          {!hashing && !mentioning && props.agentCommandsPending && (
+            <text attributes={TextAttributes.DIM}>
+              {`${props.agentLabel ?? "The agent"} lists its / commands after its first answer.`}
+            </text>
+          )}
         </box>
       )}
       {props.focused && !closed && hashing && !open && (
@@ -274,7 +280,8 @@ export function Composer(props: {
       {props.focused &&
         !closed &&
         query !== undefined &&
-        commands.length === 0 && (
+        !open &&
+        (commands.length === 0 || props.agentCommandsPending) && (
           <box flexShrink={0} paddingLeft={2}>
             <text
               attributes={TextAttributes.DIM}

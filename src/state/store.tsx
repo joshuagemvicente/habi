@@ -5,8 +5,9 @@ import { useRenderer } from "@opentui/react";
 import type { Database } from "bun:sqlite";
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { TaskHost } from "../agents/mcp/habi-server";
-import type { Agent } from "../agents/types";
+import type { Agent, AgentId } from "../agents/types";
 import type { EngineActions } from "../core/engine";
+import type { AgentMeta } from "../core/protocol";
 import { createServiceCore, type ClientLink } from "../core/service";
 import { createServiceClient, type ServiceClient } from "../core/service-client";
 import { hasNotifications } from "../core/terminal";
@@ -16,6 +17,7 @@ export type Actions = EngineActions;
 
 const StateContext = createContext<AppState | null>(null);
 const ActionsContext = createContext<Actions | null>(null);
+const AgentMetaContext = createContext<Readonly<Record<AgentId, AgentMeta>>>({});
 
 /** settingsPath and db null: nothing is saved (tests). link: connects to a shared or background service. */
 export function AppProvider(props: {
@@ -81,12 +83,19 @@ export function AppProvider(props: {
   }, [client, renderer]);
 
   const state = useSyncExternalStore(client.subscribe, client.getState, client.getState);
+  const agentMeta = useSyncExternalStore(client.subscribe, client.getAgentMeta, client.getAgentMeta);
 
   return (
     <ActionsContext.Provider value={client}>
-      <StateContext.Provider value={state}>{props.children}</StateContext.Provider>
+      <AgentMetaContext.Provider value={agentMeta}>
+        <StateContext.Provider value={state}>{props.children}</StateContext.Provider>
+      </AgentMetaContext.Provider>
     </ActionsContext.Provider>
   );
+}
+
+export function useAgentMeta(): Readonly<Record<AgentId, AgentMeta>> {
+  return useContext(AgentMetaContext);
 }
 
 export function useAppState(): AppState {

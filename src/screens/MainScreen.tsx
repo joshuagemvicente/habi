@@ -72,7 +72,8 @@ export function MainScreen(props: {
   onSidebarAction: (action: Action) => void;
   onFocus: (pane: FocusPane) => void;
   onCursorDiff: (toolCallId: string | undefined) => void; // the edit under the transcript's block cursor, for F3
-  commands: SlashCommand[]; // the thread's agent's / commands
+  commands: SlashCommand[]; // the thread's agent's / commands + habi's built-in / commands
+  agentCommandsPending?: boolean; // true while the agent itself has not reported its / commands yet
   onSlashOpen: (open: boolean) => void;
   onNewThread: () => void;
   onDraftChange: (threadId: string, text: string) => void;
@@ -280,6 +281,7 @@ export function MainScreen(props: {
                     : thread.status === "running" ? !images.length && ((steers(other) ? props.onSteer : props.onQueue)(text), true)
                     : props.onSend(text, images)}
                   commands={props.commands}
+                  agentCommandsPending={props.agentCommandsPending}
                   agentLabel={agentCatalog.find((a) => a.id === thread.agentId)?.label}
                   onSlashOpen={props.onSlashOpen}
                   loadPulls={loadPulls}

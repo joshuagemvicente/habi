@@ -17,6 +17,7 @@ import {
   isDomainAction,
   PROTOCOL_VERSION,
   toDomainState,
+  type AgentMeta,
   type ClientFrame,
   type Command,
   type DomainAction,
@@ -126,6 +127,26 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     }
   };
 
+  const snapshotAgentMeta = (): AgentMeta[] =>
+    options.agents.map((a) => ({
+      id: a.id,
+      commands: a.commands,
+      models: a.models,
+      efforts: a.efforts ?? [],
+      limits: a.limits ?? [],
+      canSteer: a.canSteer,
+    }));
+
+  const broadcastAgentMeta = () => {
+    const frame: ServiceFrame = { v: PROTOCOL_VERSION, type: "agent-meta", agents: snapshotAgentMeta() };
+    for (const [peer, meta] of [...peers.entries()]) {
+      if (!meta.subscribed) continue;
+      sendToPeer(peer, frame);
+    }
+  };
+
+  const agentMetaUnsubs = options.agents.map((agent) => agent.onChange?.(broadcastAgentMeta));
+
   const recordReceipt = (commandId: string, receipt: Receipt) => {
     receipts.set(commandId, receipt);
     if (receipts.size > maxReceipts) {
@@ -183,6 +204,9 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
       case "open-session":
         engine.openSession(cmd.projectId, cmd.agentId, cmd.session);
         return { ok: true };
+      case "open-thread":
+        engine.openThread(cmd.threadId);
+        return { ok: true };
       case "respond": {
         const answered = engine.respond(cmd.threadId, cmd.optionId, cmd.answer, cmd.requestId);
         return answered ? { ok: true } : { ok: false, error: "Approval already answered or no longer pending." };
@@ -230,7 +254,7 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     switch (frame.type) {
       case "hello":
         meta.clientId = frame.clientId;
-        sendToPeer(peer, { v: PROTOCOL_VERSION, type: "welcome", serviceId, pid: process.pid });
+        sendToPeer(peer, { v: PROTOCOL_VERSION, type: "welcome", serviceId, pid: process.pid, agents: snapshotAgentMeta() });
         return;
 
       case "subscribe": {
@@ -326,6 +350,7 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
         peer.close(1001, "Service shutting down");
       } catch {}
     }
+    agentMetaUnsubs.forEach((off) => off?.());
     engine.detach();
     await engine.quit();
   };

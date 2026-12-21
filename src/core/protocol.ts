@@ -1,6 +1,6 @@
 // Phase 3 background service protocol (v1): shared JSON frame types, binary-safe encoding,
 // UI vs. domain action classification, and pure catch-up resume decision (SPEC-phase3 step 1).
-import type { AgentId, Attachment, FormAnswer, SavedSession } from "../agents/types";
+import type { AgentId, Attachment, FormAnswer, Limit, Model, SavedSession, SlashCommand } from "../agents/types";
 import type { Action, AppState } from "../state/types";
 
 export const PROTOCOL_VERSION = 1 as const;
@@ -50,12 +50,23 @@ export function toDomainState(state: AppState): DomainState {
   };
 }
 
+/** Live runtime metadata synced from daemon-owned agents to connected terminal clients. */
+export type AgentMeta = {
+  id: AgentId;
+  commands: SlashCommand[];
+  models: Model[];
+  efforts: Model[];
+  limits: Limit[];
+  canSteer: boolean;
+};
+
 /** Side-effectful orchestrator commands executed by the service beyond pure reducer actions. */
 export type ServiceCommand =
   | { type: "send"; threadId: string; text: string; images?: Attachment[] }
   | { type: "steer"; threadId: string; text: string }
   | { type: "send-now"; threadId: string; index: number }
   | { type: "open-session"; projectId: string; agentId: AgentId; session: SavedSession }
+  | { type: "open-thread"; threadId: string }
   | { type: "respond"; threadId: string; requestId: string; optionId: string; answer?: FormAnswer }
   | { type: "cancel"; threadId: string };
 
@@ -69,10 +80,11 @@ export type ClientFrame =
 
 /** Service-to-client WebSocket frames (every frame carries v: 1). */
 export type ServiceFrame =
-  | { v: ProtocolVersion; type: "welcome"; serviceId: string; pid: number }
+  | { v: ProtocolVersion; type: "welcome"; serviceId: string; pid: number; agents?: AgentMeta[] }
   | { v: ProtocolVersion; type: "snapshot"; seq: number; state: DomainState }
   | { v: ProtocolVersion; type: "event"; seq: number; action: DomainAction }
   | { v: ProtocolVersion; type: "synced" }
+  | { v: ProtocolVersion; type: "agent-meta"; agents: AgentMeta[] }
   | { v: ProtocolVersion; type: "ack"; commandId: string; ok: boolean; error?: string };
 
 export type ProtocolFrame = ClientFrame | ServiceFrame;
@@ -159,6 +171,8 @@ function isValidFrameShape(raw: Record<string, unknown>): boolean {
       return typeof raw.seq === "number" && isRecord(raw.action) && typeof raw.action.type === "string";
     case "synced":
       return true;
+    case "agent-meta":
+      return Array.isArray(raw.agents);
     case "ack":
       return (
         typeof raw.commandId === "string" &&

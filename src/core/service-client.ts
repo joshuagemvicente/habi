@@ -9,6 +9,7 @@ import type { EngineActions } from "./engine";
 import {
   isUiAction,
   PROTOCOL_VERSION,
+  type AgentMeta,
   type Command,
   type DomainAction,
   type DomainState,
@@ -38,6 +39,7 @@ export type AckResult = { commandId: string; ok: boolean; error?: string };
 export type ServiceClient = EngineActions & {
   readonly clientId: string;
   getState: () => AppState;
+  getAgentMeta: () => Readonly<Record<AgentId, AgentMeta>>;
   getLastSeq: () => number | undefined;
   isSynced: () => boolean;
   subscribe: (listener: () => void) => () => void;
@@ -70,6 +72,7 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
   const clientId = options.clientId ?? crypto.randomUUID();
 
   let state = options.initialState;
+  let agentMeta: Readonly<Record<AgentId, AgentMeta>> = {};
   let lastSeq: number | undefined;
   let synced = false;
   let lastOpenedThreadId: string | null = null;
@@ -85,7 +88,11 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
     const activeId = state.activeThreadId;
     if (!activeId || activeId === lastOpenedThreadId) return;
     lastOpenedThreadId = activeId;
-    onOpenThread?.(activeId);
+    if (onOpenThread) {
+      onOpenThread(activeId);
+    } else {
+      void sendCommand({ type: "open-thread", threadId: activeId });
+    }
   };
 
   const notifyForEvents = (threadId: string, events: AgentEvent[]) => {
@@ -139,12 +146,17 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
   const handleServiceFrame = (frame: ServiceFrame) => {
     switch (frame.type) {
       case "welcome":
+        if (frame.agents) {
+          const next: Record<AgentId, AgentMeta> = {};
+          for (const a of frame.agents) next[a.id] = a;
+          agentMeta = next;
+          emitChange();
+        }
         return;
 
       case "snapshot":
         lastSeq = frame.seq;
         state = mergeSnapshot(state, frame.state);
-        openActive();
         emitChange();
         return;
 
@@ -162,7 +174,16 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
 
       case "synced":
         synced = true;
+        openActive();
         return;
+
+      case "agent-meta": {
+        const next: Record<AgentId, AgentMeta> = {};
+        for (const a of frame.agents) next[a.id] = a;
+        agentMeta = next;
+        emitChange();
+        return;
+      }
 
       case "ack": {
         const resolve = pendingAcks.get(frame.commandId);
@@ -183,10 +204,6 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
     }),
   );
 
-  // Handshake and initial catch-up subscription immediately on creation.
-  link.send({ v: PROTOCOL_VERSION, type: "hello", clientId });
-  link.send({ v: PROTOCOL_VERSION, type: "subscribe" });
-
   const sendCommand = (cmd: Command, commandId: string = crypto.randomUUID()): Promise<AckResult> => {
     if (cmd.type === "thread-create") ownCreatedThreads.add(cmd.id);
     if (cmd.type === "open-session") expectingSessionThread = true;
@@ -195,6 +212,10 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
       link.send({ v: PROTOCOL_VERSION, type: "command", commandId, cmd });
     });
   };
+
+  // Handshake and initial catch-up subscription immediately on creation.
+  link.send({ v: PROTOCOL_VERSION, type: "hello", clientId });
+  link.send({ v: PROTOCOL_VERSION, type: "subscribe" });
 
   const dispatch = (action: Action) => {
     if (isUiAction(action)) {
@@ -212,6 +233,7 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
   return {
     clientId,
     getState: () => state,
+    getAgentMeta: () => agentMeta,
     getLastSeq: () => lastSeq,
     isSynced: () => synced,
     subscribe(listener) {
