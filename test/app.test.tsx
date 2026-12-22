@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { MouseButtons } from "@opentui/core/testing";
+import { MouseButtons, setRendererCapabilities } from "@opentui/core/testing";
 import { testRender } from "@opentui/react/test-utils";
 import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -770,6 +770,8 @@ test("a background thread that needs approval sends a notification; the open thr
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
   const sent: string[] = [];
   renderer.triggerNotification = (message: string) => (sent.push(message), true);
+  // A terminal with desktop notifications, whatever terminal runs the tests (CI has none: it would ring the bell).
+  renderer.emit("capabilities", setRendererCapabilities(renderer, { notifications: true }));
   await renderOnce();
   await mockInput.typeText("edit");
   mockInput.pressEnter();
@@ -1431,11 +1433,11 @@ describe("/ commands", () => {
     const { mockInput, show, renderer } = await start();
     await mockInput.typeText("/");
     let frame = await show();
-    for (const text of ["/compact", "Summarise the conversation", "/review [branch]", "14 of 14"]) expect(frame).toContain(text);
+    for (const text of ["/compact", "Summarise the conversation", "/review [branch]", "15 of 15"]) expect(frame).toContain(text);
     await mockInput.typeText("rev");
     frame = await show();
     expect(frame).not.toContain("/compact");
-    expect(frame).toContain("1 of 14");
+    expect(frame).toContain("1 of 15");
     mockInput.pressEnter(); // picks: the prompt holds "/review "
     frame = await show();
     expect(frame).not.toContain("Tab or Enter pick");
@@ -1453,7 +1455,7 @@ describe("/ commands", () => {
     mockInput.pressEnter(); // picks "/review "
     await show();
     await mockInput.typeText("and /comp");
-    expect(await show()).toContain("1 of 14");
+    expect(await show()).toContain("1 of 15");
     mockInput.pressEnter(); // picks: "/review and /compact "
     await show();
     await mockInput.typeText("now");
@@ -1475,7 +1477,7 @@ describe("/ commands", () => {
     expect(frame).toContain("/plugin:tools:lint");
     await ui.mockInput.typeText("skill");
     frame = await show();
-    expect(frame).toContain("1 of 15");
+    expect(frame).toContain("1 of 16");
     ui.mockInput.pressEnter(); // picks
     await show();
     await ui.mockInput.typeText("main");
@@ -2206,6 +2208,30 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.done();
   });
 
+  test("/tasks lists running and ended subagents under their thread; x stops one, Enter opens it, Esc closes", async () => {
+    const ui = await delegating();
+    const press = async (run: () => void) => (run(), await Bun.sleep(30), await ui.frame());
+    const tasks = async () => (await ui.mockInput.typeText("/tasks"), ui.mockInput.pressEnter(), await ui.until("Subagents ·"));
+    expect(await tasks()).toContain("No subagents yet.");
+    await press(() => ui.mockInput.pressEscape());
+    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Quick","prompt":"edit the settings page","mode":"review"}');
+    ui.mockInput.pressEnter();
+    await ui.until('read: Task "Quick"');
+    await ui.mockInput.typeText('delegate:{"agent":"codex","title":"Hold","prompt":"wait","mode":"review"}');
+    ui.mockInput.pressEnter();
+    await ui.until("Codex · review  Hold");
+    const frame = await tasks();
+    expect(frame).toContain("1 running · 1 ended");
+    expect(frame).toMatch(/design demo · .*\n.*Hold {2}◐ running .*\n.*Quick {2}✓ done \d:\d\d .*\n.*This is the plan\./); // newest first
+    ui.mockInput.pressKey("x");
+    expect(await ui.until("0 running · 2 ended")).toMatch(/Hold {2}\S cancelled/);
+    await press(() => ui.mockInput.pressArrow("down"));
+    expect(await press(() => ui.mockInput.pressEnter())).toContain("Quick · fake · ");
+    await tasks();
+    expect(await press(() => ui.mockInput.pressEscape())).not.toContain("0 running · 2 ended");
+    await ui.done();
+  });
+
   test("Ctrl+T focuses the strip of running subagents: Enter opens one, x stops it, and focus goes back to the prompt", async () => {
     const ui = await delegating();
     const press = async (run: () => void) => (run(), await Bun.sleep(30), await ui.frame());
@@ -2509,6 +2535,8 @@ test("a Ctrl+click on a link in an agent reply opens it; a plain click and a non
     <RealApp initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} openUrl={(u) => opened.push(u)} skillNames={noSkills} />,
     { width: 120, height: 40 },
   );
+  // A terminal with hyperlinks, whatever terminal runs the tests: without them the reply shows each link's URL.
+  renderer.emit("capabilities", setRendererCapabilities(renderer, { hyperlinks: true }));
   await renderOnce();
   const lines = captureCharFrame().split("\n");
   const y = lines.findIndex((l) => l.includes("Read the docs or mail now."));

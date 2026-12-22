@@ -1,11 +1,11 @@
 import type { TextareaRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { TaskStrip } from "../components/TaskStrip";
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, type RefObject } from "react";
 import { agentCatalog } from "../agents/catalog";
 import type { Attachment, FormAnswer, SlashCommand } from "../agents/types";
 import { ApprovalBar } from "../components/ApprovalBar";
-import { Composer } from "../components/Composer";
+import { Composer, promptHistory, type PromptControl } from "../components/Composer";
 import { GitDiffPane, type GitDiffLoader } from "../components/GitDiffPane";
 import { QueueList } from "../components/QueueList";
 import { Sidebar } from "../components/Sidebar";
@@ -59,6 +59,7 @@ export function MainScreen(props: {
   onConnect?: () => void; // /connect or /login
   onOpenDiff?: () => void; // /diff
   onToggleLogs?: () => void; // /logs
+  onOpenTasks?: () => void; // /tasks
   usage?: string; // the status bar's cost and limit (SPEC-phase2 steps 16 & 28)
   projects: Project[];
   threads: Thread[];
@@ -99,6 +100,7 @@ export function MainScreen(props: {
   pulls?: (cwd: string) => Promise<PullRequest[]>; // the # popup's loader
   files?: (cwd: string) => Promise<string[]>; // the @ popup's loader
   skillNames?: (cwd: string) => Set<string>; // state/skills.ts
+  promptControl?: RefObject<PromptControl | null>; // app.tsx: Esc Esc and Ctrl+C clear the prompt
 }) {
   const thread = props.threads[props.activeIndex]!;
   const input = useRef<TextareaRenderable>(null);
@@ -129,6 +131,7 @@ export function MainScreen(props: {
   const approvalCall = asker?.messages.find((m) => m.role === "tool" && m.call.id === approval?.toolCallId);
   const from = asker && asker !== thread ? `${agentCatalog.find((a) => a.id === asker.agentId)?.label ?? asker.agentId} · "${asker.task?.title ?? asker.title}"` : "";
   const pick = props.queuePick !== null && props.queuePick < props.queue.length ? props.queuePick : null;
+  const history = useMemo(() => promptHistory(thread.messages, Boolean(thread.parentId)), [thread.messages, thread.parentId]);
   const canSteerQueued = props.canSteer && thread.status === "running";
   const editQueued = (i: number) => {
     input.current?.insertText(props.queue[i]!);
@@ -282,6 +285,7 @@ export function MainScreen(props: {
                     : !images.length && (text.trim() === "/settings" || text.trim() === "/config") && props.onOpenSettings ? (props.onOpenSettings(), true)
                     : !images.length && (text.trim() === "/connect" || text.trim() === "/login") && props.onConnect ? (props.onConnect(), true)
                     : !images.length && text.trim() === "/diff" && props.onOpenDiff ? (props.onOpenDiff(), true)
+                    : !images.length && text.trim() === "/tasks" && props.onOpenTasks ? (props.onOpenTasks(), true)
                     : !images.length && text.trim() === "/logs" && props.onToggleLogs ? (props.onToggleLogs(), true)
                     : !images.length && text.trim() === "/clear" ? (props.onClear(), true)
                     // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
@@ -295,6 +299,10 @@ export function MainScreen(props: {
                   loadFiles={loadFiles}
                   skills={skills}
                   context={ctx}
+                  history={history}
+                  queued={props.queue.length > 0}
+                  picking={pick !== null}
+                  control={props.promptControl}
                 />
               </>
             )}

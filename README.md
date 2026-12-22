@@ -113,6 +113,7 @@ work as aliases. Every rebindable action can be customized in `~/.habi/settings.
 | | `Ctrl+D` or `/diff` | Full diff of the edit at cursor, waiting approval, or latest |
 | | `Ctrl+G` | Project git diff pane (`[` `]` file, `n` `p` change, `r` reload) |
 | | `Ctrl+T` | Running subagents under the prompt (`↑` `↓` choose, `Enter` open, `x` stop, `X` stop all) |
+| | `/tasks` | Every subagent of every thread, running and ended (`Enter` open, `x` stop) |
 | | `Ctrl+\` or `/logs` | Toggle debug log console |
 | | `Ctrl+C` | Quit this terminal (press twice if an agent works in standalone mode) |
 | Prompt | `Enter` | Send; while the agent works, steer the turn or queue the prompt |

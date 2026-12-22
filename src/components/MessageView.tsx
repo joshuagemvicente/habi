@@ -1,11 +1,12 @@
 import { type SyntaxStyle } from "@opentui/core";
+import { useRenderer } from "@opentui/react";
 import { Clickable } from "./Clickable";
 import { agentCatalog } from "../agents/catalog";
 import { attachmentName, isPastedText, type AgentImage, type ToolCall } from "../agents/types";
 import type { Thread } from "../state/types";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { openable, useOpenUrl } from "../hooks/useOpenUrl";
-import { useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { MarkdownInlineSpan, MarkdownRenderable } from "@opentui/core";
 import type { Density } from "../core/settings";
 import { clock, diffPreview, diffStat, fileDiffs, shortenMiddle, tail, timeOfDay, type Block } from "../state/transcript";
@@ -182,14 +183,7 @@ export function MessageView(props: {
       // A child's card (SPEC-v2 step 9): what it is, and how it stands now.
       const c = props.task;
       if (!c?.task) return <Gutter {...row}><text attributes={DIM}>{g.task} task: its thread was deleted</text></Gutter>;
-      const s = c.task.status;
-      const [state, fg] =
-        s === "running" && c.status === "waiting" ? [`${g.waiting} waiting for approval`, theme.status.warning]
-        : s === "running" && c.status === "idle" ? [`${g.idle} waiting for the folder (another turn edits it)`, theme.text.muted]
-        : s === "running" ? [`${g.running} running ${clock(props.now - (c.turnStartedAt ?? props.now))}`, theme.text.accent]
-        : s === "done" ? [`${g.done} done`, theme.status.success]
-        : s === "failed" ? [`${g.error} failed`, theme.status.error]
-        : [`${g.rejected} cancelled`, undefined];
+      const [state, fg] = taskState(c, props.now, g, theme);
       const agent = agentCatalog.find((a) => a.id === c.agentId)?.label ?? c.agentId;
       const result = c.task.result?.split("\n").find((line) => line.trim()) ?? "";
       return (
@@ -365,11 +359,32 @@ const seconds = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)}s` : clo
 
 // A link's URL becomes its span's click target. NOTE: terminals send no Cmd in mouse reports (OpenTUI's
 // MouseEvent has shift, alt and ctrl only), so Ctrl+click opens a link; a plain click stays a block select.
-const linkTargets = (spans: MarkdownInlineSpan[]) => spans.map((s) => (s.link && openable(s.link.url) ? { ...s, target: s.link.url } : s));
+// Only the link under the mouse is underlined (the theme underlines every link), and the pointer becomes a hand
+// in terminals that support it. A link that does not open (mailto:) is never underlined.
+const linkTargets = (hover: string | undefined) => (spans: MarkdownInlineSpan[]) =>
+  spans.map((s) => {
+    if (!s.link) return s;
+    const url = s.link.url;
+    const rest = (s.attributes ?? 0) & ~textStyle.link;
+    if (!openable(url)) return { ...s, attributes: rest };
+    return { ...s, target: url, attributes: url === hover ? rest | textStyle.link : rest };
+  });
 
 function Reply(props: { text: string; streaming: boolean; syntaxStyle: SyntaxStyle }) {
   const ref = useRef<MarkdownRenderable>(null);
   const openUrl = useOpenUrl();
+  const renderer = useRenderer();
+  const [hover, setHover] = useState<string>();
+  const inlineHook = useCallback(linkTargets(hover), [hover]);
+  // A ref, not the state: a mouse event can come before the render of the one before it.
+  const shown = useRef<string>(undefined);
+  const point = (url: string | undefined) => {
+    if (url === shown.current) return;
+    shown.current = url;
+    setHover(url);
+    renderer.setMousePointer(url ? "pointer" : "default");
+  };
+  useEffect(() => () => void (shown.current && renderer.setMousePointer("default")), [renderer]); // a reply that goes away under the mouse
   return (
     <markdown
       ref={ref}
@@ -377,11 +392,24 @@ function Reply(props: { text: string; streaming: boolean; syntaxStyle: SyntaxSty
       streaming={props.streaming}
       syntaxStyle={props.syntaxStyle}
       conceal
-      inlineHook={linkTargets}
+      inlineHook={inlineHook}
+      onMouseMove={(e) => point(ref.current?.targetAt(e.x, e.y))}
+      onMouseOut={() => point(undefined)}
       onMouseUp={(e) => {
         const url = e.modifiers.ctrl ? ref.current?.targetAt(e.x, e.y) : undefined;
         if (url) openUrl(url);
       }}
     />
   );
+}
+
+/** How a subagent stands now, and its color: for its card and its row in /tasks. */
+export function taskState(t: Thread, now: number, g: GlyphSet, theme: AppTheme): [string, string | undefined] {
+  const s = t.task?.status;
+  return s === "running" && t.status === "waiting" ? [`${g.waiting} waiting for approval`, theme.status.warning]
+    : s === "running" && t.status === "idle" ? [`${g.idle} waiting for the folder (another turn edits it)`, theme.text.muted]
+    : s === "running" ? [`${g.running} running ${clock(now - (t.turnStartedAt ?? now))}`, theme.text.accent]
+    : s === "done" ? [`${g.done} done`, theme.status.success]
+    : s === "failed" ? [`${g.error} failed`, theme.status.error]
+    : [`${g.rejected} cancelled`, undefined];
 }
