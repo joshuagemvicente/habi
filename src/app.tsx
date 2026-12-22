@@ -1064,19 +1064,26 @@ function Routed(
               props.isInstalled(a.id),
           )
         : [];
+      const currentModel = target.model ?? "";
+      const ownChoices = ownModels.map((m) => ({
+        id: `${target.agentId}\n${m.id}`,
+        name: `${own?.label ?? target.agentId}  ${m.name}`,
+      }));
+      if (!ownModels.some((m) => m.id === currentModel))
+        ownChoices.unshift({
+          id: `${target.agentId}\n${currentModel}`,
+          name: `${own?.label ?? target.agentId}  ${currentModel || "default model"}`,
+        });
       const choices = [
-        ...ownModels.map((m) => ({
-          id: `${target.agentId}\n${m.id}`,
-          name: m.name,
-        })),
+        ...ownChoices,
         ...others.flatMap((a) => {
           const models = metaOf(a.id).models;
           return models.length
             ? models.map((m) => ({
                 id: `${a.id}\n${m.id}`,
-                name: `${a.label} · ${m.name}`,
+                name: `${a.label}  ${m.name}`,
               }))
-            : [{ id: `${a.id}\n`, name: `${a.label} · default model` }];
+            : [{ id: `${a.id}\n`, name: `${a.label}  default model` }];
         }),
       ];
       const pick = (id: string | null) => {
@@ -1093,14 +1100,22 @@ function Routed(
             from: own?.label ?? target.agentId,
             to: to.label,
           });
-        toMain();
+        if (to && metaOf(agentId).efforts.length)
+          dispatch({ type: "route", route: { name: "effort-pick", threadId } });
+        else toMain();
       };
       overlayDialog = (
         <PickDialog
           dialogWidth={width}
           empty="The agent has not listed its models yet (they come with the first turn)."
-          title={`Model for "${target.title}"${idle ? "" : " (switch agents once the turn ends)"}`}
-          verb="pick"
+          title="Provider and model"
+          highlightOnly
+          description={
+            idle
+              ? "Switching providers keeps this conversation and shares its history on your next message."
+              : "You can change models now. Switch providers after the current turn ends."
+          }
+          verb="select"
           choices={choices}
           current={`${target.agentId}\n${target.model ?? ""}`}
           onPick={pick}
@@ -1168,6 +1183,8 @@ function Routed(
       overlayDialog = (
         <PickDialog
           dialogWidth={width}
+          key={`effort-${threadId}-${target.agentId}`}
+          highlightOnly
           empty="The agent lists no effort levels for this model (yet: they come with the first turn)."
           title={`Effort for "${target.title}"`}
           verb="pick"

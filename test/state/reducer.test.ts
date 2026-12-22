@@ -472,7 +472,6 @@ describe("groups", () => {
       "[auth 2 ◐0 ◆0]",
       "c",
       "e",
-      "[Ungrouped 1 ◐0 ◆0]",
       "d",
     ]);
   });
@@ -494,7 +493,7 @@ describe("groups", () => {
       rows.map((r) =>
         r.kind === "group" ? `[${r.group?.name ?? "Ungrouped"}]` : r.thread.id,
       ),
-    ).toEqual(["[ui]", "a", "b", "[auth]", "e", "[Ungrouped]"]);
+    ).toEqual(["[ui]", "a", "b", "[auth]", "e"]);
     expect(
       rows.find((r) => r.kind === "group" && r.group?.name === "auth"),
     ).toMatchObject({ count: 1, running: 1 });
@@ -510,7 +509,6 @@ describe("groups", () => {
       "[auth 2 ◐0 ◆0]",
       "c",
       "e",
-      "[Ungrouped 1 ◐0 ◆0]",
       "d",
     ]);
     expect(s.sidebarCursor).toEqual({ kind: "group", groupId: "g1" });
@@ -519,14 +517,22 @@ describe("groups", () => {
     ).toEqual(s);
   });
 
-  test("Ungrouped collapses too, and is shown even when empty", () => {
+  test("ungrouped threads stay visible despite a saved collapsed state, with no empty header", () => {
     const s = reducer(grouped(), { type: "group-toggle", groupId: null });
-    expect(labels(s).at(-1)).toBe("[Ungrouped 1 ◐0 ◆0]");
+    expect(labels(s).at(-1)).toBe("d");
     const empty = {
       ...grouped(),
       threads: grouped().threads.filter((t) => t.groupId !== null),
     };
-    expect(labels(empty).at(-1)).toBe("[Ungrouped 0 ◐0 ◆0]");
+    expect(sidebarRows(empty).some((r) => r.kind === "group" && !r.group)).toBe(
+      false,
+    );
+    // The cursor of a start, or after a group is deleted: on a row that exists.
+    const none = { kind: "group" as const, groupId: null };
+    const at = (state: typeof s) =>
+      cursorIndex(sidebarRows(state), none, state.threads);
+    expect(at(s)).toBe(labels(s).indexOf("d"));
+    expect(at(empty)).toBe(labels(empty).length - 1);
   });
 
   test("sidebar-move: a thread row becomes active and loses unread; a header row only moves the cursor", () => {
@@ -651,15 +657,7 @@ describe("groups", () => {
     const s = reducer(onHeader, { type: "group-delete", groupId: "g2" });
     expect(s.groups.map((g) => g.id)).toEqual(["g1"]);
     expect(s.threads).toHaveLength(5);
-    expect(labels(s)).toEqual([
-      "[ui 2 ◐1 ◆1]",
-      "a",
-      "b",
-      "[Ungrouped 3 ◐0 ◆0]",
-      "c",
-      "d",
-      "e",
-    ]);
+    expect(labels(s)).toEqual(["[ui 2 ◐1 ◆1]", "a", "b", "c", "d", "e"]);
     expect(s.sidebarCursor).toEqual({ kind: "group", groupId: null });
     expect(
       reducer(grouped(), { type: "group-delete", groupId: "g2" }).sidebarCursor,
@@ -683,7 +681,6 @@ describe("groups", () => {
       "a",
       "c",
       "e",
-      "[Ungrouped 1 ◐0 ◆0]",
       "d",
     ]);
   });
@@ -735,7 +732,6 @@ describe("groups", () => {
       "[auth 2 ◐0 ◆0]",
       "c",
       "e",
-      "[Ungrouped 1 ◐0 ◆0]",
       "d",
     ]);
     expect([s.activeThreadId, s.sidebarCursor]).toEqual([

@@ -12,7 +12,7 @@ export type SidebarRow =
     } // null = Ungrouped
   | { kind: "thread"; thread: Thread };
 
-/** Groups in order, then Ungrouped (always shown). A collapsed group gives only its header row,
+/** Groups in order, then ungrouped threads without a header. A collapsed group gives only its header row,
  * which still counts its running and waiting threads, so an approval is never hidden.
  * With filter text (E-05), only threads whose title or project name contains it show, every group is
  * open, and groups with no match are hidden. */
@@ -33,6 +33,10 @@ export function sidebarRows(state: AppState): SidebarRow[] {
       ...shown.filter((t) => t.pinned),
       ...shown.filter((t) => !t.pinned),
     ]; // pinned first (SPEC-phase2 step 22)
+    if (!group) {
+      for (const thread of threads) rows.push({ kind: "thread", thread });
+      return;
+    }
     if (q && !threads.length) return;
     if (q) collapsed = false;
     // The counts take the children of the rows too, so a child that runs or waits for approval is never hidden.
@@ -63,6 +67,12 @@ export function cursorIndex(
   cursor: SidebarCursor,
   threads: Thread[],
 ): number {
+  if (cursor.kind === "group" && cursor.groupId === null) {
+    const first = rows.findIndex(
+      (r) => r.kind === "thread" && r.thread.groupId === null,
+    );
+    return first !== -1 ? first : rows.length - 1; // no ungrouped thread: the last row, so the keys still work
+  }
   const own = cursor.kind === "thread" ? cursor.threadId : undefined;
   const parentId = own && threads.find((t) => t.id === own)?.parentId;
   if (parentId) cursor = { kind: "thread", threadId: parentId };

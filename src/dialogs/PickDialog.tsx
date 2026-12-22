@@ -14,6 +14,8 @@ export function PickDialog(props: {
   current: string | null;
   onPick: (id: string | null) => void;
   dialogWidth?: number; // the terminal's width: show as a dialog
+  description?: string;
+  highlightOnly?: boolean;
   empty?: string; // shown when there is no choice
 }) {
   const theme = useTheme();
@@ -52,17 +54,38 @@ export function PickDialog(props: {
   );
   const list = (
     <box flexDirection="column" flexShrink={0} marginTop={1}>
+      {props.description && (
+        <text attributes={textStyle.muted} marginBottom={1}>
+          {props.description}
+        </text>
+      )}
       {choices.map((c, i) => {
         const on = i === cursor;
         return (
           <Clickable
             key={c.id ?? "none"}
             flexShrink={0}
-            backgroundColor={on ? theme.bg.overlay : undefined}
+            backgroundColor={
+              on
+                ? props.highlightOnly
+                  ? theme.text.accent
+                  : theme.bg.overlay
+                : undefined
+            }
             onClick={() => props.onPick(c.id)}
           >
-            <text fg={on ? theme.text.accent : undefined}>
-              {`${on ? g.cursor : " "} ${c.name}`}
+            <text
+              fg={
+                on
+                  ? props.highlightOnly
+                    ? theme.bg.overlay
+                    : theme.text.accent
+                  : undefined
+              }
+            >
+              {props.highlightOnly
+                ? ` ${c.name}`
+                : `${on ? g.cursor : " "} ${c.name}`}
               <span attributes={textStyle.muted}>
                 {c.id === props.current ? "  (now)" : ""}
               </span>
