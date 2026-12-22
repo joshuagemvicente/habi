@@ -1,0 +1,7 @@
+# Cloudflare Pages configuration for https://habicli.cc
+# Connect GitHub repo in Cloudflare Pages with:
+#   Build command:    bun run site:build
+#   Output directory: site/dist
+name = "habicli"
+compatibility_date = "2026-12-22"
+pages_build_output_dir = "site/dist"

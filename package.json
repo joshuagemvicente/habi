@@ -12,6 +12,7 @@
   "scripts": {
     "dev": "bun run --watch src/index.tsx",
     "start": "bun src/index.tsx",
+    "site:build": "bun scripts/build-site.ts",
     "typecheck": "bun check"
   },
   "devDependencies": {
