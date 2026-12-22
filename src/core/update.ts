@@ -1,6 +1,5 @@
-// `habi update` and the "new version" notice: finds what is new on GitHub and runs its installer. An install of a
-// release follows the releases; an install of main follows main.
-import { existsSync, readFileSync } from "node:fs";
+// `habi update` and the "new version" notice: finds the latest GitHub release and runs its installer.
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { probeServiceStatus, stopRunningService } from "./service-cli";
 import { servicePaths, type ServicePaths } from "./service-paths";
@@ -28,23 +27,6 @@ export async function latestRelease(
   return tag && isVersion(tag) ? tag : null;
 }
 
-/** The id of main's newest commit. Throws when GitHub does not answer. */
-export async function latestCommit(
-  get: (url: string, init: RequestInit) => Promise<Response> = fetch,
-): Promise<string> {
-  // What `git fetch` reads: always current and without an hourly limit; the API can lag by a minute.
-  const res = await get(
-    `https://github.com/${REPO}/info/refs?service=git-upload-pack`,
-    { signal: AbortSignal.timeout(5000) },
-  );
-  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
-  const id = /([0-9a-f]{40}) refs\/heads\/main\n/.exec(await res.text())?.[1];
-  if (!id) throw new Error("GitHub sent no commit id");
-  return id;
-}
-
-const isCommit = (id: string) => /^[0-9a-f]{40}$/.test(id);
-
 // A tag goes into a download address and a shell script's environment, so only a plain version passes.
 const isVersion = (tag: string) =>
   /^v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(tag);
@@ -54,8 +36,7 @@ export const isNewer = (tag: string, version: string) =>
 
 export type Install =
   | { kind: "checkout"; dir: string } // a git clone, also through `bun add -g .`
-  // install.sh; its `habi` command sets HABI_BIN_DIR. commit: installed from main, at this commit
-  | { kind: "installer"; dir: string; binDir: string; commit?: string }
+  | { kind: "installer"; dir: string; binDir: string } // install.sh; its `habi` command sets HABI_BIN_DIR
   | { kind: "unknown"; dir: string };
 
 export function installOf(
@@ -63,45 +44,11 @@ export function installOf(
   binDir = process.env.HABI_BIN_DIR,
 ): Install {
   if (existsSync(join(dir, ".git"))) return { kind: "checkout", dir };
-  if (!binDir) return { kind: "unknown", dir };
-  const file = join(dir, ".commit");
-  const commit = existsSync(file) ? readFileSync(file, "utf8").trim() : "";
-  return {
-    kind: "installer",
-    dir,
-    binDir,
-    ...(isCommit(commit) ? { commit } : {}),
-  };
+  return binDir ? { kind: "installer", dir, binDir } : { kind: "unknown", dir };
 }
 
-type Installed = Install & { kind: "installer" };
-
-/** The tag or commit to update to, or null when there is none newer. */
-async function newerThan(
-  install: Installed,
-  version: string,
-  latest: () => Promise<string | null> = install.commit
-    ? latestCommit
-    : latestRelease,
-): Promise<string | null> {
-  const ref = await latest();
-  if (!ref) return null;
-  return (install.commit ? ref !== install.commit : isNewer(ref, version))
-    ? ref
-    : null;
-}
-
-/** "main@0222e7d" or "0.2.0". */
-const nameOf = (ref: string) =>
-  isCommit(ref) ? `main@${ref.slice(0, 7)}` : ref.replace(/^v/, "");
-
-/** What runs here, to show the user: "0.1.0", "0.1.0 main@0222e7d" or, from a git checkout, "0.1.0 dev". */
-export const versionName = (version: string, install = installOf()) =>
-  install.kind === "checkout"
-    ? `${version} dev`
-    : install.kind === "installer" && install.commit
-      ? `${version} ${nameOf(install.commit)}`
-      : version;
+/** "v0.2.0", also for a version without the v. */
+const nameOf = (version: string) => `v${version.replace(/^v/, "")}`;
 
 /** How many threads work or wait for the user; 0 when no service runs. Throws when a running one does not answer. */
 export async function busyThreads(paths: ServicePaths): Promise<number> {
@@ -139,10 +86,13 @@ export async function busyThreads(paths: ServicePaths): Promise<number> {
   }
 }
 
-/** Runs the installer of the new version itself, so it can change how it installs. */
-async function runInstaller(ref: string, install: Installed): Promise<boolean> {
+/** Runs the installer of the release itself, so a new version can change how it installs. */
+async function runInstaller(
+  tag: string,
+  install: Install & { kind: "installer" },
+): Promise<boolean> {
   const res = await fetch(
-    `https://raw.githubusercontent.com/${REPO}/${ref}/install.sh`,
+    `https://raw.githubusercontent.com/${REPO}/${tag}/install.sh`,
     { signal: AbortSignal.timeout(30_000) },
   );
   if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
@@ -152,7 +102,7 @@ async function runInstaller(ref: string, install: Installed): Promise<boolean> {
     stderr: "inherit",
     env: {
       ...process.env,
-      HABI_REF: ref, // the exact commit, not "main": that archive can lag behind
+      HABI_REF: tag,
       HABI_INSTALL_DIR: install.dir,
       HABI_BIN_DIR: install.binDir,
     },
@@ -188,16 +138,16 @@ export async function runUpdate(options: {
     return 1;
   }
 
-  const current = install.commit ? nameOf(install.commit) : options.version;
-  let ref: string | null;
+  const current = nameOf(options.version);
+  let tag: string | null;
   try {
-    ref = await newerThan(install, options.version, options.latest);
+    tag = await (options.latest ?? latestRelease)();
   } catch (err) {
     say(`Could not check for updates: ${(err as Error).message}`);
     return 1;
   }
-  if (!ref) {
-    say(`habi ${current} is up to date.`);
+  if (!tag || !isNewer(tag, options.version)) {
+    say(`habi ${current} is the latest version.`);
     return 0;
   }
 
@@ -213,9 +163,9 @@ export async function runUpdate(options: {
     return 1;
   }
 
-  say(`Updating habi ${current} to ${nameOf(ref)}...`);
+  say(`Updating habi ${current} to ${nameOf(tag)}...`);
   try {
-    if (!(await (options.runInstaller ?? runInstaller)(ref, install)))
+    if (!(await (options.runInstaller ?? runInstaller)(tag, install)))
       throw new Error("the installer failed");
   } catch (err) {
     say(`Update failed: ${(err as Error).message}`);
@@ -234,24 +184,24 @@ export async function availableUpdate(options: {
   now?: number;
   latest?: () => Promise<string | null>;
 }): Promise<string | null> {
-  const install = options.install ?? installOf();
-  if (install.kind !== "installer") return null;
+  if ((options.install ?? installOf()).kind !== "installer") return null;
   const cache = Bun.file(
     options.cachePath ?? join(habiHome, "update-check.json"),
   );
   const now = options.now ?? Date.now();
-  const from = install.commit ?? options.version; // an answer for another install says nothing about this one
   try {
     const saved = await cache.json().catch(() => null);
-    let ref: unknown = saved?.from === from ? saved.ref : null;
-    if (saved?.from !== from || !(now - saved.checkedAt < HOUR)) {
+    let tag: unknown = saved?.tag;
+    if (!(now - saved?.checkedAt < HOUR)) {
       // Saved before asking, so a machine that is offline also asks only once an hour.
-      await Bun.write(cache, JSON.stringify({ checkedAt: now, from, ref }));
-      ref = await newerThan(install, options.version, options.latest);
-      await Bun.write(cache, JSON.stringify({ checkedAt: now, from, ref }));
+      await Bun.write(cache, JSON.stringify({ checkedAt: now, tag }));
+      tag = await (options.latest ?? latestRelease)();
+      await Bun.write(cache, JSON.stringify({ checkedAt: now, tag }));
     }
-    return typeof ref === "string" && (isCommit(ref) || isVersion(ref))
-      ? nameOf(ref)
+    return typeof tag === "string" &&
+      isVersion(tag) &&
+      isNewer(tag, options.version)
+      ? nameOf(tag)
       : null;
   } catch {
     return null;
