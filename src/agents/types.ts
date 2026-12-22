@@ -193,6 +193,8 @@ export interface Agent {
   open?(request: Omit<PromptRequest, "text">): Promise<void>;
   /** The effort levels of the last session's model (ACP thought_level select); empty when it has none (SPEC-phase2 step 18). */
   readonly efforts?: Model[];
+  /** The model id `efforts` belongs to: another model can have other levels. */
+  readonly effortsModel?: string;
   /** The account's limits (ACP quota/status_update), for every thread of the agent; empty until the agent reports them. */
   readonly limits?: Limit[];
   /** The folder's earlier sessions, also ones started outside habi (ACP session/list); [] when the agent cannot list them (SPEC-phase2 step 13). Never rejects. */

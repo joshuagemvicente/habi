@@ -460,6 +460,17 @@ export function createEngine(options: EngineOptions): Engine {
         return {
           error: `Unknown model "${model}" for ${agentId}. Valid ids: ${agent.models.map((m) => m.id).join(", ")}.`,
         };
+      // Only the levels of the last model used are known; for another model the agent itself decides, with a notice.
+      if (
+        input.effort &&
+        model &&
+        model === agent.effortsModel &&
+        agent.efforts?.length &&
+        !agent.efforts.some((e) => e.id === input.effort)
+      )
+        return {
+          error: `Unknown effort "${input.effort}" for ${model}. Valid ids: ${agent.efforts.map((e) => e.id).join(", ")}.`,
+        };
       const worktree =
         input.worktree && worktreeOf(folderOf(parent), input.worktree);
       if (worktree === null)

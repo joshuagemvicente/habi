@@ -182,6 +182,48 @@ describe("createEngine (headless orchestrator)", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
+  test("delegate_task refuses an effort the model does not have, but not by another model's levels", async () => {
+    const prompts: string[] = [];
+    const agent: Agent = {
+      ...createFakeAgent({ tickMs: 1 }),
+      models: [
+        { id: "small", name: "Small" },
+        { id: "big", name: "Big" },
+      ],
+      efforts: [{ id: "low", name: "Low" }],
+      effortsModel: "small", // the last session used it
+      async prompt({ model, effort }, emit) {
+        prompts.push(`${model} ${effort}`);
+        emit({ type: "done", reason: "end" });
+      },
+    };
+    const sample = sampleState(defaultSettings);
+    const tasks = startingHost(() => [agent]);
+    const engine = createEngine({
+      agents: [agent],
+      tasks,
+      initialState: {
+        ...sample,
+        threads: [{ ...sample.threads[0]!, sessionId: "s" }],
+      },
+    });
+    const delegate = (model: string, effort: string) =>
+      tasks.delegate("s", {
+        ...{ title: "T", prompt: "p", mode: "review" },
+        model,
+        effort,
+      } as const);
+    expect(delegate("small", "high")).toEqual({
+      error: 'Unknown effort "high" for small. Valid ids: low.',
+    });
+    expect(prompts).toEqual([]);
+    expect(delegate("small", "low")).toHaveProperty("taskId");
+    expect(delegate("big", "high")).toHaveProperty("taskId");
+    await waitFor(() => prompts.includes("big high"));
+    expect(prompts).toContain("small low");
+    engine.detach();
+  });
+
   test("sendNow cancels the active turn and runs the chosen prompt; a second sendNow keeps the first at front", async () => {
     const base = createFakeAgent({ tickMs: 1 });
     const cancels: string[] = [];

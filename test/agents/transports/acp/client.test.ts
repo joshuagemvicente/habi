@@ -982,6 +982,7 @@ test("effort: the agent lists its levels; the thread's effort is set before the 
     { id: "low", name: "Low" },
     { id: "high", name: "High" },
   ]);
+  expect(agent.models.map((m) => m.id)).toContain(agent.effortsModel!);
   const events = await allEvents(agent, "effort?", { effort: "max" });
   expect(events).toContainEqual({
     type: "notice",
