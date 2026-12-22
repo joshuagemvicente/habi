@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServiceCore } from "../../src/core/service";
 import { createServiceClient } from "../../src/core/service-client";
-import { runServiceCli } from "../../src/core/service-cli";
+import { runServiceCli, spawnDetachedService } from "../../src/core/service-cli";
 import { acquireServiceLock, ensureSocketDir, servicePaths } from "../../src/core/service-paths";
 import {
   connectSocketClient,
@@ -229,5 +229,49 @@ process.on("SIGTERM", () => {
     const logText = readFileSync(paths.logPath, "utf8");
     expect(logText).toContain("mini-daemon started");
     expect(logText).toContain("mini-daemon SIGTERM");
+  });
+
+  test("Step 33: spawnDetachedService launches cleanly through a symlink from another working directory", async () => {
+    const home = tempDir();
+    const otherCwd = tempDir();
+    const paths = servicePaths({ name: "sym", home });
+    const daemonScript = join(home, "symlink-daemon.ts");
+    const symlinkPath = join(otherCwd, "habi-link");
+    writeFileSync(
+      daemonScript,
+      `
+import { createServiceCore } from ${JSON.stringify(join(import.meta.dir, "../../src/core/service.ts"))};
+import { startSocketServer } from ${JSON.stringify(join(import.meta.dir, "../../src/core/service-server.ts"))};
+import { defaultSettings } from ${JSON.stringify(join(import.meta.dir, "../../src/core/settings.ts"))};
+import { emptyState } from ${JSON.stringify(join(import.meta.dir, "../../src/app.tsx"))};
+
+const paths = ${JSON.stringify(paths)};
+const core = createServiceCore({ agents: [], initialState: emptyState(defaultSettings) });
+const srv = startSocketServer({
+  core,
+  socketPath: paths.socketPath,
+  socketDir: paths.socketDir,
+  lockPath: paths.lockPath,
+  infoPath: paths.infoPath,
+  installSignals: false,
+});
+process.on("SIGTERM", () => void srv.stop().then(() => process.exit(0)));
+`,
+    );
+    symlinkSync(daemonScript, symlinkPath);
+
+    const link = await ensureService({
+      paths,
+      spawnService: () => spawnDetachedService({ paths, entryScript: symlinkPath, cwd: otherCwd }),
+    });
+    link.close();
+
+    const status = await runServiceCli("status", { paths });
+    expect(status.code).toBe(0);
+    expect(status.output).toContain("running (pid");
+
+    const stopped = await runServiceCli("stop", { paths });
+    expect(stopped.code).toBe(0);
+    expect(stopped.output).toContain("Stopped habi service");
   });
 });

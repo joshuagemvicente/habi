@@ -1,43 +1,61 @@
+#!/usr/bin/env bun
 import { ConsolePosition, createCliRenderer } from "@opentui/core";
 import { createRoot } from "@opentui/react";
+import pkg from "../package.json";
 import { createAgentForInstance, providerRegistry } from "./agents/catalog";
 import { startingHost } from "./agents/mcp/habi-server";
 import type { Agent } from "./agents/types";
 import { App, emptyState } from "./app";
+import { formatHelp, formatVersion, parseCliArgs } from "./core/cli";
 import { runDoctor } from "./core/doctor";
 import { runServiceCli, runServiceDaemon, spawnDetachedService } from "./core/service-cli";
 import { servicePaths } from "./core/service-paths";
 import { ensureService } from "./core/service-server";
 import { instances, loadSettings, moveOldSettings, settingsPath } from "./core/settings";
 
-const args = process.argv.slice(2);
-const serviceNameArg = (() => {
-  const idx = args.indexOf("--service-name");
-  return idx >= 0 ? args[idx + 1] : undefined;
-})();
+const command = parseCliArgs(process.argv.slice(2), process.cwd());
 
-if (args[0] === "doctor") {
+if (command.kind === "help") {
+  console.log(formatHelp(pkg.version));
+  process.exit(0);
+}
+
+if (command.kind === "version") {
+  console.log(formatVersion(pkg.version));
+  process.exit(0);
+}
+
+if (command.kind === "error") {
+  console.error(command.message);
+  process.exit(1);
+}
+
+if (command.kind === "doctor") {
   console.log(await runDoctor());
   process.exit(0);
 }
 
-if (args[0] === "service") {
-  const res = await runServiceCli(args[1], { paths: servicePaths({ name: serviceNameArg }) });
+if (command.kind === "service") {
+  const res = await runServiceCli(command.subcommand, { paths: servicePaths({ name: command.serviceName }) });
   console.log(res.output);
   process.exit(res.code);
 }
 
-if (args.includes("--service")) {
-  await runServiceDaemon({ name: serviceNameArg });
+if (command.kind === "daemon") {
+  await runServiceDaemon({ name: command.serviceName });
   // Daemon stays alive until idle grace exit or SIGTERM; keep process running via Bun.serve.
 } else {
+  if (command.cwd !== process.cwd()) {
+    process.chdir(command.cwd);
+  }
+
   // Before the screen opens, connect to (or auto-start) the background service so any startup error prints cleanly.
   await moveOldSettings();
   const settings = await loadSettings(settingsPath);
-  const paths = servicePaths({ name: serviceNameArg });
+  const paths = servicePaths({ name: command.serviceName });
   const link = await ensureService({
     paths,
-    spawnService: () => spawnDetachedService({ paths }),
+    spawnService: () => spawnDetachedService({ paths, cwd: command.cwd }),
   });
 
   const renderer = await createCliRenderer({
@@ -49,7 +67,7 @@ if (args.includes("--service")) {
   });
   const agents: Agent[] = [];
   const tasks = startingHost(() => agents);
-  // Built-in providers from the registry, then user-configured instances (for UI metadata & F4 sign-in).
+  // Built-in providers from the registry, then user-configured instances (for UI metadata & sign-in).
   agents.push(
     ...providerRegistry.map((p) => p.create({ tasks })),
     ...instances(settings).map((inst) => createAgentForInstance(inst, tasks)),
@@ -62,7 +80,7 @@ if (args.includes("--service")) {
       settings={settings}
       settingsPath={settingsPath}
       link={link}
-      initialState={emptyState(settings)}
+      initialState={emptyState(settings, command.cwd)}
     />,
   );
 }

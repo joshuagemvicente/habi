@@ -1,24 +1,31 @@
 # habi
 
-habi is a terminal orchestrator that runs your coding agents in threads, with approvals and delegation in one place.
+Website: [habicli.cc](https://habicli.cc)
+
+habi is a terminal orchestrator that runs your coding agents in threads, with a shared background service,
+approvals, and cross-agent delegation in one place.
 
 It starts the agents you already have installed and signed in to. Each agent owns the model, the tools
-and the login. habi owns the threads, the approvals and the screen. It never calls a model API itself.
+and the login. habi owns the threads, the approvals, the background service and the screen. It never
+calls a model API itself.
 
 ## Status (Alpha)
 
 habi is in early alpha. Expect missing features and breaking changes.
 
-| Agent | Status |
-|---|---|
-| Claude Code | Works |
-| Codex | Works |
-| OpenCode | Planned |
+| Agent | Status | Launch / ACP |
+|---|---|---|
+| Claude Code | Works | `claude-agent-acp` (pinned) → your `claude` |
+| Codex | Works | `codex-acp` (pinned) → your `codex` |
+| Antigravity CLI | Works | `agy acp` |
+| Pi | Works | `pi-acp` (`delegate_task` off; uses pi's own approval rules) |
+| Gemini CLI | Works | `gemini --acp` (session load fallback; no effort option) |
+| OpenCode | Planned | `opencode acp` |
 
 Current limits:
 
-- Threads do not have their own git worktree yet. Two threads in one folder change the same files.
-  Only a delegated edit task waits while another turn edits in its folder.
+- Threads do not have their own git worktree yet (Phase 5). Two threads in one folder change the same
+  files. Only a delegated edit task waits while another turn edits in its folder.
 - Native Windows is not tested.
 
 ## Safety
@@ -32,74 +39,123 @@ to lose the files.
 ## Requirements
 
 - [Bun](https://bun.sh) 1.3.14 or newer
-- A terminal of 80x24 or larger
-- For Claude Code threads: [Claude Code](https://code.claude.com/docs) 2.1.327 or newer
-- For Codex threads: the `codex` program, 0.177 or newer
-- Sign in to an agent with `F4`, or with the agent's own CLI (`claude auth login`, `codex login`)
+- A terminal of 80x24 or larger (works across Ghostty, iTerm2, Kitty, WezTerm, Alacritty, macOS Terminal,
+  Warp, VS Code, Windows Terminal, tmux and Zellij, with automatic fallbacks for missing terminal features)
+- At least one supported coding agent CLI installed (missing agents are hidden from pickers and can be
+  installed from inside habi with confirmation)
+- Sign in to an agent with `/connect` (or `/login`), or with the agent's own CLI (`claude auth login`,
+  `codex login`, `agy login`, etc.)
 
 ## Quick start
 
-Run habi from source:
+Install with the shell installer (macOS / Linux):
+
+```bash
+curl -fsSL https://habicli.cc/install.sh | bash
+```
+
+To uninstall later (pass `--purge` to also delete `~/.habi`):
+
+```bash
+curl -fsSL https://habicli.cc/uninstall.sh | bash
+```
+
+Or install directly from a local git clone:
 
 ```bash
 bun install
-bun src/index.tsx
+bun add -g .
 ```
+
+If your shell does not find `habi`, add the bin directory to your `PATH` (`~/.local/bin` for `install.sh`, or `~/.bun/bin` for `bun add -g .`):
+
+```bash
+export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"
+```
+
+Now run `habi` from any project directory:
+
+```bash
+habi                         # start habi in the current directory
+habi /path/to/project        # start habi in a specific directory
+habi --version               # show habi version and service protocol version
+habi --help                  # show CLI usage
+habi doctor                  # inspect terminal capabilities, fallbacks, agents and service state
+habi service status          # check the background service (pid, protocol version, socket path)
+habi service stop            # stop the background service cleanly
+habi service restart         # restart the background service
+```
+
+*(You can also run directly from the repo without linking via `bun src/index.tsx`.)*
 
 Start your first thread:
 
-1. Press `Ctrl+N`. Claude Code is selected by default (press `Tab` then `←`/`→` to switch to Codex).
+1. Press `Ctrl+N` (or press `i` on the welcome screen if no agent CLI is installed yet).
 2. Pick your project: `↓` and `↑` highlight a folder, `→` goes into it, and `Enter` opens it. You can
    also type the path directly.
-3. Send a prompt. This uses your own agent account.
+3. Send a prompt. Open habi in a second terminal to watch the same thread stream live.
 
 ## Keys
 
-`F1` shows every key. `F5` opens the command palette: type to find an action, then press `Enter`.
-The keys you need most:
+Press `?` (outside text inputs) or type `/help` to see every key. `Ctrl+K` opens the command palette:
+type to find any action, then press `Enter`. Legacy function keys (`F1`–`F5`, `F12`) also continue to
+work as aliases. Every rebindable action can be customized in `~/.habi/settings.json` under `"keybindings"`.
 
-| Where | Key | Action |
+| Where | Key / Command | Action |
 |---|---|---|
-| Everywhere | `Ctrl+N` | New thread |
+| Everywhere | `Ctrl+K` (`⌘K`) | Command palette: search and run any action |
+| | `Ctrl+N` | New thread |
 | | `Ctrl+B` | Show or hide the thread sidebar |
 | | `Tab`, `Shift+Tab` | Go to the next or previous pane |
-| | `F1`, `F2`, `F4`, `F5` | Help, settings, sign in, command palette |
-| | `F3` | The diff of an edit |
-| | `Ctrl+G` | The project's git diff in a pane at the right, each file whole (`[` `]` file, `n` `p` change, `r` reload) |
-| | `Ctrl+C` | Quit and stop all agents (press it two times while an agent works) |
+| | `?` or `/help` | Keyboard shortcuts & multiplexer warnings |
+| | `Ctrl+,` or `/config` (`/settings`) | Settings |
+| | `/connect` (`/login`) | Sign in or manage agent providers |
+| | `Ctrl+D` or `/diff` | Full diff of the edit at cursor, waiting approval, or latest |
+| | `Ctrl+G` | Project git diff pane (`[` `]` file, `n` `p` change, `r` reload) |
+| | `Ctrl+\` or `/logs` | Toggle debug log console |
+| | `Ctrl+C` | Quit this terminal (press twice if an agent works in standalone mode) |
 | Prompt | `Enter` | Send; while the agent works, steer the turn or queue the prompt |
+| | `⌘/^Enter`, `Ctrl+X` | While the agent works: the other of steer and queue (`Ctrl+X` works in any terminal) |
 | | `Shift+Enter`, `Ctrl+J` | New line |
 | | `Ctrl+P`, `Ctrl+O` | Permission mode, plan mode |
-| | `Ctrl+L` | The thread's model |
-| | `/`, `#`, `@` | After a space: the agent's commands, open pull requests, project files |
+| | `Ctrl+L` or `/model` | Switch the thread's model or agent |
+| | `/`, `#`, `@` | After a space: built-in & agent commands, open pull requests, project files |
+| | `Ctrl+V` | Attach clipboard image (macOS); dropped image files attach too |
 | | `Esc` | Cancel the running turn |
-| Approval | `↑` `↓`, then `Enter` | Choose an answer; `Esc` rejects |
+| Approval | `↑` `↓`, `j` `k`, then `Enter` | Choose an answer; `Esc` rejects |
 | Thread list | `a`, `m`, `r`, `x` | New group, move, rename, delete |
 | | `p` | Pin the thread to the top of its group |
 | | `u` | Undo a delete or a move, for 5 s |
 
-The mouse works too. `Ctrl+click` opens a link in a reply.
+The mouse works too. `Ctrl+click` opens a link in a reply (terminals without OSC 8 hyperlinks show URLs inline).
 
-## What a thread can do
+## What habi can do
 
+- **Shared background service.** The first `habi` auto-starts a local Unix-socket service (`ws+unix://`)
+  owned by your user (`0700` socket directory, no TCP port). Open a second terminal to watch the same
+  thread live, close your terminal without killing a running turn, and let it auto-exit cleanly after the
+  idle grace period (configurable via `serviceGraceSeconds`, default 60 s).
+- **In-app agent installer.** Uninstalled agents are hidden from pickers and can be installed directly
+  from the Welcome screen, New Thread, `/connect`, or `/config › Providers` (always previewing the exact
+  command before confirmation, with live output and `Esc` abort).
 - **Queue and steer.** Send while the agent works: habi steers the prompt into the running turn, or
-  queues it for the next turn. Settings (`F2` › Threads › Follow-up) choose which one `Enter` does.
-  `↑` in an empty prompt picks a queued prompt.
-- **Attachments.** `Ctrl+V` attaches the clipboard's image (macOS). A dropped image file attaches too.
-  A paste of 32 KiB or more becomes an attachment, not prompt text.
-- **Questions.** When the agent asks a question with options, habi shows a form.
-- **Subagents & delegation.** A Claude Code subagent shows in its parent's transcript. A task that an
-  agent delegates to another agent opens in its own thread card.
-- **Switch agents.** `Ctrl+L` also lists the other agents' models. Picking another agent switches
-  the thread, and the next prompt gives the new agent a summary of the chat.
-- **Earlier sessions.** `/resume` lists the agent's earlier sessions of the folder, including sessions
-  from the agent's own CLI. Picking one opens it in a new thread with its history.
-- **Model and effort.** `Ctrl+L` (or `/model`) picks the model, and `/effort` picks the reasoning effort.
-- **Themes.** `/theme` (or `F2` › General › Appearance) switches between Auto (terminal dark/light) and
-  10 curated developer themes (Catppuccin Mocha, Tokyo Night, Vesper, Gruvbox Dark, Dracula, Nord,
-  Rosé Pine, Kanagawa, One Dark, Catppuccin Latte) with live preview.
-- **Usage & context.** The composer's bottom border shows context window usage (`context 25% · 50k / 200k`),
-  and the status bar shows cost and the closest usage limit with its reset time when reported by the agent.
+  queues it for the next turn. `/config › Threads › Follow-up` chooses what `Enter` does, and `⌘/^Enter`
+  (or `Ctrl+X` in any terminal) does the other.
+- **Attachments.** `Ctrl+V` attaches the clipboard's image (macOS). Dropped image files attach too.
+  Pastes of 32 KiB or more become attachments rather than prompt text.
+- **Questions.** When an agent asks a question with options, habi shows an interactive form.
+- **Subagents & delegation.** Claude Code subagents show inline in their parent's transcript. Delegated
+  tasks (`delegate_task` over ACP or tokenized local HTTP MCP) open in their own thread cards.
+- **Switch agents.** `Ctrl+L` (or `/model`) lists installed agents' models; picking another agent switches
+  the thread and hands off the conversation summary on the next prompt.
+- **Earlier sessions.** `/resume` lists earlier sessions of the folder (including sessions from the agent's
+  own CLI) and opens them with full history via `session/resume` or `session/load`.
+- **Themes, glyphs & density.** `/theme` switches between Auto (terminal dark/light) and 10 developer
+  themes with live preview. `/config › General › Appearance` also configures `glyphs` (`unicode` / `ascii`),
+  `density` (`comfortable` / `compact`), `thinking` fold state, and `reduceMotion`.
+- **Terminal fallbacks & custom keybindings.** Reads OpenTUI `renderer.capabilities` to fall back cleanly
+  when Kitty keyboard, OSC 8 hyperlinks, inline images, or desktop notifications (`notifyFallback`) are
+  missing, and warns when `tmux`, `Zellij`, or `screen` captures an active keybinding.
 
 ## Permission modes
 
@@ -111,17 +167,16 @@ The mouse works too. `Ctrl+click` opens a link in a reply.
 | Full access | Runs commands and edits files without asking |
 
 Plan mode is separate: the agent proposes a plan and changes no files. The agent enforces these modes,
-not habi. Some Claude Code settings and models do not allow every mode.
-
-You can change the mode for new threads in settings (`F2`).
+not habi. Agents without permission modes (such as Pi) hide the mode picker and use their own approval rules.
 
 ## Your data
 
 habi keeps its files in `~/.habi` (set `HABI_HOME` to use another folder):
 
-- `habi.db`: your threads, groups and queued prompts. Threads come back when you start habi again,
-  and a thread goes on in the same agent session.
-- `settings.json`: your settings.
+- `habi.db`: your threads, groups and queued prompts.
+- `settings.json`: your settings, including `keybindings`, `glyphs`, `density`, `notifyFallback`, and
+  `serviceGraceSeconds`.
+- `service.log` & `service.json`: background service log and runtime metadata.
 
 habi never reads, stores or sends an agent's login. Each agent keeps its own login. The only secret
 that habi stores is a Claude API key, if you give one, in the system keychain.
@@ -129,18 +184,19 @@ that habi stores is a Claude API key, if you give one, in the system keychain.
 ## How it works
 
 ```
-UI         src/app.tsx, screens/, dialogs/, components/   shows state, reads keys
+UI         src/app.tsx, screens/, dialogs/, components/   shows state, reads keymap & theme
 State      src/state/                                     pure reducer, selectors, React store adapter
-Core       src/core/                                      headless orchestrator engine, SQLite, settings
-Workspace  src/workspace/                                 git diffs, files, projects, skills, images
-Agents     src/agents/                                    Agent seam, MCP server, transports, providers
-Process    claude-agent-acp → your claude                 child processes managed per transport/provider
-           codex-acp → your codex
+Core       src/core/                                      engine, v1 protocol, background service, client,
+                                                          SQLite, settings, terminal capabilities, doctor
+Workspace  src/workspace/                                 git diffs, files, projects, skills, PRs, images
+Agents     src/agents/                                    Agent seam, ACP & HTTP MCP servers, installer,
+                                                          transports, registry-driven providers
+Process    claude-agent-acp, codex-acp, agy acp,          child processes owned by the background service
+           pi-acp, gemini --acp
 ```
 
 habi talks to agents behind one small interface, `Agent` in [`src/agents/types.ts`](src/agents/types.ts), so
-both [ACP](https://agentclientprotocol.com) and future native SDK adapters emit the same events. The UI and
-core engine do not know which harness or transport is running.
+both [ACP](https://agentclientprotocol.com) and future native SDK adapters emit the same events.
 
 ## Development
 
@@ -152,20 +208,21 @@ bun check      # type check
 
 ```
 src/
-  index.tsx     starts the app: renderer, settings, agents
-  app.tsx       global keys, screen choice, size check
-  theme.ts      every colour, for dark and light terminals
-  core/         headless orchestrator engine, SQLite persistence, settings
+  index.tsx     CLI entrypoint (`doctor`, `service`, `--service`, or TUI client)
+  app.tsx       global keymap dispatch, screen routing, size check
+  keys.ts       unified keymap, chord parser/matcher, conflict checks, multiplexer warnings
+  theme.ts      palettes, semantic textStyle scale, unicode/ascii glyph sets
+  core/         engine, v1 protocol, service core/server/client/CLI, SQLite, settings, terminal, doctor
   state/        data types, pure reducer, selectors, React store adapter
   workspace/    git diffs, file picker, projects, skills, PRs, images
-  agents/       Agent interface and provider registry
-    mcp/        transport-agnostic habi orchestration MCP server
-    transports/ shared process lifecycle and ACP client/mapper
-    providers/  one folder per harness (claude/, codex/, …)
+  agents/       Agent interface, provider registry, installer, auth
+    mcp/        transport-agnostic & tokenized local HTTP habi MCP servers
+    transports/ shared process lifecycle and generalized ACP client/mapper
+    providers/  one folder per harness (claude/, codex/, antigravity/, pi/, gemini/)
   screens/      whole screens; they arrange components
   dialogs/      floating modal overlays
   components/   UI pieces: props in, JSX out
-  hooks/        theme, syntax colours, and URL opening
+  hooks/        theme/glyphs, keymap, syntax colours, and URL opening
 test/           unit & integration tests mirroring src/, plus test/fixtures/
 ```
 
@@ -173,15 +230,16 @@ Rules of thumb:
 
 - `.tsx` only for files with JSX; everything else is `.ts`.
 - Types live once, in `state/types.ts` or `agents/types.ts`, and are imported everywhere else.
-- Components never use hex colours: call `useTheme()`.
+- Components never use hex colours or raw `TextAttributes`: use `useTheme()`, `useGlyphs()`, and `textStyle`.
 - Components never hold app data: the screen or `app.tsx` passes it in as props.
 - Tests mirror `src/` under `test/`, with shared fakes in `test/fixtures/`.
 
 ## Roadmap
 
-- A git worktree for each thread
+- **Phase 5:** A git worktree and branch for each thread (parallel edits in one repo)
+- **Phase 6:** Per-thread diff review, commit, merge, push and pull request actions
+- **Phase 7:** Native SDK/RPC adapters where ACP has a proven gap
 - More agents, such as OpenCode
-- Native SDK/RPC adapters where ACP is not enough
 
 ## Contributing
 
@@ -195,5 +253,6 @@ The design takes ideas from T3 Code, Orca and OpenCode. The UI uses [OpenTUI](ht
 
 [MIT](LICENSE)
 
-habi is an independent project. It is not affiliated with or endorsed by Anthropic or OpenAI. It starts your own
-`claude` and `codex` programs, and has no login of its own. Check that your use follows the terms of your account.
+habi is an independent project. It is not affiliated with or endorsed by Anthropic, OpenAI, or Google. It
+starts your own installed agent programs, and has no login of its own. Check that your use follows the
+terms of your account.

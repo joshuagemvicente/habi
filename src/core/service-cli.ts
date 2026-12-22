@@ -1,6 +1,6 @@
 // Phase 3 Part A (Steps 6, 7, 8): detached background service daemon (`habi --service`),
 // lifecycle CLI (`habi service status|stop|restart`), and `~/.habi/service.log`.
-import { appendFileSync, mkdirSync, openSync, rmSync } from "node:fs";
+import { appendFileSync, mkdirSync, openSync, realpathSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { createAgentForInstance, providerRegistry } from "../agents/catalog";
 import { startingHost } from "../agents/mcp/habi-server";
@@ -83,16 +83,48 @@ export async function probeServiceStatus(
   }
 }
 
+/**
+ * Builds the argv to spawn the detached background service safely from any launch mode:
+ * - compiled Bun single-file executable (`/$bunfs/`): `[execPath, "--service", ...]`
+ * - `bun link` symlink or `bun src/index.tsx`: `[execPath, realpath(entryScript), "--service", ...]`
+ */
+export function resolveServiceSpawnArgs(options: {
+  serviceName: string;
+  execPath?: string;
+  entryScript?: string;
+  resolveRealPath?: (p: string) => string;
+}): string[] {
+  const execPath = options.execPath ?? process.execPath;
+  const entryScript = options.entryScript ?? process.argv[1] ?? "";
+  const resolveRealPath = options.resolveRealPath ?? ((p: string) => realpathSync(p));
+  const flags = ["--service", "--service-name", options.serviceName];
+
+  if (!entryScript || entryScript.startsWith("/$bunfs/")) {
+    return [execPath, ...flags];
+  }
+
+  let resolved = entryScript;
+  try {
+    resolved = resolveRealPath(entryScript);
+  } catch {
+    // keep entryScript if realpath fails (e.g. virtual test path)
+  }
+  return [execPath, resolved, ...flags];
+}
+
 /** Spawns a detached `habi --service` child whose stdout/stderr append to `paths.logPath`. */
 export function spawnDetachedService(options: {
   paths: ServicePaths;
   entryScript?: string;
+  cwd?: string;
   env?: Record<string, string | undefined>;
 }): void {
-  const { paths, entryScript = process.argv[1]!, env } = options;
+  const { paths, entryScript, cwd, env } = options;
   mkdirSync(dirname(paths.logPath), { recursive: true });
   const logFd = openSync(paths.logPath, "a");
-  const proc = Bun.spawn([process.execPath, entryScript, "--service", "--service-name", paths.name], {
+  const cmd = resolveServiceSpawnArgs({ serviceName: paths.name, entryScript });
+  const proc = Bun.spawn(cmd, {
+    cwd,
     env: { ...process.env, ...env } as Record<string, string>,
     detached: true,
     stdio: ["ignore", logFd, logFd],
@@ -207,7 +239,7 @@ export async function runServiceDaemon(options?: {
     ...instances(settings).map((inst) => createAgentForInstance(inst, tasks)),
   );
 
-  const idleGraceMs = (options?.idleGraceSeconds ?? DEFAULT_IDLE_GRACE_SECONDS) * 1000;
+  const idleGraceMs = (options?.idleGraceSeconds ?? settings.serviceGraceSeconds ?? DEFAULT_IDLE_GRACE_SECONDS) * 1000;
   let socketServer: ReturnType<typeof startSocketServer> | null = null;
 
   const core = createServiceCore({

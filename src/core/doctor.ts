@@ -6,6 +6,7 @@ import { findInstalledBinary } from "../agents/install";
 import { probeServiceStatus } from "./service-cli";
 import { servicePaths } from "./service-paths";
 import { buildKeymap, keymapWarnings } from "../keys";
+import { loadSettings, settingsPath } from "./settings";
 import {
   colorMode,
   detectCapabilitiesFromEnv,
@@ -153,10 +154,12 @@ export async function runDoctor(options?: {
   env?: Record<string, string | undefined>;
   checkAgents?: () => Promise<DoctorAgentStatus[]>;
   service?: DoctorServiceStatus;
+  keybindings?: Record<string, string>;
 }): Promise<string> {
   const env = options?.env ?? process.env;
   const capabilities = detectCapabilitiesFromEnv(env);
   const agents = await (options?.checkAgents ?? probeAgents)();
   const service = options?.service ?? (await probeServiceStatus(servicePaths()));
-  return formatDoctorReport({ capabilities, agents, service, env });
+  const keybindings = options?.keybindings ?? (await loadSettings(settingsPath).then((s) => s.keybindings).catch(() => ({})));
+  return formatDoctorReport({ capabilities, agents, service, keybindings, env });
 }

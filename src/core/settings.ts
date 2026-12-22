@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { agentCatalog, findProvider, instanceProviders, providerRegistry } from "../agents/catalog";
 import type { AgentInstance } from "../agents/instance";
 import { permissionModes, type AgentId, type PermissionMode } from "../agents/types";
+import { buildKeymap } from "../keys";
 import { themeOptions, type GlyphMode, type ThemeId } from "../theme";
 
 export type Settings = {
@@ -21,6 +22,7 @@ export type Settings = {
   thinking: Thinking; // "show": thinking blocks start open (SPEC-phase2 step 30c)
   reduceMotion: boolean; // no spinner or shimmer (SPEC-phase2 step 30d)
   sidebarOpen: boolean; // whether the thread sidebar is shown on wide terminals (SPEC-phase2 step 26)
+  serviceGraceSeconds: number; // idle seconds (> 0) before the background service exits (SPEC-phase3 step 7 & 29)
   keybindings: Record<string, string>; // action id → key chord overrides (SPEC-phase3 step 23)
   providers: ProviderSetting[]; // SPEC-providers: on/off per agent (more fields come with step 7's instances)
 };
@@ -65,6 +67,7 @@ export const defaultSettings: Settings = {
   thinking: "hide",
   reduceMotion: false,
   sidebarOpen: true,
+  serviceGraceSeconds: 60,
   keybindings: {},
   providers: [],
 };
@@ -93,6 +96,7 @@ export type SettingDef = Base &
     | { key: "glyphs"; kind: "choice"; options: { value: GlyphMode; label: string }[] }
     | { key: "density"; kind: "choice"; options: { value: Density; label: string }[] }
     | { key: "thinking"; kind: "choice"; options: { value: Thinking; label: string }[] }
+    | { key: "serviceGraceSeconds"; kind: "choice"; options: { value: number; label: string }[] }
     | { key: string; kind: "info"; value: string } // read-only preview row: not saved, never changes
   );
 
@@ -185,6 +189,21 @@ export const settingDefs: SettingDef[] = [
     title: "Reduce motion",
     description: "No spinner or shimmer while the agent thinks.",
   },
+  {
+    section: "General",
+    group: "Background service",
+    key: "serviceGraceSeconds",
+    kind: "choice",
+    options: [
+      { value: 30, label: "30 seconds" },
+      { value: 60, label: "1 minute" },
+      { value: 120, label: "2 minutes" },
+      { value: 300, label: "5 minutes" },
+      { value: 1800, label: "30 minutes" },
+    ],
+    title: "Idle shutdown",
+    description: "How long the background service stays alive with no terminal connected and no turn running. Takes effect on next service start.",
+  },
   // Read-only: the built-in providers and planned harnesses.
   ...agentCatalog.map((a): SettingDef => ({
     section: "Providers",
@@ -237,8 +256,24 @@ export const settingDefs: SettingDef[] = [
   },
 ];
 
-/** All settings rows: the fixed ones, with a row per instance after the built-in agents' rows. */
+/** All settings rows: the fixed ones, with a live keybindings summary and a row per instance. */
 export function settingDefsFor(settings: Settings): SettingDef[] {
+  const customCount = Object.keys(settings.keybindings).length;
+  const keymapErrors = customCount ? buildKeymap(settings.keybindings).errors.length : 0;
+  const keybindingsRow: SettingDef = {
+    section: "General",
+    group: "Key bindings",
+    key: "keybindings-info",
+    kind: "info",
+    title: "Custom keybindings",
+    description: 'Edit "keybindings" in ~/.habi/settings.json (e.g. { "git-diff": "ctrl+y" }). Press ? or /help to view all shortcuts.',
+    value:
+      customCount === 0
+        ? "defaults"
+        : keymapErrors > 0
+          ? `${customCount} custom · ${keymapErrors} conflict${keymapErrors === 1 ? "" : "s"}`
+          : `${customCount} custom`,
+  };
   const rows = instances(settings).map((p): SettingDef => ({
     section: "Providers",
     group: "Agents",
@@ -248,8 +283,15 @@ export function settingDefsFor(settings: Settings): SettingDef[] {
     description: `${agentCatalog.find((a) => a.id === p.agent)?.label} · ${p.configDir || "default config folder"}${p.binary ? ` · ${p.binary}` : ""}`,
     value: "Enter: sign in",
   }));
+  const generalEnd = settingDefs.findIndex((d) => d.section !== "General");
   const at = settingDefs.findIndex((d) => d.key === "defaultAgent");
-  return [...settingDefs.slice(0, at), ...rows, ...settingDefs.slice(at)];
+  return [
+    ...settingDefs.slice(0, generalEnd),
+    keybindingsRow,
+    ...settingDefs.slice(generalEnd, at),
+    ...rows,
+    ...settingDefs.slice(at),
+  ];
 }
 
 /** The new settings after one change of a setting: a switch flips, a choice moves by dir and wraps. */
@@ -271,6 +313,9 @@ export function parseSettings(raw: unknown): Settings {
     if (def.kind === "choice" && def.options.some((o) => o.value === value)) Object.assign(settings, { [def.key]: value });
   }
   if (typeof file.sidebarOpen === "boolean") settings.sidebarOpen = file.sidebarOpen;
+  if (typeof file.serviceGraceSeconds === "number" && Number.isFinite(file.serviceGraceSeconds) && file.serviceGraceSeconds > 0) {
+    settings.serviceGraceSeconds = file.serviceGraceSeconds;
+  }
   if (file.keybindings && typeof file.keybindings === "object" && !Array.isArray(file.keybindings)) {
     const clean: Record<string, string> = {};
     for (const [k, v] of Object.entries(file.keybindings as Record<string, unknown>)) {
