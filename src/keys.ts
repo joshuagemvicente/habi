@@ -35,6 +35,7 @@ export type KeyActionId =
   | "prompt-newline"
   | "prompt-history"
   | "attach-image"
+  | "copy"
   | "sidebar-down"
   | "sidebar-up"
   | "sidebar-first"
@@ -385,6 +386,14 @@ const DEFAULT_BINDINGS: readonly BindingSpec[] = [
       "clear the prompt; if it is empty, quit (press it twice while an agent works)",
     palette: "quit habi",
     action: "quit",
+    rebindable: true,
+  },
+  {
+    id: "copy",
+    scope: "Global",
+    chords: ["super+c", "ctrl+shift+c"],
+    display: "⌘C, Ctrl+Shift+C",
+    label: "copy the highlighted text (releasing the mouse after a highlight copies it too)",
     rebindable: true,
   },
 

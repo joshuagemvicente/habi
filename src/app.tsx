@@ -64,7 +64,7 @@ import type { Action, AppState } from "./state/types";
 import { openPullRequests, type PullRequest } from "./workspace/pulls";
 import { projectFiles } from "./workspace/files";
 import { workingDiff } from "./workspace/gitdiff";
-import { hasInlineImages, hasKittyKeyboard } from "./core/terminal";
+import { copyFallbackMessage, hasClipboard, hasInlineImages, hasKittyKeyboard } from "./core/terminal";
 import type { GitDiffLoader } from "./components/GitDiffPane";
 import { skillNames } from "./workspace/skills";
 
@@ -468,6 +468,30 @@ function Routed(
   const sidebarCrowded = gitPane && !sidebarFits(width);
   const quitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(quitTimer.current), []);
+  // Copy: the mouse is habi's (useMouse), so the terminal cannot select text; habi copies its own highlight with
+  // OSC 52 when the mouse is released, and again on ⌘C / Ctrl+Shift+C when the terminal passes those keys on.
+  const [copyNote, setCopyNote] = useState("");
+  const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(copyTimer.current), []);
+  const copy = (text: string | undefined) => {
+    if (!text?.trim()) return false;
+    const copied = hasClipboard(state.capabilities) && renderer.copyToClipboardOSC52(text);
+    setCopyNote(
+      copied
+        ? `Copied ${text.length} character${text.length === 1 ? "" : "s"}`
+        : (copyFallbackMessage(state.capabilities) ?? "This terminal did not accept the copy (OSC 52)."),
+    );
+    clearTimeout(copyTimer.current);
+    copyTimer.current = setTimeout(() => setCopyNote(""), copied ? 2000 : 5000);
+    return true;
+  };
+  const copyRef = useRef(copy);
+  copyRef.current = copy;
+  useEffect(() => {
+    const onSelection = (selection: { getSelectedText: () => string } | null) => void copyRef.current(selection?.getSelectedText());
+    renderer.on("selection", onSelection);
+    return () => void renderer.off("selection", onSelection);
+  }, [renderer]);
   // SPEC-phase2 step 21, as T3 Code: a delete without a confirmation, or a move, can be undone for 5 s (u).
   const [undo, setUndo] = useState<{
     label: string;
@@ -677,6 +701,7 @@ function Routed(
   // NOTE: OpenTUI has no automatic Tab order: the app decides what is focused.
   useKeyboard((key) => {
     const handled = () => key.preventDefault();
+    if (keymap.matches(key, "copy") && copy(renderer.getSelection()?.getSelectedText())) return handled();
     if (
       undo &&
       keymap.matches(key, "undo") &&
@@ -1159,6 +1184,7 @@ function Routed(
         agentOff={!isEnabled(state.settings, thread.agentId)}
         alert={
           quitWarning ||
+          copyNote ||
           (escArmed ? "Esc again to clear the prompt" : "") ||
           (undo ? `${undo.label} · u undo` : "") ||
           keymap.errors[0] ||
