@@ -94,6 +94,17 @@ describe("install.sh and uninstall.sh", () => {
     expect(helpCode).toBe(0);
     expect(helpOut).toContain("habi doctor");
 
+    // Its service is its own: uninstall stops that one, never the service of the user's habi.
+    const statusProc = Bun.spawn([join(binDir, "habi"), "service", "status"], {
+      cwd: "/tmp",
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(await new Response(statusProc.stdout).text()).toContain(
+      join(homeDir, "run", "default.sock"),
+    );
+
     // Simulate user data in HABI_HOME; default uninstall keeps it
     const dbMarker = join(homeDir, "habi.db");
     writeFileSync(dbMarker, "fake-db");
