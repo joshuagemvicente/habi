@@ -78,6 +78,14 @@ describe("local HTTP MCP server (SPEC-phase3 step 12c, decision D5)", () => {
     expect(listRes.status).toBe(200);
     expect(await listRes.text()).toContain("delegate_task");
 
+    // Every agent is told to use habi's tools before its own subagents or a shell command
+    const init = await rpc(decl.url, authHeader, "initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "test", version: "1" },
+    });
+    expect(await init.text()).toContain("always use habi's delegate_task");
+
     // tools/call before bind or admission is refused (403)
     const beforeBind = await rpc(decl.url, authHeader, "tools/call", {
       name: "list_agents",

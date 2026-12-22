@@ -32,6 +32,6 @@ Use `/diff` for an individual edit or `Ctrl+G` for the project diff. When a requ
 
 ## Delegate a task
 
-Ask the active agent to delegate a focused task. Habi opens delegated tasks in separate thread cards. Claude Code’s own subagents appear inline in the parent transcript. Delegation availability depends on the [agent](/docs/agents).
+Ask the active agent to delegate a focused task. Habi opens delegated tasks in separate thread cards. Habi tells agents to use its delegation tool before their own subagents or a shell command. Claude Code’s own subagents appear inline in the parent transcript. Delegation availability depends on the [agent](/docs/agents).
 
-A delegated edit can wait for another edit in the same folder to finish. Each thread still shares that folder’s files. Dedicated per-thread Git worktrees are planned.
+A delegated edit can wait for another edit in the same folder to finish. Each thread shares that folder’s files unless you ask for a separate Git worktree, for example: “Delegate this to Claude with medium effort, in a worktree on a new branch.” The agent creates the worktree and the delegated task works in it. Automatic per-thread Git worktrees are planned.

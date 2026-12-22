@@ -704,7 +704,7 @@ const app = agent()
         });
         const r = await client.request("session/request_permission", {
           sessionId,
-          toolCall: { toolCallId, title: `touch ${toolCallId}` },
+          toolCall: { toolCallId }, // no title, as codex-acp does for an MCP tool
           options: [
             { optionId: "allow-once", name: "Yes", kind: "allow_once" },
             { optionId: "reject", name: "No", kind: "reject_once" },

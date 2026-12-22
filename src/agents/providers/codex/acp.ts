@@ -5,10 +5,14 @@ import { codexAuth } from "../../auth";
 import { instanceSetup, type AgentInstance } from "../../instance";
 import { createAcpAgent } from "../../transports/acp/client";
 import { codexModes, codexSignIn } from "../../transports/acp/map";
+import type { TaskHost } from "../../mcp/habi-server";
 import type { Agent } from "../../types";
 
 /** instance: a second account (SPEC-providers step 7); none is the built-in "codex". */
-export function createCodexAgent(instance?: AgentInstance): Agent {
+export function createCodexAgent(
+  instance?: AgentInstance,
+  tasks?: TaskHost,
+): Agent {
   const adapter = join(
     dirname(
       createRequire(import.meta.url).resolve(
@@ -30,6 +34,7 @@ export function createCodexAgent(instance?: AgentInstance): Agent {
     planMode: false,
     modes: codexModes,
     signIn: codexSignIn,
+    httpMcp: tasks ? { host: tasks } : undefined, // codex-acp takes HTTP MCP servers, not MCP over ACP
     startEnv: async (): Promise<Record<string, string>> => {
       const latest = resolveSetup().binary;
       return latest ? { CODEX_PATH: latest } : {};

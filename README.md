@@ -158,6 +158,8 @@ The mouse works too. `Ctrl+click` opens a link in a reply (terminals without OSC
 - **Questions.** When an agent asks a question with options, habi shows an interactive form.
 - **Subagents & delegation.** Claude Code subagents show inline in their parent's transcript. Delegated
   tasks (`delegate_task` over ACP or tokenized local HTTP MCP) open in their own thread cards.
+  Agents are told to use it before their own subagents or a shell command. It takes an agent, a model, an
+  effort and an existing git worktree.
 - **Switch agents.** `Ctrl+L` (or `/model`) lists installed agents' models; picking another agent switches
   the thread and hands off the conversation summary on the next prompt.
 - **Earlier sessions.** `/resume` lists earlier sessions of the folder (including sessions from the agent's

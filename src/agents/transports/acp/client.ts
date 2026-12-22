@@ -152,6 +152,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   let models: Model[] = []; // the last list a session gave
   let limits: Limit[] = []; // quota/status_update: the account's, not a session's
   let efforts: Model[] = []; // the last session's model's effort levels
+  let effortsModel: string | undefined;
   const listeners = new Set<() => void>(); // onChange: commands or models changed
   const changed = () => listeners.forEach((listener) => listener());
   const opening = new Map<string, Promise<Session>>(); // by thread: a session setup in flight (open, or a prompt)
@@ -171,6 +172,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     session.effort = effort?.current;
     session.effortConfig = effort?.configId;
     const option = modelOption(configOptions);
+    effortsModel = option?.current;
     if (option) {
       if (JSON.stringify(option.models) !== JSON.stringify(models))
         queueMicrotask(changed);
@@ -327,6 +329,8 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         const turn = bySession.get(params.sessionId);
         if (!turn || turn.cancelled) return cancelledOutcome; // NOTE: habi never answers yes by itself
         const request = toApprovalRequest(params, `approval-${++nextRequest}`);
+        // codex-acp asks about an MCP tool with no title: show the call's own.
+        request.title ||= turn.calls.get(request.toolCallId)?.title ?? "";
         return new Promise<RequestPermissionResponse>((resolve) => {
           ask(turn, request, (optionId) =>
             resolve(
@@ -732,6 +736,9 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     },
     get efforts() {
       return efforts;
+    },
+    get effortsModel() {
+      return effortsModel;
     },
     get limits() {
       return limits;
