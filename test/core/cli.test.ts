@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { formatHelp, formatVersion, parseCliArgs } from "../../src/core/cli";
-import { PROTOCOL_VERSION } from "../../src/core/protocol";
 import { resolveServiceSpawnArgs } from "../../src/core/service-cli";
 
 const alwaysDir = () => true;
@@ -103,11 +102,9 @@ describe("parseCliArgs (Phase 3 Part G, Step 32)", () => {
     expect(extraPositional.kind).toBe("error");
   });
 
-  test("formatVersion and formatHelp include version, protocol, and all subcommands", () => {
-    expect(formatVersion("0.1.0-alpha.0")).toBe(
-      `habi 0.1.0-alpha.0 (protocol v${PROTOCOL_VERSION})`,
-    );
-    const help = formatHelp("0.1.0-alpha.0");
+  test("formatVersion and formatHelp include the version and all subcommands", () => {
+    expect(formatVersion("0.1.0")).toBe("habi v0.1.0");
+    const help = formatHelp("0.1.0");
     for (const token of [
       "habi [path]",
       "habi doctor",

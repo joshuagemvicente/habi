@@ -7,6 +7,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import pkg from "../../package.json";
 
 const dirs: string[] = [];
 const repoRoot = join(import.meta.dir, "../..");
@@ -80,7 +81,7 @@ describe("install.sh and uninstall.sh", () => {
       new Response(verProc.stdout).text(),
     ]);
     expect(verCode).toBe(0);
-    expect(verOut).toContain("habi 0.1.0-alpha.0 (protocol v1)");
+    expect(verOut).toBe(`habi v${pkg.version}\n`);
 
     const helpProc = Bun.spawn([join(binDir, "habi"), "--help"], {
       cwd: "/tmp",

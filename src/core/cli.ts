@@ -3,7 +3,6 @@
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { expandHome } from "../agents/instance";
-import { PROTOCOL_VERSION } from "./protocol";
 
 export type CliCommand =
   | { kind: "help" }
@@ -127,12 +126,12 @@ export function parseCliArgs(
 }
 
 export function formatVersion(version: string): string {
-  return `habi ${version} (protocol v${PROTOCOL_VERSION})`;
+  return `habi v${version}`;
 }
 
 export function formatHelp(version: string): string {
   return [
-    `habi ${version} — terminal orchestrator for coding agents`,
+    `${formatVersion(version)} — terminal orchestrator for coding agents`,
     "",
     "Usage:",
     "  habi [path] [--service-name <name>]       Start habi in the current or given directory",
@@ -140,7 +139,7 @@ export function formatHelp(version: string): string {
     "  habi update                               Install the newest version",
     "  habi service status|stop|restart          Show, stop, or restart the background service",
     "  habi --service [--service-name <name>]    Run the detached background service",
-    "  habi --version, -v                        Print the habi version and protocol version",
+    "  habi --version, -v                        Print the habi version",
     "  habi --help, -h                           Print this usage summary",
   ].join("\n");
 }
