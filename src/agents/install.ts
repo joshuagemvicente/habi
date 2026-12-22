@@ -571,6 +571,10 @@ export function findInstalledBinary(
   return { installed: false };
 }
 
+/** The path of a spec's CLI (or its adapter) as of now; its bare name when it is not installed, for the error text. */
+export const currentBinary = (spec: InstallSpec, binary = spec.binary) =>
+  findInstalledBinary(binary, spec.pathHints).path ?? binary;
+
 /** Whether habi can run the agent: its CLI and, when it needs one, its adapter are both installed. */
 export function checkInstall(
   spec: InstallSpec,

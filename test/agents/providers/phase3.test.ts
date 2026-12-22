@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -8,13 +8,16 @@ import {
   cliOnlyAuth,
 } from "../../../src/agents/auth";
 import { findProvider, providerRegistry } from "../../../src/agents/catalog";
+import { which } from "../../../src/agents/install";
 import { startingHost } from "../../../src/agents/mcp/habi-server";
 import { createAntigravityAgent } from "../../../src/agents/providers/antigravity";
 import { createGeminiAgent } from "../../../src/agents/providers/gemini";
+import { createOpencodeAgent } from "../../../src/agents/providers/opencode";
 import { createPiAgent } from "../../../src/agents/providers/pi";
 import {
   antigravityModes,
   geminiModes,
+  opencodeModes,
 } from "../../../src/agents/transports/acp/map";
 import type { Agent, AgentEvent } from "../../../src/agents/types";
 import { createFakeAgent } from "../../fixtures/fake-agent";
@@ -226,6 +229,45 @@ describe("Pi provider (SPEC-phase3 step 15, decisions D2 & D3)", () => {
       installed: true,
       version: "pi 1.10.0",
     });
+  });
+});
+
+describe("the CLI is looked up when its process starts, not when the service made the agent", () => {
+  // WARN: a stub is always first on PATH before a prompt, so the user's real CLI can never run.
+  test.each([
+    ["agy", () => createAntigravityAgent()],
+    ["gemini", () => createGeminiAgent()],
+    ["opencode", () => createOpencodeAgent()],
+    ["pi-acp", () => createPiAgent()],
+  ] as const)("%s, moved to another folder on PATH", async (name, create) => {
+    const { PATH } = process.env;
+    const home = mkdtempSync(join(tmpdir(), "habi-start-"));
+    const install = (dir: string) => {
+      mkdirSync(join(home, dir));
+      writeFileSync(
+        join(home, dir, name),
+        `#!/bin/sh\n${name === "pi-acp" ? "export FAKE_NO_MODES=1" : `export FAKE_MODES=${Object.values(opencodeModes)},default,plan`}\nexec "${process.execPath}" "${fakeAcp}"\n`,
+        { mode: 0o755 },
+      );
+    };
+    const turn = async (agent: Agent) => {
+      expect(which(name)).toStartWith(home);
+      return said(await runTurn(agent, "ping"));
+    };
+    try {
+      process.env.PATH = `${home}/a:${home}/b:/usr/bin:/bin`;
+      install("a");
+      expect(which(name)).toBe(join(home, "a", name));
+      const agent = create();
+      agents.push(agent);
+      expect(await turn(agent)).toBe("pong");
+      install("b");
+      rmSync(join(home, "a"), { recursive: true });
+      await agent.restart!();
+      expect(await turn(agent)).toBe("pong");
+    } finally {
+      process.env.PATH = PATH;
+    }
   });
 });
 

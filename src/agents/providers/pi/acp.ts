@@ -1,7 +1,7 @@
 // Pi coding agent through community `pi-acp` adapter (SPEC-phase3 step 15, decisions D2 & D3).
 // No permission modes (pi-acp modes are thinking levels) and no delegate_task MCP (pi-acp does not forward MCP servers).
 import { cliOnlyAuth } from "../../auth";
-import { which } from "../../install";
+import { currentBinary, installSpecs, which } from "../../install";
 import { createAcpAgent } from "../../transports/acp/client";
 import { piSignIn } from "../../transports/acp/map";
 import type { Agent } from "../../types";
@@ -11,9 +11,12 @@ export function createPiAgent(options?: {
   piCommand?: string[];
   env?: Record<string, string>;
 }): Agent {
-  const acpBin = options?.command ? undefined : Bun.which("pi-acp");
-  const piBin = options?.piCommand ? undefined : Bun.which("pi");
-  const command = options?.command ?? [acpBin ?? "pi-acp"];
+  const command =
+    options?.command ??
+    (() => {
+      currentBinary(installSpecs.pi!); // puts pi's folder on PATH too: pi-acp runs `pi` from there
+      return [currentBinary(installSpecs.pi!, "pi-acp")];
+    });
   const agent = createAcpAgent({
     id: "pi",
     label: "Pi",
@@ -27,7 +30,7 @@ export function createPiAgent(options?: {
   return Object.assign(agent, {
     auth: cliOnlyAuth({
       cli: {
-        command: options?.piCommand ?? [piBin ?? "pi"],
+        command: options?.piCommand ?? ["pi"],
         env: options?.env,
       },
       extraCheck: () => Boolean(options?.command || which("pi-acp")),
