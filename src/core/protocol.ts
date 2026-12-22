@@ -16,6 +16,13 @@ import type { Action, AppState } from "../state/types";
 export const PROTOCOL_VERSION = 2 as const;
 export type ProtocolVersion = typeof PROTOCOL_VERSION;
 
+/**
+ * The largest frame a terminal may send, as UTF-8 JSON: one prompt with its text and all its files. Files travel as
+ * base64 (a third larger), so habi's largest image (20 MiB) takes 26.7 MiB of it. The service's own frames are not
+ * under it: a snapshot is the whole history.
+ */
+export const MAX_CLIENT_FRAME_BYTES = 32 * 1024 * 1024;
+
 export const DEFAULT_RING_MAX_EVENTS = 128;
 export const DEFAULT_RING_MAX_BYTES = 1024 * 1024; // 1 MiB
 export const DEFAULT_IDLE_GRACE_SECONDS = 60;

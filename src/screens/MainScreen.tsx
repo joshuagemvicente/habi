@@ -99,10 +99,10 @@ export function MainScreen(props: {
   onNewThread: () => void;
   onDraftChange: (threadId: string, draft: Draft) => void;
   onSend: (text: string, images?: Attachment[]) => boolean | string;
-  onQueue: (text: string) => boolean;
+  onQueue: (text: string) => boolean | string;
   canSteer: boolean; // the thread's agent can steer a running turn (SPEC-v1 step 13)
   followUp: FollowUp; // the setting: what Enter does while a turn runs
-  onSteer: (text: string) => boolean;
+  onSteer: (text: string) => boolean | string;
   onSteerQueued: (index: number) => void;
   onSendNow: (index: number) => void;
   onEditQueued: (index: number) => void;

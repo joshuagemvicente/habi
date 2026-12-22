@@ -5,6 +5,7 @@ import { existsSync, rmSync } from "node:fs";
 import {
   decodeFrame,
   encodeFrame,
+  MAX_CLIENT_FRAME_BYTES,
   PROTOCOL_VERSION,
   type ClientFrame,
   type ServiceFrame,
@@ -89,6 +90,7 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
         return new Response("habi background service\n", { status: 200 });
       },
       websocket: {
+        maxPayloadLength: MAX_CLIENT_FRAME_BYTES, // over it Bun ends the connection; the client checks first
         backpressureLimit: 1024 ** 3, // Bun drops a frame over its 16 MiB default; the ceiling below is habi's own
         open(ws: ServerWebSocket<WsData>) {
           // The snapshot is the whole history. Still unsent, it must not make a client look slow: it would be dropped,

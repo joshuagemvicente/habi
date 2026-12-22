@@ -564,16 +564,18 @@ function Routed(
   // SPEC-phase2 step 21, as T3 Code: a delete without a confirmation, or a move, can be undone for 5 s (u).
   const [undo, setUndo] = useState<{
     label: string;
-    before: AppState;
-    ids: string[];
+    action: Extract<Action, { type: "undo" }>;
   } | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(undoTimer.current), []);
-  const undoable = (label: string, ids: string[], run: () => void) => {
-    const before = state;
+  const undoable = (
+    label: string,
+    back: Omit<Extract<Action, { type: "undo" }>, "type">,
+    run: () => void,
+  ) => {
     run();
     clearTimeout(undoTimer.current);
-    setUndo({ label, before, ids });
+    setUndo({ label, action: { type: "undo", ...back } });
     undoTimer.current = setTimeout(() => setUndo(null), 5000);
   };
   const sidebarAction = (action: Action) => {
@@ -586,24 +588,42 @@ function Routed(
         !t.messages.length &&
         !state.threads.some((x) => x.parentId === threadId)
       )
-        return undoable(`Deleted "${t.title}"`, [threadId], () =>
-          deleteThread(threadId),
+        return undoable(
+          `Deleted "${t.title}"`,
+          {
+            threads: [
+              {
+                thread: t,
+                at: state.threads.indexOf(t),
+                queue: state.queues[threadId],
+              },
+            ],
+          },
+          () => deleteThread(threadId),
         );
     }
     if (action.type === "group-delete") {
       const g = state.groups.find((x) => x.id === action.groupId);
-      const inside = state.threads
-        .filter((t) => t.groupId === action.groupId)
-        .map((t) => t.id);
       if (g)
-        return undoable(`Deleted group "${g.name}"`, [g.id, ...inside], () =>
-          dispatch(action),
+        return undoable(
+          `Deleted group "${g.name}"`,
+          {
+            groups: [{ group: g, at: state.groups.indexOf(g) }],
+            moves: state.threads
+              .filter((t) => t.groupId === g.id)
+              .map((t) => ({ threadId: t.id, from: g.id, to: null })),
+          },
+          () => dispatch(action),
         );
     }
     if (action.type === "thread-move") {
       const t = state.threads.find((x) => x.id === action.threadId);
       if (t)
-        return undoable(`Moved "${t.title}"`, [t.id], () => dispatch(action));
+        return undoable(
+          `Moved "${t.title}"`,
+          { moves: [{ threadId: t.id, from: t.groupId, to: action.groupId }] },
+          () => dispatch(action),
+        );
     }
     dispatch(action);
   };
@@ -789,7 +809,7 @@ function Routed(
       route.name === "main"
     ) {
       handled();
-      dispatch({ type: "undo", before: undo.before, ids: undo.ids });
+      dispatch(undo.action);
       return setUndo(null);
     }
     if (keymap.matches(key, "quit")) {

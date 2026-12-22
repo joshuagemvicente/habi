@@ -279,42 +279,25 @@ function apply(state: AppState, action: Action): AppState {
         };
       });
     case "undo": {
-      const { before } = action;
-      const want = new Set(action.ids);
       const groups = [...state.groups];
-      before.groups.forEach(
-        (g, i) =>
-          want.has(g.id) &&
-          !groups.some((x) => x.id === g.id) &&
-          groups.splice(i, 0, g),
-      );
+      for (const { group, at } of action.groups ?? [])
+        if (!groups.some((g) => g.id === group.id)) groups.splice(at, 0, group);
+      const known = (id: string | null) =>
+        id === null || groups.some((g) => g.id === id);
       const threads = state.threads.map((t) => {
-        const old = before.threads.find((b) => b.id === t.id);
-        return old && want.has(t.id) ? { ...t, groupId: old.groupId } : t;
+        const move = action.moves?.find((m) => m.threadId === t.id);
+        return move && t.groupId === move.to && known(move.from)
+          ? { ...t, groupId: move.from }
+          : t;
       });
-      const missing = before.threads.filter(
-        (t) =>
-          (want.has(t.id) || (t.parentId && want.has(t.parentId))) &&
-          !threads.some((x) => x.id === t.id),
-      );
-      for (const t of missing)
-        threads.splice(
-          Math.min(before.threads.indexOf(t), threads.length),
-          0,
-          t,
-        );
       const queues = { ...state.queues };
-      for (const t of missing)
-        if (before.queues[t.id]) queues[t.id] = before.queues[t.id]!;
-      return {
-        ...state,
-        groups,
-        threads,
-        queues,
-        activeThreadId: missing.length
-          ? before.activeThreadId
-          : state.activeThreadId,
-      };
+      for (const { thread, at, queue } of action.threads ?? []) {
+        if (threads.some((t) => t.id === thread.id)) continue;
+        const groupId = known(thread.groupId) ? thread.groupId : null;
+        threads.splice(at, 0, { ...thread, groupId });
+        if (queue) queues[thread.id] = queue;
+      }
+      return { ...state, groups, threads, queues };
     }
     case "thread-pin":
       return update(state, action.threadId, (t) => ({

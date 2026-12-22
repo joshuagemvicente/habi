@@ -14,7 +14,9 @@ import { reducer } from "../state/reducer";
 import type { Action, AppState, SidebarCursor } from "../state/types";
 import type { EngineActions } from "./engine";
 import {
+  encodeFrame,
   isUiAction,
+  MAX_CLIENT_FRAME_BYTES,
   PROTOCOL_VERSION,
   type AgentMeta,
   type Command,
@@ -58,6 +60,20 @@ export type AckResult = {
   projectId?: string;
 };
 
+/** Why the service would refuse a frame of this prompt's size; undefined: it fits. */
+function tooLarge(cmd: Command, commandId: string, files: number) {
+  const bytes = Buffer.byteLength(
+    encodeFrame({ v: PROTOCOL_VERSION, type: "command", commandId, cmd }),
+  );
+  if (bytes <= MAX_CLIENT_FRAME_BYTES) return;
+  const MiB = 1024 * 1024;
+  const size = (Math.ceil((bytes / MiB) * 10) / 10).toFixed(1); // up: never "32.0" for one byte over
+  const limit = `This message is ${size} MiB when sent; the limit is ${MAX_CLIENT_FRAME_BYTES / MiB} MiB`;
+  return files
+    ? `${limit} for the text and all files together. Remove a file (click × or Backspace) or use a smaller one.`
+    : `${limit}. Shorten the text.`;
+}
+
 /** A prompt that left the composer and is not known to be accepted. It is never sent again by itself. */
 export type Unsent = {
   id: string; // its command's id
@@ -84,8 +100,8 @@ export type ServiceClient = Omit<
     text: string,
     images?: Attachment[],
   ) => boolean | string;
-  queue: (threadId: string, text: string) => boolean;
-  steer: (threadId: string, text: string) => boolean;
+  queue: (threadId: string, text: string) => boolean | string;
+  steer: (threadId: string, text: string) => boolean | string;
   /** Takes a queued prompt out to edit it: it comes back through getUnsent once the service agrees. */
   takeQueued: (threadId: string, index: number) => void;
   getUnsent: () => readonly Unsent[];
@@ -234,8 +250,11 @@ export function createServiceClient(
     text: string,
     images?: Attachment[],
   ) => {
+    const id = crypto.randomUUID();
+    const refused = tooLarge(cmd, id, images?.length ?? 0);
+    if (refused) return refused;
     const u: Tracked = {
-      id: crypto.randomUUID(),
+      id,
       threadId: cmd.threadId,
       text,
       images,
