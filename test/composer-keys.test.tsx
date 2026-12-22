@@ -166,3 +166,17 @@ test("attachments: a recalled prompt does not take the draft's along; Ctrl+R giv
   expect(await frame()).toContain(chip);
   renderer.destroy();
 });
+
+test("Ctrl+C during a Ctrl+R search clears the draft the search replaced, not the query, and does not quit", async () => {
+  const { mockInput, frame, prompt, renderer, disposed } = await setup();
+  await mockInput.typeText("my real draft");
+  mockInput.pressKey("r", { ctrl: true }); // the search box is empty; the draft waits
+  await frame();
+  mockInput.pressKey("c", { ctrl: true });
+  await Bun.sleep(20);
+  expect(disposed()).toBe(0); // the draft counts, so habi stays
+  expect(await frame()).not.toContain("Earlier prompts");
+  mockInput.pressArrow("up");
+  expect(await prompt()).toContain("my real draft");
+  renderer.destroy();
+});

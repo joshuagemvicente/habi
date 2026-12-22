@@ -244,11 +244,13 @@ export function Composer(props: {
     if ((!text.trim() && !images.length) || !props.onSubmit(text, other, images)) return;
     reset();
   };
+  // While a Ctrl+R search is active, the prompt's real contents are the draft the search replaced, not the query.
+  const contents = () => (searchRef.current ? searchRef.current.text : ref.current?.plainText) ?? "";
   if (props.control)
     props.control.current = {
-      filled: () => Boolean(ref.current?.plainText) || images.length > 0,
+      filled: () => Boolean(contents()) || images.length > 0,
       clear: () => {
-        const text = ref.current?.plainText ?? "";
+        const text = contents();
         if (text.trim() || images.length) saved.current = { text, images };
         reset();
       },
