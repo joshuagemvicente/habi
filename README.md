@@ -13,14 +13,14 @@ calls a model API itself.
 
 habi is in early alpha. Expect missing features and breaking changes.
 
-| Agent | Status | Launch / ACP |
-|---|---|---|
-| Claude Code | Works | `claude-agent-acp` (pinned) → your `claude` |
-| Codex | Works | `codex-acp` (pinned) → your `codex` |
-| Antigravity CLI | Works | `agy acp` |
-| Pi | Works | `pi-acp` (`delegate_task` off; uses pi's own approval rules) |
-| Gemini CLI | Works | `gemini --acp` (session load fallback; no effort option) |
-| OpenCode | Planned | `opencode acp` |
+| Agent           | Status  | Launch / ACP                                                 |
+| --------------- | ------- | ------------------------------------------------------------ |
+| Claude Code     | Works   | `claude-agent-acp` (pinned) → your `claude`                  |
+| Codex           | Works   | `codex-acp` (pinned) → your `codex`                          |
+| Antigravity CLI | Works   | `agy acp`                                                    |
+| Pi              | Works   | `pi-acp` (`delegate_task` off; uses pi's own approval rules) |
+| Gemini CLI      | Works   | `gemini --acp` (session load fallback; no effort option)     |
+| OpenCode        | Planned | `opencode acp`                                               |
 
 Current limits:
 
@@ -86,7 +86,7 @@ habi service stop            # stop the background service cleanly
 habi service restart         # restart the background service
 ```
 
-*(You can also run directly from the repo without linking via `bun src/index.tsx`.)*
+_(You can also run directly from the repo without linking via `bun src/index.tsx`.)_
 
 Start your first thread:
 
@@ -101,33 +101,33 @@ Press `?` (outside text inputs) or type `/help` to see every key. `Ctrl+K` opens
 type to find any action, then press `Enter`. Legacy function keys (`F1`–`F5`, `F12`) also continue to
 work as aliases. Every rebindable action can be customized in `~/.habi/settings.json` under `"keybindings"`.
 
-| Where | Key / Command | Action |
-|---|---|---|
-| Everywhere | `Ctrl+K` (`⌘K`) | Command palette: search and run any action |
-| | `Ctrl+N` | New thread |
-| | `Ctrl+B` | Show or hide the thread sidebar |
-| | `Tab`, `Shift+Tab` | Go to the next or previous pane |
-| | `?` or `/help` | Keyboard shortcuts & multiplexer warnings |
-| | `Ctrl+,` or `/config` (`/settings`) | Settings |
-| | `/connect` (`/login`) | Sign in or manage agent providers |
-| | `Ctrl+D` or `/diff` | Full diff of the edit at cursor, waiting approval, or latest |
-| | `Ctrl+G` | Project git diff pane (`[` `]` file, `n` `p` change, `r` reload) |
-| | `Ctrl+T` | Running subagents under the prompt (`↑` `↓` choose, `Enter` open, `x` stop, `X` stop all) |
-| | `/tasks` | Every subagent of every thread, running and ended (`Enter` open, `x` stop) |
-| | `Ctrl+\` or `/logs` | Toggle debug log console |
-| | `Ctrl+C` | Quit this terminal (press twice if an agent works in standalone mode) |
-| Prompt | `Enter` | Send; while the agent works, steer the turn or queue the prompt |
-| | `⌘/^Enter`, `Ctrl+X` | While the agent works: the other of steer and queue (`Ctrl+X` works in any terminal) |
-| | `Shift+Enter`, `Ctrl+J` | New line |
-| | `Ctrl+P`, `Ctrl+O` | Permission mode, plan mode |
-| | `Ctrl+L` or `/model` | Switch the thread's model or agent |
-| | `/`, `#`, `@` | After a space: built-in & agent commands, open pull requests, project files |
-| | `Ctrl+V` | Attach clipboard image (macOS); dropped image files attach too |
-| | `Esc` | Cancel the running turn |
-| Approval | `↑` `↓`, `j` `k`, then `Enter` | Choose an answer; `Esc` rejects |
-| Thread list | `a`, `m`, `r`, `x` | New group, move, rename, delete |
-| | `p` | Pin the thread to the top of its group |
-| | `u` | Undo a delete or a move, for 5 s |
+| Where       | Key / Command                       | Action                                                                                    |
+| ----------- | ----------------------------------- | ----------------------------------------------------------------------------------------- |
+| Everywhere  | `Ctrl+K` (`⌘K`)                     | Command palette: search and run any action                                                |
+|             | `Ctrl+N`                            | New thread                                                                                |
+|             | `Ctrl+B`                            | Show or hide the thread sidebar                                                           |
+|             | `Tab`, `Shift+Tab`                  | Go to the next or previous pane                                                           |
+|             | `?` or `/help`                      | Keyboard shortcuts & multiplexer warnings                                                 |
+|             | `Ctrl+,` or `/config` (`/settings`) | Settings                                                                                  |
+|             | `/connect` (`/login`)               | Sign in or manage agent providers                                                         |
+|             | `Ctrl+D` or `/diff`                 | Full diff of the edit at cursor, waiting approval, or latest                              |
+|             | `Ctrl+G`                            | Project git diff pane (`[` `]` file, `n` `p` change, `r` reload)                          |
+|             | `Ctrl+T`                            | Running subagents under the prompt (`↑` `↓` choose, `Enter` open, `x` stop, `X` stop all) |
+|             | `/tasks`                            | Every subagent of every thread, running and ended (`Enter` open, `x` stop)                |
+|             | `Ctrl+\` or `/logs`                 | Toggle debug log console                                                                  |
+|             | `Ctrl+C`                            | Quit this terminal (press twice if an agent works in standalone mode)                     |
+| Prompt      | `Enter`                             | Send; while the agent works, steer the turn or queue the prompt                           |
+|             | `⌘/^Enter`, `Ctrl+X`                | While the agent works: the other of steer and queue (`Ctrl+X` works in any terminal)      |
+|             | `Shift+Enter`, `Ctrl+J`             | New line                                                                                  |
+|             | `Ctrl+P`, `Ctrl+O`                  | Permission mode, plan mode                                                                |
+|             | `Ctrl+L` or `/model`                | Switch the thread's model or agent                                                        |
+|             | `/`, `#`, `@`                       | After a space: built-in & agent commands, open pull requests, project files               |
+|             | `Ctrl+V`                            | Attach clipboard image (macOS); dropped image files attach too                            |
+|             | `Esc`                               | Cancel the running turn                                                                   |
+| Approval    | `↑` `↓`, `j` `k`, then `Enter`      | Choose an answer; `Esc` rejects                                                           |
+| Thread list | `a`, `m`, `r`, `x`                  | New group, move, rename, delete                                                           |
+|             | `p`                                 | Pin the thread to the top of its group                                                    |
+|             | `u`                                 | Undo a delete or a move, for 5 s                                                          |
 
 The mouse works too. `Ctrl+click` opens a link in a reply (terminals without OSC 8 hyperlinks show URLs inline).
 
@@ -161,12 +161,12 @@ The mouse works too. `Ctrl+click` opens a link in a reply (terminals without OSC
 
 ## Permission modes
 
-| Mode | What the agent may do |
-|---|---|
-| Supervised (default) | Asks before commands and file changes |
-| Auto-accept edits | Edits files without asking; asks before other actions |
-| Auto | The agent approves routine actions itself; others still ask |
-| Full access | Runs commands and edits files without asking |
+| Mode                 | What the agent may do                                       |
+| -------------------- | ----------------------------------------------------------- |
+| Supervised (default) | Asks before commands and file changes                       |
+| Auto-accept edits    | Edits files without asking; asks before other actions       |
+| Auto                 | The agent approves routine actions itself; others still ask |
+| Full access          | Runs commands and edits files without asking                |
 
 Plan mode is separate: the agent proposes a plan and changes no files. The agent enforces these modes,
 not habi. Agents without permission modes (such as Pi) hide the mode picker and use their own approval rules.

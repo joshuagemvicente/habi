@@ -17,7 +17,12 @@ export function ThemeDialog(props: {
 }) {
   const theme = useTheme();
   const g = useGlyphs();
-  const [cursor, setCursor] = useState(() => Math.max(0, themeOptions.findIndex((o) => o.id === props.current)));
+  const [cursor, setCursor] = useState(() =>
+    Math.max(
+      0,
+      themeOptions.findIndex((o) => o.id === props.current),
+    ),
+  );
 
   const { onPreview } = props;
   useEffect(() => {
@@ -26,8 +31,16 @@ export function ThemeDialog(props: {
   }, [cursor, onPreview]);
 
   useKeyboard((key) => {
-    const step = key.name === "down" || key.name === "j" ? 1 : key.name === "up" || key.name === "k" ? -1 : 0;
-    if (step) return setCursor((c) => (c + step + themeOptions.length) % themeOptions.length);
+    const step =
+      key.name === "down" || key.name === "j"
+        ? 1
+        : key.name === "up" || key.name === "k"
+          ? -1
+          : 0;
+    if (step)
+      return setCursor(
+        (c) => (c + step + themeOptions.length) % themeOptions.length,
+      );
     if (key.name === "return") props.onPick(themeOptions[cursor]!.id);
   });
 
@@ -60,10 +73,15 @@ export function ThemeDialog(props: {
                 onClick={() => props.onPick(opt.id)}
               >
                 <text flexGrow={1} wrapMode="none" truncate>
-                  <span fg={on ? theme.text.accent : theme.text.primary} attributes={on ? textStyle.heading : 0}>
+                  <span
+                    fg={on ? theme.text.accent : theme.text.primary}
+                    attributes={on ? textStyle.heading : 0}
+                  >
                     {`${on ? g.cursor : " "} ${opt.label}`}
                   </span>
-                  {opt.id === props.current && <span fg={theme.text.muted}>{" (now)"}</span>}
+                  {opt.id === props.current && (
+                    <span fg={theme.text.muted}>{" (now)"}</span>
+                  )}
                   <span fg={theme.text.muted}>{`  ${opt.tagline}`}</span>
                 </text>
                 <text flexShrink={0}>

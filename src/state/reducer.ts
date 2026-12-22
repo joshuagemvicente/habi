@@ -41,9 +41,16 @@ function apply(state: AppState, action: Action): AppState {
       return { ...state, focus: action.pane };
     case "focus-cycle": {
       const skip = action.skipSidebar ?? !state.settings.sidebarOpen;
-      const order: FocusPane[] = [...(skip ? ["prompt", "transcript"] as FocusPane[] : focusOrder), ...(action.diffPane ? ["diff" as const] : []), ...(action.tasks ? ["tasks" as const] : [])];
+      const order: FocusPane[] = [
+        ...(skip ? (["prompt", "transcript"] as FocusPane[]) : focusOrder),
+        ...(action.diffPane ? ["diff" as const] : []),
+        ...(action.tasks ? ["tasks" as const] : []),
+      ];
       const at = order.indexOf(state.focus);
-      const next = at === -1 ? order[0]! : order[(at + action.dir + order.length) % order.length]!;
+      const next =
+        at === -1
+          ? order[0]!
+          : order[(at + action.dir + order.length) % order.length]!;
       return { ...state, focus: next };
     }
     case "thread-select":
@@ -135,12 +142,20 @@ function apply(state: AppState, action: Action): AppState {
       const gone = state.threads.find((t) => t.id === action.threadId);
       if (!gone) return state;
       // Its children go with it (SPEC-v2 section 7).
-      const doomed = new Set([gone.id, ...state.threads.filter((t) => t.parentId === gone.id).map((t) => t.id)]);
+      const doomed = new Set([
+        gone.id,
+        ...state.threads.filter((t) => t.parentId === gone.id).map((t) => t.id),
+      ]);
       const visible = sidebarRows(state).flatMap((r) =>
-        r.kind === "thread" && (r.thread.id === gone.id || !doomed.has(r.thread.id)) ? [r.thread.id] : [],
+        r.kind === "thread" &&
+        (r.thread.id === gone.id || !doomed.has(r.thread.id))
+          ? [r.thread.id]
+          : [],
       );
       const at = visible.indexOf(gone.id);
-      const queues = Object.fromEntries(Object.entries(state.queues).filter(([id]) => !doomed.has(id)));
+      const queues = Object.fromEntries(
+        Object.entries(state.queues).filter(([id]) => !doomed.has(id)),
+      );
       let next: AppState = {
         ...state,
         threads: state.threads.filter((t) => !doomed.has(t.id)),
@@ -199,7 +214,9 @@ function apply(state: AppState, action: Action): AppState {
     }
     case "permission-cycle":
       return update(state, action.threadId, (t) => {
-        const list = action.allowed ? permissionModes.filter((m) => action.allowed!.includes(m.id)) : permissionModes;
+        const list = action.allowed
+          ? permissionModes.filter((m) => action.allowed!.includes(m.id))
+          : permissionModes;
         if (list.length === 0) return t;
         const at = list.findIndex((m) => m.id === t.permission);
         return {
@@ -211,13 +228,33 @@ function apply(state: AppState, action: Action): AppState {
       return update(state, action.threadId, (t) => ({ ...t, plan: !t.plan }));
     case "task-start": {
       const card: Message = { role: "task", threadId: action.thread.id };
-      return { ...state, threads: [...state.threads.map((t) => (t.id === action.thread.parentId ? add(t, action.at, card) : t)), action.thread] };
+      return {
+        ...state,
+        threads: [
+          ...state.threads.map((t) =>
+            t.id === action.thread.parentId ? add(t, action.at, card) : t,
+          ),
+          action.thread,
+        ],
+      };
     }
     case "task-end":
-      return update(state, action.threadId, (t) => (t.task ? { ...t, task: { ...t.task, status: action.status, result: action.result } } : t));
+      return update(state, action.threadId, (t) =>
+        t.task
+          ? {
+              ...t,
+              task: { ...t.task, status: action.status, result: action.result },
+            }
+          : t,
+      );
     case "thread-agent":
       return update(state, action.threadId, (t) => {
-        if (t.agentId === action.agentId || t.status === "running" || t.status === "waiting") return t;
+        if (
+          t.agentId === action.agentId ||
+          t.status === "running" ||
+          t.status === "waiting"
+        )
+          return t;
         const { [action.agentId]: back, ...others } = t.agentSessions ?? {};
         // An agent knows what reached it: all messages, or with a handoff still pending only those before it.
         // A target without a session knows nothing, so it gets the whole history (audit finding 1).
@@ -228,33 +265,77 @@ function apply(state: AppState, action: Action): AppState {
           model: action.model,
           sessionId: back?.sessionId,
           handoffFrom: back?.sessionId ? back.seen : 0,
-          agentSessions: { ...others, [t.agentId]: { sessionId: t.sessionId, seen } },
-          messages: [...t.messages, { role: "notice", text: `Switched agent: ${action.from} -> ${action.to}` }],
+          agentSessions: {
+            ...others,
+            [t.agentId]: { sessionId: t.sessionId, seen },
+          },
+          messages: [
+            ...t.messages,
+            {
+              role: "notice",
+              text: `Switched agent: ${action.from} -> ${action.to}`,
+            },
+          ],
         };
       });
     case "undo": {
       const { before } = action;
       const want = new Set(action.ids);
       const groups = [...state.groups];
-      before.groups.forEach((g, i) => want.has(g.id) && !groups.some((x) => x.id === g.id) && groups.splice(i, 0, g));
+      before.groups.forEach(
+        (g, i) =>
+          want.has(g.id) &&
+          !groups.some((x) => x.id === g.id) &&
+          groups.splice(i, 0, g),
+      );
       const threads = state.threads.map((t) => {
         const old = before.threads.find((b) => b.id === t.id);
         return old && want.has(t.id) ? { ...t, groupId: old.groupId } : t;
       });
-      const missing = before.threads.filter((t) => (want.has(t.id) || (t.parentId && want.has(t.parentId))) && !threads.some((x) => x.id === t.id));
-      for (const t of missing) threads.splice(Math.min(before.threads.indexOf(t), threads.length), 0, t);
+      const missing = before.threads.filter(
+        (t) =>
+          (want.has(t.id) || (t.parentId && want.has(t.parentId))) &&
+          !threads.some((x) => x.id === t.id),
+      );
+      for (const t of missing)
+        threads.splice(
+          Math.min(before.threads.indexOf(t), threads.length),
+          0,
+          t,
+        );
       const queues = { ...state.queues };
-      for (const t of missing) if (before.queues[t.id]) queues[t.id] = before.queues[t.id]!;
-      return { ...state, groups, threads, queues, activeThreadId: missing.length ? before.activeThreadId : state.activeThreadId };
+      for (const t of missing)
+        if (before.queues[t.id]) queues[t.id] = before.queues[t.id]!;
+      return {
+        ...state,
+        groups,
+        threads,
+        queues,
+        activeThreadId: missing.length
+          ? before.activeThreadId
+          : state.activeThreadId,
+      };
     }
     case "thread-pin":
-      return update(state, action.threadId, (t) => ({ ...t, pinned: !t.pinned }));
+      return update(state, action.threadId, (t) => ({
+        ...t,
+        pinned: !t.pinned,
+      }));
     case "handoff-sent":
-      return update(state, action.threadId, (t) => ({ ...t, handoffFrom: undefined }));
+      return update(state, action.threadId, (t) => ({
+        ...t,
+        handoffFrom: undefined,
+      }));
     case "thread-model":
-      return update(state, action.threadId, (t) => ({ ...t, model: action.model }));
+      return update(state, action.threadId, (t) => ({
+        ...t,
+        model: action.model,
+      }));
     case "thread-effort":
-      return update(state, action.threadId, (t) => ({ ...t, effort: action.effort }));
+      return update(state, action.threadId, (t) => ({
+        ...t,
+        effort: action.effort,
+      }));
     case "user-message":
       return update(state, action.threadId, (t) => {
         if (
@@ -267,14 +348,21 @@ function apply(state: AppState, action: Action): AppState {
           ...t,
           // A new thread is named after its first prompt (spec section 4).
           title:
-            t.messages.length === 0 && t.title === "New thread" && action.text.trim()
+            t.messages.length === 0 &&
+            t.title === "New thread" &&
+            action.text.trim()
               ? action.text.slice(0, 40)
               : t.title, // a renamed thread keeps its name
           status: "running",
           turnStartedAt: action.at,
           messages: [
             ...t.messages,
-            { role: "user", text: action.text, at: action.at, ...(action.images?.length ? { images: action.images } : {}) },
+            {
+              role: "user",
+              text: action.text,
+              at: action.at,
+              ...(action.images?.length ? { images: action.images } : {}),
+            },
           ],
         };
       });
@@ -434,13 +522,21 @@ function applyEvent(t: Thread, event: AgentEvent, at: number): Thread {
     case "model":
       return { ...t, model: event.model };
     case "usage":
-      return { ...t, usage: { used: event.used, size: event.size, ...(event.cost !== undefined ? { cost: event.cost } : {}) } };
+      return {
+        ...t,
+        usage: {
+          used: event.used,
+          size: event.size,
+          ...(event.cost !== undefined ? { cost: event.cost } : {}),
+        },
+      };
     case "notice":
       return add(t, at, { role: "notice", text: event.text });
     case "context-sent": // the store clears the pending handoff (handoff-sent)
       return t;
     case "user": // a replay sends a message in chunks
-      if (last?.role === "user") return withLast(t, { ...last, text: last.text + event.text });
+      if (last?.role === "user")
+        return withLast(t, { ...last, text: last.text + event.text });
       return add(t, at, { role: "user", text: event.text, at });
     case "approval-request":
       return {

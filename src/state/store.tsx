@@ -3,13 +3,23 @@
 // so every test exercises the exact v1 service protocol without sockets or child processes.
 import { useRenderer } from "@opentui/react";
 import type { Database } from "bun:sqlite";
-import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import type { TaskHost } from "../agents/mcp/habi-server";
 import type { Agent, AgentId } from "../agents/types";
 import type { EngineActions } from "../core/engine";
 import type { AgentMeta } from "../core/protocol";
 import { createServiceCore, type ClientLink } from "../core/service";
-import { createServiceClient, type ServiceClient } from "../core/service-client";
+import {
+  createServiceClient,
+  type ServiceClient,
+} from "../core/service-client";
 import { hasNotifications } from "../core/terminal";
 import type { AppState } from "./types";
 
@@ -17,7 +27,9 @@ export type Actions = EngineActions;
 
 const StateContext = createContext<AppState | null>(null);
 const ActionsContext = createContext<Actions | null>(null);
-const AgentMetaContext = createContext<Readonly<Record<AgentId, AgentMeta>>>({});
+const AgentMetaContext = createContext<Readonly<Record<AgentId, AgentMeta>>>(
+  {},
+);
 
 /** settingsPath and db null: nothing is saved (tests). link: connects to a shared or background service. */
 export function AppProvider(props: {
@@ -54,7 +66,9 @@ export function AppProvider(props: {
       reconnect: props.reconnect,
       initialState,
       agents: props.agents,
-      onOpenThread: ownedService ? (threadId) => ownedService.engine.openThread(threadId) : undefined,
+      onOpenThread: ownedService
+        ? (threadId) => ownedService.engine.openThread(threadId)
+        : undefined,
       stopOwnedService: ownedService ? () => ownedService.stop() : undefined,
       onNotify: (message) => {
         const current = clientRef.current?.getState();
@@ -71,11 +85,19 @@ export function AppProvider(props: {
 
   useEffect(() => {
     client.openActive();
-    const onCapabilities = (capabilities: NonNullable<AppState["capabilities"]>) => {
+    const onCapabilities = (
+      capabilities: NonNullable<AppState["capabilities"]>,
+    ) => {
       client.dispatch({ type: "capabilities", capabilities });
     };
-    if (renderer.capabilities && client.getState().capabilities !== renderer.capabilities) {
-      client.dispatch({ type: "capabilities", capabilities: renderer.capabilities });
+    if (
+      renderer.capabilities &&
+      client.getState().capabilities !== renderer.capabilities
+    ) {
+      client.dispatch({
+        type: "capabilities",
+        capabilities: renderer.capabilities,
+      });
     }
     renderer.on("capabilities", onCapabilities);
     return () => {
@@ -84,13 +106,23 @@ export function AppProvider(props: {
     };
   }, [client, renderer]);
 
-  const state = useSyncExternalStore(client.subscribe, client.getState, client.getState);
-  const agentMeta = useSyncExternalStore(client.subscribe, client.getAgentMeta, client.getAgentMeta);
+  const state = useSyncExternalStore(
+    client.subscribe,
+    client.getState,
+    client.getState,
+  );
+  const agentMeta = useSyncExternalStore(
+    client.subscribe,
+    client.getAgentMeta,
+    client.getAgentMeta,
+  );
 
   return (
     <ActionsContext.Provider value={client}>
       <AgentMetaContext.Provider value={agentMeta}>
-        <StateContext.Provider value={state}>{props.children}</StateContext.Provider>
+        <StateContext.Provider value={state}>
+          {props.children}
+        </StateContext.Provider>
       </AgentMetaContext.Provider>
     </ActionsContext.Provider>
   );

@@ -4,10 +4,21 @@ import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 import type { Agent, TaskStatus } from "../types";
 
-export type DelegateInput = { agent?: string; model?: string; title: string; prompt: string; mode: "review" | "edit"; wait?: boolean };
+export type DelegateInput = {
+  agent?: string;
+  model?: string;
+  title: string;
+  prompt: string;
+  mode: "review" | "edit";
+  wait?: boolean;
+};
 
 /** A task as the tools report it: "waiting-approval" is a running child that waits for the user. */
-export type TaskState = { taskId: string; status: TaskStatus | "waiting-approval"; result?: string };
+export type TaskState = {
+  taskId: string;
+  status: TaskStatus | "waiting-approval";
+  result?: string;
+};
 
 /**
  * What the tools need from habi. The orchestrator engine fills these hooks on startup, so the
@@ -16,23 +27,45 @@ export type TaskState = { taskId: string; status: TaskStatus | "waiting-approval
 export type TaskHost = {
   agents: () => Agent[];
   /** Starts a child thread for the parent thread of `sessionId`. An error is a message for the calling agent. */
-  delegate: (sessionId: string, input: DelegateInput) => { taskId: string; status: "running" } | { error: string };
+  delegate: (
+    sessionId: string,
+    input: DelegateInput,
+  ) => { taskId: string; status: "running" } | { error: string };
   /** The task's state when it ends within `ms`, else null. A task that ends in time wakes no thread: this call has its result. */
   wait: (taskId: string, ms: number) => Promise<TaskState | null>;
   status: (sessionId: string, taskId: string) => TaskState | { error: string };
   /** Cancels a running task and gives its state after the turn has ended; the parent gets no wake-up for it. */
-  cancel: (sessionId: string, taskId: string) => Promise<TaskState | { error: string }>;
+  cancel: (
+    sessionId: string,
+    taskId: string,
+  ) => Promise<TaskState | { error: string }>;
 };
 
 /** A host before the engine fills it (and for probes and tests): every task tool answers `error`. */
-export function startingHost(agents: () => Agent[], error = "habi is still starting."): TaskHost {
-  return { agents, delegate: () => ({ error }), wait: async () => null, status: () => ({ error }), cancel: async () => ({ error }) };
+export function startingHost(
+  agents: () => Agent[],
+  error = "habi is still starting.",
+): TaskHost {
+  return {
+    agents,
+    delegate: () => ({ error }),
+    wait: async () => null,
+    status: () => ({ error }),
+    cancel: async () => ({ error }),
+  };
 }
 
-const text = (value: string, isError = false) => ({ content: [{ type: "text" as const, text: value }], ...(isError ? { isError } : {}) });
+const text = (value: string, isError = false) => ({
+  content: [{ type: "text" as const, text: value }],
+  ...(isError ? { isError } : {}),
+});
 
 /** Builds the pure habi McpServer for one session (list_agents, delegate_task, task_status, cancel_task). */
-export function createHabiMcpServer(host: TaskHost, getSessionId: () => string, { waitMs = 45_000 } = {}): McpServer {
+export function createHabiMcpServer(
+  host: TaskHost,
+  getSessionId: () => string,
+  { waitMs = 45_000 } = {},
+): McpServer {
   const server = new McpServer({ name: "habi", version: "1.0.0" });
   server.registerTool(
     "list_agents",
@@ -43,7 +76,13 @@ export function createHabiMcpServer(host: TaskHost, getSessionId: () => string, 
       inputSchema: z.object({}),
     },
     async () => {
-      const list = host.agents().map((a) => ({ id: a.id, label: a.label, models: a.models, permissionModes: a.permissions, planMode: a.planMode }));
+      const list = host.agents().map((a) => ({
+        id: a.id,
+        label: a.label,
+        models: a.models,
+        permissionModes: a.permissions,
+        planMode: a.planMode,
+      }));
       return text(JSON.stringify(list));
     },
   );
@@ -63,25 +102,43 @@ export function createHabiMcpServer(host: TaskHost, getSessionId: () => string, 
         title: z.string().describe("A short name for the task, shown in habi"),
         prompt: z.string().describe("The whole task for the child"),
         mode: z.enum(["review", "edit"]),
-        wait: z.boolean().optional().describe("Wait for a review task's result, briefly"),
+        wait: z
+          .boolean()
+          .optional()
+          .describe("Wait for a review task's result, briefly"),
       }),
     },
     async (input) => {
       const started = host.delegate(getSessionId(), input);
       if ("error" in started) return text(started.error, true);
-      return text(JSON.stringify((input.wait && (await host.wait(started.taskId, waitMs))) || started));
+      return text(
+        JSON.stringify(
+          (input.wait && (await host.wait(started.taskId, waitMs))) || started,
+        ),
+      );
     },
   );
-  const taskId = z.object({ taskId: z.string().describe("The taskId delegate_task returned") });
-  const answer = (state: TaskState | { error: string }) => ("error" in state ? text(state.error, true) : text(JSON.stringify(state)));
+  const taskId = z.object({
+    taskId: z.string().describe("The taskId delegate_task returned"),
+  });
+  const answer = (state: TaskState | { error: string }) =>
+    "error" in state ? text(state.error, true) : text(JSON.stringify(state));
   server.registerTool(
     "task_status",
-    { description: "The status of a task this thread started: running, waiting-approval, done or failed (with the result), cancelled. Completion wakes this thread anyway; do not poll.", inputSchema: taskId },
+    {
+      description:
+        "The status of a task this thread started: running, waiting-approval, done or failed (with the result), cancelled. Completion wakes this thread anyway; do not poll.",
+      inputSchema: taskId,
+    },
     async ({ taskId }) => answer(host.status(getSessionId(), taskId)),
   );
   server.registerTool(
     "cancel_task",
-    { description: "Cancels a task this thread started and returns its status after the cancel.", inputSchema: taskId },
+    {
+      description:
+        "Cancels a task this thread started and returns its status after the cancel.",
+      inputSchema: taskId,
+    },
     async ({ taskId }) => answer(await host.cancel(getSessionId(), taskId)),
   );
   return server;

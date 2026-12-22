@@ -2,9 +2,18 @@
 import { rename } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { agentCatalog, findProvider, instanceProviders, providerRegistry } from "../agents/catalog";
+import {
+  agentCatalog,
+  findProvider,
+  instanceProviders,
+  providerRegistry,
+} from "../agents/catalog";
 import type { AgentInstance } from "../agents/instance";
-import { permissionModes, type AgentId, type PermissionMode } from "../agents/types";
+import {
+  permissionModes,
+  type AgentId,
+  type PermissionMode,
+} from "../agents/types";
 import { buildKeymap } from "../keys";
 import { themeOptions, type GlyphMode, type ThemeId } from "../theme";
 
@@ -29,15 +38,27 @@ export type Settings = {
 
 /** One agent's provider settings. An agent with no entry is on. No secret is kept here.
  * With `agent` (and a name) it is an instance: a second Claude or Codex account (SPEC-providers step 7). */
-export type ProviderSetting = { id: string; enabled: boolean } & Partial<AgentInstance>;
+export type ProviderSetting = {
+  id: string;
+  enabled: boolean;
+} & Partial<AgentInstance>;
 export type InstanceSetting = ProviderSetting & AgentInstance;
 
-export const instances = (settings: Settings) => settings.providers.filter((p): p is InstanceSetting => Boolean(p.agent && p.name));
+export const instances = (settings: Settings) =>
+  settings.providers.filter((p): p is InstanceSetting =>
+    Boolean(p.agent && p.name),
+  );
 /** An instance id: lower case, digits and _, starting with a letter; not a built-in agent's id. */
-export const instanceIdOk = (id: string) => /^[a-z][a-z0-9_]*$/.test(id) && !agentCatalog.some((a) => a.id === id);
+export const instanceIdOk = (id: string) =>
+  /^[a-z][a-z0-9_]*$/.test(id) && !agentCatalog.some((a) => a.id === id);
 
-export const isEnabled = (settings: Settings, id: string) => settings.providers.find((p) => p.id === id)?.enabled ?? true;
-export const withEnabled = (settings: Settings, id: string, enabled: boolean): Settings => ({
+export const isEnabled = (settings: Settings, id: string) =>
+  settings.providers.find((p) => p.id === id)?.enabled ?? true;
+export const withEnabled = (
+  settings: Settings,
+  id: string,
+  enabled: boolean,
+): Settings => ({
   ...settings,
   providers: settings.providers.some((p) => p.id === id)
     ? settings.providers.map((p) => (p.id === id ? { ...p, enabled } : p)) // an instance keeps its fields
@@ -78,33 +99,83 @@ export const settingsPath = join(habiHome, "settings.json");
 const oldSettingsPath = join(homedir(), ".config", "habi", "settings.json");
 
 /** Moves the settings file from where habi kept it before V1, once: only if the new one does not exist. */
-export async function moveOldSettings(from = oldSettingsPath, to = settingsPath): Promise<void> {
+export async function moveOldSettings(
+  from = oldSettingsPath,
+  to = settingsPath,
+): Promise<void> {
   if ((await Bun.file(to).exists()) || !(await Bun.file(from).exists())) return;
   await Bun.write(to, Bun.file(from)); // makes the folder; a copy, then the old file goes
   await rename(from, `${from}.moved`).catch(() => {});
 }
 
-type Base = { section: string; group: string; title: string; description: string };
+type Base = {
+  section: string;
+  group: string;
+  title: string;
+  description: string;
+};
 export type SettingDef = Base &
   (
-    | { key: { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings]; kind: "switch" }
-    | { key: "notifyFallback"; kind: "choice"; options: { value: NotifyFallback; label: string }[] }
-    | { key: "defaultPermission"; kind: "choice"; options: { value: PermissionMode; label: string }[] }
-    | { key: "defaultAgent"; kind: "choice"; options: { value: AgentId; label: string }[] }
-    | { key: "followUp"; kind: "choice"; options: { value: FollowUp; label: string }[] }
-    | { key: "theme"; kind: "choice"; options: { value: ThemeId; label: string }[] }
-    | { key: "glyphs"; kind: "choice"; options: { value: GlyphMode; label: string }[] }
-    | { key: "density"; kind: "choice"; options: { value: Density; label: string }[] }
-    | { key: "thinking"; kind: "choice"; options: { value: Thinking; label: string }[] }
-    | { key: "serviceGraceSeconds"; kind: "choice"; options: { value: number; label: string }[] }
+    | {
+        key: {
+          [K in keyof Settings]: Settings[K] extends boolean ? K : never;
+        }[keyof Settings];
+        kind: "switch";
+      }
+    | {
+        key: "notifyFallback";
+        kind: "choice";
+        options: { value: NotifyFallback; label: string }[];
+      }
+    | {
+        key: "defaultPermission";
+        kind: "choice";
+        options: { value: PermissionMode; label: string }[];
+      }
+    | {
+        key: "defaultAgent";
+        kind: "choice";
+        options: { value: AgentId; label: string }[];
+      }
+    | {
+        key: "followUp";
+        kind: "choice";
+        options: { value: FollowUp; label: string }[];
+      }
+    | {
+        key: "theme";
+        kind: "choice";
+        options: { value: ThemeId; label: string }[];
+      }
+    | {
+        key: "glyphs";
+        kind: "choice";
+        options: { value: GlyphMode; label: string }[];
+      }
+    | {
+        key: "density";
+        kind: "choice";
+        options: { value: Density; label: string }[];
+      }
+    | {
+        key: "thinking";
+        kind: "choice";
+        options: { value: Thinking; label: string }[];
+      }
+    | {
+        key: "serviceGraceSeconds";
+        kind: "choice";
+        options: { value: number; label: string }[];
+      }
     | { key: string; kind: "info"; value: string } // read-only preview row: not saved, never changes
   );
 
 /** Sidebar of the settings screen: headers (null section) and sections, in order. */
-export const settingsSections: { header: string | null; sections: string[] }[] = [
-  { header: null, sections: ["General"] },
-  { header: "Agents", sections: ["Providers","Threads"] },
-];
+export const settingsSections: { header: string | null; sections: string[] }[] =
+  [
+    { header: null, sections: ["General"] },
+    { header: "Agents", sections: ["Providers", "Threads"] },
+  ];
 
 // WARN: the alerts use the terminal's notification (OSC 9/777); terminals without it ignore them silently.
 export const settingDefs: SettingDef[] = [
@@ -122,7 +193,8 @@ export const settingDefs: SettingDef[] = [
     key: "notifyTurnEnd",
     kind: "switch",
     title: "Turn end alerts",
-    description: "Alert when a thread you are not looking at finishes or fails.",
+    description:
+      "Alert when a thread you are not looking at finishes or fails.",
   },
   {
     section: "General",
@@ -134,7 +206,8 @@ export const settingDefs: SettingDef[] = [
       { value: "none", label: "None" },
     ],
     title: "Notification fallback",
-    description: "What to do when the terminal does not support desktop notifications (OSC 9/777).",
+    description:
+      "What to do when the terminal does not support desktop notifications (OSC 9/777).",
   },
   {
     section: "General",
@@ -143,7 +216,8 @@ export const settingDefs: SettingDef[] = [
     kind: "choice",
     options: themeOptions.map((t) => ({ value: t.id, label: t.label })),
     title: "Theme",
-    description: "Colour palette for the UI and code blocks. Or type /theme for live preview.",
+    description:
+      "Colour palette for the UI and code blocks. Or type /theme for live preview.",
   },
   {
     section: "General",
@@ -155,7 +229,8 @@ export const settingDefs: SettingDef[] = [
       { value: "ascii", label: "ASCII" },
     ],
     title: "Glyphs",
-    description: "Symbols and borders across the UI. Switch to ASCII for limited terminal fonts.",
+    description:
+      "Symbols and borders across the UI. Switch to ASCII for limited terminal fonts.",
   },
   {
     section: "General",
@@ -167,7 +242,8 @@ export const settingDefs: SettingDef[] = [
       { value: "compact", label: "Compact" },
     ],
     title: "Density",
-    description: "Comfortable keeps generous spacing; Compact fits more threads and messages on screen.",
+    description:
+      "Comfortable keeps generous spacing; Compact fits more threads and messages on screen.",
   },
   {
     section: "General",
@@ -179,7 +255,8 @@ export const settingDefs: SettingDef[] = [
       { value: "show", label: "Open" },
     ],
     title: "Thinking",
-    description: "How the agent's thinking starts in the transcript. Enter on a block opens or folds it.",
+    description:
+      "How the agent's thinking starts in the transcript. Enter on a block opens or folds it.",
   },
   {
     section: "General",
@@ -202,7 +279,8 @@ export const settingDefs: SettingDef[] = [
       { value: 1800, label: "30 minutes" },
     ],
     title: "Idle shutdown",
-    description: "How long the background service stays alive with no terminal connected and no turn running. Takes effect on next service start.",
+    description:
+      "How long the background service stays alive with no terminal connected and no turn running. Takes effect on next service start.",
   },
   // Read-only: the built-in providers and planned harnesses.
   ...agentCatalog.map((a): SettingDef => ({
@@ -222,7 +300,8 @@ export const settingDefs: SettingDef[] = [
     // Only the registered providers that work now, in registry order (Claude Code first).
     options: providerRegistry.map((a) => ({ value: a.id, label: a.label })),
     title: "Default agent",
-    description: "The agent a new thread starts with. The new-thread screen can still pick another one.",
+    description:
+      "The agent a new thread starts with. The new-thread screen can still pick another one.",
   },
   {
     section: "Threads",
@@ -231,7 +310,8 @@ export const settingDefs: SettingDef[] = [
     kind: "choice",
     options: permissionModes.map((m) => ({ value: m.id, label: m.label })),
     title: "Permission mode",
-    description: "How much the agent may do without asking. Ctrl+P changes it per thread.",
+    description:
+      "How much the agent may do without asking. Ctrl+P changes it per thread.",
   },
   {
     section: "Threads",
@@ -239,7 +319,8 @@ export const settingDefs: SettingDef[] = [
     key: "defaultPlan",
     kind: "switch",
     title: "Plan mode",
-    description: "Start new threads in plan mode: the agent proposes and changes no files. Ctrl+O changes it per thread.",
+    description:
+      "Start new threads in plan mode: the agent proposes and changes no files. Ctrl+O changes it per thread.",
   },
   {
     section: "Threads",
@@ -259,14 +340,17 @@ export const settingDefs: SettingDef[] = [
 /** All settings rows: the fixed ones, with a live keybindings summary and a row per instance. */
 export function settingDefsFor(settings: Settings): SettingDef[] {
   const customCount = Object.keys(settings.keybindings).length;
-  const keymapErrors = customCount ? buildKeymap(settings.keybindings).errors.length : 0;
+  const keymapErrors = customCount
+    ? buildKeymap(settings.keybindings).errors.length
+    : 0;
   const keybindingsRow: SettingDef = {
     section: "General",
     group: "Key bindings",
     key: "keybindings-info",
     kind: "info",
     title: "Custom keybindings",
-    description: 'Edit "keybindings" in ~/.habi/settings.json (e.g. { "git-diff": "ctrl+y" }). Press ? or /help to view all shortcuts.',
+    description:
+      'Edit "keybindings" in ~/.habi/settings.json (e.g. { "git-diff": "ctrl+y" }). Press ? or /help to view all shortcuts.',
     value:
       customCount === 0
         ? "defaults"
@@ -295,9 +379,14 @@ export function settingDefsFor(settings: Settings): SettingDef[] {
 }
 
 /** The new settings after one change of a setting: a switch flips, a choice moves by dir and wraps. */
-export function changed(settings: Settings, def: SettingDef, dir: 1 | -1 = 1): Settings {
+export function changed(
+  settings: Settings,
+  def: SettingDef,
+  dir: 1 | -1 = 1,
+): Settings {
   if (def.kind === "info") return settings; // the same object: callers skip the save
-  if (def.kind === "switch") return { ...settings, [def.key]: !settings[def.key] };
+  if (def.kind === "switch")
+    return { ...settings, [def.key]: !settings[def.key] };
   const at = def.options.findIndex((o) => o.value === settings[def.key]);
   const n = def.options.length;
   return { ...settings, [def.key]: def.options[(at + dir + n) % n]!.value };
@@ -305,36 +394,78 @@ export function changed(settings: Settings, def: SettingDef, dir: 1 | -1 = 1): S
 
 /** The file is outside the project, so each field is checked; a bad or missing field gets its default. */
 export function parseSettings(raw: unknown): Settings {
-  const file = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const file =
+    raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   const settings: Settings = { ...defaultSettings };
   for (const def of settingDefs) {
     const value = file[def.key];
-    if (def.kind === "switch" && typeof value === "boolean") settings[def.key] = value;
-    if (def.kind === "choice" && def.options.some((o) => o.value === value)) Object.assign(settings, { [def.key]: value });
+    if (def.kind === "switch" && typeof value === "boolean")
+      settings[def.key] = value;
+    if (def.kind === "choice" && def.options.some((o) => o.value === value))
+      Object.assign(settings, { [def.key]: value });
   }
-  if (typeof file.sidebarOpen === "boolean") settings.sidebarOpen = file.sidebarOpen;
-  if (typeof file.serviceGraceSeconds === "number" && Number.isFinite(file.serviceGraceSeconds) && file.serviceGraceSeconds > 0) {
+  if (typeof file.sidebarOpen === "boolean")
+    settings.sidebarOpen = file.sidebarOpen;
+  if (
+    typeof file.serviceGraceSeconds === "number" &&
+    Number.isFinite(file.serviceGraceSeconds) &&
+    file.serviceGraceSeconds > 0
+  ) {
     settings.serviceGraceSeconds = file.serviceGraceSeconds;
   }
-  if (file.keybindings && typeof file.keybindings === "object" && !Array.isArray(file.keybindings)) {
+  if (
+    file.keybindings &&
+    typeof file.keybindings === "object" &&
+    !Array.isArray(file.keybindings)
+  ) {
     const clean: Record<string, string> = {};
-    for (const [k, v] of Object.entries(file.keybindings as Record<string, unknown>)) {
+    for (const [k, v] of Object.entries(
+      file.keybindings as Record<string, unknown>,
+    )) {
       if (typeof v === "string" && v.trim()) clean[k] = v.trim();
     }
     settings.keybindings = clean;
   }
   if (Array.isArray(file.providers))
-    settings.providers = file.providers.flatMap((p: unknown): ProviderSetting[] => {
-      const { id, enabled, agent, name, configDir, binary, env } = (p ?? {}) as Record<string, unknown>;
-      if (typeof id !== "string" || typeof enabled !== "boolean") return [];
-      if (agent === undefined) return [{ id, enabled }];
-      // An instance: a bad field drops the whole entry, so habi never starts a half-set account.
-      const str = (v: unknown) => v === undefined || typeof v === "string";
-      const envOk = env === undefined || (env !== null && typeof env === "object" && Object.values(env).every((v) => typeof v === "string"));
-      const validAgent = typeof agent === "string" && instanceProviders().some((p) => p.id === agent);
-      if (!validAgent || typeof name !== "string" || !name.trim() || !instanceIdOk(id) || !str(configDir) || !str(binary) || !envOk) return [];
-      return [{ id, enabled, agent, name, configDir: configDir as string | undefined, binary: binary as string | undefined, env: env as Record<string, string> | undefined }];
-    });
+    settings.providers = file.providers.flatMap(
+      (p: unknown): ProviderSetting[] => {
+        const { id, enabled, agent, name, configDir, binary, env } = (p ??
+          {}) as Record<string, unknown>;
+        if (typeof id !== "string" || typeof enabled !== "boolean") return [];
+        if (agent === undefined) return [{ id, enabled }];
+        // An instance: a bad field drops the whole entry, so habi never starts a half-set account.
+        const str = (v: unknown) => v === undefined || typeof v === "string";
+        const envOk =
+          env === undefined ||
+          (env !== null &&
+            typeof env === "object" &&
+            Object.values(env).every((v) => typeof v === "string"));
+        const validAgent =
+          typeof agent === "string" &&
+          instanceProviders().some((p) => p.id === agent);
+        if (
+          !validAgent ||
+          typeof name !== "string" ||
+          !name.trim() ||
+          !instanceIdOk(id) ||
+          !str(configDir) ||
+          !str(binary) ||
+          !envOk
+        )
+          return [];
+        return [
+          {
+            id,
+            enabled,
+            agent,
+            name,
+            configDir: configDir as string | undefined,
+            binary: binary as string | undefined,
+            env: env as Record<string, string> | undefined,
+          },
+        ];
+      },
+    );
   return settings;
 }
 
@@ -348,6 +479,9 @@ export async function loadSettings(path = settingsPath): Promise<Settings> {
 }
 
 /** Bun.write makes the missing folders. */
-export async function saveSettings(settings: Settings, path = settingsPath): Promise<void> {
+export async function saveSettings(
+  settings: Settings,
+  path = settingsPath,
+): Promise<void> {
   await Bun.write(path, `${JSON.stringify(settings, null, 2)}\n`);
 }

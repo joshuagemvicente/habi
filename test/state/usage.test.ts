@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { contextPreview, fitHints, formatTokens, usageText } from "../../src/state/usage";
+import {
+  contextPreview,
+  fitHints,
+  formatTokens,
+  usageText,
+} from "../../src/state/usage";
 
 describe("formatTokens", () => {
   test("formats raw under 1k, one decimal under 10k, integer k, and M from 1M", () => {
@@ -32,10 +37,18 @@ describe("contextPreview", () => {
   });
 
   test("sets warning at 80% and error at 95%", () => {
-    expect(contextPreview({ used: 158_000, size: 200_000 }, 80)?.level).toBe("normal");
-    expect(contextPreview({ used: 160_000, size: 200_000 }, 80)?.level).toBe("warning");
-    expect(contextPreview({ used: 188_000, size: 200_000 }, 80)?.level).toBe("warning");
-    expect(contextPreview({ used: 190_000, size: 200_000 }, 80)?.level).toBe("error");
+    expect(contextPreview({ used: 158_000, size: 200_000 }, 80)?.level).toBe(
+      "normal",
+    );
+    expect(contextPreview({ used: 160_000, size: 200_000 }, 80)?.level).toBe(
+      "warning",
+    );
+    expect(contextPreview({ used: 188_000, size: 200_000 }, 80)?.level).toBe(
+      "warning",
+    );
+    expect(contextPreview({ used: 190_000, size: 200_000 }, 80)?.level).toBe(
+      "error",
+    );
   });
 });
 
@@ -59,7 +72,9 @@ describe("usageText", () => {
 describe("fitHints", () => {
   test("includes only whole hints that fit within the column budget", () => {
     const hints = ["^B sidebar", "^N new", "F5 palette", "F1 help"];
-    expect(fitHints(hints, 60)).toBe("^B sidebar · ^N new · F5 palette · F1 help");
+    expect(fitHints(hints, 60)).toBe(
+      "^B sidebar · ^N new · F5 palette · F1 help",
+    );
     expect(fitHints(hints, 32)).toBe("^B sidebar · ^N new · F5 palette");
     expect(fitHints(hints, 20)).toBe("^B sidebar · ^N new");
     expect(fitHints(hints, 10)).toBe("^B sidebar");

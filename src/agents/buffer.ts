@@ -16,7 +16,17 @@ export function bufferEvents(
   const send = (all = true) => {
     if (timer) clearTimeout(timer);
     timer = null;
-    let budget = all ? Infinity : Math.max(8, Math.ceil(batch.reduce((n, e) => n + (e.type === "text" ? e.delta.length : 0), 0) / 8));
+    let budget = all
+      ? Infinity
+      : Math.max(
+          8,
+          Math.ceil(
+            batch.reduce(
+              (n, e) => n + (e.type === "text" ? e.delta.length : 0),
+              0,
+            ) / 8,
+          ),
+        );
     const out: AgentEvent[] = [];
     while (batch.length) {
       const e = batch[0]!;
@@ -34,11 +44,23 @@ export function bufferEvents(
 
   const push = (event: AgentEvent) => {
     const last = batch.at(-1);
-    if ((event.type === "text" || event.type === "thought") && (last?.type === "text" || last?.type === "thought") && last.type === event.type)
-      batch[batch.length - 1] = { type: event.type, delta: last.delta + event.delta };
+    if (
+      (event.type === "text" || event.type === "thought") &&
+      (last?.type === "text" || last?.type === "thought") &&
+      last.type === event.type
+    )
+      batch[batch.length - 1] = {
+        type: event.type,
+        delta: last.delta + event.delta,
+      };
     else batch.push(event);
     // The end of a turn and a question to the user never wait for the timer.
-    if (event.type === "approval-request" || event.type === "done" || event.type === "error") return send();
+    if (
+      event.type === "approval-request" ||
+      event.type === "done" ||
+      event.type === "error"
+    )
+      return send();
     timer ??= setTimeout(() => send(false), ms);
   };
 

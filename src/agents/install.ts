@@ -50,7 +50,10 @@ export type InstallRunResult = {
   aborted?: boolean;
 };
 
-export type InstallRunner = (method: InstallMethod, options?: InstallRunOptions) => Promise<InstallRunResult>;
+export type InstallRunner = (
+  method: InstallMethod,
+  options?: InstallRunOptions,
+) => Promise<InstallRunResult>;
 
 export type BinaryCheck = {
   installed: boolean;
@@ -73,7 +76,14 @@ const DEFAULT_PATH_HINTS: readonly string[] = [
 
 const shell = (script: string): readonly string[] => ["bash", "-lc", script];
 const sh = (script: string): readonly string[] => ["sh", "-c", script];
-const ps = (script: string): readonly string[] => ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script];
+const ps = (script: string): readonly string[] => [
+  "powershell",
+  "-NoProfile",
+  "-ExecutionPolicy",
+  "Bypass",
+  "-Command",
+  script,
+];
 
 /**
  * Install catalog for all supported and upcoming coding agents / ACP harnesses.
@@ -180,7 +190,9 @@ export const installSpecs: Record<string, InstallSpec> = {
         id: "agy-script",
         label: "Official installer (Recommended)",
         command: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
-        args: shell("curl -fsSL https://antigravity.google/cli/install.sh | bash"),
+        args: shell(
+          "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+        ),
         platforms: UNIX,
         requires: "curl",
       },
@@ -252,7 +264,13 @@ export const installSpecs: Record<string, InstallSpec> = {
         id: "pi-npm",
         label: "npm (pi + pi-acp adapter)",
         command: "npm install -g @earendil-works/pi-coding-agent pi-acp",
-        args: ["npm", "install", "-g", "@earendil-works/pi-coding-agent", "pi-acp"],
+        args: [
+          "npm",
+          "install",
+          "-g",
+          "@earendil-works/pi-coding-agent",
+          "pi-acp",
+        ],
         requires: "npm",
       },
       {
@@ -301,7 +319,8 @@ export const installSpecs: Record<string, InstallSpec> = {
     acpCommand: "copilot --acp --stdio",
     docsUrl: "https://github.com/features/copilot/cli",
     installUrl: "https://www.npmjs.com/package/@github/copilot",
-    acpDocsUrl: "https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-copilot-cli",
+    acpDocsUrl:
+      "https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-copilot-cli",
     pathHints: DEFAULT_PATH_HINTS,
     methods: [
       {
@@ -349,15 +368,19 @@ export const installSpecs: Record<string, InstallSpec> = {
     binary: "goose",
     acpCommand: "goose acp",
     docsUrl: "https://block.github.io/goose",
-    installUrl: "https://block.github.io/goose/docs/getting-started/installation",
+    installUrl:
+      "https://block.github.io/goose/docs/getting-started/installation",
     acpDocsUrl: "https://github.com/block/goose",
     pathHints: DEFAULT_PATH_HINTS,
     methods: [
       {
         id: "goose-script",
         label: "Official installer (Recommended)",
-        command: "curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | bash",
-        args: shell("curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | bash"),
+        command:
+          "curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | bash",
+        args: shell(
+          "curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | bash",
+        ),
         platforms: UNIX,
         requires: "curl",
       },
@@ -455,13 +478,17 @@ export const installSpecs: Record<string, InstallSpec> = {
 };
 
 /** ACP Registry index URL (for future automatic discovery / metadata sync). */
-export const ACP_REGISTRY_URL = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
+export const ACP_REGISTRY_URL =
+  "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
 
-export const allInstallSpecs: readonly InstallSpec[] = Object.values(installSpecs);
+export const allInstallSpecs: readonly InstallSpec[] =
+  Object.values(installSpecs);
 
-export const findInstallSpec = (id: string): InstallSpec | undefined => installSpecs[id];
+export const findInstallSpec = (id: string): InstallSpec | undefined =>
+  installSpecs[id];
 
-const expandHomeDir = (p: string) => (p === "~" ? homedir() : p.startsWith("~/") ? join(homedir(), p.slice(2)) : p);
+const expandHomeDir = (p: string) =>
+  p === "~" ? homedir() : p.startsWith("~/") ? join(homedir(), p.slice(2)) : p;
 
 /**
  * Returns the install methods compatible with the current platform whose prerequisite tool is on PATH.
@@ -473,8 +500,12 @@ export function availableInstallMethods(
   platform: NodeJS.Platform = process.platform,
   which: (bin: string) => string | null = (bin) => Bun.which(bin),
 ): readonly InstallMethod[] {
-  const forPlatform = spec.methods.filter((m) => !m.platforms || m.platforms.includes(platform));
-  const runnable = forPlatform.filter((m) => !m.requires || Boolean(which(m.requires)));
+  const forPlatform = spec.methods.filter(
+    (m) => !m.platforms || m.platforms.includes(platform),
+  );
+  const runnable = forPlatform.filter(
+    (m) => !m.requires || Boolean(which(m.requires)),
+  );
   return runnable.length > 0 ? runnable : forPlatform;
 }
 
@@ -507,7 +538,8 @@ export function findInstalledBinary(
     if (!exists(full)) continue;
     if (options.mutatePath !== false) {
       const current = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
-      if (!current.includes(dir)) process.env.PATH = [dir, ...current].join(delimiter);
+      if (!current.includes(dir))
+        process.env.PATH = [dir, ...current].join(delimiter);
     }
     return { installed: true, path: full, addedToPath: dirname(full) };
   }
@@ -517,7 +549,8 @@ export function findInstalledBinary(
 /** Runs an install method as a child process, streaming stdout and stderr lines to `onOutput`. */
 export const runInstall: InstallRunner = async (method, options = {}) => {
   const { onOutput, signal, env } = options;
-  if (signal?.aborted) return { ok: false, code: -1, output: "Install cancelled.", aborted: true };
+  if (signal?.aborted)
+    return { ok: false, code: -1, output: "Install cancelled.", aborted: true };
 
   let proc: ReturnType<typeof Bun.spawn>;
   try {
@@ -550,7 +583,9 @@ export const runInstall: InstallRunner = async (method, options = {}) => {
   };
   signal?.addEventListener("abort", stop);
 
-  const drain = async (stream: ReadableStream<Uint8Array> | number | undefined) => {
+  const drain = async (
+    stream: ReadableStream<Uint8Array> | number | undefined,
+  ) => {
     if (!stream || typeof stream === "number") return;
     const decoder = new TextDecoder();
     let rest = "";
@@ -568,9 +603,18 @@ export const runInstall: InstallRunner = async (method, options = {}) => {
   };
 
   try {
-    const [code] = await Promise.all([proc.exited, drain(proc.stdout), drain(proc.stderr)]);
+    const [code] = await Promise.all([
+      proc.exited,
+      drain(proc.stdout),
+      drain(proc.stderr),
+    ]);
     const aborted = Boolean(signal?.aborted);
-    return { ok: !aborted && code === 0, code, output: lines.join("\n"), aborted };
+    return {
+      ok: !aborted && code === 0,
+      code,
+      output: lines.join("\n"),
+      aborted,
+    };
   } finally {
     signal?.removeEventListener("abort", stop);
   }

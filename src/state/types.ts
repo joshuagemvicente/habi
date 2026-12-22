@@ -1,7 +1,17 @@
 // The app's data shapes. Every file imports these from here, so they are defined only once.
 import type { TerminalCapabilities } from "@opentui/core";
 import type { Settings } from "../core/settings";
-import type { AgentEvent, AgentId, AgentImage, ApprovalRequest, Attachment, PermissionMode, PlanEntry, TaskStatus, ToolCall } from "../agents/types";
+import type {
+  AgentEvent,
+  AgentId,
+  AgentImage,
+  ApprovalRequest,
+  Attachment,
+  PermissionMode,
+  PlanEntry,
+  TaskStatus,
+  ToolCall,
+} from "../agents/types";
 export type { TaskStatus };
 
 /** A folder on disk that agents work in. */
@@ -11,12 +21,26 @@ export type Project = { id: string; name: string; path: string };
 export type Group = { id: string; name: string; collapsed: boolean };
 
 /** Where the sidebar cursor is. groupId null = the Ungrouped header. */
-export type SidebarCursor = { kind: "group"; groupId: string | null } | { kind: "thread"; threadId: string };
+export type SidebarCursor =
+  | { kind: "group"; groupId: string | null }
+  | { kind: "thread"; threadId: string };
 
 // No message id: messages are append-only, so the array index is a stable React key.
 export type Message =
-  | { role: "user"; text: string; at: number; steer?: SteerStatus; images?: Attachment[] } // at: Date.now() when added (E-01); steer: sent into a running turn
-  | { role: "thought"; text: string; streaming: boolean; at: number; ms: number | null } // ms: thinking time, null while streaming
+  | {
+      role: "user";
+      text: string;
+      at: number;
+      steer?: SteerStatus;
+      images?: Attachment[];
+    } // at: Date.now() when added (E-01); steer: sent into a running turn
+  | {
+      role: "thought";
+      text: string;
+      streaming: boolean;
+      at: number;
+      ms: number | null;
+    } // ms: thinking time, null while streaming
   | { role: "agent"; text: string; streaming: boolean; at: number }
   | { role: "tool"; call: ToolCall }
   | { role: "image"; image: AgentImage }
@@ -36,7 +60,12 @@ export type SteerStatus = "read" | "unread";
 export type ThreadStatus = "idle" | "running" | "waiting" | "error"; // waiting = approval pending
 
 /** The task a parent thread gave a child thread (SPEC-v2 step 4). The task's prompt is the child's first message. */
-export type Task = { title: string; mode: "review" | "edit"; status: TaskStatus; result?: string };
+export type Task = {
+  title: string;
+  mode: "review" | "edit";
+  status: TaskStatus;
+  result?: string;
+};
 
 export type Thread = {
   id: string;
@@ -106,7 +135,13 @@ export type AppState = {
 export type Action =
   | { type: "route"; route: Route }
   | { type: "focus"; pane: FocusPane }
-  | { type: "focus-cycle"; dir: 1 | -1; skipSidebar?: boolean; diffPane?: boolean; tasks?: boolean }
+  | {
+      type: "focus-cycle";
+      dir: 1 | -1;
+      skipSidebar?: boolean;
+      diffPane?: boolean;
+      tasks?: boolean;
+    }
   | { type: "thread-select"; threadId: string }
   | { type: "project-add"; project: Project }
   | { type: "thread-create"; id: string; projectId: string; agentId: AgentId } // id made by the caller, the reducer stays pure; joins the cursor's group
@@ -125,7 +160,14 @@ export type Action =
   | { type: "thread-delete"; threadId: string } // the store cancels a running turn first; the next visible thread becomes active
   | { type: "permission-cycle"; threadId: string; allowed?: PermissionMode[] }
   | { type: "plan-toggle"; threadId: string }
-  | { type: "thread-agent"; threadId: string; agentId: AgentId; model?: string; from: string; to: string } // from, to: the agents' labels; only while idle
+  | {
+      type: "thread-agent";
+      threadId: string;
+      agentId: AgentId;
+      model?: string;
+      from: string;
+      to: string;
+    } // from, to: the agents' labels; only while idle
   | { type: "handoff-sent"; threadId: string }
   | { type: "thread-pin"; threadId: string } // toggles the pin
   // SPEC-phase2 step 21: puts back the groups and threads named in ids as they were in before (a deleted thread with its
@@ -135,10 +177,21 @@ export type Action =
   | { type: "thread-effort"; threadId: string; effort: string } // the user's pick (/effort); the next turn uses it
   | { type: "task-start"; thread: Thread; at: number } // a child thread from delegate_task (SPEC-v2 step 6); not selected; its card goes in the parent
   | { type: "task-end"; threadId: string; status: TaskStatus; result: string }
-  | { type: "user-message"; threadId: string; text: string; at: number; images?: Attachment[] } // also sets status "running", the title and turnStartedAt
+  | {
+      type: "user-message";
+      threadId: string;
+      text: string;
+      at: number;
+      images?: Attachment[];
+    } // also sets status "running", the title and turnStartedAt
   | { type: "user-steer"; threadId: string; text: string; at: number } // a prompt the agent took into the running turn; the turn goes on
   | { type: "approval-resolved"; threadId: string }
   | { type: "queue-add"; threadId: string; text: string; front?: boolean } // front: an earlier Send now's prompt goes back first
   | { type: "queue-remove"; threadId: string; index: number }
   | { type: "settings"; settings: Settings } // the store also saves them to the file
-  | { type: "agent-events"; threadId: string; events: AgentEvent[]; at: number }; // at: when the batch arrived, for durations
+  | {
+      type: "agent-events";
+      threadId: string;
+      events: AgentEvent[];
+      at: number;
+    }; // at: when the batch arrived, for durations

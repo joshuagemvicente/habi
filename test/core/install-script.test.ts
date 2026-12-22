@@ -22,7 +22,10 @@ afterEach(() => {
 describe("install.sh and uninstall.sh", () => {
   test("both scripts pass bash syntax validation", async () => {
     for (const file of ["install.sh", "uninstall.sh"]) {
-      const proc = Bun.spawn(["bash", "-n", join(repoRoot, file)], { stdout: "pipe", stderr: "pipe" });
+      const proc = Bun.spawn(["bash", "-n", join(repoRoot, file)], {
+        stdout: "pipe",
+        stderr: "pipe",
+      });
       expect(await proc.exited).toBe(0);
     }
   });
@@ -57,13 +60,27 @@ describe("install.sh and uninstall.sh", () => {
     expect(existsSync(join(binDir, "habi"))).toBe(true);
 
     // Run installed shim from /tmp
-    const verProc = Bun.spawn([join(binDir, "habi"), "--version"], { cwd: "/tmp", stdout: "pipe", stderr: "pipe" });
-    const [verCode, verOut] = await Promise.all([verProc.exited, new Response(verProc.stdout).text()]);
+    const verProc = Bun.spawn([join(binDir, "habi"), "--version"], {
+      cwd: "/tmp",
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [verCode, verOut] = await Promise.all([
+      verProc.exited,
+      new Response(verProc.stdout).text(),
+    ]);
     expect(verCode).toBe(0);
     expect(verOut).toContain("habi 0.1.0-alpha.0 (protocol v1)");
 
-    const helpProc = Bun.spawn([join(binDir, "habi"), "--help"], { cwd: "/tmp", stdout: "pipe", stderr: "pipe" });
-    const [helpCode, helpOut] = await Promise.all([helpProc.exited, new Response(helpProc.stdout).text()]);
+    const helpProc = Bun.spawn([join(binDir, "habi"), "--help"], {
+      cwd: "/tmp",
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [helpCode, helpOut] = await Promise.all([
+      helpProc.exited,
+      new Response(helpProc.stdout).text(),
+    ]);
     expect(helpCode).toBe(0);
     expect(helpOut).toContain("habi doctor");
 
@@ -71,14 +88,22 @@ describe("install.sh and uninstall.sh", () => {
     const dbMarker = join(homeDir, "habi.db");
     writeFileSync(dbMarker, "fake-db");
 
-    const uninstallProc = Bun.spawn(["bash", join(repoRoot, "uninstall.sh")], { cwd: "/tmp", env, stdout: "pipe", stderr: "pipe" });
+    const uninstallProc = Bun.spawn(["bash", join(repoRoot, "uninstall.sh")], {
+      cwd: "/tmp",
+      env,
+      stdout: "pipe",
+      stderr: "pipe",
+    });
     expect(await uninstallProc.exited).toBe(0);
     expect(existsSync(join(binDir, "habi"))).toBe(false);
     expect(existsSync(installDir)).toBe(false);
     expect(existsSync(dbMarker)).toBe(true);
 
     // --purge removes HABI_HOME too
-    const purgeProc = Bun.spawn(["bash", join(repoRoot, "uninstall.sh"), "--purge"], { cwd: "/tmp", env, stdout: "pipe", stderr: "pipe" });
+    const purgeProc = Bun.spawn(
+      ["bash", join(repoRoot, "uninstall.sh"), "--purge"],
+      { cwd: "/tmp", env, stdout: "pipe", stderr: "pipe" },
+    );
     expect(await purgeProc.exited).toBe(0);
     expect(existsSync(homeDir)).toBe(false);
   });

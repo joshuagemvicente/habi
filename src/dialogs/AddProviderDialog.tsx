@@ -45,7 +45,12 @@ export function AddProviderDialog(props: AddProviderDialogProps) {
   const [page, setPage] = useState<1 | 2>(1);
   const [agent, setAgent] = useState(0);
   const [field, setField] = useState<Field>("name");
-  const [values, setValues] = useState<Record<Field, string>>({ name: "", configDir: "", binary: "", env: "" });
+  const [values, setValues] = useState<Record<Field, string>>({
+    name: "",
+    configDir: "",
+    binary: "",
+    env: "",
+  });
   const [tried, setTried] = useState(false); // show the errors after the first Enter
   const pick = providers[agent]!;
   const shortLabel = pick.label.split(" ")[0]!;
@@ -64,19 +69,36 @@ export function AddProviderDialog(props: AddProviderDialogProps) {
   useKeyboard((key) => {
     if (key.name === "escape") return page === 2 ? setPage(1) : props.onClose();
     if (page === 1) {
-      if (key.name === "left" || key.name === "right" || key.name === "up" || key.name === "down") return setAgent((agent + 1) % providers.length);
+      if (
+        key.name === "left" ||
+        key.name === "right" ||
+        key.name === "up" ||
+        key.name === "down"
+      )
+        return setAgent((agent + 1) % providers.length);
       if (key.name === "return") return setPage(2);
       return;
     }
     const at = FIELDS.indexOf(field);
-    if (key.name === "tab" || key.name === "down") return setField(FIELDS[(at + (key.shift ? FIELDS.length - 1 : 1)) % FIELDS.length]!);
-    if (key.name === "up") return setField(FIELDS[(at + FIELDS.length - 1) % FIELDS.length]!);
+    if (key.name === "tab" || key.name === "down")
+      return setField(
+        FIELDS[(at + (key.shift ? FIELDS.length - 1 : 1)) % FIELDS.length]!,
+      );
+    if (key.name === "up")
+      return setField(FIELDS[(at + FIELDS.length - 1) % FIELDS.length]!);
     if (key.name === "return") {
       setTried(true);
       if (error || typeof env === "string") return;
       const trim = (v: string) => v.trim() || undefined;
       props.onAdd(
-        { id, agent: pick.id, name: values.name.trim(), configDir: trim(values.configDir), binary: trim(values.binary), env: Object.keys(env).length ? env : undefined },
+        {
+          id,
+          agent: pick.id,
+          name: values.name.trim(),
+          configDir: trim(values.configDir),
+          binary: trim(values.binary),
+          env: Object.keys(env).length ? env : undefined,
+        },
         key.ctrl || key.meta,
       );
     }
@@ -84,7 +106,9 @@ export function AddProviderDialog(props: AddProviderDialogProps) {
 
   const row = (f: Field, label: string, placeholder: string, note = "") => (
     <box flexDirection="row" flexShrink={0}>
-      <text fg={field === f ? theme.text.accent : undefined}>{label.padEnd(9)}</text>
+      <text fg={field === f ? theme.text.accent : undefined}>
+        {label.padEnd(9)}
+      </text>
       <input
         flexGrow={1}
         value={values[f]}
@@ -98,22 +122,54 @@ export function AddProviderDialog(props: AddProviderDialogProps) {
 
   return (
     <Backdrop zIndex={30}>
-      <box width={Math.min(72, props.width - 4)} border borderStyle="rounded" borderColor={theme.border.focused} backgroundColor={theme.bg.overlay} flexDirection="column" paddingLeft={1} paddingRight={1} title=" Add provider ">
+      <box
+        width={Math.min(72, props.width - 4)}
+        border
+        borderStyle="rounded"
+        borderColor={theme.border.focused}
+        backgroundColor={theme.bg.overlay}
+        flexDirection="column"
+        paddingLeft={1}
+        paddingRight={1}
+        title=" Add provider "
+      >
         <text>
-          <span fg={page === 1 ? theme.text.accent : undefined}>{"1 Agent    "}</span>
-          {providers.map((a, i) => (i === agent ? `▸ ${a.label.split(" ")[0]}   ` : `  ${a.label.split(" ")[0]}   `)).join("")}
+          <span fg={page === 1 ? theme.text.accent : undefined}>
+            {"1 Agent    "}
+          </span>
+          {providers
+            .map((a, i) =>
+              i === agent
+                ? `▸ ${a.label.split(" ")[0]}   `
+                : `  ${a.label.split(" ")[0]}   `,
+            )
+            .join("")}
         </text>
         {page === 2 && (
           <box flexDirection="column">
-            {row("name", "2 Name", `${shortLabel} Personal`, id ? `id ${id}` : "")}
-            {row("configDir", "  Config", id ? `~/.${id}  (empty: the default folder)` : "empty: the default folder", pick.configDirEnv ? `(${pick.configDirEnv})` : "")}
+            {row(
+              "name",
+              "2 Name",
+              `${shortLabel} Personal`,
+              id ? `id ${id}` : "",
+            )}
+            {row(
+              "configDir",
+              "  Config",
+              id
+                ? `~/.${id}  (empty: the default folder)`
+                : "empty: the default folder",
+              pick.configDirEnv ? `(${pick.configDirEnv})` : "",
+            )}
             {row("binary", "  Binary", pick.binary)}
             {row("env", "  Env", "KEY=value KEY2=value")}
             {tried && error && <text fg={theme.status.error}>{error}</text>}
           </box>
         )}
         <text marginTop={1} attributes={textStyle.muted}>
-          {page === 1 ? "←→ choose · Enter next · Esc close" : "Tab next field · Enter add · Ctrl+Enter add and sign in · Esc back"}
+          {page === 1
+            ? "←→ choose · Enter next · Esc close"
+            : "Tab next field · Enter add · Ctrl+Enter add and sign in · Esc back"}
         </text>
       </box>
     </Backdrop>

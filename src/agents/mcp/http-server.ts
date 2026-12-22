@@ -36,7 +36,10 @@ function tokenMatches(actual: string | null, expected: string): boolean {
 }
 
 /** Starts a per-agent loopback HTTP MCP server guarded by a random 256-bit bearer token. */
-export function startLocalHttpMcpServer(host: TaskHost, opts?: { waitMs?: number }): LocalHttpMcpServer {
+export function startLocalHttpMcpServer(
+  host: TaskHost,
+  opts?: { waitMs?: number },
+): LocalHttpMcpServer {
   const token = randomBytes(32).toString("hex");
   const slots = new Map<string, SlotState>();
 
@@ -86,12 +89,18 @@ export function startLocalHttpMcpServer(host: TaskHost, opts?: { waitMs?: number
           });
         }
         const rpc = parsedBody as { id?: unknown; method?: string } | null;
-        if (rpc?.method === "tools/call" && (!slot.sessionId || !slot.isAdmitted(slot.sessionId))) {
+        if (
+          rpc?.method === "tools/call" &&
+          (!slot.sessionId || !slot.isAdmitted(slot.sessionId))
+        ) {
           return new Response(
             JSON.stringify({
               jsonrpc: "2.0",
               id: rpc.id ?? null,
-              error: { code: -32001, message: "Session is not permitted to call habi tools." },
+              error: {
+                code: -32001,
+                message: "Session is not permitted to call habi tools.",
+              },
             }),
             { status: 403, headers: { "content-type": "application/json" } },
           );

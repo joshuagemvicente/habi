@@ -1,7 +1,10 @@
 import { testRender } from "@opentui/react/test-utils";
 import { describe, expect, test } from "bun:test";
 import type { AuthStatus, ProviderAuth, SignInIO } from "../../src/agents/auth";
-import { ProviderDialog, type ProviderDialogProps } from "../../src/dialogs/ProviderDialog";
+import {
+  ProviderDialog,
+  type ProviderDialogProps,
+} from "../../src/dialogs/ProviderDialog";
 
 /** An in-memory agent: sign-ins succeed unless the code is "bad"; the link methods wait for the code. */
 function fakeAuth(kind: "claude" | "codex") {
@@ -10,12 +13,33 @@ function fakeAuth(kind: "claude" | "codex") {
   const auth: ProviderAuth = {
     methods:
       kind === "claude"
-        ? [{ id: "claudeai", label: "Claude subscription (claude.ai)", kind: "link" }, { id: "console", label: "Anthropic Console", kind: "link" }]
-        : [{ id: "chatgpt", label: "ChatGPT (browser)", kind: "link" }, { id: "chatgptDeviceCode", label: "ChatGPT (device code)", kind: "device" }, { id: "apiKey", label: "API key", kind: "key" }],
-    status: async (): Promise<AuthStatus> => ({ installed: true, version: "1.2.3", signedIn, user: signedIn ? "ann@example.com" : undefined }),
+        ? [
+            {
+              id: "claudeai",
+              label: "Claude subscription (claude.ai)",
+              kind: "link",
+            },
+            { id: "console", label: "Anthropic Console", kind: "link" },
+          ]
+        : [
+            { id: "chatgpt", label: "ChatGPT (browser)", kind: "link" },
+            {
+              id: "chatgptDeviceCode",
+              label: "ChatGPT (device code)",
+              kind: "device",
+            },
+            { id: "apiKey", label: "API key", kind: "key" },
+          ],
+    status: async (): Promise<AuthStatus> => ({
+      installed: true,
+      version: "1.2.3",
+      signedIn,
+      user: signedIn ? "ann@example.com" : undefined,
+    }),
     async signIn(method: string, io: SignInIO) {
       calls.push(`signIn ${method}${io.key ? ` ${io.key}` : ""}`);
-      if (method === "chatgptDeviceCode") io.link("https://auth.openai.com/device", "ABCD-1234");
+      if (method === "chatgptDeviceCode")
+        io.link("https://auth.openai.com/device", "ABCD-1234");
       else if (method !== "apiKey") io.link(`https://${kind}.example/login`);
       if (kind === "claude") {
         const code = await io.code!();
@@ -23,7 +47,9 @@ function fakeAuth(kind: "claude" | "codex") {
       }
       if (method === "chatgpt")
         await new Promise<void>((resolve, reject) => {
-          io.signal?.addEventListener("abort", () => reject(new Error("Sign-in stopped.")));
+          io.signal?.addEventListener("abort", () =>
+            reject(new Error("Sign-in stopped.")),
+          );
           setTimeout(resolve, 5000); // long: the Esc test must stop it first, also on a loaded machine
         });
       signedIn = true;
@@ -36,7 +62,9 @@ function fakeAuth(kind: "claude" | "codex") {
   return { auth, calls };
 }
 
-async function open(extra: Partial<ProviderDialogProps> & { auth: ProviderAuth }) {
+async function open(
+  extra: Partial<ProviderDialogProps> & { auth: ProviderAuth },
+) {
   const log: string[] = [];
   const props: ProviderDialogProps = {
     label: "Codex",
@@ -49,8 +77,15 @@ async function open(extra: Partial<ProviderDialogProps> & { auth: ProviderAuth }
     width: 100,
     ...extra,
   };
-  const ui = await testRender(<ProviderDialog {...props} />, { width: 100, height: 30 });
-  const frame = async () => (await Bun.sleep(30), await ui.renderOnce(), ui.captureCharFrame());
+  const ui = await testRender(<ProviderDialog {...props} />, {
+    width: 100,
+    height: 30,
+  });
+  const frame = async () => (
+    await Bun.sleep(30),
+    await ui.renderOnce(),
+    ui.captureCharFrame()
+  );
   return { ...ui, frame, log };
 }
 
@@ -59,7 +94,15 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
     const { auth } = fakeAuth("codex");
     const ui = await open({ auth });
     const frame = await ui.frame();
-    for (const text of ["Codex  1.2.3", "Not signed in", "on ●", "▸ ChatGPT (browser)", "ChatGPT (device code)", "API key …"]) expect(frame).toContain(text);
+    for (const text of [
+      "Codex  1.2.3",
+      "Not signed in",
+      "on ●",
+      "▸ ChatGPT (browser)",
+      "ChatGPT (device code)",
+      "API key …",
+    ])
+      expect(frame).toContain(text);
     ui.mockInput.pressKey("o");
     ui.mockInput.pressEscape();
     await ui.frame();
@@ -88,8 +131,10 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
     const ui = await open({ auth });
     await ui.frame();
     ui.mockInput.pressEnter(); // ChatGPT (browser): waits until stopped
-    await Bun.sleep(1), await ui.renderOnce();
-    expect(ui.captureCharFrame()).toContain("Open: https://codex.example/login");
+    (await Bun.sleep(1), await ui.renderOnce());
+    expect(ui.captureCharFrame()).toContain(
+      "Open: https://codex.example/login",
+    );
     ui.mockInput.pressEscape();
     const frame = await ui.frame();
     expect(frame).toContain("Sign-in stopped.");
@@ -140,7 +185,16 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
   test("Claude's API key goes to the keychain; s signs out and deletes it; a running turn asks before the restart", async () => {
     const { auth, calls } = fakeAuth("claude");
     const saved: string[] = [];
-    const ui = await open({ auth, label: "Claude Code", busy: true, apiKey: { save: async (k) => void saved.push(k), remove: async () => saved.push("removed"), saved: async () => saved.at(-1) === "sk-ant" } });
+    const ui = await open({
+      auth,
+      label: "Claude Code",
+      busy: true,
+      apiKey: {
+        save: async (k) => void saved.push(k),
+        remove: async () => saved.push("removed"),
+        saved: async () => saved.at(-1) === "sk-ant",
+      },
+    });
     await ui.frame();
     ui.mockInput.pressArrow("up"); // the last row: API key …
     await ui.frame();
@@ -150,7 +204,9 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
     ui.mockInput.pressEnter();
     let frame = await ui.frame();
     expect(saved).toEqual(["sk-ant"]);
-    expect(frame).toContain("Restart Claude Code now? Its running turn stops. y / n");
+    expect(frame).toContain(
+      "Restart Claude Code now? Its running turn stops. y / n",
+    );
     expect(frame).toContain("Uses the API key in the keychain");
     ui.mockInput.pressKey("n");
     frame = await ui.frame();
@@ -168,8 +224,17 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
 
   test("when not installed, offers Install and Docs actions instead of sign-in methods", async () => {
     const auth: ProviderAuth = {
-      methods: [{ id: "claudeai", label: "Claude subscription (claude.ai)", kind: "link" }],
-      status: async (): Promise<AuthStatus> => ({ installed: false, signedIn: false }),
+      methods: [
+        {
+          id: "claudeai",
+          label: "Claude subscription (claude.ai)",
+          kind: "link",
+        },
+      ],
+      status: async (): Promise<AuthStatus> => ({
+        installed: false,
+        signedIn: false,
+      }),
       signIn: async () => {},
       signOut: async () => {},
     };

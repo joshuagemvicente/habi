@@ -30,10 +30,27 @@ export function StatusBar(props: {
   const showPermission = props.showPermission !== false;
   const mode = permissionModes.find((m) => m.id === props.permission)!;
   // Full access in the error colour: the one mode where nothing asks first.
-  const modeFg = props.permission === "full" ? theme.status.error : props.permission === "supervised" ? undefined : theme.status.warning;
-  const runningText = props.running > 0 ? (props.width >= 96 ? `${g.running} ${props.running} running` : `${g.running} ${props.running}`) : "";
-  const waitingText = props.waiting > 0 ? (props.width >= 96 ? `${g.waiting} ${props.waiting} waiting` : `${g.waiting} ${props.waiting}`) : "";
-  const modeLabel = showPermission ? `${g.permission} ${props.width >= 90 ? mode.label : mode.short}` : "";
+  const modeFg =
+    props.permission === "full"
+      ? theme.status.error
+      : props.permission === "supervised"
+        ? undefined
+        : theme.status.warning;
+  const runningText =
+    props.running > 0
+      ? props.width >= 96
+        ? `${g.running} ${props.running} running`
+        : `${g.running} ${props.running}`
+      : "";
+  const waitingText =
+    props.waiting > 0
+      ? props.width >= 96
+        ? `${g.waiting} ${props.waiting} waiting`
+        : `${g.waiting} ${props.waiting}`
+      : "";
+  const modeLabel = showPermission
+    ? `${g.permission} ${props.width >= 90 ? mode.label : mode.short}`
+    : "";
   const rightLen =
     (props.agentOff ? `agent off (/connect)${sep}`.length : 0) +
     (props.usage ? props.usage.length + sep.length : 0) +
@@ -43,25 +60,61 @@ export function StatusBar(props: {
     (runningText ? sep.length + runningText.length : 0) +
     (waitingText ? sep.length + waitingText.length : 0);
   // 2 outer padding + "habi │ " (7) + 2 gap before right side
-  const rawHintText = fitHints(props.hints, Math.max(0, props.width - rightLen - 11));
-  const hintText = g.sep === "·" ? rawHintText : rawHintText.replaceAll(" · ", sep);
+  const rawHintText = fitHints(
+    props.hints,
+    Math.max(0, props.width - rightLen - 11),
+  );
+  const hintText =
+    g.sep === "·" ? rawHintText : rawHintText.replaceAll(" · ", sep);
 
   return (
-    <box height={1} flexShrink={0} flexDirection="row" backgroundColor={theme.bg.surface} paddingLeft={1} paddingRight={1}>
+    <box
+      height={1}
+      flexShrink={0}
+      flexDirection="row"
+      backgroundColor={theme.bg.surface}
+      paddingLeft={1}
+      paddingRight={1}
+    >
       {props.alert ? (
-        <text fg={theme.status.warning} flexGrow={1} flexShrink={1} wrapMode="none" truncate paddingRight={2}>
+        <text
+          fg={theme.status.warning}
+          flexGrow={1}
+          flexShrink={1}
+          wrapMode="none"
+          truncate
+          paddingRight={2}
+        >
           {props.alert}
         </text>
       ) : (
         <text flexGrow={1} flexShrink={1} wrapMode="none" paddingRight={2}>
-          <span fg={theme.text.accent} attributes={textStyle.heading}>habi</span>
-          {hintText ? <span fg={theme.text.muted}>{` ${g.bar} ${hintText}`}</span> : ""}
+          <span fg={theme.text.accent} attributes={textStyle.heading}>
+            habi
+          </span>
+          {hintText ? (
+            <span fg={theme.text.muted}>{` ${g.bar} ${hintText}`}</span>
+          ) : (
+            ""
+          )}
         </text>
       )}
-      {props.agentOff && <text flexShrink={0} fg={theme.status.warning}>{`agent off (/connect)${sep}`}</text>}
-      {props.usage && <text flexShrink={0} fg={theme.text.muted}>{`${props.usage}${sep}`}</text>}
+      {props.agentOff && (
+        <text
+          flexShrink={0}
+          fg={theme.status.warning}
+        >{`agent off (/connect)${sep}`}</text>
+      )}
+      {props.usage && (
+        <text
+          flexShrink={0}
+          fg={theme.text.muted}
+        >{`${props.usage}${sep}`}</text>
+      )}
       <Clickable flexShrink={0} onClick={props.onPickModel}>
-        <text fg={theme.text.primary}>{showPermission ? `${props.model}${sep}` : props.model}</text>
+        <text fg={theme.text.primary}>
+          {showPermission ? `${props.model}${sep}` : props.model}
+        </text>
       </Clickable>
       {showPermission && (
         <Clickable flexShrink={0} onClick={props.onCyclePermission}>
@@ -75,7 +128,9 @@ export function StatusBar(props: {
       )}
       {runningText && (
         <>
-          <text flexShrink={0} attributes={textStyle.muted}>{sep}</text>
+          <text flexShrink={0} attributes={textStyle.muted}>
+            {sep}
+          </text>
           <Clickable flexShrink={0} onClick={props.onJumpRunning}>
             <text fg={theme.text.accent}>{runningText}</text>
           </Clickable>
@@ -83,7 +138,9 @@ export function StatusBar(props: {
       )}
       {waitingText && (
         <>
-          <text flexShrink={0} attributes={textStyle.muted}>{sep}</text>
+          <text flexShrink={0} attributes={textStyle.muted}>
+            {sep}
+          </text>
           <Clickable flexShrink={0} onClick={props.onJumpWaiting}>
             <text fg={theme.status.warning}>{waitingText}</text>
           </Clickable>

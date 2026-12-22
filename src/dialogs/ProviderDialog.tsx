@@ -14,7 +14,11 @@ export type ProviderDialogProps = {
   auth: ProviderAuth;
   enabled: boolean;
   onToggle: () => void; // o: on or off for new threads
-  apiKey?: { save: (key: string) => Promise<void>; remove: () => Promise<unknown>; saved: () => Promise<boolean> }; // Claude: the keychain key (step 3)
+  apiKey?: {
+    save: (key: string) => Promise<void>;
+    remove: () => Promise<unknown>;
+    saved: () => Promise<boolean>;
+  }; // Claude: the keychain key (step 3)
   busy: boolean; // a turn of this agent runs: ask before the restart
   onRestart: () => Promise<void>; // after a sign-in change, so the next turn uses the new account
   /** Offered when the agent CLI is not installed on PATH. */
@@ -33,7 +37,11 @@ type Phase =
   | { name: "key"; value: string; method: AuthMethod } // masked
   | { name: "restart" }; // a turn runs: restart now?
 
-const KEY_METHOD: AuthMethod = { id: "habi-api-key", label: "API key …", kind: "key" };
+const KEY_METHOD: AuthMethod = {
+  id: "habi-api-key",
+  label: "API key …",
+  kind: "key",
+};
 
 export function ProviderDialog(props: ProviderDialogProps) {
   const theme = useTheme();
@@ -44,11 +52,20 @@ export function ProviderDialog(props: ProviderDialogProps) {
   const [message, setMessage] = useState("");
   const stop = useRef<AbortController | null>(null);
   const answer = useRef<((code: string) => void) | null>(null); // the code field gives the code to claude
-  const methods = [...props.auth.methods.map((m) => (m.kind === "key" ? { ...m, label: `${m.label} …` } : m)), ...(props.apiKey ? [KEY_METHOD] : [])];
+  const methods = [
+    ...props.auth.methods.map((m) =>
+      m.kind === "key" ? { ...m, label: `${m.label} …` } : m,
+    ),
+    ...(props.apiKey ? [KEY_METHOD] : []),
+  ];
 
   const check = () => {
     setStatus(null);
-    void props.auth.status().then(setStatus, (e: Error) => setStatus({ installed: true, signedIn: false, error: e.message }));
+    void props.auth
+      .status()
+      .then(setStatus, (e: Error) =>
+        setStatus({ installed: true, signedIn: false, error: e.message }),
+      );
     void props.apiKey?.saved().then(setKeySaved, () => setKeySaved(false));
   };
   useEffect(check, [props.auth]);
@@ -61,11 +78,17 @@ export function ProviderDialog(props: ProviderDialogProps) {
     setPhase({ name: "idle" });
     await props.onRestart();
   };
-  const fail = (e: Error) => (setPhase({ name: "idle" }), setMessage(e.message));
+  const fail = (e: Error) => (
+    setPhase({ name: "idle" }),
+    setMessage(e.message)
+  );
 
   const signIn = (method: AuthMethod, key?: string) => {
     setMessage("");
-    if (method === KEY_METHOD) return void props.apiKey!.save(key!).then(() => changed("The API key is saved in the keychain."), fail);
+    if (method === KEY_METHOD)
+      return void props
+        .apiKey!.save(key!)
+        .then(() => changed("The API key is saved in the keychain."), fail);
     const abort = (stop.current = new AbortController());
     setPhase({ name: "signing", label: method.label });
     void props.auth
@@ -75,12 +98,26 @@ export function ProviderDialog(props: ProviderDialogProps) {
         link: (url, userCode) => {
           props.openUrl(url);
           // Claude's link methods: the page shows a code, which the user types here.
-          if (props.auth.methods.some((m) => m.id === "claudeai") && method.kind === "link") setPhase({ name: "code", link: url });
-          else setPhase({ name: "signing", label: method.label, link: url, userCode });
+          if (
+            props.auth.methods.some((m) => m.id === "claudeai") &&
+            method.kind === "link"
+          )
+            setPhase({ name: "code", link: url });
+          else
+            setPhase({
+              name: "signing",
+              label: method.label,
+              link: url,
+              userCode,
+            });
         },
-        code: () => new Promise<string>((resolve) => (answer.current = resolve)),
+        code: () =>
+          new Promise<string>((resolve) => (answer.current = resolve)),
       })
-      .then(() => changed(`Signed in with ${method.label.replace(" …", "")}.`), fail)
+      .then(
+        () => changed(`Signed in with ${method.label.replace(" …", "")}.`),
+        fail,
+      )
       .finally(() => (stop.current = null));
   };
 
@@ -95,38 +132,71 @@ export function ProviderDialog(props: ProviderDialogProps) {
   useKeyboard((key) => {
     if (phase.name === "key") {
       if (key.name === "escape") return setPhase({ name: "idle" });
-      if (key.name === "return") return phase.value.trim() ? signIn(phase.method, phase.value) : undefined;
-      if (key.name === "backspace") return setPhase({ ...phase, value: phase.value.slice(0, -1) });
-      if (key.sequence && key.sequence.length === 1 && !key.ctrl && !key.meta && key.sequence >= " ") setPhase({ ...phase, value: phase.value + key.sequence });
+      if (key.name === "return")
+        return phase.value.trim()
+          ? signIn(phase.method, phase.value)
+          : undefined;
+      if (key.name === "backspace")
+        return setPhase({ ...phase, value: phase.value.slice(0, -1) });
+      if (
+        key.sequence &&
+        key.sequence.length === 1 &&
+        !key.ctrl &&
+        !key.meta &&
+        key.sequence >= " "
+      )
+        setPhase({ ...phase, value: phase.value + key.sequence });
       return;
     }
     if (phase.name === "restart") {
-      if (key.name === "y") return void (setPhase({ name: "idle" }), props.onRestart());
-      if (key.name === "n" || key.name === "escape") return (setPhase({ name: "idle" }), setMessage(`${props.label} uses the new sign-in after its next start.`));
+      if (key.name === "y")
+        return void (setPhase({ name: "idle" }), props.onRestart());
+      if (key.name === "n" || key.name === "escape")
+        return (
+          setPhase({ name: "idle" }),
+          setMessage(
+            `${props.label} uses the new sign-in after its next start.`,
+          )
+        );
       return;
     }
-    if (key.name === "escape") return phase.name === "idle" ? props.onClose() : (stop.current?.abort(), setPhase({ name: "idle" }));
+    if (key.name === "escape")
+      return phase.name === "idle"
+        ? props.onClose()
+        : (stop.current?.abort(), setPhase({ name: "idle" }));
     if (phase.name !== "idle") return; // the code field has its own keys
     if (notInstalled) {
-      if ((key.name === "return" || key.name === "i") && props.onInstall) return props.onInstall();
-      if (key.name === "d" && props.docsUrl) return props.openUrl(props.docsUrl);
+      if ((key.name === "return" || key.name === "i") && props.onInstall)
+        return props.onInstall();
+      if (key.name === "d" && props.docsUrl)
+        return props.openUrl(props.docsUrl);
       if (key.name === "o") return props.onToggle();
       if (key.name === "r") return check();
       return;
     }
     if (methods.length > 0) {
-      if (key.name === "up") return setSel((sel - 1 + methods.length) % methods.length);
+      if (key.name === "up")
+        return setSel((sel - 1 + methods.length) % methods.length);
       if (key.name === "down") return setSel((sel + 1) % methods.length);
       if (key.name === "return") {
         const method = methods[sel]!;
-        return method.kind === "key" ? setPhase({ name: "key", value: "", method }) : signIn(method);
+        return method.kind === "key"
+          ? setPhase({ name: "key", value: "", method })
+          : signIn(method);
       }
     }
     if (key.name === "o") return props.onToggle();
     if (key.name === "s") return signOut();
     if (key.name === "r") return check();
   });
-  usePaste((event) => phase.name === "key" && setPhase({ ...phase, value: phase.value + new TextDecoder().decode(event.bytes).trim() }));
+  usePaste(
+    (event) =>
+      phase.name === "key" &&
+      setPhase({
+        ...phase,
+        value: phase.value + new TextDecoder().decode(event.bytes).trim(),
+      }),
+  );
 
   const width = Math.min(64, props.width - 4);
   const userText = !status
@@ -138,14 +208,31 @@ export function ProviderDialog(props: ProviderDialogProps) {
         : keySaved
           ? "Uses the API key in the keychain"
           : `Not signed in${status.error ? ` · ${status.error}` : ""}`;
-  const methodText = status?.signedIn ? status.method : keySaved ? "API key (keychain)" : undefined;
+  const methodText = status?.signedIn
+    ? status.method
+    : keySaved
+      ? "API key (keychain)"
+      : undefined;
   return (
     <Backdrop zIndex={20}>
-      <box width={width} border borderStyle="rounded" borderColor={theme.border.focused} backgroundColor={theme.bg.overlay} flexDirection="column" paddingLeft={2} paddingRight={2} paddingTop={2} paddingBottom={2}
-        title={` ${props.label}${status?.version ? `  ${status.version}` : ""} `}>
+      <box
+        width={width}
+        border
+        borderStyle="rounded"
+        borderColor={theme.border.focused}
+        backgroundColor={theme.bg.overlay}
+        flexDirection="column"
+        paddingLeft={2}
+        paddingRight={2}
+        paddingTop={2}
+        paddingBottom={2}
+        title={` ${props.label}${status?.version ? `  ${status.version}` : ""} `}
+      >
         <text>
           <span attributes={textStyle.muted}>{"Status   "}</span>
-          <span fg={props.enabled ? theme.status.success : theme.text.muted}>{props.enabled ? "on ●" : "off ○"}</span>
+          <span fg={props.enabled ? theme.status.success : theme.text.muted}>
+            {props.enabled ? "on ●" : "off ○"}
+          </span>
         </text>
         <text>
           <span attributes={textStyle.muted}>{"User     "}</span>
@@ -164,7 +251,9 @@ export function ProviderDialog(props: ProviderDialogProps) {
               <Clickable onClick={() => props.onInstall?.()}>
                 <text>
                   <span attributes={textStyle.muted}>{"Install  "}</span>
-                  <span fg={theme.text.accent}>{`▸ Install ${props.label}…`}</span>
+                  <span
+                    fg={theme.text.accent}
+                  >{`▸ Install ${props.label}…`}</span>
                 </text>
               </Clickable>
             )}
@@ -178,22 +267,43 @@ export function ProviderDialog(props: ProviderDialogProps) {
             )}
           </box>
         ) : methods.length === 0 ? (
-          <text attributes={textStyle.muted}>{"Sign in  Managed in the agent's own CLI (terminal)."}</text>
+          <text attributes={textStyle.muted}>
+            {"Sign in  Managed in the agent's own CLI (terminal)."}
+          </text>
         ) : (
           methods.map((m, i) => (
-            <Clickable key={m.id} onClick={() => phase.name === "idle" && (setSel(i), m.kind === "key" ? setPhase({ name: "key", value: "", method: m }) : signIn(m))}>
+            <Clickable
+              key={m.id}
+              onClick={() =>
+                phase.name === "idle" &&
+                (setSel(i),
+                m.kind === "key"
+                  ? setPhase({ name: "key", value: "", method: m })
+                  : signIn(m))
+              }
+            >
               <text>
-                <span attributes={textStyle.muted}>{i === 0 ? "Sign in  " : "         "}</span>
-                <span fg={i === sel ? theme.text.accent : undefined}>{`${i === sel ? "▸" : " "} ${m.label}`}</span>
+                <span attributes={textStyle.muted}>
+                  {i === 0 ? "Sign in  " : "         "}
+                </span>
+                <span
+                  fg={i === sel ? theme.text.accent : undefined}
+                >{`${i === sel ? "▸" : " "} ${m.label}`}</span>
               </text>
             </Clickable>
           ))
         )}
         {phase.name === "signing" && (
           <box flexDirection="column" marginTop={1}>
-            <text>{phase.link ? `Open: ${phase.link}` : `Starting ${phase.label}…`}</text>
+            <text>
+              {phase.link ? `Open: ${phase.link}` : `Starting ${phase.label}…`}
+            </text>
             {phase.userCode && <text>{`Code:  ${phase.userCode}`}</text>}
-            {phase.link && <text attributes={textStyle.muted}>Waiting for the browser… Esc stops.</text>}
+            {phase.link && (
+              <text attributes={textStyle.muted}>
+                Waiting for the browser… Esc stops.
+              </text>
+            )}
           </box>
         )}
         {phase.name === "code" && (
@@ -201,7 +311,20 @@ export function ProviderDialog(props: ProviderDialogProps) {
             <text>{`Open: ${phase.link}`}</text>
             <box flexDirection="row">
               <text>{"Code from the page: "}</text>
-              <input flexGrow={1} focused placeholder="paste the code" onSubmit={(code) => code.trim() && (answer.current?.(code), setPhase({ name: "signing", label: "the code", link: phase.link }))} />
+              <input
+                flexGrow={1}
+                focused
+                placeholder="paste the code"
+                onSubmit={(code) =>
+                  code.trim() &&
+                  (answer.current?.(code),
+                  setPhase({
+                    name: "signing",
+                    label: "the code",
+                    link: phase.link,
+                  }))
+                }
+              />
             </box>
           </box>
         )}
@@ -209,11 +332,21 @@ export function ProviderDialog(props: ProviderDialogProps) {
           <text marginTop={1}>
             {"API key: "}
             {"•".repeat(phase.value.length)}
-            <span attributes={textStyle.muted}>{phase.value ? "" : "type or paste · Enter save · Esc back"}</span>
+            <span attributes={textStyle.muted}>
+              {phase.value ? "" : "type or paste · Enter save · Esc back"}
+            </span>
           </text>
         )}
-        {phase.name === "restart" && <text marginTop={1}>{`Restart ${props.label} now? Its running turn stops. y / n`}</text>}
-        {message && <text marginTop={1} fg={theme.text.accent}>{message}</text>}
+        {phase.name === "restart" && (
+          <text
+            marginTop={1}
+          >{`Restart ${props.label} now? Its running turn stops. y / n`}</text>
+        )}
+        {message && (
+          <text marginTop={1} fg={theme.text.accent}>
+            {message}
+          </text>
+        )}
         <text marginTop={1} attributes={textStyle.muted}>
           {notInstalled
             ? `${props.onInstall ? "Enter install · " : ""}${props.docsUrl ? "d docs · " : ""}o on/off · r check again · Esc close`

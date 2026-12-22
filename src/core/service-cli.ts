@@ -1,6 +1,12 @@
 // Phase 3 Part A (Steps 6, 7, 8): detached background service daemon (`habi --service`),
 // lifecycle CLI (`habi service status|stop|restart`), and `~/.habi/service.log`.
-import { appendFileSync, mkdirSync, openSync, realpathSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  mkdirSync,
+  openSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
 import { dirname } from "node:path";
 import { createAgentForInstance, providerRegistry } from "../agents/catalog";
 import { startingHost } from "../agents/mcp/habi-server";
@@ -15,8 +21,17 @@ import {
   servicePaths,
   type ServicePaths,
 } from "./service-paths";
-import { connectSocketClient, ensureService, startSocketServer } from "./service-server";
-import { instances, loadSettings, moveOldSettings, settingsPath } from "./settings";
+import {
+  connectSocketClient,
+  ensureService,
+  startSocketServer,
+} from "./service-server";
+import {
+  instances,
+  loadSettings,
+  moveOldSettings,
+  settingsPath,
+} from "./settings";
 
 export type ServiceStatusResult = {
   running: boolean;
@@ -30,7 +45,11 @@ export type ServiceStatusResult = {
 export function appendServiceLog(logPath: string, message: string): void {
   try {
     mkdirSync(dirname(logPath), { recursive: true });
-    appendFileSync(logPath, `[${new Date().toISOString()}] ${message}\n`, "utf8");
+    appendFileSync(
+      logPath,
+      `[${new Date().toISOString()}] ${message}\n`,
+      "utf8",
+    );
   } catch {
     // logging must never crash the service
   }
@@ -45,16 +64,31 @@ export async function probeServiceStatus(
   const timeoutMs = options?.timeoutMs ?? 400;
   try {
     const link = await connectSocketClient(paths.socketPath, { timeoutMs });
-    const welcome = await new Promise<{ pid: number; serviceId: string; version: number }>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("Timed out waiting for welcome")), timeoutMs);
+    const welcome = await new Promise<{
+      pid: number;
+      serviceId: string;
+      version: number;
+    }>((resolve, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error("Timed out waiting for welcome")),
+        timeoutMs,
+      );
       const off = link.onFrame((frame) => {
         if (frame.type === "welcome") {
           clearTimeout(timer);
           off();
-          resolve({ pid: frame.pid, serviceId: frame.serviceId, version: frame.v });
+          resolve({
+            pid: frame.pid,
+            serviceId: frame.serviceId,
+            version: frame.v,
+          });
         }
       });
-      link.send({ v: PROTOCOL_VERSION, type: "hello", clientId: `probe-${crypto.randomUUID()}` });
+      link.send({
+        v: PROTOCOL_VERSION,
+        type: "hello",
+        clientId: `probe-${crypto.randomUUID()}`,
+      });
     });
     link.close();
     return {
@@ -96,7 +130,8 @@ export function resolveServiceSpawnArgs(options: {
 }): string[] {
   const execPath = options.execPath ?? process.execPath;
   const entryScript = options.entryScript ?? process.argv[1] ?? "";
-  const resolveRealPath = options.resolveRealPath ?? ((p: string) => realpathSync(p));
+  const resolveRealPath =
+    options.resolveRealPath ?? ((p: string) => realpathSync(p));
   const flags = ["--service", "--service-name", options.serviceName];
 
   if (!entryScript || entryScript.startsWith("/$bunfs/")) {
@@ -144,7 +179,10 @@ export async function stopRunningService(
     try {
       rmSync(paths.socketPath, { force: true });
     } catch {}
-    return { stopped: false, message: `habi service (${paths.name}) is not running.` };
+    return {
+      stopped: false,
+      message: `habi service (${paths.name}) is not running.`,
+    };
   }
 
   try {
@@ -162,11 +200,17 @@ export async function stopRunningService(
       try {
         rmSync(paths.socketPath, { force: true });
       } catch {}
-      return { stopped: true, message: `Stopped habi service (${paths.name}, pid ${status.pid}).` };
+      return {
+        stopped: true,
+        message: `Stopped habi service (${paths.name}, pid ${status.pid}).`,
+      };
     }
     await Bun.sleep(40);
   }
-  return { stopped: false, message: `Timed out waiting for habi service (pid ${status.pid}) to stop.` };
+  return {
+    stopped: false,
+    message: `Timed out waiting for habi service (pid ${status.pid}) to stop.`,
+  };
 }
 
 /** Executes `habi service status|stop|restart` and returns formatted CLI output + exit code. */
@@ -195,14 +239,21 @@ export async function runServiceCli(
   }
 
   if (subcommand === "stop") {
-    const res = await stopRunningService(paths, { timeoutMs: options?.timeoutMs });
+    const res = await stopRunningService(paths, {
+      timeoutMs: options?.timeoutMs,
+    });
     return { code: 0, output: res.message };
   }
 
   if (subcommand === "restart") {
     await stopRunningService(paths, { timeoutMs: options?.timeoutMs });
-    const spawn = options?.spawnService ?? (() => spawnDetachedService({ paths }));
-    const link = await ensureService({ paths, spawnService: spawn, timeoutMs: options?.timeoutMs ?? 5000 });
+    const spawn =
+      options?.spawnService ?? (() => spawnDetachedService({ paths }));
+    const link = await ensureService({
+      paths,
+      spawnService: spawn,
+      timeoutMs: options?.timeoutMs ?? 5000,
+    });
     link.close();
     const s = await probeServiceStatus(paths);
     return {
@@ -225,7 +276,8 @@ export async function runServiceDaemon(options?: {
   idleGraceSeconds?: number;
 }): Promise<void> {
   const paths = servicePaths({ name: options?.name });
-  const log = (msg: string) => appendServiceLog(paths.logPath, `[${paths.name}] ${msg}`);
+  const log = (msg: string) =>
+    appendServiceLog(paths.logPath, `[${paths.name}] ${msg}`);
 
   await moveOldSettings();
   const settings = await loadSettings(settingsPath);
@@ -239,7 +291,10 @@ export async function runServiceDaemon(options?: {
     ...instances(settings).map((inst) => createAgentForInstance(inst, tasks)),
   );
 
-  const idleGraceMs = (options?.idleGraceSeconds ?? settings.serviceGraceSeconds ?? DEFAULT_IDLE_GRACE_SECONDS) * 1000;
+  const idleGraceMs =
+    (options?.idleGraceSeconds ??
+      settings.serviceGraceSeconds ??
+      DEFAULT_IDLE_GRACE_SECONDS) * 1000;
   let socketServer: ReturnType<typeof startSocketServer> | null = null;
 
   const core = createServiceCore({
@@ -265,5 +320,7 @@ export async function runServiceDaemon(options?: {
     onLog: log,
   });
 
-  log(`Started pid=${process.pid} socket=${paths.socketPath} idleGrace=${idleGraceMs}ms`);
+  log(
+    `Started pid=${process.pid} socket=${paths.socketPath} idleGrace=${idleGraceMs}ms`,
+  );
 }

@@ -5,7 +5,10 @@ import { createAcpAgent } from "../../transports/acp/client";
 import { antigravityModes, antigravitySignIn } from "../../transports/acp/map";
 import type { Agent } from "../../types";
 
-export function createAntigravityAgent(tasks?: TaskHost, options?: { command?: string[]; env?: Record<string, string> }): Agent {
+export function createAntigravityAgent(
+  tasks?: TaskHost,
+  options?: { command?: string[]; env?: Record<string, string> },
+): Agent {
   const binary = options?.command ? undefined : Bun.which("agy");
   const command = options?.command ?? [binary ?? "agy", "acp"];
   const env = { AGY_CLI_DISABLE_AUTO_UPDATE: "1", ...options?.env };
@@ -20,6 +23,10 @@ export function createAntigravityAgent(tasks?: TaskHost, options?: { command?: s
     httpMcp: tasks ? { host: tasks } : undefined,
     signIn: antigravitySignIn,
   });
-  const cliCommand = options?.command ? [options.command[0]!] : [binary ?? "agy"];
-  return Object.assign(agent, { auth: antigravityAuth({ command: cliCommand, env: options?.env }) });
+  const cliCommand = options?.command
+    ? [options.command[0]!]
+    : [binary ?? "agy"];
+  return Object.assign(agent, {
+    auth: antigravityAuth({ command: cliCommand, env: options?.env }),
+  });
 }

@@ -12,7 +12,11 @@ export type AuthStatus = {
 };
 
 /** link: the user opens a link (and, for a device code, types the code there); key: the user types an API key. */
-export type AuthMethod = { id: string; label: string; kind: "link" | "device" | "key" };
+export type AuthMethod = {
+  id: string;
+  label: string;
+  kind: "link" | "device" | "key";
+};
 
 export type SignInIO = {
   link: (url: string, userCode?: string) => void; // show (and open) the link; userCode for a device-code login
@@ -31,13 +35,23 @@ export type ProviderAuth = {
 /** How to run the agent's CLI: the command (binary path, or a fake in tests) and its environment additions. */
 export type Cli = { command: string[]; env?: Record<string, string> };
 
-const env = (cli: Cli) => ({ ...process.env, ...cli.env }) as Record<string, string>;
+const env = (cli: Cli) =>
+  ({ ...process.env, ...cli.env }) as Record<string, string>;
 const firstLine = (text: string) => text.trim().split("\n")[0]?.trim() ?? "";
 
 async function run(cli: Cli, args: string[]) {
   try {
-    const proc = Bun.spawn([...cli.command, ...args], { env: env(cli), stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-    const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+    const proc = Bun.spawn([...cli.command, ...args], {
+      env: env(cli),
+      stdout: "pipe",
+      stderr: "pipe",
+      stdin: "ignore",
+    });
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
     return { stdout, stderr, code };
   } catch (e) {
     return { stdout: "", stderr: (e as Error).message, code: -1 }; // not installed: spawn fails
@@ -57,7 +71,11 @@ export function claudeSignInUrl(line: string): string | undefined {
   if (!text.startsWith("https://")) return undefined;
   try {
     const host = new URL(text).hostname;
-    return ["claude.ai", "claude.com", "anthropic.com"].some((h) => host === h || host.endsWith(`.${h}`)) ? text : undefined;
+    return ["claude.ai", "claude.com", "anthropic.com"].some(
+      (h) => host === h || host.endsWith(`.${h}`),
+    )
+      ? text
+      : undefined;
   } catch {
     return undefined;
   }
@@ -66,7 +84,11 @@ export function claudeSignInUrl(line: string): string | undefined {
 export function claudeAuth(cli: Cli): ProviderAuth {
   const auth: ProviderAuth = {
     methods: [
-      { id: "claudeai", label: "Claude subscription (claude.ai)", kind: "link" },
+      {
+        id: "claudeai",
+        label: "Claude subscription (claude.ai)",
+        kind: "link",
+      },
       { id: "console", label: "Anthropic Console", kind: "link" },
       { id: "sso", label: "SSO", kind: "link" },
     ],
@@ -76,14 +98,34 @@ export function claudeAuth(cli: Cli): ProviderAuth {
       const r = await run(cli, ["auth", "status", "--json"]);
       try {
         // WARN: only loggedIn is known (T3 Code reads only it); scripts/probe-auth.ts shows the other fields.
-        const json = JSON.parse(r.stdout) as { loggedIn?: boolean; email?: string; authMethod?: string };
-        return { installed: true, version: v, signedIn: r.code === 0 && json.loggedIn === true, user: json.email, method: json.authMethod };
+        const json = JSON.parse(r.stdout) as {
+          loggedIn?: boolean;
+          email?: string;
+          authMethod?: string;
+        };
+        return {
+          installed: true,
+          version: v,
+          signedIn: r.code === 0 && json.loggedIn === true,
+          user: json.email,
+          method: json.authMethod,
+        };
       } catch {
-        return { installed: true, version: v, signedIn: false, error: firstLine(r.stderr) || "claude auth status gave no JSON" };
+        return {
+          installed: true,
+          version: v,
+          signedIn: false,
+          error: firstLine(r.stderr) || "claude auth status gave no JSON",
+        };
       }
     },
     async signIn(method, io) {
-      const proc = Bun.spawn([...cli.command, "auth", "login", `--${method}`], { env: env(cli), stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+      const proc = Bun.spawn([...cli.command, "auth", "login", `--${method}`], {
+        env: env(cli),
+        stdin: "pipe",
+        stdout: "pipe",
+        stderr: "pipe",
+      });
       const stop = () => proc.kill();
       io.signal?.addEventListener("abort", stop);
       const stderr = new Response(proc.stderr).text();
@@ -101,20 +143,36 @@ export function claudeAuth(cli: Cli): ProviderAuth {
             sent = true;
             io.link(url);
             // The pasted-code flow: the page shows a code, which claude reads from its stdin, once.
-            if (io.code) void io.code().then((code) => (proc.stdin.write(`${code.trim()}\n`), proc.stdin.flush())).catch(stop);
+            if (io.code)
+              void io
+                .code()
+                .then(
+                  (code) => (
+                    proc.stdin.write(`${code.trim()}\n`),
+                    proc.stdin.flush()
+                  ),
+                )
+                .catch(stop);
           }
         }
         const code = await proc.exited;
         if (io.signal?.aborted) throw new Error("Sign-in stopped.");
-        if (code !== 0) throw new Error(firstLine(await stderr) || `claude auth login ended with ${code}`);
-        if (!(await auth.status()).signedIn) throw new Error("claude auth login ended, but claude says it is not signed in.");
+        if (code !== 0)
+          throw new Error(
+            firstLine(await stderr) || `claude auth login ended with ${code}`,
+          );
+        if (!(await auth.status()).signedIn)
+          throw new Error(
+            "claude auth login ended, but claude says it is not signed in.",
+          );
       } finally {
         io.signal?.removeEventListener("abort", stop);
       }
     },
     async signOut() {
       const r = await run(cli, ["auth", "logout"]);
-      if (r.code !== 0) throw new Error(firstLine(r.stderr) || "claude auth logout failed");
+      if (r.code !== 0)
+        throw new Error(firstLine(r.stderr) || "claude auth logout failed");
     },
   };
   return auth;
@@ -122,18 +180,31 @@ export function claudeAuth(cli: Cli): ProviderAuth {
 
 // ---------- Codex: a short-lived `codex app-server` (T3 Code's CodexCliAuth.ts) ----------
 
-type Pending = { resolve: (value: unknown) => void; reject: (error: Error) => void };
+type Pending = {
+  resolve: (value: unknown) => void;
+  reject: (error: Error) => void;
+};
 
 /**
  * A `codex app-server` over stdio: one JSON object per line, JSON-RPC without the "jsonrpc" field.
  * WARN: the message shapes are read in T3 Code's source, not run by habi; scripts/probe-auth.ts checks them.
  */
 async function appServer(cli: Cli) {
-  const proc = Bun.spawn([...cli.command, "app-server"], { env: env(cli), stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+  const proc = Bun.spawn([...cli.command, "app-server"], {
+    env: env(cli),
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   const pending = new Map<number, Pending>();
-  const listeners = new Set<(method: string, params: Record<string, unknown>) => void>();
+  const listeners = new Set<
+    (method: string, params: Record<string, unknown>) => void
+  >();
   let next = 1;
-  const write = (message: object) => (proc.stdin.write(`${JSON.stringify(message)}\n`), proc.stdin.flush());
+  const write = (message: object) => (
+    proc.stdin.write(`${JSON.stringify(message)}\n`),
+    proc.stdin.flush()
+  );
   void (async () => {
     const decoder = new TextDecoder();
     let rest = "";
@@ -143,7 +214,13 @@ async function appServer(cli: Cli) {
       rest = lines.pop()!;
       for (const line of lines) {
         if (!line.trim()) continue;
-        let message: { id?: number; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { message?: string } };
+        let message: {
+          id?: number;
+          method?: string;
+          params?: Record<string, unknown>;
+          result?: unknown;
+          error?: { message?: string };
+        };
         try {
           message = JSON.parse(line);
         } catch {
@@ -152,12 +229,18 @@ async function appServer(cli: Cli) {
         if (message.id !== undefined && !message.method) {
           const waiting = pending.get(message.id);
           pending.delete(message.id);
-          if (message.error) waiting?.reject(new Error(message.error.message ?? "codex app-server error"));
+          if (message.error)
+            waiting?.reject(
+              new Error(message.error.message ?? "codex app-server error"),
+            );
           else waiting?.resolve(message.result);
-        } else if (message.method) for (const listen of listeners) listen(message.method, message.params ?? {});
+        } else if (message.method)
+          for (const listen of listeners)
+            listen(message.method, message.params ?? {});
       }
     }
-    for (const waiting of pending.values()) waiting.reject(new Error("codex app-server ended"));
+    for (const waiting of pending.values())
+      waiting.reject(new Error("codex app-server ended"));
   })();
   const request = <T>(method: string, params?: object) =>
     new Promise<T>((resolve, reject) => {
@@ -165,7 +248,10 @@ async function appServer(cli: Cli) {
       pending.set(id, { resolve: resolve as (value: unknown) => void, reject });
       write({ id, method, ...(params === undefined ? {} : { params }) });
     });
-  await request("initialize", { clientInfo: { name: "habi", title: "habi", version: "0" }, capabilities: { experimentalApi: true } });
+  await request("initialize", {
+    clientInfo: { name: "habi", title: "habi", version: "0" },
+    capabilities: { experimentalApi: true },
+  });
   write({ method: "initialized" });
   return { request, listeners, close: () => proc.kill() };
 }
@@ -173,14 +259,29 @@ async function appServer(cli: Cli) {
 type CodexAccount = { type?: string; email?: string; planType?: string } | null;
 
 export function codexAuth(cli: Cli): ProviderAuth {
-  const read = async (server: Awaited<ReturnType<typeof appServer>>, params: object) =>
-    (await server.request<{ account?: CodexAccount }>("account/read", params)).account ?? null;
+  const read = async (
+    server: Awaited<ReturnType<typeof appServer>>,
+    params: object,
+  ) =>
+    (await server.request<{ account?: CodexAccount }>("account/read", params))
+      .account ?? null;
   const method = (account: CodexAccount) =>
-    account?.type === "apiKey" ? "API key" : [account?.type === "chatgpt" ? "ChatGPT" : account?.type, account?.planType].filter(Boolean).join(" · ") || undefined;
+    account?.type === "apiKey"
+      ? "API key"
+      : [
+          account?.type === "chatgpt" ? "ChatGPT" : account?.type,
+          account?.planType,
+        ]
+          .filter(Boolean)
+          .join(" · ") || undefined;
   return {
     methods: [
       { id: "chatgpt", label: "ChatGPT (browser)", kind: "link" },
-      { id: "chatgptDeviceCode", label: "ChatGPT (device code)", kind: "device" },
+      {
+        id: "chatgptDeviceCode",
+        label: "ChatGPT (device code)",
+        kind: "device",
+      },
       { id: "apiKey", label: "API key", kind: "key" },
     ],
     async status() {
@@ -190,9 +291,20 @@ export function codexAuth(cli: Cli): ProviderAuth {
       try {
         server = await appServer(cli);
         const account = await read(server, {});
-        return { installed: true, version: v, signedIn: Boolean(account), user: account?.email, method: account ? method(account) : undefined };
+        return {
+          installed: true,
+          version: v,
+          signedIn: Boolean(account),
+          user: account?.email,
+          method: account ? method(account) : undefined,
+        };
       } catch (e) {
-        return { installed: true, version: v, signedIn: false, error: (e as Error).message };
+        return {
+          installed: true,
+          version: v,
+          signedIn: false,
+          error: (e as Error).message,
+        };
       } finally {
         server?.close();
       }
@@ -203,25 +315,54 @@ export function codexAuth(cli: Cli): ProviderAuth {
       try {
         if (method === "apiKey") {
           if (!io.key?.trim()) throw new Error("No API key.");
-          await server.request("account/login/start", { type: "apiKey", apiKey: io.key.trim() });
+          await server.request("account/login/start", {
+            type: "apiKey",
+            apiKey: io.key.trim(),
+          });
         } else {
           let done!: (params: Record<string, unknown>) => void;
-          const completed = new Promise<Record<string, unknown>>((resolve) => (done = resolve));
+          const completed = new Promise<Record<string, unknown>>(
+            (resolve) => (done = resolve),
+          );
           const early: Record<string, unknown>[] = []; // a completion that comes before we know the login id
-          server.listeners.add((name, params) => name === "account/login/completed" && (loginId && params.loginId === loginId ? done(params) : early.push(params)));
-          const started = await server.request<{ loginId: string; authUrl?: string; verificationUrl?: string; userCode?: string }>("account/login/start", { type: method });
+          server.listeners.add(
+            (name, params) =>
+              name === "account/login/completed" &&
+              (loginId && params.loginId === loginId
+                ? done(params)
+                : early.push(params)),
+          );
+          const started = await server.request<{
+            loginId: string;
+            authUrl?: string;
+            verificationUrl?: string;
+            userCode?: string;
+          }>("account/login/start", { type: method });
           loginId = started.loginId;
           const already = early.find((p) => p.loginId === loginId);
           if (already) done(already);
-          io.link((started.authUrl ?? started.verificationUrl)!, started.userCode);
-          const aborted = new Promise<never>((_, reject) => io.signal?.addEventListener("abort", () => reject(new Error("Sign-in stopped."))));
+          io.link(
+            (started.authUrl ?? started.verificationUrl)!,
+            started.userCode,
+          );
+          const aborted = new Promise<never>((_, reject) =>
+            io.signal?.addEventListener("abort", () =>
+              reject(new Error("Sign-in stopped.")),
+            ),
+          );
           const result = await Promise.race([completed, aborted]);
-          if (result.success !== true) throw new Error(String(result.error ?? "Codex sign-in failed."));
+          if (result.success !== true)
+            throw new Error(String(result.error ?? "Codex sign-in failed."));
         }
-        if (!(await read(server, { refreshToken: false }))) throw new Error("Codex says it is not signed in.");
+        if (!(await read(server, { refreshToken: false })))
+          throw new Error("Codex says it is not signed in.");
       } finally {
         // Esc: cancel the pending login and wait for Codex to take it (at most 500 ms) before the server goes.
-        if (io.signal?.aborted && loginId) await Promise.race([server.request("account/login/cancel", { loginId }).catch(() => {}), Bun.sleep(500)]);
+        if (io.signal?.aborted && loginId)
+          await Promise.race([
+            server.request("account/login/cancel", { loginId }).catch(() => {}),
+            Bun.sleep(500),
+          ]);
         server.close();
       }
     },
@@ -245,7 +386,11 @@ export function antigravitySignInUrl(line: string): string | undefined {
   try {
     const url = match[0].replace(/[).,;]+$/, "");
     const host = new URL(url).hostname;
-    return ["accounts.google.com", "antigravity.google", "google.com"].some((h) => host === h || host.endsWith(`.${h}`)) ? url : undefined;
+    return ["accounts.google.com", "antigravity.google", "google.com"].some(
+      (h) => host === h || host.endsWith(`.${h}`),
+    )
+      ? url
+      : undefined;
   } catch {
     return undefined;
   }
@@ -253,7 +398,9 @@ export function antigravitySignInUrl(line: string): string | undefined {
 
 export function antigravityAuth(cli: Cli): ProviderAuth {
   const auth: ProviderAuth = {
-    methods: [{ id: "browser", label: "Google account (browser)", kind: "link" }],
+    methods: [
+      { id: "browser", label: "Google account (browser)", kind: "link" },
+    ],
     async status() {
       const v = await version(cli);
       if (!v) return { installed: false, signedIn: false };
@@ -266,11 +413,19 @@ export function antigravityAuth(cli: Cli): ProviderAuth {
       };
     },
     async signIn(_method, io) {
-      const proc = Bun.spawn([...cli.command, "login"], { env: env(cli), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+      const proc = Bun.spawn([...cli.command, "login"], {
+        env: env(cli),
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+      });
       const stop = () => proc.kill();
       io.signal?.addEventListener("abort", stop);
       let stderrText = "";
-      const watch = async (stream: ReadableStream<Uint8Array>, isStderr: boolean) => {
+      const watch = async (
+        stream: ReadableStream<Uint8Array>,
+        isStderr: boolean,
+      ) => {
         let sent = false;
         const decoder = new TextDecoder();
         let rest = "";
@@ -290,17 +445,26 @@ export function antigravityAuth(cli: Cli): ProviderAuth {
         }
       };
       try {
-        const [code] = await Promise.all([proc.exited, watch(proc.stdout, false), watch(proc.stderr, true)]);
+        const [code] = await Promise.all([
+          proc.exited,
+          watch(proc.stdout, false),
+          watch(proc.stderr, true),
+        ]);
         if (io.signal?.aborted) throw new Error("Sign-in stopped.");
-        if (code !== 0) throw new Error(firstLine(stderrText) || `agy login ended with ${code}`);
-        if (!(await auth.status()).signedIn) throw new Error("agy login ended, but agy says it is not signed in.");
+        if (code !== 0)
+          throw new Error(
+            firstLine(stderrText) || `agy login ended with ${code}`,
+          );
+        if (!(await auth.status()).signedIn)
+          throw new Error("agy login ended, but agy says it is not signed in.");
       } finally {
         io.signal?.removeEventListener("abort", stop);
       }
     },
     async signOut() {
       const r = await run(cli, ["logout"]);
-      if (r.code !== 0) throw new Error(firstLine(r.stderr) || "agy logout failed");
+      if (r.code !== 0)
+        throw new Error(firstLine(r.stderr) || "agy logout failed");
     },
   };
   return auth;
@@ -320,9 +484,19 @@ export function cliOnlyAuth(options: {
       const v = await version(options.cli);
       if (!v) return { installed: false, signedIn: false };
       if (options.extraCheck && !(await options.extraCheck())) {
-        return { installed: false, signedIn: false, version: v, error: options.missingExtraError };
+        return {
+          installed: false,
+          signedIn: false,
+          version: v,
+          error: options.missingExtraError,
+        };
       }
-      return { installed: true, version: v, signedIn: false, error: options.signInHint };
+      return {
+        installed: true,
+        version: v,
+        signedIn: false,
+        error: options.signInHint,
+      };
     },
     async signIn() {
       throw new Error(options.signInHint);

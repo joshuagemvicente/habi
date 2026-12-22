@@ -1,7 +1,10 @@
 // Unit & app tests for Phase 3 Part D (Steps 22–24): unified keymap, non-F-key defaults + slash
 // commands, user keybindings with conflict checks, and multiplexer key-capture warnings.
 import { describe, expect, test } from "bun:test";
-import { createTerminalCapabilities, setRendererCapabilities } from "@opentui/core/testing";
+import {
+  createTerminalCapabilities,
+  setRendererCapabilities,
+} from "@opentui/core/testing";
 import { testRender } from "@opentui/react/test-utils";
 import { App } from "../src/app";
 import { defaultSettings } from "../src/core/settings";
@@ -22,7 +25,9 @@ const noSkills = () => new Set<string>();
 describe("Step 22: unified keymap and chord matching", () => {
   test("every keyHelp entry comes from the keymap and palette actions keep their ids", () => {
     expect(keyHelp).toEqual(defaultKeymap.help);
-    const paletteIds = keyHelp.filter((k) => k.action).map((k) => k.action as string);
+    const paletteIds = keyHelp
+      .filter((k) => k.action)
+      .map((k) => k.action as string);
     for (const id of [
       "new-thread",
       "threads",
@@ -55,12 +60,22 @@ describe("Step 22: unified keymap and chord matching", () => {
     expect(defaultKeymap.displayKeys("logs")).toBe("Ctrl+\\, /logs");
 
     // Primary chords match.
-    expect(defaultKeymap.matches({ name: "k", ctrl: true }, "palette")).toBe(true);
-    expect(defaultKeymap.matches({ name: "k", super: true }, "palette")).toBe(true);
+    expect(defaultKeymap.matches({ name: "k", ctrl: true }, "palette")).toBe(
+      true,
+    );
+    expect(defaultKeymap.matches({ name: "k", super: true }, "palette")).toBe(
+      true,
+    );
     expect(defaultKeymap.matches({ name: "d", ctrl: true }, "diff")).toBe(true);
-    expect(defaultKeymap.matches({ name: ",", ctrl: true }, "settings")).toBe(true);
-    expect(defaultKeymap.matches({ name: "?", sequence: "?" }, "help")).toBe(true);
-    expect(defaultKeymap.matches({ name: "\\", ctrl: true }, "logs")).toBe(true);
+    expect(defaultKeymap.matches({ name: ",", ctrl: true }, "settings")).toBe(
+      true,
+    );
+    expect(defaultKeymap.matches({ name: "?", sequence: "?" }, "help")).toBe(
+      true,
+    );
+    expect(defaultKeymap.matches({ name: "\\", ctrl: true }, "logs")).toBe(
+      true,
+    );
 
     // Legacy function keys still match for compatibility.
     expect(defaultKeymap.matches({ name: "f5" }, "palette")).toBe(true);
@@ -89,7 +104,14 @@ describe("Step 22: unified keymap and chord matching", () => {
     expect(formatKeyChord(parseKeyChord("escape")!)).toBe("Esc");
     expect(formatKeyChord(parseKeyChord("up")!)).toBe("↑");
 
-    for (const bad of ["", "   ", "ctrl+", "+g", "bogus+g", "ctrl+alt+nope+x"]) {
+    for (const bad of [
+      "",
+      "   ",
+      "ctrl+",
+      "+g",
+      "bogus+g",
+      "ctrl+alt+nope+x",
+    ]) {
       expect(parseKeyChord(bad)).toBeNull();
     }
   });
@@ -98,7 +120,9 @@ describe("Step 22: unified keymap and chord matching", () => {
     const ctrlG = parseKeyChord("ctrl+g")!;
     expect(matchesKey({ name: "g", ctrl: true }, ctrlG)).toBe(true);
     expect(matchesKey({ name: "g", ctrl: false }, ctrlG)).toBe(false);
-    expect(matchesKey({ name: "g", ctrl: true, meta: true }, ctrlG)).toBe(false);
+    expect(matchesKey({ name: "g", ctrl: true, meta: true }, ctrlG)).toBe(
+      false,
+    );
 
     const tab = parseKeyChord("tab")!;
     const shiftTab = parseKeyChord("shift+tab")!;
@@ -113,10 +137,15 @@ describe("Step 22: unified keymap and chord matching", () => {
   });
 
   test("app integration: Ctrl+K opens palette, Ctrl+D opens diff, ? works outside prompt, and /help /config work in prompt", async () => {
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
-      <App agents={[createFakeAgent()]} initialState={sampleState(defaultSettings)} skillNames={noSkills} />,
-      { width: 100, height: 24 },
-    );
+    const { mockInput, renderOnce, captureCharFrame, renderer } =
+      await testRender(
+        <App
+          agents={[createFakeAgent()]}
+          initialState={sampleState(defaultSettings)}
+          skillNames={noSkills}
+        />,
+        { width: 100, height: 24 },
+      );
     await renderOnce();
 
     // Ctrl+K opens Command palette.
@@ -124,7 +153,8 @@ describe("Step 22: unified keymap and chord matching", () => {
     await renderOnce();
     expect(captureCharFrame()).toContain("Command palette");
     expect(captureCharFrame()).toContain("Esc close"); // it fits the smallest terminal: the list scrolls
-    for (let i = 0; i < 30; i++) mockInput.pressArrow("down"), await renderOnce();
+    for (let i = 0; i < 30; i++)
+      (mockInput.pressArrow("down"), await renderOnce());
     expect(captureCharFrame()).toMatch(/▶ switch theme/);
     mockInput.pressEscape();
     await Bun.sleep(50);
@@ -177,19 +207,23 @@ describe("Step 23: user keybindings with conflict checks", () => {
     expect(km.help.find((h) => h.action === "git-diff")?.keys).toBe("Ctrl+Y");
 
     let gitLoads = 0;
-    const settings = { ...defaultSettings, keybindings: { "git-diff": "ctrl+y" } };
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
-      <App
-        agents={[createFakeAgent()]}
-        initialState={sampleState(settings)}
-        skillNames={noSkills}
-        gitDiff={async () => {
-          gitLoads++;
-          return [];
-        }}
-      />,
-      { width: 100, height: 24 },
-    );
+    const settings = {
+      ...defaultSettings,
+      keybindings: { "git-diff": "ctrl+y" },
+    };
+    const { mockInput, renderOnce, captureCharFrame, renderer } =
+      await testRender(
+        <App
+          agents={[createFakeAgent()]}
+          initialState={sampleState(settings)}
+          skillNames={noSkills}
+          gitDiff={async () => {
+            gitLoads++;
+            return [];
+          }}
+        />,
+        { width: 100, height: 24 },
+      );
     await renderOnce();
 
     // Old Ctrl+G no longer opens git diff.
@@ -219,19 +253,23 @@ describe("Step 23: user keybindings with conflict checks", () => {
 
     // In the live app, the conflict warning appears and default Ctrl+G still works.
     let gitLoads = 0;
-    const settings = { ...defaultSettings, keybindings: { "git-diff": "ctrl+n" } };
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
-      <App
-        agents={[createFakeAgent()]}
-        initialState={sampleState(settings)}
-        skillNames={noSkills}
-        gitDiff={async () => {
-          gitLoads++;
-          return [];
-        }}
-      />,
-      { width: 120, height: 24 },
-    );
+    const settings = {
+      ...defaultSettings,
+      keybindings: { "git-diff": "ctrl+n" },
+    };
+    const { mockInput, renderOnce, captureCharFrame, renderer } =
+      await testRender(
+        <App
+          agents={[createFakeAgent()]}
+          initialState={sampleState(settings)}
+          skillNames={noSkills}
+          gitDiff={async () => {
+            gitLoads++;
+            return [];
+          }}
+        />,
+        { width: 120, height: 24 },
+      );
     await renderOnce();
     expect(captureCharFrame()).toContain('Key "Ctrl+N" conflicts');
     expect(captureCharFrame()).toContain("kept Ctrl+G");
@@ -249,7 +287,10 @@ describe("Step 23: user keybindings with conflict checks", () => {
   });
 
   test("refuses invalid key syntax or unknown action ids and keeps defaults", () => {
-    const km = buildKeymap({ "git-diff": "not+a+key", "nonexistent-action": "ctrl+y" });
+    const km = buildKeymap({
+      "git-diff": "not+a+key",
+      "nonexistent-action": "ctrl+y",
+    });
     expect(km.errors.length).toBe(2);
     expect(km.matches({ name: "g", ctrl: true }, "git-diff")).toBe(true);
   });
@@ -266,15 +307,31 @@ describe("Step 23: user keybindings with conflict checks", () => {
 describe("Step 24: multiplexer key-capture warnings", () => {
   test("warns about Ctrl+B in tmux and clears when threads is rebound away from Ctrl+B", async () => {
     const tmux = createTerminalCapabilities({ multiplexer: "tmux" });
-    expect(keymapWarnings(defaultKeymap, tmux).some((w) => w.includes("Ctrl+B") && w.includes("toggle sidebar"))).toBe(true);
-    expect(keymapWarnings(buildKeymap({ threads: "ctrl+y" }), tmux).some((w) => w.includes("Ctrl+B"))).toBe(false);
+    expect(
+      keymapWarnings(defaultKeymap, tmux).some(
+        (w) => w.includes("Ctrl+B") && w.includes("toggle sidebar"),
+      ),
+    ).toBe(true);
+    expect(
+      keymapWarnings(buildKeymap({ threads: "ctrl+y" }), tmux).some((w) =>
+        w.includes("Ctrl+B"),
+      ),
+    ).toBe(false);
 
     // Live app test with fake tmux capabilities: warning shows in StatusBar and Help.
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
-      <App agents={[createFakeAgent()]} initialState={sampleState(defaultSettings)} skillNames={noSkills} />,
-      { width: 120, height: 24 },
+    const { mockInput, renderOnce, captureCharFrame, renderer } =
+      await testRender(
+        <App
+          agents={[createFakeAgent()]}
+          initialState={sampleState(defaultSettings)}
+          skillNames={noSkills}
+        />,
+        { width: 120, height: 24 },
+      );
+    renderer.emit(
+      "capabilities",
+      setRendererCapabilities(renderer, { multiplexer: "tmux" }),
     );
-    renderer.emit("capabilities", setRendererCapabilities(renderer, { multiplexer: "tmux" }));
     await renderOnce();
     expect(captureCharFrame()).toContain("tmux captures Ctrl+B");
 
@@ -285,15 +342,25 @@ describe("Step 24: multiplexer key-capture warnings", () => {
     renderer.destroy();
 
     // When threads is rebound to Ctrl+Y, the warning disappears in the live app.
-    const { renderOnce: render2, captureCharFrame: frame2, renderer: r2 } = await testRender(
+    const {
+      renderOnce: render2,
+      captureCharFrame: frame2,
+      renderer: r2,
+    } = await testRender(
       <App
         agents={[createFakeAgent()]}
-        initialState={sampleState({ ...defaultSettings, keybindings: { threads: "ctrl+y" } })}
+        initialState={sampleState({
+          ...defaultSettings,
+          keybindings: { threads: "ctrl+y" },
+        })}
         skillNames={noSkills}
       />,
       { width: 120, height: 24 },
     );
-    r2.emit("capabilities", setRendererCapabilities(r2, { multiplexer: "tmux" }));
+    r2.emit(
+      "capabilities",
+      setRendererCapabilities(r2, { multiplexer: "tmux" }),
+    );
     await render2();
     expect(frame2()).not.toContain("tmux captures Ctrl+B");
     r2.destroy();
@@ -310,7 +377,9 @@ describe("Step 24: multiplexer key-capture warnings", () => {
     expect(zWarnings.some((w) => w.includes("Ctrl+G"))).toBe(true);
 
     const sRebound = buildKeymap({ threads: "ctrl+a" });
-    expect(keymapWarnings(sRebound, screen).some((w) => w.includes("Ctrl+A"))).toBe(true);
+    expect(
+      keymapWarnings(sRebound, screen).some((w) => w.includes("Ctrl+A")),
+    ).toBe(true);
     expect(keymapWarnings(defaultKeymap, none)).toEqual([]);
     expect(keymapWarnings(defaultKeymap, null)).toEqual([]);
   });

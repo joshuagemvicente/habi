@@ -22,7 +22,9 @@ export function QueueList(props: {
   const room = Math.max(10, props.width - (props.onSteer ? 39 : 32));
   const cut = (text: string, limit: number) => {
     const line = text.split("\n")[0]!;
-    return line.length > limit || text.includes("\n") ? `${line.slice(0, limit - 1)}…` : line;
+    return line.length > limit || text.includes("\n")
+      ? `${line.slice(0, limit - 1)}…`
+      : line;
   };
   return (
     <box flexDirection="column" flexShrink={0} paddingLeft={2} paddingRight={2}>
@@ -35,17 +37,38 @@ export function QueueList(props: {
         const shown = cut(text, room);
         const picked = i === props.picked;
         return (
-          <box key={i} flexDirection="row" backgroundColor={picked ? theme.bg.overlay : undefined}>
-            <text flexGrow={1} fg={picked ? theme.text.primary : theme.text.muted} wrapMode="none" truncate>
+          <box
+            key={i}
+            flexDirection="row"
+            backgroundColor={picked ? theme.bg.overlay : undefined}
+          >
+            <text
+              flexGrow={1}
+              fg={picked ? theme.text.primary : theme.text.muted}
+              wrapMode="none"
+              truncate
+            >
               {`queued ${i + 1}  ${shown}`}
             </text>
             {props.onSteer && (
               <Clickable onClick={() => props.onSteer!(i)}>
-                <text fg={picked ? theme.text.accent : undefined} attributes={picked ? 0 : textStyle.muted}> Steer </text>
+                <text
+                  fg={picked ? theme.text.accent : undefined}
+                  attributes={picked ? 0 : textStyle.muted}
+                >
+                  {" "}
+                  Steer{" "}
+                </text>
               </Clickable>
             )}
             <Clickable onClick={() => props.onSendNow(i)}>
-              <text fg={picked ? theme.text.accent : undefined} attributes={picked ? 0 : textStyle.muted}> Send now </text>
+              <text
+                fg={picked ? theme.text.accent : undefined}
+                attributes={picked ? 0 : textStyle.muted}
+              >
+                {" "}
+                Send now{" "}
+              </text>
             </Clickable>
             <Clickable onClick={() => props.onEdit(i)}>
               <text attributes={picked ? 0 : textStyle.muted}> Edit </text>

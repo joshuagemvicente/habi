@@ -22,7 +22,12 @@ describe("Step 19: terminal feature fallbacks", () => {
           ...base.threads[0]!,
           messages: [
             { role: "user" as const, text: "link please", at: 1000 },
-            { role: "agent" as const, text: "Read [the guide](https://example.com/guide) now.", streaming: false, at: 1001 },
+            {
+              role: "agent" as const,
+              text: "Read [the guide](https://example.com/guide) now.",
+              streaming: false,
+              at: 1001,
+            },
           ],
         },
         ...base.threads.slice(1),
@@ -30,14 +35,20 @@ describe("Step 19: terminal feature fallbacks", () => {
     };
 
     const { renderOnce, captureCharFrame, renderer } = await testRender(
-      <App agents={[createFakeAgent()]} initialState={state} skillNames={noSkills} />,
+      <App
+        agents={[createFakeAgent()]}
+        initialState={state}
+        skillNames={noSkills}
+      />,
       { width: 100, height: 24 },
     );
 
     const noLinks = setRendererCapabilities(renderer, { hyperlinks: false });
     renderer.emit("capabilities", noLinks);
     await renderOnce();
-    expect(captureCharFrame()).toContain("the guide (https://example.com/guide)");
+    expect(captureCharFrame()).toContain(
+      "the guide (https://example.com/guide)",
+    );
 
     const withLinks = setRendererCapabilities(renderer, { hyperlinks: true });
     renderer.emit("capabilities", withLinks);
@@ -57,19 +68,37 @@ describe("Step 19: terminal feature fallbacks", () => {
           ...base.threads[0]!,
           messages: [
             { role: "user" as const, text: "show image", at: 1000 },
-            { role: "image" as const, image: { name: "diagram.png", source: imgPath, width: 800, height: 600 } },
+            {
+              role: "image" as const,
+              image: {
+                name: "diagram.png",
+                source: imgPath,
+                width: 800,
+                height: 600,
+              },
+            },
           ],
         },
         ...base.threads.slice(1),
       ],
     };
     const opened: string[] = [];
-    const { renderOnce, captureCharFrame, renderer, mockInput } = await testRender(
-      <App agents={[createFakeAgent()]} initialState={state} skillNames={noSkills} openUrl={(u) => opened.push(u)} />,
-      { width: 100, height: 24 },
-    );
+    const { renderOnce, captureCharFrame, renderer, mockInput } =
+      await testRender(
+        <App
+          agents={[createFakeAgent()]}
+          initialState={state}
+          skillNames={noSkills}
+          openUrl={(u) => opened.push(u)}
+        />,
+        { width: 100, height: 24 },
+      );
 
-    const noGfx = setRendererCapabilities(renderer, { kitty_graphics: false, sixel: false, multiplexer: "none" });
+    const noGfx = setRendererCapabilities(renderer, {
+      kitty_graphics: false,
+      sixel: false,
+      multiplexer: "none",
+    });
     renderer.emit("capabilities", noGfx);
     await renderOnce();
 
@@ -118,15 +147,21 @@ describe("Step 19: terminal feature fallbacks", () => {
     const state = {
       ...base,
       activeThreadId: "t1",
-      threads: [{ ...base.threads[0]!, messages: [] }, ...base.threads.slice(1)],
+      threads: [
+        { ...base.threads[0]!, messages: [] },
+        ...base.threads.slice(1),
+      ],
     };
 
-    const { renderOnce, captureCharFrame, renderer, mockInput } = await testRender(
-      <App agents={[steerable]} initialState={state} skillNames={noSkills} />,
-      { width: 100, height: 24 },
-    );
+    const { renderOnce, captureCharFrame, renderer, mockInput } =
+      await testRender(
+        <App agents={[steerable]} initialState={state} skillNames={noSkills} />,
+        { width: 100, height: 24 },
+      );
 
-    const noKitty = setRendererCapabilities(renderer, { kitty_keyboard: false });
+    const noKitty = setRendererCapabilities(renderer, {
+      kitty_keyboard: false,
+    });
     renderer.emit("capabilities", noKitty);
     await renderOnce();
 
@@ -199,10 +234,17 @@ describe("Step 19: terminal feature fallbacks", () => {
 
     // With notifyFallback: "none", neither bell nor OSC fires.
     const bellsNone: number[] = [];
-    const { renderOnce: render2, renderer: r2, mockMouse: m2 } = await testRender(
+    const {
+      renderOnce: render2,
+      renderer: r2,
+      mockMouse: m2,
+    } = await testRender(
       <AppProvider
         agents={[createFakeAgent({ tickMs: 1 })]}
-        initialState={sampleState({ ...defaultSettings, notifyFallback: "none" })}
+        initialState={sampleState({
+          ...defaultSettings,
+          notifyFallback: "none",
+        })}
         settingsPath={null}
         db={null}
         onBell={() => bellsNone.push(Date.now())}
@@ -211,7 +253,10 @@ describe("Step 19: terminal feature fallbacks", () => {
       </AppProvider>,
       { width: 60, height: 6 },
     );
-    r2.emit("capabilities", setRendererCapabilities(r2, { notifications: false }));
+    r2.emit(
+      "capabilities",
+      setRendererCapabilities(r2, { notifications: false }),
+    );
     await render2();
     await m2.click(1, 0);
     await Bun.sleep(150);
@@ -223,8 +268,14 @@ describe("Step 19: terminal feature fallbacks", () => {
 
   test("notifyFallback setting parses bell and none, defaulting to bell", () => {
     expect(defaultSettings.notifyFallback).toBe("bell");
-    expect(parseSettings({ notifyFallback: "none" }).notifyFallback).toBe("none");
-    expect(parseSettings({ notifyFallback: "bell" }).notifyFallback).toBe("bell");
-    expect(parseSettings({ notifyFallback: "invalid" }).notifyFallback).toBe("bell");
+    expect(parseSettings({ notifyFallback: "none" }).notifyFallback).toBe(
+      "none",
+    );
+    expect(parseSettings({ notifyFallback: "bell" }).notifyFallback).toBe(
+      "bell",
+    );
+    expect(parseSettings({ notifyFallback: "invalid" }).notifyFallback).toBe(
+      "bell",
+    );
   });
 });

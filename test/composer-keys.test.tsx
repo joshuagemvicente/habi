@@ -9,18 +9,31 @@ import { sampleState } from "./fixtures/sample";
 
 const noSkills = () => new Set<string>();
 // A lone Esc waits for the terminal's escape-sequence timeout before it arrives.
-const esc = async (m: { pressEscape: () => void }) => (m.pressEscape(), await Bun.sleep(60));
+const esc = async (m: { pressEscape: () => void }) => (
+  m.pressEscape(),
+  await Bun.sleep(60)
+);
 // The sample's first thread has two prompts, oldest first: "try the build once", "show me every block …".
 const OLD = "try the build once";
 const NEW = "show me every block the transcript can draw";
 
 async function setup() {
   const s = sampleState();
-  const idle = { ...s, threads: s.threads.map((t) => ({ ...t, status: "idle" as const, approval: null })) };
+  const idle = {
+    ...s,
+    threads: s.threads.map((t) => ({
+      ...t,
+      status: "idle" as const,
+      approval: null,
+    })),
+  };
   let disposed = 0;
   const agent = createFakeAgent({ tickMs: 1 });
   agent.dispose = async () => void disposed++;
-  const r = await testRender(<App agents={[agent]} initialState={idle} skillNames={noSkills} />, { width: 120, height: 32, exitOnCtrlC: false });
+  const r = await testRender(
+    <App agents={[agent]} initialState={idle} skillNames={noSkills} />,
+    { width: 120, height: 32, exitOnCtrlC: false },
+  );
   await r.renderOnce();
   const frame = async () => (await r.renderOnce(), r.captureCharFrame());
   // The composer's rows: the transcript shows the same prompts, so only these rows count.
@@ -34,7 +47,15 @@ async function setup() {
 
 test("promptHistory: user prompts oldest first, no empty ones or adjacent repeats; a child's task is left out", () => {
   const user = (text: string): Message => ({ role: "user", text, at: 0 });
-  const messages = [user("task"), user("a"), { role: "agent", text: "x", streaming: false, at: 0 } as Message, user("a"), user("  "), user("b"), user("a")];
+  const messages = [
+    user("task"),
+    user("a"),
+    { role: "agent", text: "x", streaming: false, at: 0 } as Message,
+    user("a"),
+    user("  "),
+    user("b"),
+    user("a"),
+  ];
   expect(promptHistory(messages, false)).toEqual(["task", "a", "b", "a"]);
   expect(promptHistory(messages, true)).toEqual(["a", "b", "a"]);
 });
@@ -204,7 +225,10 @@ test("Ctrl+R lists a repeated prompt at its newest use, so Enter picks the newes
   mockInput.pressKey("r", { ctrl: true });
   const lines = (await frame()).split("\n");
   const hint = lines.findIndex((l) => l.includes("Earlier prompts"));
-  const rows = lines.slice(0, hint).filter((l) => l.includes(OLD) || l.includes(NEW)).slice(-2);
+  const rows = lines
+    .slice(0, hint)
+    .filter((l) => l.includes(OLD) || l.includes(NEW))
+    .slice(-2);
   expect(rows[0]).toContain(OLD); // newest first
   expect(rows[1]).toContain(NEW);
   expect(lines[hint]).toContain("2 of 2");

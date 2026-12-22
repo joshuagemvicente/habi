@@ -57,19 +57,26 @@ export function parseCliArgs(
     }
     if (arg.startsWith("--service-name=")) {
       const value = arg.slice("--service-name=".length).trim();
-      if (!value) return { kind: "error", message: "Missing value for --service-name." };
+      if (!value)
+        return { kind: "error", message: "Missing value for --service-name." };
       serviceName = value;
       continue;
     }
     if (arg.startsWith("-")) {
-      return { kind: "error", message: `Unknown option "${arg}". Run "habi --help" for usage.` };
+      return {
+        kind: "error",
+        message: `Unknown option "${arg}". Run "habi --help" for usage.`,
+      };
     }
     positional.push(arg);
   }
 
   if (daemon) {
     if (positional.length > 0) {
-      return { kind: "error", message: `Unexpected argument "${positional[0]}" with --service.` };
+      return {
+        kind: "error",
+        message: `Unexpected argument "${positional[0]}" with --service.`,
+      };
     }
     return { kind: "daemon", serviceName };
   }
@@ -78,27 +85,39 @@ export function parseCliArgs(
 
   if (first === "doctor") {
     if (second !== undefined) {
-      return { kind: "error", message: `Unexpected argument "${second}" for "habi doctor".` };
+      return {
+        kind: "error",
+        message: `Unexpected argument "${second}" for "habi doctor".`,
+      };
     }
     return { kind: "doctor", serviceName };
   }
 
   if (first === "service") {
     if (rest.length > 0) {
-      return { kind: "error", message: `Unexpected argument "${rest[0]}" for "habi service".` };
+      return {
+        kind: "error",
+        message: `Unexpected argument "${rest[0]}" for "habi service".`,
+      };
     }
     return { kind: "service", subcommand: second, serviceName };
   }
 
   if (second !== undefined) {
-    return { kind: "error", message: `Unexpected argument "${second}". Run "habi --help" for usage.` };
+    return {
+      kind: "error",
+      message: `Unexpected argument "${second}". Run "habi --help" for usage.`,
+    };
   }
 
   if (first !== undefined) {
     const expanded = expandHome(first);
     const target = resolve(cwd, expanded);
     if (!isDirectory(target)) {
-      return { kind: "error", message: `Directory not found: "${first}" (${target}).` };
+      return {
+        kind: "error",
+        message: `Directory not found: "${first}" (${target}).`,
+      };
     }
     return { kind: "tui", cwd: target, serviceName };
   }

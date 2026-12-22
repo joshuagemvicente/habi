@@ -36,10 +36,18 @@ for (const { name, create } of factories) {
       const agent = spawn();
       const events: AgentEvent[] = [];
       await agent.prompt(
-        { threadId: "contract-1", cwd: "/tmp", text: "hello", permission: "supervised", plan: false },
+        {
+          threadId: "contract-1",
+          cwd: "/tmp",
+          text: "hello",
+          permission: "supervised",
+          plan: false,
+        },
         (e) => events.push(e),
       );
-      expect(events.some((e) => e.type === "text" && e.delta.length > 0)).toBe(true);
+      expect(events.some((e) => e.type === "text" && e.delta.length > 0)).toBe(
+        true,
+      );
       expect(events.at(-1)).toEqual({ type: "done", reason: "end" });
     });
 
@@ -47,10 +55,22 @@ for (const { name, create } of factories) {
       const agent = spawn();
       const events: AgentEvent[] = [];
       const turn = agent.prompt(
-        { threadId: "contract-2", cwd: "/tmp", text: "wait", permission: "supervised", plan: false },
+        {
+          threadId: "contract-2",
+          cwd: "/tmp",
+          text: "wait",
+          permission: "supervised",
+          plan: false,
+        },
         (e) => {
           events.push(e);
-          if (e.type === "session" || e.type === "text" || e.type === "thought" || e.type === "tool-call") agent.cancel("contract-2");
+          if (
+            e.type === "session" ||
+            e.type === "text" ||
+            e.type === "thought" ||
+            e.type === "tool-call"
+          )
+            agent.cancel("contract-2");
         },
       );
       await turn;

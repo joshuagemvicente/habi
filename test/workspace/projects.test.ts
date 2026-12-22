@@ -14,21 +14,34 @@ test("absolute, relative and ~ paths resolve to folders", () => {
 });
 
 test("a file, a missing path and an empty input are errors", () => {
-  expect(resolveFolder(join(dir, "file.txt"))).toEqual({ error: `not a folder: ${join(dir, "file.txt")}` });
+  expect(resolveFolder(join(dir, "file.txt"))).toEqual({
+    error: `not a folder: ${join(dir, "file.txt")}`,
+  });
   expect(resolveFolder(join(dir, "missing"))).toHaveProperty("error");
   expect(resolveFolder("  ")).toEqual({ error: "type a folder path" });
 });
 
 test("listFolders lists folders inside the typed path, filtered by what follows the last /", () => {
   const root = mkdtempSync(join(tmpdir(), "habi-list-"));
-  for (const name of ["Projects", "photos", "docs", ".config"]) mkdirSync(join(root, name));
+  for (const name of ["Projects", "photos", "docs", ".config"])
+    mkdirSync(join(root, name));
   writeFileSync(join(root, "plan.txt"), "x");
   symlinkSync(join(root, "docs"), join(root, "pdocs"));
 
-  expect(listFolders(`${root}/`)).toEqual(["docs", "pdocs", "photos", "Projects"]);
+  expect(listFolders(`${root}/`)).toEqual([
+    "docs",
+    "pdocs",
+    "photos",
+    "Projects",
+  ]);
   expect(listFolders(`${root}/p`)).toEqual(["pdocs", "photos", "Projects"]);
   expect(listFolders(`${root}/.`)).toEqual([".config"]);
-  expect(listFolders("./", root)).toEqual(["docs", "pdocs", "photos", "Projects"]);
+  expect(listFolders("./", root)).toEqual([
+    "docs",
+    "pdocs",
+    "photos",
+    "Projects",
+  ]);
   expect(listFolders(`${root}/missing/`)).toEqual([]);
   expect(listFolders("~/").length).toBeGreaterThan(0);
 });

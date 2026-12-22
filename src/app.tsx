@@ -12,7 +12,14 @@ import {
   useTerminalDimensions,
 } from "@opentui/react";
 import type { Database } from "bun:sqlite";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { TaskHost } from "./agents/mcp/habi-server";
@@ -37,10 +44,21 @@ import { DiffScreen } from "./screens/DiffScreen";
 import { Welcome } from "./components/Welcome";
 import type { PromptControl } from "./components/Composer";
 import { diffTarget, shortenMiddle, toolCalls } from "./state/transcript";
-import { defaultSettings, instances, isEnabled, withEnabled, type Settings } from "./core/settings";
+import {
+  defaultSettings,
+  instances,
+  isEnabled,
+  withEnabled,
+  type Settings,
+} from "./core/settings";
 import { sidebarRows } from "./state/sidebar";
 import { ThemeProvider } from "./hooks/useTheme";
-import { AppProvider, useActions, useAgentMeta, useAppState } from "./state/store";
+import {
+  AppProvider,
+  useActions,
+  useAgentMeta,
+  useAppState,
+} from "./state/store";
 import type { ClientLink } from "./core/service";
 import type { Action, AppState } from "./state/types";
 import { openPullRequests, type PullRequest } from "./workspace/pulls";
@@ -51,7 +69,10 @@ import type { GitDiffLoader } from "./components/GitDiffPane";
 import { skillNames } from "./workspace/skills";
 
 /** A first start: no threads; the folder habi was started in is the first project (spec decision 2). */
-export const emptyState = (settings: Settings, cwd: string = process.cwd()): AppState => ({
+export const emptyState = (
+  settings: Settings,
+  cwd: string = process.cwd(),
+): AppState => ({
   projects: [{ id: crypto.randomUUID(), name: basename(cwd), path: cwd }],
   threads: [],
   activeThreadId: null,
@@ -72,12 +93,31 @@ export const emptyState = (settings: Settings, cwd: string = process.cwd()): App
  * index.tsx passes the loaded settings and the settings file. Tests pass fake agents or
  * their own state, and no settingsPath or db, so they never write the user's files.
  */
-export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; link?: ClientLink; reconnect?: () => Promise<ClientLink>; pulls?: (cwd: string) => Promise<PullRequest[]>; files?: (cwd: string) => Promise<string[]>; skillNames?: (cwd: string) => Set<string>; gitDiff?: GitDiffLoader; openUrl?: (url: string) => void; makeAgent?: (instance: AgentInstance) => Agent; installRunner?: InstallRunner; checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck> }) {
+export function App(props: {
+  agents?: Agent[];
+  tasks?: TaskHost;
+  initialState?: AppState;
+  settings?: Settings;
+  settingsPath?: string;
+  db?: Database;
+  link?: ClientLink;
+  reconnect?: () => Promise<ClientLink>;
+  pulls?: (cwd: string) => Promise<PullRequest[]>;
+  files?: (cwd: string) => Promise<string[]>;
+  skillNames?: (cwd: string) => Set<string>;
+  gitDiff?: GitDiffLoader;
+  openUrl?: (url: string) => void;
+  makeAgent?: (instance: AgentInstance) => Agent;
+  installRunner?: InstallRunner;
+  checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck>;
+}) {
   const agents = useRef(props.agents ?? []).current;
   return (
     <AppProvider
       agents={agents}
-      initialState={props.initialState ?? emptyState(props.settings ?? defaultSettings)}
+      initialState={
+        props.initialState ?? emptyState(props.settings ?? defaultSettings)
+      }
       settingsPath={props.settingsPath ?? null}
       db={props.db ?? null}
       link={props.link}
@@ -87,7 +127,18 @@ export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: 
       <Themed>
         {(onPreviewTheme) => (
           <OpenUrlContext.Provider value={props.openUrl ?? openInBrowser}>
-            <Screens agents={agents} pulls={props.pulls ?? openPullRequests} files={props.files ?? projectFiles} skillNames={props.skillNames ?? skillNames} gitDiff={props.gitDiff ?? workingDiff} openUrl={props.openUrl} makeAgent={props.makeAgent} installRunner={props.installRunner} checkBinary={props.checkBinary} onPreviewTheme={onPreviewTheme} />
+            <Screens
+              agents={agents}
+              pulls={props.pulls ?? openPullRequests}
+              files={props.files ?? projectFiles}
+              skillNames={props.skillNames ?? skillNames}
+              gitDiff={props.gitDiff ?? workingDiff}
+              openUrl={props.openUrl}
+              makeAgent={props.makeAgent}
+              installRunner={props.installRunner}
+              checkBinary={props.checkBinary}
+              onPreviewTheme={onPreviewTheme}
+            />
           </OpenUrlContext.Provider>
         )}
       </Themed>
@@ -96,11 +147,16 @@ export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: 
 }
 
 /** Reads the saved theme from AppState and lets ThemePickScreen preview another live without saving. */
-function Themed(props: { children: (onPreview: (id: ThemeId | null) => void) => ReactNode }) {
+function Themed(props: {
+  children: (onPreview: (id: ThemeId | null) => void) => ReactNode;
+}) {
   const { settings } = useAppState();
   const [preview, setPreview] = useState<ThemeId | null>(null);
   return (
-    <ThemeProvider themeId={preview ?? settings.theme} glyphMode={settings.glyphs}>
+    <ThemeProvider
+      themeId={preview ?? settings.theme}
+      glyphMode={settings.glyphs}
+    >
       {props.children(setPreview)}
     </ThemeProvider>
   );
@@ -108,18 +164,30 @@ function Themed(props: { children: (onPreview: (id: ThemeId | null) => void) => 
 
 // The commands habi runs itself (MainScreen), listed when the agent does not list them (the adapter hides /clear).
 const habiCommands: SlashCommand[] = [
-  { name: "clear", description: "Start a fresh thread on this folder and agent (habi)" },
+  {
+    name: "clear",
+    description: "Start a fresh thread on this folder and agent (habi)",
+  },
   { name: "model", description: "Pick the thread's model (habi)" },
   { name: "effort", description: "Pick the thread's reasoning effort (habi)" },
-  { name: "resume", description: "Open an earlier session of this folder (habi)" },
-  { name: "theme", description: "Pick a colour theme with live preview (habi)" },
+  {
+    name: "resume",
+    description: "Open an earlier session of this folder (habi)",
+  },
+  {
+    name: "theme",
+    description: "Pick a colour theme with live preview (habi)",
+  },
   { name: "connect", description: "Sign in or manage agent providers (habi)" },
   { name: "login", description: "Sign in to this thread's agent (habi)" },
   { name: "settings", description: "Open habi settings (habi)" },
   { name: "config", description: "Open habi settings (habi)" },
   { name: "help", description: "Show keyboard shortcuts and help (habi)" },
   { name: "diff", description: "Open the latest edit diff (habi)" },
-  { name: "tasks", description: "List every subagent, running and ended (habi)" },
+  {
+    name: "tasks",
+    description: "List every subagent, running and ended (habi)",
+  },
   { name: "logs", description: "Toggle the debug log console (habi)" },
 ];
 // Always include habi's own / commands even before the agent sends its own list, so /help, /config, /model, etc. are always discoverable.
@@ -141,7 +209,6 @@ type ScreensProps = {
   onPreviewTheme: (id: ThemeId | null) => void;
 };
 
-
 // The provider and install dialogs sit over whatever screen is open; while one is open, it has the keys.
 function Screens(props: ScreensProps) {
   const state = useAppState();
@@ -149,29 +216,54 @@ function Screens(props: ScreensProps) {
   const { width } = useTerminalDimensions();
   const [provider, setProvider] = useState<AgentId | null>(null);
   const [adding, setAdding] = useState(false);
-  const [installTarget, setInstallTarget] = useState<{ id: AgentId; spec: InstallSpec; planned: boolean; reopenProvider?: boolean } | null>(null);
+  const [installTarget, setInstallTarget] = useState<{
+    id: AgentId;
+    spec: InstallSpec;
+    planned: boolean;
+    reopenProvider?: boolean;
+  } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const agent = props.agents.find((a) => a.id === provider && a.auth);
   // Check installation and sign-in status on startup, when Settings › Providers opens, and after an install.
   const [statuses, setStatuses] = useState<Record<string, string>>({});
   const [installed, setInstalled] = useState<Record<string, boolean>>({});
-  const onSettings = state.route.name === "settings" && !provider && !adding && !installTarget;
+  const onSettings =
+    state.route.name === "settings" && !provider && !adding && !installTarget;
   useEffect(() => {
     let live = true;
     for (const a of props.agents) {
       if (!a.auth) continue;
-      void Promise.all([a.auth.status().catch(() => null), a.apiKey?.saved().catch(() => false)]).then(([s, key]) => {
+      void Promise.all([
+        a.auth.status().catch(() => null),
+        a.apiKey?.saved().catch(() => false),
+      ]).then(([s, key]) => {
         if (!live) return;
-        if (s) setInstalled((old) => (old[a.id] === s.installed ? old : { ...old, [a.id]: s.installed }));
+        if (s)
+          setInstalled((old) =>
+            old[a.id] === s.installed ? old : { ...old, [a.id]: s.installed },
+          );
         setStatuses((old) => ({
           ...old,
-          [a.id]: !s ? "Enter: sign in" : !s.installed ? "not installed" : s.signedIn ? "● signed in" : key ? "● API key" : "Enter: sign in",
+          [a.id]: !s
+            ? "Enter: sign in"
+            : !s.installed
+              ? "not installed"
+              : s.signedIn
+                ? "● signed in"
+                : key
+                  ? "● API key"
+                  : "Enter: sign in",
         }));
       });
     }
     return () => void (live = false);
   }, [onSettings, refreshKey, props.agents, state.settings.providers]);
-  const providerValues = Object.fromEntries(Object.entries(statuses).map(([id, v]) => [id, isEnabled(state.settings, id) ? v : "○ off"]));
+  const providerValues = Object.fromEntries(
+    Object.entries(statuses).map(([id, v]) => [
+      id,
+      isEnabled(state.settings, id) ? v : "○ off",
+    ]),
+  );
   const isInstalled = (id: AgentId) => installed[id] !== false;
 
   const specForAgent = (id: AgentId): InstallSpec | undefined => {
@@ -183,7 +275,12 @@ function Screens(props: ScreensProps) {
     const spec = specForAgent(id);
     if (!spec) return;
     setProvider(null);
-    setInstallTarget({ id, spec, planned: !findProvider(id) && !props.agents.some((a) => a.id === id), reopenProvider });
+    setInstallTarget({
+      id,
+      spec,
+      planned: !findProvider(id) && !props.agents.some((a) => a.id === id),
+      reopenProvider,
+    });
   };
 
   const openProvider = (id: AgentId) => {
@@ -192,8 +289,12 @@ function Screens(props: ScreensProps) {
   };
 
   const add = (instance: AgentInstance, signIn: boolean) => {
-    if (instance.configDir) mkdirSync(expandHome(instance.configDir), { recursive: true }); // the dialog makes a folder that is not there
-    changeSettings({ ...state.settings, providers: [...state.settings.providers, { ...instance, enabled: true }] });
+    if (instance.configDir)
+      mkdirSync(expandHome(instance.configDir), { recursive: true }); // the dialog makes a folder that is not there
+    changeSettings({
+      ...state.settings,
+      providers: [...state.settings.providers, { ...instance, enabled: true }],
+    });
     // shortcut: pushed into the same array, so the store's agent onChange subscription misses it until restart.
     if (props.makeAgent) props.agents.push(props.makeAgent(instance));
     setAdding(false);
@@ -201,10 +302,15 @@ function Screens(props: ScreensProps) {
     if (signIn) setProvider(instance.id);
   };
   const remove = (id: string): string | undefined => {
-    if (!instances(state.settings).some((p) => p.id === id)) return "A built-in agent cannot be deleted; turn it off with o in its dialog.";
+    if (!instances(state.settings).some((p) => p.id === id))
+      return "A built-in agent cannot be deleted; turn it off with o in its dialog.";
     const used = state.threads.filter((t) => t.agentId === id).length;
-    if (used) return `${id} has ${used} thread${used > 1 ? "s" : ""}; delete them first, or turn it off.`;
-    changeSettings({ ...state.settings, providers: state.settings.providers.filter((p) => p.id !== id) });
+    if (used)
+      return `${id} has ${used} thread${used > 1 ? "s" : ""}; delete them first, or turn it off.`;
+    changeSettings({
+      ...state.settings,
+      providers: state.settings.providers.filter((p) => p.id !== id),
+    });
     const at = props.agents.findIndex((a) => a.id === id);
     if (at >= 0) {
       const [gone] = props.agents.splice(at, 1);
@@ -216,7 +322,10 @@ function Screens(props: ScreensProps) {
 
   const activeSpec = agent ? specForAgent(agent.id) : undefined;
   const dialogOpen = Boolean(agent) || adding || Boolean(installTarget);
-  const keymap = useMemo(() => buildKeymap(state.settings.keybindings), [state.settings.keybindings]);
+  const keymap = useMemo(
+    () => buildKeymap(state.settings.keybindings),
+    [state.settings.keybindings],
+  );
 
   return (
     <KeymapContext.Provider value={keymap}>
@@ -230,7 +339,17 @@ function Screens(props: ScreensProps) {
         onDeleteProvider={remove}
         dialogOpen={dialogOpen}
       />
-      {adding && <AddProviderDialog taken={[...agentCatalog.map((a) => a.id), ...state.settings.providers.map((p) => p.id)]} onAdd={add} onClose={() => setAdding(false)} width={width} />}
+      {adding && (
+        <AddProviderDialog
+          taken={[
+            ...agentCatalog.map((a) => a.id),
+            ...state.settings.providers.map((p) => p.id),
+          ]}
+          onAdd={add}
+          onClose={() => setAdding(false)}
+          width={width}
+        />
+      )}
       {agent?.auth && (
         <ProviderDialog
           key={agent.id}
@@ -238,8 +357,20 @@ function Screens(props: ScreensProps) {
           auth={agent.auth}
           apiKey={agent.apiKey}
           enabled={isEnabled(state.settings, agent.id)}
-          onToggle={() => changeSettings(withEnabled(state.settings, agent.id, !isEnabled(state.settings, agent.id)))}
-          busy={state.threads.some((t) => t.agentId === agent.id && (t.status === "running" || t.status === "waiting"))}
+          onToggle={() =>
+            changeSettings(
+              withEnabled(
+                state.settings,
+                agent.id,
+                !isEnabled(state.settings, agent.id),
+              ),
+            )
+          }
+          busy={state.threads.some(
+            (t) =>
+              t.agentId === agent.id &&
+              (t.status === "running" || t.status === "waiting"),
+          )}
           onRestart={async () => agent.restart?.()}
           onInstall={activeSpec ? () => openInstall(agent.id, true) : undefined}
           docsUrl={activeSpec?.docsUrl}
@@ -258,11 +389,15 @@ function Screens(props: ScreensProps) {
           openUrl={props.openUrl ?? openInBrowser}
           onInstalled={() => {
             setRefreshKey((k) => k + 1);
-            const installedAgent = props.agents.find((a) => a.id === installTarget.id);
+            const installedAgent = props.agents.find(
+              (a) => a.id === installTarget.id,
+            );
             void installedAgent?.restart?.();
           }}
           onContinue={() => {
-            const reopen = installTarget.reopenProvider ? installTarget.id : null;
+            const reopen = installTarget.reopenProvider
+              ? installTarget.id
+              : null;
             setInstallTarget(null);
             if (reopen) setProvider(reopen);
           }}
@@ -275,12 +410,35 @@ function Screens(props: ScreensProps) {
 }
 
 // Routed owns the global keys and picks the screen. Screens and components only display.
-function Routed(props: ScreensProps & { providerValues: Record<string, string>; isInstalled: (id: AgentId) => boolean; openProvider: (id: AgentId) => void; openInstall: (id: AgentId) => void; onAddProvider: () => void; onDeleteProvider: (id: string) => string | undefined; dialogOpen: boolean }) {
+function Routed(
+  props: ScreensProps & {
+    providerValues: Record<string, string>;
+    isInstalled: (id: AgentId) => boolean;
+    openProvider: (id: AgentId) => void;
+    openInstall: (id: AgentId) => void;
+    onAddProvider: () => void;
+    onDeleteProvider: (id: string) => string | undefined;
+    dialogOpen: boolean;
+  },
+) {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
   const state = useAppState();
   const agentMeta = useAgentMeta();
-  const { dispatch, send, queue, steer, sendNow, respond, cancel, deleteThread, togglePlan, changeSettings, quit, openSession } = useActions();
+  const {
+    dispatch,
+    send,
+    queue,
+    steer,
+    sendNow,
+    respond,
+    cancel,
+    deleteThread,
+    togglePlan,
+    changeSettings,
+    quit,
+    openSession,
+  } = useActions();
   const metaOf = (id: AgentId) => {
     const local = props.agents.find((a) => a.id === id);
     const live = agentMeta[id];
@@ -294,7 +452,10 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   };
   const drafts = useRef<Record<string, string>>({}); // thread id → unsent prompt; not state, so typing never re-renders
   const cursorDiff = useRef<string | undefined>(undefined); // the edit under the transcript's block cursor
-  const onCursorDiff = useCallback((id: string | undefined) => void (cursorDiff.current = id), []);
+  const onCursorDiff = useCallback(
+    (id: string | undefined) => void (cursorDiff.current = id),
+    [],
+  );
   const slashOpen = useRef(false); // the / popup takes Tab and Esc
   const promptControl = useRef<PromptControl | null>(null); // the shown composer: Esc Esc and Ctrl+C clear it
   // SPEC-composer-keys step 36: a first Esc on a filled prompt arms the second for 800 ms.
@@ -308,7 +469,11 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   const quitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(quitTimer.current), []);
   // SPEC-phase2 step 21, as T3 Code: a delete without a confirmation, or a move, can be undone for 5 s (u).
-  const [undo, setUndo] = useState<{ label: string; before: AppState; ids: string[] } | null>(null);
+  const [undo, setUndo] = useState<{
+    label: string;
+    before: AppState;
+    ids: string[];
+  } | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(undoTimer.current), []);
   const undoable = (label: string, ids: string[], run: () => void) => {
@@ -323,28 +488,52 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       const { threadId } = action.route;
       const t = state.threads.find((x) => x.id === threadId);
       // A thread with messages (or children) still asks first; an empty one goes at once.
-      if (t && !t.messages.length && !state.threads.some((x) => x.parentId === threadId))
-        return undoable(`Deleted "${t.title}"`, [threadId], () => deleteThread(threadId));
+      if (
+        t &&
+        !t.messages.length &&
+        !state.threads.some((x) => x.parentId === threadId)
+      )
+        return undoable(`Deleted "${t.title}"`, [threadId], () =>
+          deleteThread(threadId),
+        );
     }
     if (action.type === "group-delete") {
       const g = state.groups.find((x) => x.id === action.groupId);
-      const inside = state.threads.filter((t) => t.groupId === action.groupId).map((t) => t.id);
-      if (g) return undoable(`Deleted group "${g.name}"`, [g.id, ...inside], () => dispatch(action));
+      const inside = state.threads
+        .filter((t) => t.groupId === action.groupId)
+        .map((t) => t.id);
+      if (g)
+        return undoable(`Deleted group "${g.name}"`, [g.id, ...inside], () =>
+          dispatch(action),
+        );
     }
     if (action.type === "thread-move") {
       const t = state.threads.find((x) => x.id === action.threadId);
-      if (t) return undoable(`Moved "${t.title}"`, [t.id], () => dispatch(action));
+      if (t)
+        return undoable(`Moved "${t.title}"`, [t.id], () => dispatch(action));
     }
     dispatch(action);
   };
-  const onSlashOpen = useCallback((open: boolean) => void (slashOpen.current = open), []);
+  const onSlashOpen = useCallback(
+    (open: boolean) => void (slashOpen.current = open),
+    [],
+  );
   const { route, threads, projects } = state;
-  const active = Math.max(0, threads.findIndex((t) => t.id === state.activeThreadId));
+  const active = Math.max(
+    0,
+    threads.findIndex((t) => t.id === state.activeThreadId),
+  );
   const thread = threads[active];
 
-  const newThread = () => dispatch({ type: "route", route: { name: "new-thread" } });
+  const newThread = () =>
+    dispatch({ type: "route", route: { name: "new-thread" } });
   const createThread = (projectId: string, agentId: AgentId) =>
-    dispatch({ type: "thread-create", id: crypto.randomUUID(), projectId, agentId });
+    dispatch({
+      type: "thread-create",
+      id: crypto.randomUUID(),
+      projectId,
+      agentId,
+    });
   // A folder already known reuses its project; a new one becomes a project named after its last path part.
   const openFolder = (path: string, agentId: AgentId) => {
     const known = projects.find((p) => p.path === path);
@@ -353,31 +542,72 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     dispatch({ type: "project-add", project });
     createThread(project.id, agentId);
   };
-  const currentAgent = thread ? props.agents.find((a) => a.id === thread.agentId) : undefined;
+  const currentAgent = thread
+    ? props.agents.find((a) => a.id === thread.agentId)
+    : undefined;
   const showPermission = (currentAgent?.permissions.length ?? 1) > 0;
   const cyclePermission = () => {
     if (!thread || !showPermission) return;
-    dispatch({ type: "permission-cycle", threadId: thread.id, allowed: currentAgent?.permissions });
+    dispatch({
+      type: "permission-cycle",
+      threadId: thread.id,
+      allowed: currentAgent?.permissions,
+    });
   };
-  const pickModel = () => thread && dispatch({ type: "route", route: { name: "model-pick", threadId: thread.id } });
-  const pickEffort = () => thread && dispatch({ type: "route", route: { name: "effort-pick", threadId: thread.id } });
-  const resume = () => thread && dispatch({ type: "route", route: { name: "session-pick", threadId: thread.id } });
-  const pickTheme = () => dispatch({ type: "route", route: { name: "theme-pick" } });
+  const pickModel = () =>
+    thread &&
+    dispatch({
+      type: "route",
+      route: { name: "model-pick", threadId: thread.id },
+    });
+  const pickEffort = () =>
+    thread &&
+    dispatch({
+      type: "route",
+      route: { name: "effort-pick", threadId: thread.id },
+    });
+  const resume = () =>
+    thread &&
+    dispatch({
+      type: "route",
+      route: { name: "session-pick", threadId: thread.id },
+    });
+  const pickTheme = () =>
+    dispatch({ type: "route", route: { name: "theme-pick" } });
   const openDiff = () => {
     if (!thread) return;
-    const target = diffTarget(thread, threads.filter((t) => t.parentId === thread.id), cursorDiff.current);
+    const target = diffTarget(
+      thread,
+      threads.filter((t) => t.parentId === thread.id),
+      cursorDiff.current,
+    );
     if (target) dispatch({ type: "route", route: { name: "diff", ...target } });
   };
   const toggleGitPane = () => {
     setGitPane(!gitPane);
     dispatch({ type: "focus", pane: gitPane ? "prompt" : "diff" });
   };
-  const tasksRunning = Boolean(thread) && threads.some((t) => t.parentId === (thread!.parentId ?? thread!.id) && t.task?.status === "running");
-  const toggleTasks = () => tasksRunning && dispatch({ type: "focus", pane: state.focus === "tasks" ? "prompt" : "tasks" });
+  const tasksRunning =
+    Boolean(thread) &&
+    threads.some(
+      (t) =>
+        t.parentId === (thread!.parentId ?? thread!.id) &&
+        t.task?.status === "running",
+    );
+  const toggleTasks = () =>
+    tasksRunning &&
+    dispatch({
+      type: "focus",
+      pane: state.focus === "tasks" ? "prompt" : "tasks",
+    });
   const toggleSidebar = () => {
     // SPEC-phase2 step 26: Ctrl+B hides/shows the sidebar on wide terminals (saved in settings);
     // under 90 columns it toggles the sidebar view in place of the transcript.
-    if (width < 90) return dispatch({ type: "focus", pane: state.focus === "sidebar" ? "prompt" : "sidebar" });
+    if (width < 90)
+      return dispatch({
+        type: "focus",
+        pane: state.focus === "sidebar" ? "prompt" : "sidebar",
+      });
     // The Ctrl+G pane hides the sidebar when both do not fit: Ctrl+B then closes that pane to show it.
     if (sidebarCrowded) {
       setGitPane(false);
@@ -385,9 +615,11 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     }
     const next = sidebarCrowded || !state.settings.sidebarOpen;
     changeSettings({ ...state.settings, sidebarOpen: next });
-    if (!next && state.focus === "sidebar") dispatch({ type: "focus", pane: "transcript" });
+    if (!next && state.focus === "sidebar")
+      dispatch({ type: "focus", pane: "transcript" });
   };
-  const toRoute = (name: "main" | "help" | "settings" | "tasks") => dispatch({ type: "route", route: { name } });
+  const toRoute = (name: "main" | "help" | "settings" | "tasks") =>
+    dispatch({ type: "route", route: { name } });
   // The command palette's actions (SPEC-phase2 step 23): the same handlers as their keys.
   const runAction = (action: PaletteAction) => {
     toRoute("main");
@@ -413,90 +645,200 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     run[action]();
   };
 
-  const availableAgents = props.agents.filter((a) => isEnabled(state.settings, a.id) && props.isInstalled(a.id));
+  const availableAgents = props.agents.filter(
+    (a) => isEnabled(state.settings, a.id) && props.isInstalled(a.id),
+  );
   const hasAnyInstalled = props.agents.some((a) => props.isInstalled(a.id));
   const allInstalledOff = hasAnyInstalled && availableAgents.length === 0;
-  const noInstalledAgents = props.agents.some((a) => Boolean(a.auth)) && !hasAnyInstalled;
+  const noInstalledAgents =
+    props.agents.some((a) => Boolean(a.auth)) && !hasAnyInstalled;
   const installableAgents = props.agents
     .filter((a) => !props.isInstalled(a.id))
     .flatMap((a) => {
       const inst = instances(state.settings).find((p) => p.id === a.id);
       const spec = installSpecFor(a.id, inst?.agent);
-      return spec ? [{ id: a.id, label: a.label, binary: spec.binary, docsUrl: spec.docsUrl }] : [];
+      return spec
+        ? [
+            {
+              id: a.id,
+              label: a.label,
+              binary: spec.binary,
+              docsUrl: spec.docsUrl,
+            },
+          ]
+        : [];
     });
 
   const keymap = useKeymap();
-  const muxWarnings = useMemo(() => keymapWarnings(keymap, state.capabilities), [keymap, state.capabilities]);
+  const muxWarnings = useMemo(
+    () => keymapWarnings(keymap, state.capabilities),
+    [keymap, state.capabilities],
+  );
   // NOTE: OpenTUI has no automatic Tab order: the app decides what is focused.
   useKeyboard((key) => {
     const handled = () => key.preventDefault();
-    if (undo && keymap.matches(key, "undo") && state.focus !== "prompt" && route.name === "main") {
+    if (
+      undo &&
+      keymap.matches(key, "undo") &&
+      state.focus !== "prompt" &&
+      route.name === "main"
+    ) {
       handled();
       dispatch({ type: "undo", before: undo.before, ids: undo.ids });
       return setUndo(null);
     }
     if (keymap.matches(key, "quit")) {
       // A filled prompt is cleared first (as Claude Code and Pi); ↑ brings it back.
-      if (route.name === "main" && !props.dialogOpen && state.focus === "prompt" && promptControl.current?.filled()) return (handled(), promptControl.current.clear());
-      const busy = state.threads.filter((t) => t.status === "running" || t.status === "waiting").length;
+      if (
+        route.name === "main" &&
+        !props.dialogOpen &&
+        state.focus === "prompt" &&
+        promptControl.current?.filled()
+      )
+        return (handled(), promptControl.current.clear());
+      const busy = state.threads.filter(
+        (t) => t.status === "running" || t.status === "waiting",
+      ).length;
       if (!busy || quitWarning) return void quit();
-      setQuitWarning(`Press ${keymap.displayKeys("quit")} again to quit · ${busy} agent${busy === 1 ? "" : "s"} running`);
+      setQuitWarning(
+        `Press ${keymap.displayKeys("quit")} again to quit · ${busy} agent${busy === 1 ? "" : "s"} running`,
+      );
       quitTimer.current = setTimeout(() => setQuitWarning(""), 3000);
       return;
     }
     if (props.dialogOpen) return; // the provider or install dialog has the keys
-    if (!thread && route.name === "main" && noInstalledAgents && key.name === "i") return (handled(), newThread());
+    if (
+      !thread &&
+      route.name === "main" &&
+      noInstalledAgents &&
+      key.name === "i"
+    )
+      return (handled(), newThread());
     // Sign in to this thread's agent (/connect, /login, or legacy F4).
-    if (keymap.matches(key, "sign-in") && thread && route.name === "main") return (handled(), props.openProvider(thread.agentId));
-    if (keymap.matches(key, "logs")) return (handled(), renderer.console.toggle());
+    if (keymap.matches(key, "sign-in") && thread && route.name === "main")
+      return (handled(), props.openProvider(thread.agentId));
+    if (keymap.matches(key, "logs"))
+      return (handled(), renderer.console.toggle());
     // Plain "?" opens help outside text inputs; F1 or a custom chord works anywhere.
-    const isPlainQuestion = (key.name === "?" || key.sequence === "?") && !key.ctrl && !key.meta && !key.super;
+    const isPlainQuestion =
+      (key.name === "?" || key.sequence === "?") &&
+      !key.ctrl &&
+      !key.meta &&
+      !key.super;
     const allowHelpKey =
       !isPlainQuestion ||
       route.name === "help" ||
-      (route.name === "main" && state.focus !== "prompt" && state.sidebarFilter === null);
-    if (allowHelpKey && keymap.matches(key, "help")) return (handled(), dispatch({ type: "route", route: { name: route.name === "help" ? "main" : "help" } }));
-    if (keymap.matches(key, "settings")) return (handled(), dispatch({ type: "route", route: { name: route.name === "settings" ? "main" : "settings" } }));
-    if (keymap.matches(key, "diff") && route.name === "diff") return (handled(), dispatch({ type: "route", route: { name: "main" } }));
-    if (keymap.matches(key, "diff") && route.name === "main" && thread) return (handled(), openDiff());
-    if (keymap.matches(key, "palette")) return (handled(), dispatch({ type: "route", route: { name: route.name === "palette" ? "main" : "palette" } }));
+      (route.name === "main" &&
+        state.focus !== "prompt" &&
+        state.sidebarFilter === null);
+    if (allowHelpKey && keymap.matches(key, "help"))
+      return (
+        handled(),
+        dispatch({
+          type: "route",
+          route: { name: route.name === "help" ? "main" : "help" },
+        })
+      );
+    if (keymap.matches(key, "settings"))
+      return (
+        handled(),
+        dispatch({
+          type: "route",
+          route: { name: route.name === "settings" ? "main" : "settings" },
+        })
+      );
+    if (keymap.matches(key, "diff") && route.name === "diff")
+      return (handled(), dispatch({ type: "route", route: { name: "main" } }));
+    if (keymap.matches(key, "diff") && route.name === "main" && thread)
+      return (handled(), openDiff());
+    if (keymap.matches(key, "palette"))
+      return (
+        handled(),
+        dispatch({
+          type: "route",
+          route: { name: route.name === "palette" ? "main" : "palette" },
+        })
+      );
     // Every route other than main goes back to main on Esc (spec section 5.4, rule 1).
     if (route.name !== "main")
       return keymap.matches(key, "back")
         ? (handled(), dispatch({ type: "route", route: { name: "main" } }))
         : undefined;
-    if (slashOpen.current && (keymap.matches(key, "focus-next") || keymap.matches(key, "back"))) return; // Composer's / popup has them
+    if (
+      slashOpen.current &&
+      (keymap.matches(key, "focus-next") || keymap.matches(key, "back"))
+    )
+      return; // Composer's / popup has them
     // Esc rules 4 and 5 of spec section 5.4; rule 3 (reject an approval) is in ApprovalBar.
-    if (keymap.matches(key, "back") && state.sidebarMenu) return (handled(), dispatch({ type: "sidebar-menu", at: null }));
-    if (keymap.matches(key, "back") && state.queuePick !== null) return (handled(), dispatch({ type: "queue-pick", index: null }));
+    if (keymap.matches(key, "back") && state.sidebarMenu)
+      return (handled(), dispatch({ type: "sidebar-menu", at: null }));
+    if (keymap.matches(key, "back") && state.queuePick !== null)
+      return (handled(), dispatch({ type: "queue-pick", index: null }));
     if (keymap.matches(key, "back") && thread) {
-      if (state.focus === "sidebar" && state.sidebarFilter !== null) return (handled(), dispatch({ type: "filter", text: null }));
-      if (state.focus !== "prompt") return (handled(), dispatch({ type: "focus", pane: "prompt" }));
+      if (state.focus === "sidebar" && state.sidebarFilter !== null)
+        return (handled(), dispatch({ type: "filter", text: null }));
+      if (state.focus !== "prompt")
+        return (handled(), dispatch({ type: "focus", pane: "prompt" }));
       // A shown approval takes Esc (ApprovalBar rejects it); else Esc stops this turn and its children's (SPEC-v2 section 7).
       const children = state.threads.filter((t) => t.parentId === thread.id);
       if (thread.approval || children.some((t) => t.approval)) return;
       // A child counts while its task runs, also when it still waits for its folder (SPEC-v2 step 10).
-      const stop = [...(thread.status === "running" || thread.task?.status === "running" ? [thread] : []), ...children.filter((t) => t.task?.status === "running")];
+      const stop = [
+        ...(thread.status === "running" || thread.task?.status === "running"
+          ? [thread]
+          : []),
+        ...children.filter((t) => t.task?.status === "running"),
+      ];
       if (stop.length) return (handled(), stop.forEach((t) => cancel(t.id)));
       // Nothing to stop in a subagent's thread: Esc goes back to its parent (PLAN-inline-subagents phase 2).
-      if (thread.parentId) return (handled(), dispatch({ type: "thread-select", threadId: thread.parentId }));
+      if (thread.parentId)
+        return (
+          handled(),
+          dispatch({ type: "thread-select", threadId: thread.parentId })
+        );
       if (promptControl.current?.filled()) {
         handled();
         clearTimeout(escTimer.current);
-        if (escArmed) return (setEscArmed(false), promptControl.current.clear());
+        if (escArmed)
+          return (setEscArmed(false), promptControl.current.clear());
         setEscArmed(true);
         escTimer.current = setTimeout(() => setEscArmed(false), 800);
         return;
       }
     }
-    if (keymap.matches(key, "focus-next")) return (handled(), dispatch({ type: "focus-cycle", dir: 1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false, diffPane: gitPane, tasks: tasksRunning }));
-    if (keymap.matches(key, "focus-prev")) return (handled(), dispatch({ type: "focus-cycle", dir: -1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false, diffPane: gitPane, tasks: tasksRunning }));
+    if (keymap.matches(key, "focus-next"))
+      return (
+        handled(),
+        dispatch({
+          type: "focus-cycle",
+          dir: 1,
+          skipSidebar:
+            width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false,
+          diffPane: gitPane,
+          tasks: tasksRunning,
+        })
+      );
+    if (keymap.matches(key, "focus-prev"))
+      return (
+        handled(),
+        dispatch({
+          type: "focus-cycle",
+          dir: -1,
+          skipSidebar:
+            width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false,
+          diffPane: gitPane,
+          tasks: tasksRunning,
+        })
+      );
     if (keymap.matches(key, "threads")) return (handled(), toggleSidebar());
-    if (keymap.matches(key, "git-diff") && thread) return (handled(), toggleGitPane());
+    if (keymap.matches(key, "git-diff") && thread)
+      return (handled(), toggleGitPane());
     if (keymap.matches(key, "tasks")) return (handled(), toggleTasks());
     if (keymap.matches(key, "new-thread")) return (handled(), newThread());
-    if (keymap.matches(key, "permission")) return (handled(), cyclePermission());
-    if (keymap.matches(key, "plan") && thread) return (handled(), togglePlan(thread.id));
+    if (keymap.matches(key, "permission"))
+      return (handled(), cyclePermission());
+    if (keymap.matches(key, "plan") && thread)
+      return (handled(), togglePlan(thread.id));
     if (keymap.matches(key, "model") && thread) return (handled(), pickModel());
   });
 
@@ -525,20 +867,51 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     );
   }
 
-  if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} onOpenProvider={(id: string) => props.openProvider(id as AgentId)} inactive={props.dialogOpen} providerValues={props.providerValues} onAddProvider={props.onAddProvider} onDeleteProvider={props.onDeleteProvider} />;
+  if (route.name === "settings")
+    return (
+      <SettingsScreen
+        settings={state.settings}
+        onChange={changeSettings}
+        onOpenProvider={(id: string) => props.openProvider(id as AgentId)}
+        inactive={props.dialogOpen}
+        providerValues={props.providerValues}
+        onAddProvider={props.onAddProvider}
+        onDeleteProvider={props.onDeleteProvider}
+      />
+    );
   if (route.name === "tasks") {
     const open = (threadId: string) => {
       dispatch({ type: "thread-select", threadId });
       dispatch({ type: "focus", pane: "prompt" });
       toRoute("main");
     };
-    return <TasksScreen threads={threads} projects={projects} width={width} inactive={props.dialogOpen} onOpen={open} onStop={cancel} />;
+    return (
+      <TasksScreen
+        threads={threads}
+        projects={projects}
+        width={width}
+        inactive={props.dialogOpen}
+        onOpen={open}
+        onStop={cancel}
+      />
+    );
   }
-  if (route.name === "help") return <HelpScreen width={width} warnings={muxWarnings} />;
-  if (route.name === "image") return <ImageScreen image={route.image} width={width} height={height} inlineImages={hasInlineImages(state.capabilities)} />;
+  if (route.name === "help")
+    return <HelpScreen width={width} warnings={muxWarnings} />;
+  if (route.name === "image")
+    return (
+      <ImageScreen
+        image={route.image}
+        width={width}
+        height={height}
+        inlineImages={hasInlineImages(state.capabilities)}
+      />
+    );
   if (route.name === "diff") {
     const { threadId, toolCallId } = route;
-    const call = toolCalls(threads.find((t) => t.id === threadId)?.messages ?? []).find((c) => c.id === toolCallId);
+    const call = toolCalls(
+      threads.find((t) => t.id === threadId)?.messages ?? [],
+    ).find((c) => c.id === toolCallId);
     return <DiffScreen call={call} />;
   }
 
@@ -553,7 +926,10 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
         current={state.settings.theme}
         dialogWidth={width}
         onPreview={props.onPreviewTheme}
-        onPick={(theme) => (changeSettings({ ...state.settings, theme }), toMain())}
+        onPick={(theme) => (
+          changeSettings({ ...state.settings, theme }),
+          toMain()
+        )}
       />
     );
   } else if (route.name === "group-name") {
@@ -568,7 +944,11 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
         initialName={group?.name ?? ""}
         onSave={(name) => {
           if (!name.trim()) return; // an empty name is ignored and the screen stays
-          dispatch(groupId ? { type: "group-rename", groupId, name } : { type: "group-create", id: crypto.randomUUID(), name });
+          dispatch(
+            groupId
+              ? { type: "group-rename", groupId, name }
+              : { type: "group-create", id: crypto.randomUUID(), name },
+          );
           toMain();
         }}
       />
@@ -581,19 +961,43 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       const own = props.agents.find((a) => a.id === target.agentId);
       const ownModels = metaOf(target.agentId).models;
       const idle = target.status !== "running" && target.status !== "waiting";
-      const others = idle ? props.agents.filter((a) => a.id !== target.agentId && isEnabled(state.settings, a.id) && props.isInstalled(a.id)) : [];
+      const others = idle
+        ? props.agents.filter(
+            (a) =>
+              a.id !== target.agentId &&
+              isEnabled(state.settings, a.id) &&
+              props.isInstalled(a.id),
+          )
+        : [];
       const choices = [
-        ...ownModels.map((m) => ({ id: `${target.agentId}\n${m.id}`, name: m.name })),
+        ...ownModels.map((m) => ({
+          id: `${target.agentId}\n${m.id}`,
+          name: m.name,
+        })),
         ...others.flatMap((a) => {
           const models = metaOf(a.id).models;
-          return models.length ? models.map((m) => ({ id: `${a.id}\n${m.id}`, name: `${a.label} · ${m.name}` })) : [{ id: `${a.id}\n`, name: `${a.label} · default model` }];
+          return models.length
+            ? models.map((m) => ({
+                id: `${a.id}\n${m.id}`,
+                name: `${a.label} · ${m.name}`,
+              }))
+            : [{ id: `${a.id}\n`, name: `${a.label} · default model` }];
         }),
       ];
       const pick = (id: string | null) => {
         const [agentId, model] = (id ?? "").split("\n") as [string, string];
         const to = props.agents.find((a) => a.id === agentId);
-        if (agentId === target.agentId) model && dispatch({ type: "thread-model", threadId, model });
-        else if (to) dispatch({ type: "thread-agent", threadId, agentId, model: model || undefined, from: own?.label ?? target.agentId, to: to.label });
+        if (agentId === target.agentId)
+          model && dispatch({ type: "thread-model", threadId, model });
+        else if (to)
+          dispatch({
+            type: "thread-agent",
+            threadId,
+            agentId,
+            model: model || undefined,
+            from: own?.label ?? target.agentId,
+            to: to.label,
+          });
         toMain();
       };
       overlayDialog = (
@@ -608,7 +1012,13 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
         />
       );
     }
-  } else if (route.name === "move-thread" || route.name === "thread-name" || route.name === "thread-delete" || route.name === "effort-pick" || route.name === "session-pick") {
+  } else if (
+    route.name === "move-thread" ||
+    route.name === "thread-name" ||
+    route.name === "thread-delete" ||
+    route.name === "effort-pick" ||
+    route.name === "session-pick"
+  ) {
     const { threadId } = route;
     const target = threads.find((t) => t.id === threadId);
     if (!target) return <text>The thread no longer exists. Press Esc.</text>;
@@ -632,18 +1042,32 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
         <DeleteThreadDialog
           dialogWidth={width}
           title={target.title}
-          childCount={state.threads.filter((t) => t.parentId === threadId).length}
+          childCount={
+            state.threads.filter((t) => t.parentId === threadId).length
+          }
           onDelete={() => (deleteThread(threadId), toMain())}
           onKeep={toMain}
         />
       );
     } else if (route.name === "session-pick") {
       const agent = props.agents.find((a) => a.id === target.agentId);
-      const cwd = projects.find((p) => p.id === target.projectId)?.path ?? process.cwd();
+      const cwd =
+        projects.find((p) => p.id === target.projectId)?.path ?? process.cwd();
       const open = new Set(threads.map((t) => t.sessionId));
       // Sessions open in a thread already are left out: a second thread on one session would fight over it.
-      const load = async () => ((await agent?.listSessions?.(cwd)) ?? []).filter((s) => !open.has(s.sessionId));
-      overlayDialog = <SessionPickDialog dialogWidth={width} load={load} onPick={(session) => openSession(target.projectId, target.agentId, session)} />;
+      const load = async () =>
+        ((await agent?.listSessions?.(cwd)) ?? []).filter(
+          (s) => !open.has(s.sessionId),
+        );
+      overlayDialog = (
+        <SessionPickDialog
+          dialogWidth={width}
+          load={load}
+          onPick={(session) =>
+            openSession(target.projectId, target.agentId, session)
+          }
+        />
+      );
     } else if (route.name === "effort-pick") {
       const efforts = metaOf(target.agentId).efforts;
       overlayDialog = (
@@ -654,7 +1078,10 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
           verb="pick"
           choices={efforts}
           current={target.effort ?? null}
-          onPick={(effort) => (effort && dispatch({ type: "thread-effort", threadId, effort }), toMain())}
+          onPick={(effort) => (
+            effort && dispatch({ type: "thread-effort", threadId, effort }),
+            toMain()
+          )}
         />
       );
     } else {
@@ -663,16 +1090,26 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
           dialogWidth={width}
           title={`Move "${target.title}" to`}
           verb="move"
-          choices={[...state.groups.map((g) => ({ id: g.id as string | null, name: g.name })), { id: null, name: "Ungrouped" }]}
+          choices={[
+            ...state.groups.map((g) => ({
+              id: g.id as string | null,
+              name: g.name,
+            })),
+            { id: null, name: "Ungrouped" },
+          ]}
           current={target.groupId}
-          onPick={(groupId) => (sidebarAction({ type: "thread-move", threadId, groupId }), toMain())}
+          onPick={(groupId) => (
+            sidebarAction({ type: "thread-move", threadId, groupId }),
+            toMain()
+          )}
         />
       );
     }
   }
 
   if (!thread) {
-    const home = projects.find((p) => p.path === process.cwd())?.path ?? process.cwd();
+    const home =
+      projects.find((p) => p.path === process.cwd())?.path ?? process.cwd();
     return (
       <>
         <Welcome
@@ -680,10 +1117,19 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
           subtitle="Run coding agents in your terminal"
           rows={[
             ["folder", shortenMiddle(home.replace(homedir(), "~"), width - 16)],
-            ...(noInstalledAgents ? [["agents", "none installed · press i to install"] as [string, string]] : []),
+            ...(noInstalledAgents
+              ? [
+                  ["agents", "none installed · press i to install"] as [
+                    string,
+                    string,
+                  ],
+                ]
+              : []),
           ]}
           tips={[
-            ...(noInstalledAgents ? [["i", "install an agent"] as [string, string]] : [["Ctrl+N", "start a thread"] as [string, string]]),
+            ...(noInstalledAgents
+              ? [["i", "install an agent"] as [string, string]]
+              : [["Ctrl+N", "start a thread"] as [string, string]]),
             ["Ctrl+K", "command palette"],
             ["Ctrl+,", "settings"],
             ["Ctrl+C", "quit"],
@@ -696,78 +1142,94 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
 
   return (
     <>
-    <MainScreen
-      width={width}
-      projects={projects}
-      threads={threads}
-      activeIndex={active}
-      sidebarOpen={state.settings.sidebarOpen}
-      thinking={state.settings.thinking}
-      reduceMotion={state.settings.reduceMotion}
-      density={state.settings.density}
-      inlineImages={hasInlineImages(state.capabilities)}
-      kittyKeyboard={hasKittyKeyboard(state.capabilities)}
-      gitPane={gitPane ? props.gitDiff : undefined}
-      onToggleSidebar={toggleSidebar}
-      focus={props.dialogOpen || overlayDialog ? null : state.focus} // a dialog over it has the keys
-      agentOff={!isEnabled(state.settings, thread.agentId)}
-      alert={quitWarning || (escArmed ? "Esc again to clear the prompt" : "") || (undo ? `${undo.label} · u undo` : "") || keymap.errors[0] || muxWarnings[0] || ""}
-      drafts={drafts.current}
-      queue={state.queues[thread.id] ?? []}
-      sidebarRows={sidebarRows(state)}
-      sidebarCursor={state.sidebarCursor}
-      sidebarFilter={state.sidebarFilter}
-      sidebarMenu={state.sidebarMenu}
-      queuePick={state.queuePick}
-      onSidebarAction={sidebarAction}
-      onFocus={(pane) => dispatch({ type: "focus", pane })}
-      onCursorDiff={onCursorDiff}
-      commands={withHabiCommands(metaOf(thread.agentId).commands)}
-      agentCommandsPending={metaOf(thread.agentId).commands.length === 0}
-      onSlashOpen={onSlashOpen}
-      pulls={props.pulls}
-      files={props.files}
-      skillNames={props.skillNames}
-      promptControl={promptControl}
-      onNewThread={newThread}
-      onDraftChange={(id, text) => (drafts.current[id] = text)}
-      onSend={(text, images) => send(thread.id, text, images)}
-      onQueue={(text) => queue(thread.id, text)}
-      canSteer={metaOf(thread.agentId).canSteer}
-      followUp={state.settings.followUp}
-      onSteer={(text) => steer(thread.id, text)}
-      onSteerQueued={(index) => {
-        const text = state.queues[thread.id]?.[index];
-        if (text === undefined) return;
-        dispatch({ type: "queue-remove", threadId: thread.id, index });
-        steer(thread.id, text); // not taken: it goes back to the end of the queue
-      }}
-      onSendNow={(index) => sendNow(thread.id, index)}
-      onDeleteQueued={(index) => dispatch({ type: "queue-remove", threadId: thread.id, index })}
-      onRespond={respond}
-      onStopTask={cancel}
-      showPermission={showPermission}
-      onCyclePermission={cyclePermission}
-      onTogglePlan={() => togglePlan(thread.id)}
-      model={(() => {
-        const meta = metaOf(thread.agentId);
-        const name = thread.model ? (meta.models.find((m) => m.id === thread.model)?.name ?? thread.model) : "default model";
-        return thread.effort ? `${name} · ${meta.efforts.find((e) => e.id === thread.effort)?.name ?? thread.effort}` : name;
-      })()}
-      onPickModel={pickModel}
-      onPickEffort={pickEffort}
-      onResume={resume}
-      onPickTheme={pickTheme}
-      onOpenHelp={() => dispatch({ type: "route", route: { name: "help" } })}
-      onOpenSettings={() => dispatch({ type: "route", route: { name: "settings" } })}
-      onConnect={() => props.openProvider(thread.agentId)}
-      onOpenDiff={openDiff}
-      onToggleLogs={() => renderer.console.toggle()}
-      onOpenTasks={() => toRoute("tasks")}
-      usage={usageText(thread.usage, metaOf(thread.agentId).limits)}
-      onClear={() => createThread(thread.projectId, thread.agentId)}
-    />
-    {overlayDialog}
+      <MainScreen
+        width={width}
+        projects={projects}
+        threads={threads}
+        activeIndex={active}
+        sidebarOpen={state.settings.sidebarOpen}
+        thinking={state.settings.thinking}
+        reduceMotion={state.settings.reduceMotion}
+        density={state.settings.density}
+        inlineImages={hasInlineImages(state.capabilities)}
+        kittyKeyboard={hasKittyKeyboard(state.capabilities)}
+        gitPane={gitPane ? props.gitDiff : undefined}
+        onToggleSidebar={toggleSidebar}
+        focus={props.dialogOpen || overlayDialog ? null : state.focus} // a dialog over it has the keys
+        agentOff={!isEnabled(state.settings, thread.agentId)}
+        alert={
+          quitWarning ||
+          (escArmed ? "Esc again to clear the prompt" : "") ||
+          (undo ? `${undo.label} · u undo` : "") ||
+          keymap.errors[0] ||
+          muxWarnings[0] ||
+          ""
+        }
+        drafts={drafts.current}
+        queue={state.queues[thread.id] ?? []}
+        sidebarRows={sidebarRows(state)}
+        sidebarCursor={state.sidebarCursor}
+        sidebarFilter={state.sidebarFilter}
+        sidebarMenu={state.sidebarMenu}
+        queuePick={state.queuePick}
+        onSidebarAction={sidebarAction}
+        onFocus={(pane) => dispatch({ type: "focus", pane })}
+        onCursorDiff={onCursorDiff}
+        commands={withHabiCommands(metaOf(thread.agentId).commands)}
+        agentCommandsPending={metaOf(thread.agentId).commands.length === 0}
+        onSlashOpen={onSlashOpen}
+        pulls={props.pulls}
+        files={props.files}
+        skillNames={props.skillNames}
+        promptControl={promptControl}
+        onNewThread={newThread}
+        onDraftChange={(id, text) => (drafts.current[id] = text)}
+        onSend={(text, images) => send(thread.id, text, images)}
+        onQueue={(text) => queue(thread.id, text)}
+        canSteer={metaOf(thread.agentId).canSteer}
+        followUp={state.settings.followUp}
+        onSteer={(text) => steer(thread.id, text)}
+        onSteerQueued={(index) => {
+          const text = state.queues[thread.id]?.[index];
+          if (text === undefined) return;
+          dispatch({ type: "queue-remove", threadId: thread.id, index });
+          steer(thread.id, text); // not taken: it goes back to the end of the queue
+        }}
+        onSendNow={(index) => sendNow(thread.id, index)}
+        onDeleteQueued={(index) =>
+          dispatch({ type: "queue-remove", threadId: thread.id, index })
+        }
+        onRespond={respond}
+        onStopTask={cancel}
+        showPermission={showPermission}
+        onCyclePermission={cyclePermission}
+        onTogglePlan={() => togglePlan(thread.id)}
+        model={(() => {
+          const meta = metaOf(thread.agentId);
+          const name = thread.model
+            ? (meta.models.find((m) => m.id === thread.model)?.name ??
+              thread.model)
+            : "default model";
+          return thread.effort
+            ? `${name} · ${meta.efforts.find((e) => e.id === thread.effort)?.name ?? thread.effort}`
+            : name;
+        })()}
+        onPickModel={pickModel}
+        onPickEffort={pickEffort}
+        onResume={resume}
+        onPickTheme={pickTheme}
+        onOpenHelp={() => dispatch({ type: "route", route: { name: "help" } })}
+        onOpenSettings={() =>
+          dispatch({ type: "route", route: { name: "settings" } })
+        }
+        onConnect={() => props.openProvider(thread.agentId)}
+        onOpenDiff={openDiff}
+        onToggleLogs={() => renderer.console.toggle()}
+        onOpenTasks={() => toRoute("tasks")}
+        usage={usageText(thread.usage, metaOf(thread.agentId).limits)}
+        onClear={() => createThread(thread.projectId, thread.agentId)}
+      />
+      {overlayDialog}
     </>
   );
 }

@@ -2,13 +2,20 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { antigravityAuth, antigravitySignInUrl, cliOnlyAuth } from "../../../src/agents/auth";
+import {
+  antigravityAuth,
+  antigravitySignInUrl,
+  cliOnlyAuth,
+} from "../../../src/agents/auth";
 import { findProvider, providerRegistry } from "../../../src/agents/catalog";
 import { startingHost } from "../../../src/agents/mcp/habi-server";
 import { createAntigravityAgent } from "../../../src/agents/providers/antigravity";
 import { createGeminiAgent } from "../../../src/agents/providers/gemini";
 import { createPiAgent } from "../../../src/agents/providers/pi";
-import { antigravityModes, geminiModes } from "../../../src/agents/transports/acp/map";
+import {
+  antigravityModes,
+  geminiModes,
+} from "../../../src/agents/transports/acp/map";
 import type { Agent, AgentEvent } from "../../../src/agents/types";
 import { createFakeAgent } from "../../fixtures/fake-agent";
 
@@ -18,27 +25,68 @@ afterEach(async () => {
   await Promise.all(agents.splice(0).map((a) => a.dispose()));
 });
 
-const runTurn = async (agent: Agent, text: string, opts: Partial<Parameters<Agent["prompt"]>[0]> = {}) => {
+const runTurn = async (
+  agent: Agent,
+  text: string,
+  opts: Partial<Parameters<Agent["prompt"]>[0]> = {},
+) => {
   const events: AgentEvent[] = [];
-  await agent.prompt({ threadId: "t1", cwd: process.cwd(), text, permission: "supervised", plan: false, ...opts }, (e) => events.push(e));
+  await agent.prompt(
+    {
+      threadId: "t1",
+      cwd: process.cwd(),
+      text,
+      permission: "supervised",
+      plan: false,
+      ...opts,
+    },
+    (e) => events.push(e),
+  );
   return events;
 };
-const said = (events: AgentEvent[]) => events.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join("");
+const said = (events: AgentEvent[]) =>
+  events.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join("");
 
 describe("Phase 3 provider registry entries", () => {
   test("registers Antigravity, Pi, and Gemini CLI alongside Claude Code and Codex", () => {
-    expect(providerRegistry.map((p) => p.id)).toEqual(["claude", "codex", "antigravity", "pi", "gemini"]);
-    expect(findProvider("antigravity")).toMatchObject({ binary: "agy", phase: 3, supportsInstances: false });
-    expect(findProvider("pi")).toMatchObject({ binary: "pi", phase: 3, supportsInstances: false });
-    expect(findProvider("gemini")).toMatchObject({ binary: "gemini", phase: 3, supportsInstances: false });
+    expect(providerRegistry.map((p) => p.id)).toEqual([
+      "claude",
+      "codex",
+      "antigravity",
+      "pi",
+      "gemini",
+    ]);
+    expect(findProvider("antigravity")).toMatchObject({
+      binary: "agy",
+      phase: 3,
+      supportsInstances: false,
+    });
+    expect(findProvider("pi")).toMatchObject({
+      binary: "pi",
+      phase: 3,
+      supportsInstances: false,
+    });
+    expect(findProvider("gemini")).toMatchObject({
+      binary: "gemini",
+      phase: 3,
+      supportsInstances: false,
+    });
   });
 });
 
 describe("Antigravity provider (SPEC-phase3 step 14)", () => {
   test("antigravitySignInUrl filters to Google / Antigravity HTTPS links", () => {
-    expect(antigravitySignInUrl("Open https://accounts.google.com/o/oauth2/auth?x=1.")).toBe("https://accounts.google.com/o/oauth2/auth?x=1");
-    expect(antigravitySignInUrl("https://antigravity.google/auth")).toBe("https://antigravity.google/auth");
-    expect(antigravitySignInUrl("https://evil.example.com/auth")).toBeUndefined();
+    expect(
+      antigravitySignInUrl(
+        "Open https://accounts.google.com/o/oauth2/auth?x=1.",
+      ),
+    ).toBe("https://accounts.google.com/o/oauth2/auth?x=1");
+    expect(antigravitySignInUrl("https://antigravity.google/auth")).toBe(
+      "https://antigravity.google/auth",
+    );
+    expect(
+      antigravitySignInUrl("https://evil.example.com/auth"),
+    ).toBeUndefined();
   });
 
   test("antigravityAuth checks `agy --version` and `agy login --status` exit code", async () => {
@@ -57,29 +105,54 @@ if (args[0] === "logout") { rmSync(${JSON.stringify(flag)}, { force: true }); pr
 `,
     );
     const auth = antigravityAuth({ command: [process.execPath, script] });
-    expect(await auth.status()).toEqual({ installed: true, version: "agy 1.5.32", signedIn: false, method: undefined });
+    expect(await auth.status()).toEqual({
+      installed: true,
+      version: "agy 1.5.32",
+      signedIn: false,
+      method: undefined,
+    });
 
     const links: string[] = [];
     await auth.signIn("browser", { link: (u) => links.push(u) });
     expect(links).toEqual(["https://accounts.google.com/signin"]);
-    expect(await auth.status()).toEqual({ installed: true, version: "agy 1.5.32", signedIn: true, method: "Google account" });
+    expect(await auth.status()).toEqual({
+      installed: true,
+      version: "agy 1.5.32",
+      signedIn: true,
+      method: "Google account",
+    });
 
     await auth.signOut();
     expect((await auth.status()).signedIn).toBe(false);
   });
 
   test("uses Antigravity modes and local HTTP MCP for delegate_task", async () => {
-    const host = startingHost(() => [createFakeAgent({ id: "claude", label: "Claude Code" })]);
+    const host = startingHost(() => [
+      createFakeAgent({ id: "claude", label: "Claude Code" }),
+    ]);
     const agent = createAntigravityAgent(host, {
       command: [process.execPath, fakeAcp],
-      env: { FAKE_MODES: [...Object.values(antigravityModes), "plan"].join(",") },
+      env: {
+        FAKE_MODES: [...Object.values(antigravityModes), "plan"].join(","),
+      },
     });
     agents.push(agent);
     expect(agent.permissions).toEqual(["supervised", "auto-edits", "auto"]);
     expect(agent.planMode).toBe(true);
-    expect(said(await runTurn(agent, "mode?", { permission: "auto-edits", tools: true }))).toBe("accept-edits");
-    expect(said(await runTurn(agent, "mode?", { plan: true, tools: true }))).toBe("plan");
-    expect(said(await runTurn(agent, "http-tools?", { tools: true }))).toContain("Claude Code");
+    expect(
+      said(
+        await runTurn(agent, "mode?", {
+          permission: "auto-edits",
+          tools: true,
+        }),
+      ),
+    ).toBe("accept-edits");
+    expect(
+      said(await runTurn(agent, "mode?", { plan: true, tools: true })),
+    ).toBe("plan");
+    expect(
+      said(await runTurn(agent, "http-tools?", { tools: true })),
+    ).toContain("Claude Code");
   });
 });
 
@@ -93,24 +166,43 @@ describe("Pi provider (SPEC-phase3 step 15, decisions D2 & D3)", () => {
     expect(agent.permissions).toEqual([]);
     expect(agent.planMode).toBe(false);
     expect(said(await runTurn(agent, "ping"))).toBe("pong");
-    expect(said(await runTurn(agent, "http-tools?", { tools: true }))).toBe("no http habi server");
+    expect(said(await runTurn(agent, "http-tools?", { tools: true }))).toBe(
+      "no http habi server",
+    );
   });
 
   test("cliOnlyAuth checks binary and optional extra check", async () => {
     const dir = mkdtempSync(join(tmpdir(), "habi-pi-auth-"));
     const script = join(dir, "fake-pi.ts");
     writeFileSync(script, 'console.log("pi 1.10.0");');
-    const missingExtra = cliOnlyAuth({ cli: { command: [process.execPath, script] }, extraCheck: () => false, missingExtraError: "pi-acp missing", signInHint: "run pi" });
-    expect(await missingExtra.status()).toMatchObject({ installed: false, error: "pi-acp missing" });
+    const missingExtra = cliOnlyAuth({
+      cli: { command: [process.execPath, script] },
+      extraCheck: () => false,
+      missingExtraError: "pi-acp missing",
+      signInHint: "run pi",
+    });
+    expect(await missingExtra.status()).toMatchObject({
+      installed: false,
+      error: "pi-acp missing",
+    });
 
-    const ok = cliOnlyAuth({ cli: { command: [process.execPath, script] }, extraCheck: () => true, signInHint: "run pi" });
-    expect(await ok.status()).toMatchObject({ installed: true, version: "pi 1.10.0" });
+    const ok = cliOnlyAuth({
+      cli: { command: [process.execPath, script] },
+      extraCheck: () => true,
+      signInHint: "run pi",
+    });
+    expect(await ok.status()).toMatchObject({
+      installed: true,
+      version: "pi 1.10.0",
+    });
   });
 });
 
 describe("Gemini CLI provider (SPEC-phase3 step 16, decision D7)", () => {
   test("uses Gemini modes, legacy models + session/set_model, session/load reopen fallback, and HTTP MCP", async () => {
-    const host = startingHost(() => [createFakeAgent({ id: "codex", label: "Codex" })]);
+    const host = startingHost(() => [
+      createFakeAgent({ id: "codex", label: "Codex" }),
+    ]);
     const agent = createGeminiAgent(host, {
       command: [process.execPath, fakeAcp],
       env: {
@@ -124,19 +216,38 @@ describe("Gemini CLI provider (SPEC-phase3 step 16, decision D7)", () => {
     expect(agent.planMode).toBe(true);
 
     // Reopens a saved session via session/load when resume is not supported
-    const reopened = await runTurn(agent, "session?", { sessionId: "saved-gemini-1", tools: true });
+    const reopened = await runTurn(agent, "session?", {
+      sessionId: "saved-gemini-1",
+      tools: true,
+    });
     expect(said(reopened)).toBe("saved-gemini-1");
     expect(reopened.some((e) => e.type === "notice")).toBe(false);
 
     // Legacy models listed and switched via session/set_model
-    expect(agent.models).toEqual([{ id: "legacy-a", name: "Legacy A" }, { id: "legacy-b", name: "Legacy B" }]);
-    expect(said(await runTurn(agent, "model?", { model: "legacy-b", tools: true }))).toBe("legacy-b");
+    expect(agent.models).toEqual([
+      { id: "legacy-a", name: "Legacy A" },
+      { id: "legacy-b", name: "Legacy B" },
+    ]);
+    expect(
+      said(await runTurn(agent, "model?", { model: "legacy-b", tools: true })),
+    ).toBe("legacy-b");
 
     // Gemini mode ids mapped accurately
-    expect(said(await runTurn(agent, "mode?", { permission: "auto-edits", tools: true }))).toBe("autoEdit");
-    expect(said(await runTurn(agent, "mode?", { permission: "full", tools: true }))).toBe("yolo");
+    expect(
+      said(
+        await runTurn(agent, "mode?", {
+          permission: "auto-edits",
+          tools: true,
+        }),
+      ),
+    ).toBe("autoEdit");
+    expect(
+      said(await runTurn(agent, "mode?", { permission: "full", tools: true })),
+    ).toBe("yolo");
 
     // HTTP MCP works with bearer auth
-    expect(said(await runTurn(agent, "http-tools?", { tools: true }))).toContain("Codex");
+    expect(
+      said(await runTurn(agent, "http-tools?", { tools: true })),
+    ).toContain("Codex");
   });
 });

@@ -6,7 +6,10 @@ import { createAcpAgent } from "../../transports/acp/client";
 import { geminiModes, geminiSignIn } from "../../transports/acp/map";
 import type { Agent } from "../../types";
 
-export function createGeminiAgent(tasks?: TaskHost, options?: { command?: string[]; env?: Record<string, string> }): Agent {
+export function createGeminiAgent(
+  tasks?: TaskHost,
+  options?: { command?: string[]; env?: Record<string, string> },
+): Agent {
   const binary = options?.command ? undefined : Bun.which("gemini");
   const command = options?.command ?? [binary ?? "gemini", "--acp"];
   const agent = createAcpAgent({
@@ -20,7 +23,9 @@ export function createGeminiAgent(tasks?: TaskHost, options?: { command?: string
     httpMcp: tasks ? { host: tasks } : undefined,
     signIn: geminiSignIn,
   });
-  const cliCommand = options?.command ? [options.command[0]!] : [binary ?? "gemini"];
+  const cliCommand = options?.command
+    ? [options.command[0]!]
+    : [binary ?? "gemini"];
   return Object.assign(agent, {
     auth: cliOnlyAuth({
       cli: { command: cliCommand, env: options?.env },

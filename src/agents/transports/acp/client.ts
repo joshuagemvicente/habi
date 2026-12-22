@@ -3,7 +3,20 @@
 import { resolve, sep } from "node:path";
 import { Readable, Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
-import { errorEvent, legacyModelOption, mapUpdate, modelOption, parentToolUseId, sessionMode, stopEvent, toApprovalRequest, toCommands, toFormRequest, type ModeIds, type ParentIdExtractor } from "./map";
+import {
+  errorEvent,
+  legacyModelOption,
+  mapUpdate,
+  modelOption,
+  parentToolUseId,
+  sessionMode,
+  stopEvent,
+  toApprovalRequest,
+  toCommands,
+  toFormRequest,
+  type ModeIds,
+  type ParentIdExtractor,
+} from "./map";
 // NOTE: the unstable entry: its types have mcp/message and "acp" MCP servers (SPEC-v2 section 5). WARN: re-check on an SDK update.
 import {
   client,
@@ -19,19 +32,51 @@ import {
 import { imageBlock } from "../../../workspace/images";
 import type { ToolServer } from "./mcp";
 import type { TaskHost } from "../../mcp/habi-server";
-import { startLocalHttpMcpServer, type HttpMcpSlot, type LocalHttpMcpServer } from "../../mcp/http-server";
-import { spawnManagedProcess, stopProcessGroup, type ManagedProcess } from "../process";
+import {
+  startLocalHttpMcpServer,
+  type HttpMcpSlot,
+  type LocalHttpMcpServer,
+} from "../../mcp/http-server";
+import {
+  spawnManagedProcess,
+  stopProcessGroup,
+  type ManagedProcess,
+} from "../process";
 import { isPastedText } from "../../types";
-import type { Agent, AgentEvent, AgentId, ApprovalRequest, FormAnswer, Limit, Model, PermissionMode, PromptRequest, SlashCommand, ToolCall } from "../../types";
+import type {
+  Agent,
+  AgentEvent,
+  AgentId,
+  ApprovalRequest,
+  FormAnswer,
+  Limit,
+  Model,
+  PermissionMode,
+  PromptRequest,
+  SlashCommand,
+  ToolCall,
+} from "../../types";
 
 /** The @path words of a prompt that name a file in its folder, as ACP resource links (SPEC-phase2 step 17). */
 async function mentionLinks(text: string, cwd: string) {
-  const paths = new Set([...text.matchAll(/(?:^|\s)@(\S+)/g)].map((m) => m[1]!.replace(/[.,;:!?)]+$/, "")));
+  const paths = new Set(
+    [...text.matchAll(/(?:^|\s)@(\S+)/g)].map((m) =>
+      m[1]!.replace(/[.,;:!?)]+$/, ""),
+    ),
+  );
   const links = await Promise.all(
     [...paths].map(async (path) => {
       const file = resolve(cwd, path);
       const inside = file.startsWith(cwd.endsWith(sep) ? cwd : cwd + sep);
-      return inside && (await Bun.file(file).exists()) ? [{ type: "resource_link" as const, name: path, uri: pathToFileURL(file).href }] : [];
+      return inside && (await Bun.file(file).exists())
+        ? [
+            {
+              type: "resource_link" as const,
+              name: path,
+              uri: pathToFileURL(file).href,
+            },
+          ]
+        : [];
     }),
   );
   return links.flat();
@@ -56,7 +101,10 @@ export type AcpAgentOptions = {
 };
 
 // optionId null: cancelled (the turn stopped). form: a questionnaire's answer, with "accept".
-type Approval = { request: ApprovalRequest; answer: (optionId: string | null, form?: FormAnswer) => void };
+type Approval = {
+  request: ApprovalRequest;
+  answer: (optionId: string | null, form?: FormAnswer) => void;
+};
 type Turn = {
   threadId: string;
   emit: (event: AgentEvent) => void;
@@ -68,7 +116,9 @@ type Turn = {
   prompted: Promise<void>; // resolves when session/prompt is sent, or when the turn ends without it
   markPrompted: () => void;
 };
-const cancelledOutcome: RequestPermissionResponse = { outcome: { outcome: "cancelled" } };
+const cancelledOutcome: RequestPermissionResponse = {
+  outcome: { outcome: "cancelled" },
+};
 type Process = {
   connection: ClientConnection;
   managed: ManagedProcess;
@@ -83,7 +133,18 @@ type Process = {
 export function createAcpAgent(options: AcpAgentOptions): Agent {
   // tools: declared the servers when made. notice: why a resume failed, shown by the first prompt (open() has no turn).
   // fresh: made by session/new and not prompted yet, so it knows nothing of the thread (audit finding 3).
-  type Session = { sessionId: string; fresh?: boolean; mode?: string; model?: string; modelConfig?: string; legacyModel?: boolean; effort?: string; effortConfig?: string; tools: boolean; notice?: string };
+  type Session = {
+    sessionId: string;
+    fresh?: boolean;
+    mode?: string;
+    model?: string;
+    modelConfig?: string;
+    legacyModel?: boolean;
+    effort?: string;
+    effortConfig?: string;
+    tools: boolean;
+    notice?: string;
+  };
   const sessions = new Map<string, Session>(); // by thread
   const turns = new Map<string, Turn>(); // by thread
   const bySession = new Map<string, Turn>();
@@ -98,15 +159,21 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   let httpMcpServer: LocalHttpMcpServer | undefined;
 
   /** Keeps the session's model and the agent's model list from a configOptions answer/update or legacy `models` block. */
-  function noteModels(session: Session, configOptions: SessionConfigOption[] | null | undefined, rawModels?: unknown) {
+  function noteModels(
+    session: Session,
+    configOptions: SessionConfigOption[] | null | undefined,
+    rawModels?: unknown,
+  ) {
     const effort = modelOption(configOptions, "thought_level");
-    if (JSON.stringify(effort?.models ?? []) !== JSON.stringify(efforts)) queueMicrotask(changed);
+    if (JSON.stringify(effort?.models ?? []) !== JSON.stringify(efforts))
+      queueMicrotask(changed);
     efforts = effort?.models ?? [];
     session.effort = effort?.current;
     session.effortConfig = effort?.configId;
     const option = modelOption(configOptions);
     if (option) {
-      if (JSON.stringify(option.models) !== JSON.stringify(models)) queueMicrotask(changed);
+      if (JSON.stringify(option.models) !== JSON.stringify(models))
+        queueMicrotask(changed);
       models = option.models;
       session.model = option.current;
       session.modelConfig = option.configId;
@@ -115,7 +182,8 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     }
     const legacy = legacyModelOption(rawModels);
     if (!legacy) return;
-    if (JSON.stringify(legacy.models) !== JSON.stringify(models)) queueMicrotask(changed);
+    if (JSON.stringify(legacy.models) !== JSON.stringify(models))
+      queueMicrotask(changed);
     models = legacy.models;
     session.model = legacy.current ?? session.model;
     session.modelConfig = undefined;
@@ -134,7 +202,11 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   const withTools = new Set<string>();
 
   /** Sets a tool call's status and shows it. */
-  function setStatus(turn: Turn, toolCallId: string, status: ToolCall["status"]) {
+  function setStatus(
+    turn: Turn,
+    toolCallId: string,
+    status: ToolCall["status"],
+  ) {
     const call = turn.calls.get(toolCallId);
     if (!call) return;
     const changed = { ...call, status };
@@ -143,10 +215,15 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   }
 
   /** Queues a request; the first one is shown. */
-  function ask(turn: Turn, request: ApprovalRequest, answer: Approval["answer"]) {
+  function ask(
+    turn: Turn,
+    request: ApprovalRequest,
+    answer: Approval["answer"],
+  ) {
     turn.approvals.push({ request, answer });
     setStatus(turn, request.toolCallId, "pending");
-    if (turn.approvals.length === 1) turn.emit({ type: "approval-request", request });
+    if (turn.approvals.length === 1)
+      turn.emit({ type: "approval-request", request });
   }
 
   /** Answers every open request with "cancelled": on cancel, at the end of a turn, on dispose. */
@@ -161,7 +238,11 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
 
   async function start(): Promise<Process> {
     const extra = (await options.startEnv?.()) ?? {};
-    const managed = spawnManagedProcess(options.command, { ...process.env, ...options.env, ...extra });
+    const managed = spawnManagedProcess(options.command, {
+      ...process.env,
+      ...options.env,
+      ...extra,
+    });
     const { child, exited } = managed;
     current = managed;
     void exited.then(() => {
@@ -175,39 +256,70 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
 
     const connection = client()
       .onNotification("quota/status_update", ({ params }) => {
-        limits = params.pools.flatMap((pool) => pool.meters.map((m) => ({ label: m.label ?? pool.label ?? m.meterId, ...(m.usedPercent != null ? { usedPercent: m.usedPercent } : {}), ...(m.resetsAt ? { resetsAt: m.resetsAt } : {}) })));
+        limits = params.pools.flatMap((pool) =>
+          pool.meters.map((m) => ({
+            label: m.label ?? pool.label ?? m.meterId,
+            ...(m.usedPercent != null ? { usedPercent: m.usedPercent } : {}),
+            ...(m.resetsAt ? { resetsAt: m.resetsAt } : {}),
+          })),
+        );
         changed();
       })
       .onNotification("session/update", ({ params }) => {
-        if (params.update.sessionUpdate === "available_commands_update") (commands = toCommands(params.update.availableCommands)), changed();
+        if (params.update.sessionUpdate === "available_commands_update")
+          ((commands = toCommands(params.update.availableCommands)), changed());
         if (params.update.sessionUpdate === "current_mode_update") {
           // Keep the session's mode true, so the next prompt sets the mode again when the thread's mode differs.
-          for (const s of sessions.values()) if (s.sessionId === params.sessionId) s.mode = params.update.currentModeId;
+          for (const s of sessions.values())
+            if (s.sessionId === params.sessionId)
+              s.mode = params.update.currentModeId;
         }
         if (params.update.sessionUpdate === "config_option_update") {
           for (const s of sessions.values()) {
             if (s.sessionId !== params.sessionId) continue;
             const before = s.model;
             noteModels(s, params.update.configOptions);
-            if (s.model && s.model !== before) bySession.get(params.sessionId)?.emit({ type: "model", model: s.model });
+            if (s.model && s.model !== before)
+              bySession
+                .get(params.sessionId)
+                ?.emit({ type: "model", model: s.model });
           }
         }
         const turn = bySession.get(params.sessionId);
         if (!turn) return; // NOTE: updates for a thread with no live turn are dropped
         // A subagent's own text is its Task call's output, not the reply (PLAN-inline-subagents phase 3); its thinking is dropped.
         const u = params.update;
-        if (turn.loading && u.sessionUpdate === "user_message_chunk") return void (u.content.type === "text" && turn.emit({ type: "user", text: u.content.text }));
-        const parent = (u.sessionUpdate === "agent_message_chunk" || u.sessionUpdate === "agent_thought_chunk") && extractParentId(u);
+        if (turn.loading && u.sessionUpdate === "user_message_chunk")
+          return void (
+            u.content.type === "text" &&
+            turn.emit({ type: "user", text: u.content.text })
+          );
+        const parent =
+          (u.sessionUpdate === "agent_message_chunk" ||
+            u.sessionUpdate === "agent_thought_chunk") &&
+          extractParentId(u);
         if (parent) {
           const call = turn.calls.get(parent);
-          if (call && u.sessionUpdate === "agent_message_chunk" && u.content.type === "text") {
-            const changed = { ...call, output: (call.output ?? "") + u.content.text };
+          if (
+            call &&
+            u.sessionUpdate === "agent_message_chunk" &&
+            u.content.type === "text"
+          ) {
+            const changed = {
+              ...call,
+              output: (call.output ?? "") + u.content.text,
+            };
             turn.calls.set(parent, changed);
             turn.emit({ type: "tool-call", call: changed });
           }
           return;
         }
-        const event = mapUpdate(params.update, turn.calls, options.modes, extractParentId);
+        const event = mapUpdate(
+          params.update,
+          turn.calls,
+          options.modes,
+          extractParentId,
+        );
         if (event) turn.emit(event);
       })
       .onRequest("mcp/message", mcp.handleRequest)
@@ -216,21 +328,44 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         if (!turn || turn.cancelled) return cancelledOutcome; // NOTE: habi never answers yes by itself
         const request = toApprovalRequest(params, `approval-${++nextRequest}`);
         return new Promise<RequestPermissionResponse>((resolve) => {
-          ask(turn, request, (optionId) => resolve(optionId ? { outcome: { outcome: "selected", optionId } } : cancelledOutcome));
+          ask(turn, request, (optionId) =>
+            resolve(
+              optionId
+                ? { outcome: { outcome: "selected", optionId } }
+                : cancelledOutcome,
+            ),
+          );
         });
       })
       // Claude's AskUserQuestion (SPEC-phase2 step 14): decline = the user skipped, cancel = the turn stopped.
       .onRequest("elicitation/create", ({ params }) => {
-        const turn = "sessionId" in params && typeof params.sessionId === "string" ? bySession.get(params.sessionId) : undefined;
-        if (!turn || turn.cancelled || params.mode !== "form") return { action: "cancel" as const };
+        const turn =
+          "sessionId" in params && typeof params.sessionId === "string"
+            ? bySession.get(params.sessionId)
+            : undefined;
+        if (!turn || turn.cancelled || params.mode !== "form")
+          return { action: "cancel" as const };
         const request = toFormRequest(params, `approval-${++nextRequest}`);
         return new Promise<CreateElicitationResponse>((resolve) => {
           ask(turn, request, (optionId, form) =>
-            resolve(optionId === "accept" ? { action: "accept", content: form ?? {} } : optionId ? { action: "decline" } : { action: "cancel" }),
+            resolve(
+              optionId === "accept"
+                ? { action: "accept", content: form ?? {} }
+                : optionId
+                  ? { action: "decline" }
+                  : { action: "cancel" },
+            ),
           );
         });
       })
-      .connect(ndJsonStream(Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout!) as unknown as ReadableStream<Uint8Array>));
+      .connect(
+        ndJsonStream(
+          Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>,
+          Readable.toWeb(
+            child.stdout!,
+          ) as unknown as ReadableStream<Uint8Array>,
+        ),
+      );
 
     // Discovery (tools/list) names no session; a tool call must name a session that was declared the server.
     const servers = (options.servers ?? []).map(
@@ -238,20 +373,47 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         mcp.registerServer(connection.agent, {
           ...server,
           admit: (request) => {
-            if (request.method === "tools/call" && !withTools.has(request.requireSession())) request.rejectSession();
+            if (
+              request.method === "tools/call" &&
+              !withTools.has(request.requireSession())
+            )
+              request.rejectSession();
           },
         }).declaration,
     );
-    const proc = { connection, managed, canResume: false, canClose: false, canSteer: false, servers };
+    const proc = {
+      connection,
+      managed,
+      canResume: false,
+      canClose: false,
+      canSteer: false,
+      servers,
+    };
     // An adapter that exits before it answers ends the startup too, so no prompt waits for ever.
-    const stopped = exited.then((exit) => Promise.reject(new Error(`The agent stopped before it started (${exit.code ?? exit.signal ?? exit.error?.message}).`)));
-    return Promise.race([connection.agent.request("initialize", { protocolVersion: PROTOCOL_VERSION, clientCapabilities: { elicitation: { form: {} } } }), stopped])
+    const stopped = exited.then((exit) =>
+      Promise.reject(
+        new Error(
+          `The agent stopped before it started (${exit.code ?? exit.signal ?? exit.error?.message}).`,
+        ),
+      ),
+    );
+    return Promise.race([
+      connection.agent.request("initialize", {
+        protocolVersion: PROTOCOL_VERSION,
+        clientCapabilities: { elicitation: { form: {} } },
+      }),
+      stopped,
+    ])
       .then((init) => {
         // claude-agent-acp's steering extension: initialize's top-level _meta (v1/acp-agent.js:608-628).
-        canSteer = (init._meta?.steering as { supported?: boolean } | undefined)?.supported === true;
+        canSteer =
+          (init._meta?.steering as { supported?: boolean } | undefined)
+            ?.supported === true;
         return {
           ...proc,
-          canResume: Boolean(init.agentCapabilities?.sessionCapabilities?.resume),
+          canResume: Boolean(
+            init.agentCapabilities?.sessionCapabilities?.resume,
+          ),
           canLoad: Boolean(init.agentCapabilities?.loadSession),
           canList: Boolean(init.agentCapabilities?.sessionCapabilities?.list),
           canClose: Boolean(init.agentCapabilities?.sessionCapabilities?.close),
@@ -277,12 +439,23 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   }
 
   /** Allocates MCP server declarations for one session setup (MCP-over-ACP and/or local HTTP MCP). */
-  function allocateMcpServers(proc: Process, wantTools: boolean | undefined): { mcpServers: McpServer[]; bind: (sessionId: string) => void; revoke: () => void } {
+  function allocateMcpServers(
+    proc: Process,
+    wantTools: boolean | undefined,
+  ): {
+    mcpServers: McpServer[];
+    bind: (sessionId: string) => void;
+    revoke: () => void;
+  } {
     if (!wantTools) return { mcpServers: [], bind: () => {}, revoke: () => {} };
     const slots: HttpMcpSlot[] = [];
     if (options.httpMcp) {
-      httpMcpServer ??= startLocalHttpMcpServer(options.httpMcp.host, { waitMs: options.httpMcp.waitMs });
-      slots.push(httpMcpServer.createSlot((sessionId) => withTools.has(sessionId)));
+      httpMcpServer ??= startLocalHttpMcpServer(options.httpMcp.host, {
+        waitMs: options.httpMcp.waitMs,
+      });
+      slots.push(
+        httpMcpServer.createSlot((sessionId) => withTools.has(sessionId)),
+      );
     }
     return {
       mcpServers: [...proc.servers, ...slots.map((s) => s.declaration)],
@@ -292,7 +465,11 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   }
 
   /** The thread's session: known, in setup (open, or another call), or set up now: resume, else load (step 12b), else new. No prompt. */
-  function sessionFor(proc: Process, threadId: string, { cwd, sessionId: saved, tools }: Omit<PromptRequest, "text">): Promise<Session> {
+  function sessionFor(
+    proc: Process,
+    threadId: string,
+    { cwd, sessionId: saved, tools }: Omit<PromptRequest, "text">,
+  ): Promise<Session> {
     const known = sessions.get(threadId);
     if (known) return Promise.resolve(known);
     const pending = opening.get(threadId);
@@ -307,10 +484,22 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         if (proc.canResume) {
           const alloc = allocateMcpServers(proc, tools);
           try {
-            const resumed = await agent.request("session/resume", { sessionId: saved, cwd, mcpServers: alloc.mcpServers });
+            const resumed = await agent.request("session/resume", {
+              sessionId: saved,
+              cwd,
+              mcpServers: alloc.mcpServers,
+            });
             alloc.bind(saved);
-            const session: Session = { sessionId: saved, mode: resumed.modes?.currentModeId, tools: alloc.mcpServers.length > 0 };
-            noteModels(session, resumed.configOptions, (resumed as { models?: unknown }).models);
+            const session: Session = {
+              sessionId: saved,
+              mode: resumed.modes?.currentModeId,
+              tools: alloc.mcpServers.length > 0,
+            };
+            noteModels(
+              session,
+              resumed.configOptions,
+              (resumed as { models?: unknown }).models,
+            );
             return session;
           } catch (error) {
             alloc.revoke();
@@ -321,10 +510,22 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
           // No turn is registered in bySession during this call, so replayed history chunks are dropped cleanly.
           const alloc = allocateMcpServers(proc, tools);
           try {
-            const loaded = await agent.request("session/load", { sessionId: saved, cwd, mcpServers: alloc.mcpServers });
+            const loaded = await agent.request("session/load", {
+              sessionId: saved,
+              cwd,
+              mcpServers: alloc.mcpServers,
+            });
             alloc.bind(saved);
-            const session: Session = { sessionId: saved, mode: loaded.modes?.currentModeId, tools: alloc.mcpServers.length > 0 };
-            noteModels(session, loaded.configOptions, (loaded as { models?: unknown }).models);
+            const session: Session = {
+              sessionId: saved,
+              mode: loaded.modes?.currentModeId,
+              tools: alloc.mcpServers.length > 0,
+            };
+            noteModels(
+              session,
+              loaded.configOptions,
+              (loaded as { models?: unknown }).models,
+            );
             return session;
           } catch (error) {
             alloc.revoke();
@@ -334,11 +535,24 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       }
       const alloc = allocateMcpServers(proc, tools);
       try {
-        const made = await agent.request("session/new", { cwd, mcpServers: alloc.mcpServers });
+        const made = await agent.request("session/new", {
+          cwd,
+          mcpServers: alloc.mcpServers,
+        });
         alloc.bind(made.sessionId);
-        const session: Session = { sessionId: made.sessionId, fresh: true, mode: made.modes?.currentModeId, tools: alloc.mcpServers.length > 0 };
-        if (reason) session.notice = `Could not resume the earlier session (${reason}). This is a new session; the agent does not remember this thread.`;
-        noteModels(session, made.configOptions, (made as { models?: unknown }).models);
+        const session: Session = {
+          sessionId: made.sessionId,
+          fresh: true,
+          mode: made.modes?.currentModeId,
+          tools: alloc.mcpServers.length > 0,
+        };
+        if (reason)
+          session.notice = `Could not resume the earlier session (${reason}). This is a new session; the agent does not remember this thread.`;
+        noteModels(
+          session,
+          made.configOptions,
+          (made as { models?: unknown }).models,
+        );
         return session;
       } catch (error) {
         alloc.revoke();
@@ -346,46 +560,104 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       }
     })();
     // Kept only while this process runs: an exit clears sessions, and a session of a gone process is no use.
-    const tracked = setup.then((session) => (current?.child === proc.managed.child && sessions.set(threadId, session), session)).finally(() => opening.delete(threadId));
+    const tracked = setup
+      .then(
+        (session) => (
+          current?.child === proc.managed.child &&
+            sessions.set(threadId, session),
+          session
+        ),
+      )
+      .finally(() => opening.delete(threadId));
     opening.set(threadId, tracked);
     return tracked;
   }
 
-  async function prompt(proc: Process, turn: Turn, request: PromptRequest): Promise<AgentEvent> {
-    const { text, images, permission, plan, sessionId: saved, model, effort, tools } = request;
+  async function prompt(
+    proc: Process,
+    turn: Turn,
+    request: PromptRequest,
+  ): Promise<AgentEvent> {
+    const {
+      text,
+      images,
+      permission,
+      plan,
+      sessionId: saved,
+      model,
+      effort,
+      tools,
+    } = request;
     const agent = proc.connection.agent;
     const session = await sessionFor(proc, turn.threadId, request);
-    if (session.notice) turn.emit({ type: "notice", text: session.notice }), delete session.notice;
+    if (session.notice)
+      (turn.emit({ type: "notice", text: session.notice }),
+        delete session.notice);
     // A new session can start in "auto", so the mode is set before the prompt whenever it differs.
     // When options.modes is null (e.g. pi), sessionMode returns undefined and session/set_mode is never sent.
     const mode = sessionMode(permission, plan, options.modes);
     if (mode !== undefined && session.mode !== mode && !turn.cancelled) {
-      await agent.request("session/set_mode", { sessionId: session.sessionId, modeId: mode });
+      await agent.request("session/set_mode", {
+        sessionId: session.sessionId,
+        modeId: mode,
+      });
       session.mode = mode;
     }
     // The thread's model, as for the mode: set before the prompt whenever it differs (SPEC-v2 step 3).
-    if (model && (session.modelConfig || session.legacyModel) && session.model !== model && !turn.cancelled) {
+    if (
+      model &&
+      (session.modelConfig || session.legacyModel) &&
+      session.model !== model &&
+      !turn.cancelled
+    ) {
       if (models.some((m) => m.id === model)) {
         if (session.modelConfig) {
-          const set = await agent.request("session/set_config_option", { sessionId: session.sessionId, configId: session.modelConfig, value: model });
+          const set = await agent.request("session/set_config_option", {
+            sessionId: session.sessionId,
+            configId: session.modelConfig,
+            value: model,
+          });
           session.model = model;
           noteModels(session, set.configOptions);
         } else {
-          await agent.request("session/set_model", { sessionId: session.sessionId, modelId: model });
+          await agent.request("session/set_model", {
+            sessionId: session.sessionId,
+            modelId: model,
+          });
           session.model = model;
         }
-      } else turn.emit({ type: "notice", text: `The agent does not offer the model ${model}; this turn uses ${session.model}.` });
+      } else
+        turn.emit({
+          type: "notice",
+          text: `The agent does not offer the model ${model}; this turn uses ${session.model}.`,
+        });
     }
-    if (session.model && session.model !== model) turn.emit({ type: "model", model: session.model });
+    if (session.model && session.model !== model)
+      turn.emit({ type: "model", model: session.model });
     // The effort after the model: its levels depend on the model (claude-agent-acp's session-effort.js).
-    if (effort && session.effortConfig && session.effort !== effort && !turn.cancelled) {
+    if (
+      effort &&
+      session.effortConfig &&
+      session.effort !== effort &&
+      !turn.cancelled
+    ) {
       if (efforts.some((e) => e.id === effort)) {
-        const set = await agent.request("session/set_config_option", { sessionId: session.sessionId, configId: session.effortConfig, value: effort });
+        const set = await agent.request("session/set_config_option", {
+          sessionId: session.sessionId,
+          configId: session.effortConfig,
+          value: effort,
+        });
         noteModels(session, set.configOptions);
         session.effort = effort;
-      } else turn.emit({ type: "notice", text: `The agent does not offer the effort ${effort}; this turn uses ${session.effort}.` });
+      } else
+        turn.emit({
+          type: "notice",
+          text: `The agent does not offer the effort ${effort}; this turn uses ${session.effort}.`,
+        });
     }
-    const context = session.fresh ? (request.fullContext ?? request.context) : request.context;
+    const context = session.fresh
+      ? (request.fullContext ?? request.context)
+      : request.context;
     let pastes = 0;
     // Built before the cancel check: no await may sit between it and session/prompt, or a cancel in between is lost.
     const prompt = [
@@ -393,7 +665,18 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       ...(text.trim() ? [{ type: "text" as const, text }] : []),
       ...(await mentionLinks(text, request.cwd)),
       ...(await Promise.all(
-        (images ?? []).map((a) => (isPastedText(a) ? { type: "resource" as const, resource: { uri: `habi:paste/${++pastes}`, text: a.text, mimeType: "text/plain" } } : imageBlock(a))),
+        (images ?? []).map((a) =>
+          isPastedText(a)
+            ? {
+                type: "resource" as const,
+                resource: {
+                  uri: `habi:paste/${++pastes}`,
+                  text: a.text,
+                  mimeType: "text/plain",
+                },
+              }
+            : imageBlock(a),
+        ),
       )),
     ];
     if (turn.cancelled) return { type: "done", reason: "cancelled" }; // never prompted, so nothing to cancel
@@ -404,22 +687,32 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     session.fresh = false;
     if (context) turn.emit({ type: "context-sent" }); // just before session/prompt: no await between them
     // Only now: Claude Code keeps a session from its first prompt, so an unprompted id could not be resumed.
-    if (session.sessionId !== saved) turn.emit({ type: "session", sessionId: session.sessionId });
-    const result = agent.request<{ stopReason: Parameters<typeof stopEvent>[0] }>("session/prompt", { sessionId: session.sessionId, prompt });
+    if (session.sessionId !== saved)
+      turn.emit({ type: "session", sessionId: session.sessionId });
+    const result = agent.request<{
+      stopReason: Parameters<typeof stopEvent>[0];
+    }>("session/prompt", { sessionId: session.sessionId, prompt });
     turn.markPrompted();
     return stopEvent((await result).stopReason);
   }
 
   /** Sends the steer; the adapter answers promptRequired until it has queued the prompt we just sent. */
-  async function sendSteer(proc: Process, turn: Turn, text: string): Promise<boolean> {
+  async function sendSteer(
+    proc: Process,
+    turn: Turn,
+    text: string,
+  ): Promise<boolean> {
     // shortcut: 10 tries 100 ms apart cover the adapter's start of a turn; a slower start queues the steer.
     for (let i = 0; i < 10; i++) {
       if (turn.cancelled || turns.get(turn.threadId) !== turn) return false;
-      const result = await proc.connection.agent.request<{ outcome?: string }>("_session/steering", {
-        sessionId: turn.sessionId,
-        prompt: [{ type: "text", text }],
-        _meta: { steering: { idleBehavior: "promptRequired" } }, // no running turn: start nothing (v1/acp-agent.js:1966-2052)
-      });
+      const result = await proc.connection.agent.request<{ outcome?: string }>(
+        "_session/steering",
+        {
+          sessionId: turn.sessionId,
+          prompt: [{ type: "text", text }],
+          _meta: { steering: { idleBehavior: "promptRequired" } }, // no running turn: start nothing (v1/acp-agent.js:1966-2052)
+        },
+      );
       if (result.outcome === "injected") return true;
       await Bun.sleep(100);
     }
@@ -448,9 +741,18 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     },
 
     async open(request) {
-      if (disposed || turns.has(request.threadId) || sessions.has(request.threadId)) return;
+      if (
+        disposed ||
+        turns.has(request.threadId) ||
+        sessions.has(request.threadId)
+      )
+        return;
       try {
-        await sessionFor(await (started ??= start()), request.threadId, request);
+        await sessionFor(
+          await (started ??= start()),
+          request.threadId,
+          request,
+        );
       } catch {} // the next prompt meets the same error and shows it
     },
 
@@ -462,10 +764,23 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     async prompt(request, outer) {
       if (disposed) return; // REVIEW-acp X3: habi is quitting; no new process, no event
       const emit = (event: AgentEvent) => void (disposed || outer(event)); // no event after dispose, also from updates
-      if (turns.has(request.threadId)) return emit({ type: "error", message: "A turn is already running in this thread.", kind: "other" });
+      if (turns.has(request.threadId))
+        return emit({
+          type: "error",
+          message: "A turn is already running in this thread.",
+          kind: "other",
+        });
       let markPrompted!: () => void;
       const prompted = new Promise<void>((resolve) => (markPrompted = resolve));
-      const turn: Turn = { threadId: request.threadId, emit, calls: new Map(), approvals: [], cancelled: false, prompted, markPrompted };
+      const turn: Turn = {
+        threadId: request.threadId,
+        emit,
+        calls: new Map(),
+        approvals: [],
+        cancelled: false,
+        prompted,
+        markPrompted,
+      };
       turns.set(request.threadId, turn);
       let last: AgentEvent;
       try {
@@ -487,8 +802,15 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         const proc = await (started ??= start());
         if (!proc.canList) return [];
         // shortcut: the first page only (claude-agent-acp's page is 50 sessions), follow nextCursor if that is too few.
-        const { sessions: found } = await proc.connection.agent.request("session/list", { cwd });
-        return found.map((s) => ({ sessionId: s.sessionId, ...(s.title ? { title: s.title } : {}), ...(s.updatedAt ? { updatedAt: s.updatedAt } : {}) }));
+        const { sessions: found } = await proc.connection.agent.request(
+          "session/list",
+          { cwd },
+        );
+        return found.map((s) => ({
+          sessionId: s.sessionId,
+          ...(s.title ? { title: s.title } : {}),
+          ...(s.updatedAt ? { updatedAt: s.updatedAt } : {}),
+        }));
       } catch {
         return [];
       }
@@ -498,22 +820,49 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       if (disposed) return;
       const emit = (event: AgentEvent) => void (disposed || outer(event));
       const sessionId = request.sessionId!;
-      const turn: Turn = { threadId: request.threadId, emit, calls: new Map(), approvals: [], cancelled: false, loading: true, sessionId, prompted: Promise.resolve(), markPrompted: () => {} };
+      const turn: Turn = {
+        threadId: request.threadId,
+        emit,
+        calls: new Map(),
+        approvals: [],
+        cancelled: false,
+        loading: true,
+        sessionId,
+        prompted: Promise.resolve(),
+        markPrompted: () => {},
+      };
       try {
         const proc = await (started ??= start());
-        if (!proc.canLoad) return emit({ type: "error", message: "The agent cannot open earlier sessions.", kind: "other" });
+        if (!proc.canLoad)
+          return emit({
+            type: "error",
+            message: "The agent cannot open earlier sessions.",
+            kind: "other",
+          });
         const alloc = allocateMcpServers(proc, request.tools);
         bySession.set(sessionId, turn);
         let loaded;
         try {
-          loaded = await proc.connection.agent.request("session/load", { sessionId, cwd: request.cwd, mcpServers: alloc.mcpServers });
+          loaded = await proc.connection.agent.request("session/load", {
+            sessionId,
+            cwd: request.cwd,
+            mcpServers: alloc.mcpServers,
+          });
           alloc.bind(sessionId);
         } catch (error) {
           alloc.revoke();
           throw error;
         }
-        const session: Session = { sessionId, mode: loaded.modes?.currentModeId, tools: alloc.mcpServers.length > 0 };
-        noteModels(session, loaded.configOptions, (loaded as { models?: unknown }).models);
+        const session: Session = {
+          sessionId,
+          mode: loaded.modes?.currentModeId,
+          tools: alloc.mcpServers.length > 0,
+        };
+        noteModels(
+          session,
+          loaded.configOptions,
+          (loaded as { models?: unknown }).models,
+        );
         sessions.set(request.threadId, session);
       } catch (error) {
         emit(errorEvent(error, options.signIn));
@@ -544,10 +893,19 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       if (!option) return;
       turn.approvals.shift();
       approval.answer(optionId, form);
-      setStatus(turn, approval.request.toolCallId, option.kind === "reject" ? "rejected" : "running");
+      setStatus(
+        turn,
+        approval.request.toolCallId,
+        option.kind === "reject" ? "rejected" : "running",
+      );
       // NOTE: a microtask, because the store clears Thread.approval right after respond() returns.
       const next = turn.approvals[0];
-      if (next) queueMicrotask(() => turn.approvals[0] === next && turn.emit({ type: "approval-request", request: next.request }));
+      if (next)
+        queueMicrotask(
+          () =>
+            turn.approvals[0] === next &&
+            turn.emit({ type: "approval-request", request: next.request }),
+        );
     },
 
     cancel(threadId) {
@@ -558,7 +916,11 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       // Then open requests are answered "cancelled", in the order probe run 2 verified (v1/acp-agent.js:7598-7609).
       if (!turn.sessionId || !started) return dropApprovals(turn);
       void started
-        .then(({ connection }) => connection.agent.notify("session/cancel", { sessionId: turn.sessionId! }))
+        .then(({ connection }) =>
+          connection.agent.notify("session/cancel", {
+            sessionId: turn.sessionId!,
+          }),
+        )
         .catch(() => {})
         .finally(() => dropApprovals(turn));
     },
@@ -569,7 +931,13 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       if (session) withTools.delete(session.sessionId);
       if (!session || !started) return;
       void started
-        .then((proc) => (proc.canClose ? proc.connection.agent.request("session/close", { sessionId: session.sessionId }) : undefined))
+        .then((proc) =>
+          proc.canClose
+            ? proc.connection.agent.request("session/close", {
+                sessionId: session.sessionId,
+              })
+            : undefined,
+        )
         .catch(() => {}); // the thread is gone either way
     },
 

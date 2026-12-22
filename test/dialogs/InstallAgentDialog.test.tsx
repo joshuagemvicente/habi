@@ -1,11 +1,28 @@
 import { testRender } from "@opentui/react/test-utils";
 import { describe, expect, test } from "bun:test";
-import { installSpecs, type InstallMethod, type InstallRunner } from "../../src/agents/install";
-import { InstallAgentDialog, type InstallAgentDialogProps } from "../../src/dialogs/InstallAgentDialog";
+import {
+  installSpecs,
+  type InstallMethod,
+  type InstallRunner,
+} from "../../src/agents/install";
+import {
+  InstallAgentDialog,
+  type InstallAgentDialogProps,
+} from "../../src/dialogs/InstallAgentDialog";
 
 const testMethods: readonly InstallMethod[] = [
-  { id: "m1", label: "Official installer (Recommended)", command: "curl -fsSL https://claude.ai/install.sh | bash", args: ["echo", "one"] },
-  { id: "m2", label: "npm", command: "npm install -g @anthropic-ai/claude-code", args: ["echo", "two"] },
+  {
+    id: "m1",
+    label: "Official installer (Recommended)",
+    command: "curl -fsSL https://claude.ai/install.sh | bash",
+    args: ["echo", "one"],
+  },
+  {
+    id: "m2",
+    label: "npm",
+    command: "npm install -g @anthropic-ai/claude-code",
+    args: ["echo", "two"],
+  },
 ];
 
 async function open(extra: Partial<InstallAgentDialogProps> = {}) {
@@ -27,8 +44,15 @@ async function open(extra: Partial<InstallAgentDialogProps> = {}) {
     width: 100,
     ...extra,
   };
-  const ui = await testRender(<InstallAgentDialog {...props} />, { width: 100, height: 30 });
-  const frame = async () => (await Bun.sleep(30), await ui.renderOnce(), ui.captureCharFrame());
+  const ui = await testRender(<InstallAgentDialog {...props} />, {
+    width: 100,
+    height: 30,
+  });
+  const frame = async () => (
+    await Bun.sleep(30),
+    await ui.renderOnce(),
+    ui.captureCharFrame()
+  );
   return { ...ui, frame, log };
 }
 
@@ -52,7 +76,11 @@ describe("InstallAgentDialog", () => {
     ui.mockInput.pressEnter();
     frame = await ui.frame();
     expect(frame).toContain("Claude Code installed (/usr/local/bin/claude)");
-    expect(ui.log).toEqual(["open https://code.claude.com/docs", "run m2", "installed"]);
+    expect(ui.log).toEqual([
+      "open https://code.claude.com/docs",
+      "run m2",
+      "installed",
+    ]);
 
     ui.mockInput.pressEnter();
     await ui.frame();
@@ -62,12 +90,18 @@ describe("InstallAgentDialog", () => {
 
   test("shows PATH hint when newly installed binary was found outside PATH", async () => {
     const ui = await open({
-      checkBinary: () => ({ installed: true, path: "/Users/me/.local/bin/claude", addedToPath: "/Users/me/.local/bin" }),
+      checkBinary: () => ({
+        installed: true,
+        path: "/Users/me/.local/bin/claude",
+        addedToPath: "/Users/me/.local/bin",
+      }),
     });
     await ui.frame();
     ui.mockInput.pressEnter();
     const frame = await ui.frame();
-    expect(frame).toContain("Added /Users/me/.local/bin to PATH for this session");
+    expect(frame).toContain(
+      "Added /Users/me/.local/bin to PATH for this session",
+    );
     ui.renderer.destroy();
   });
 
@@ -75,7 +109,9 @@ describe("InstallAgentDialog", () => {
     const runner: InstallRunner = async (_m, opts) =>
       new Promise((resolve) => {
         opts?.onOutput?.("Working...");
-        opts?.signal?.addEventListener("abort", () => resolve({ ok: false, code: -1, output: "", aborted: true }));
+        opts?.signal?.addEventListener("abort", () =>
+          resolve({ ok: false, code: -1, output: "", aborted: true }),
+        );
       });
     const ui = await open({ run: runner });
     await ui.frame();
@@ -117,7 +153,11 @@ describe("InstallAgentDialog", () => {
   });
 
   test("planned harness shows upcoming release banner with ACP info", async () => {
-    const ui = await open({ spec: installSpecs.antigravity!, planned: true, methods: installSpecs.antigravity!.methods.slice(0, 1) });
+    const ui = await open({
+      spec: installSpecs.antigravity!,
+      planned: true,
+      methods: installSpecs.antigravity!.methods.slice(0, 1),
+    });
     const frame = await ui.frame();
     expect(frame).toContain("Install Antigravity");
     expect(frame).toContain("agy acp");

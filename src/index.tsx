@@ -8,10 +8,19 @@ import type { Agent } from "./agents/types";
 import { App, emptyState } from "./app";
 import { formatHelp, formatVersion, parseCliArgs } from "./core/cli";
 import { runDoctor } from "./core/doctor";
-import { runServiceCli, runServiceDaemon, spawnDetachedService } from "./core/service-cli";
+import {
+  runServiceCli,
+  runServiceDaemon,
+  spawnDetachedService,
+} from "./core/service-cli";
 import { servicePaths } from "./core/service-paths";
 import { ensureService } from "./core/service-server";
-import { instances, loadSettings, moveOldSettings, settingsPath } from "./core/settings";
+import {
+  instances,
+  loadSettings,
+  moveOldSettings,
+  settingsPath,
+} from "./core/settings";
 
 const command = parseCliArgs(process.argv.slice(2), process.cwd());
 
@@ -36,7 +45,9 @@ if (command.kind === "doctor") {
 }
 
 if (command.kind === "service") {
-  const res = await runServiceCli(command.subcommand, { paths: servicePaths({ name: command.serviceName }) });
+  const res = await runServiceCli(command.subcommand, {
+    paths: servicePaths({ name: command.serviceName }),
+  });
   console.log(res.output);
   process.exit(res.code);
 }

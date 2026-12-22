@@ -2,14 +2,28 @@ import { type SyntaxStyle } from "@opentui/core";
 import { useRenderer } from "@opentui/react";
 import { Clickable } from "./Clickable";
 import { agentCatalog } from "../agents/catalog";
-import { attachmentName, isPastedText, type AgentImage, type ToolCall } from "../agents/types";
+import {
+  attachmentName,
+  isPastedText,
+  type AgentImage,
+  type ToolCall,
+} from "../agents/types";
 import type { Thread } from "../state/types";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { openable, useOpenUrl } from "../hooks/useOpenUrl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MarkdownInlineSpan, MarkdownRenderable } from "@opentui/core";
 import type { Density } from "../core/settings";
-import { clock, diffPreview, diffStat, fileDiffs, shortenMiddle, tail, timeOfDay, type Block } from "../state/transcript";
+import {
+  clock,
+  diffPreview,
+  diffStat,
+  fileDiffs,
+  shortenMiddle,
+  tail,
+  timeOfDay,
+  type Block,
+} from "../state/transcript";
 import { type AppTheme, type GlyphSet, textStyle } from "../theme";
 import { COMMAND_COLORS, type CommandSpan } from "../workspace/skills";
 import { Working } from "./Working";
@@ -17,7 +31,14 @@ import { Working } from "./Working";
 /** The text with each span in its fixed colours (SPEC-phase2 step 29). */
 const colored = (text: string, spans: CommandSpan[]) =>
   spans.length
-    ? spans.flatMap((s, i) => [text.slice(spans[i - 1]?.end ?? 0, s.start), <span key={i} {...COMMAND_COLORS[s.kind]}>{text.slice(s.start, s.end)}</span>]).concat(text.slice(spans.at(-1)!.end))
+    ? spans
+        .flatMap((s, i) => [
+          text.slice(spans[i - 1]?.end ?? 0, s.start),
+          <span key={i} {...COMMAND_COLORS[s.kind]}>
+            {text.slice(s.start, s.end)}
+          </span>,
+        ])
+        .concat(text.slice(spans.at(-1)!.end))
     : text;
 
 // One transcript block (docs/DESIGN-transcript.md section 3). Every block but your prompt has a
@@ -72,11 +93,21 @@ export function MessageView(props: {
           <ToolRow {...row} call={newest} fold={g.folded} extra={count} />
         ) : (
           block.calls.map((call, i) => (
-            <ToolRow key={call.id} {...row} call={call} fold={i === 0 ? g.unfolded : ""} extra={i === 0 ? count : ""} />
+            <ToolRow
+              key={call.id}
+              {...row}
+              call={call}
+              fold={i === 0 ? g.unfolded : ""}
+              extra={i === 0 ? count : ""}
+            />
           ))
         )}
         <Preview {...row} call={newest} folded />
-        {block.calls.flatMap((c) => c.images ?? []).map((image, i) => <ImageView key={i} {...row} image={image} />)}
+        {block.calls
+          .flatMap((c) => c.images ?? [])
+          .map((image, i) => (
+            <ImageView key={i} {...row} image={image} />
+          ))}
       </Gutter>
     );
   }
@@ -99,11 +130,26 @@ export function MessageView(props: {
           flexDirection="row"
         >
           <box flexGrow={1} flexDirection="column">
-            {m.steer && <text fg={theme.text.accent}>{steerLabel[m.steer]}</text>}
-            {!m.steer && props.isTaskPrompt && <text fg={theme.text.accent}>Task</text>}
-            {m.text.trim() && <text fg={theme.text.primary}>{colored(m.text, props.spansOf?.(m.text) ?? [])}</text>}
+            {m.steer && (
+              <text fg={theme.text.accent}>{steerLabel[m.steer]}</text>
+            )}
+            {!m.steer && props.isTaskPrompt && (
+              <text fg={theme.text.accent}>Task</text>
+            )}
+            {m.text.trim() && (
+              <text fg={theme.text.primary}>
+                {colored(m.text, props.spansOf?.(m.text) ?? [])}
+              </text>
+            )}
             {m.images?.map((image, i) =>
-              isPastedText(image) ? <text key={i}><span fg={theme.text.accent}>{g.paste}</span> {attachmentName(image)}</text> : <ImageView key={i} {...row} image={image} />,
+              isPastedText(image) ? (
+                <text key={i}>
+                  <span fg={theme.text.accent}>{g.paste}</span>{" "}
+                  {attachmentName(image)}
+                </text>
+              ) : (
+                <ImageView key={i} {...row} image={image} />
+              ),
             )}
           </box>
           <text attributes={DIM}> {timeOfDay(m.at)}</text>
@@ -111,40 +157,76 @@ export function MessageView(props: {
       );
     case "thought": {
       // Streaming: folded shows the newest line, open shows it all as it grows (SPEC-phase2 step 30b).
-      const body = !folded ? m.text : m.streaming ? tail(m.text, 1).lines.join("") : null;
+      const body = !folded
+        ? m.text
+        : m.streaming
+          ? tail(m.text, 1).lines.join("")
+          : null;
       return (
         <Gutter {...row}>
           {m.streaming ? (
-            <Working label="Thinking" since={m.at} reduceMotion={Boolean(props.reduceMotion)} />
+            <Working
+              label="Thinking"
+              since={m.at}
+              reduceMotion={Boolean(props.reduceMotion)}
+            />
           ) : (
-            <text attributes={DIM}>{`${folded ? g.folded : g.unfolded} Thought for ${seconds(m.ms ?? 0)}`}</text>
+            <text
+              attributes={DIM}
+            >{`${folded ? g.folded : g.unfolded} Thought for ${seconds(m.ms ?? 0)}`}</text>
           )}
-          {body && <text attributes={DIM} paddingLeft={2}>{body}</text>}
+          {body && (
+            <text attributes={DIM} paddingLeft={2}>
+              {body}
+            </text>
+          )}
         </Gutter>
       );
     }
     case "agent":
       return (
         <Gutter {...row} marker={g.reply}>
-          <Reply text={m.text} streaming={m.streaming} syntaxStyle={props.syntaxStyle} />
+          <Reply
+            text={m.text}
+            streaming={m.streaming}
+            syntaxStyle={props.syntaxStyle}
+          />
         </Gutter>
       );
     case "tool": {
       // A Task call of Claude's own subagent: its calls nest under it, and its text is the call's output.
       const nested = block.nested ?? [];
-      const extra = nested.length ? ` ${g.sep} ${nested.length} call${nested.length === 1 ? "" : "s"}` : "";
+      const extra = nested.length
+        ? ` ${g.sep} ${nested.length} call${nested.length === 1 ? "" : "s"}`
+        : "";
       return (
         <Gutter {...row}>
-          <ToolRow {...row} call={m.call} fold={nested.length ? (folded ? g.folded : g.unfolded) : ""} extra={extra} />
+          <ToolRow
+            {...row}
+            call={m.call}
+            fold={nested.length ? (folded ? g.folded : g.unfolded) : ""}
+            extra={extra}
+          />
           {!folded && nested.length > 0 && (
             <box paddingLeft={2} flexDirection="column">
               {nested.map((call) => (
-                <ToolRow key={call.id} {...row} width={props.width - 2} call={call} fold="" extra="" />
+                <ToolRow
+                  key={call.id}
+                  {...row}
+                  width={props.width - 2}
+                  call={call}
+                  fold=""
+                  extra=""
+                />
               ))}
             </box>
           )}
           <Preview {...row} call={m.call} folded={folded} />
-          {[...nested, m.call].flatMap((c) => c.images ?? []).map((image, i) => <ImageView key={i} {...row} image={image} />)}
+          {[...nested, m.call]
+            .flatMap((c) => c.images ?? [])
+            .map((image, i) => (
+              <ImageView key={i} {...row} image={image} />
+            ))}
         </Gutter>
       );
     }
@@ -159,8 +241,17 @@ export function MessageView(props: {
         <Gutter {...row}>
           <text attributes={DIM}>Plan</text>
           {m.entries.map((e, i) => (
-            <text key={i} paddingLeft={2} attributes={e.status === "done" ? DIM : 0}>
-              {e.status === "done" ? g.done : e.status === "running" ? g.running : g.idle} {e.text}
+            <text
+              key={i}
+              paddingLeft={2}
+              attributes={e.status === "done" ? DIM : 0}
+            >
+              {e.status === "done"
+                ? g.done
+                : e.status === "running"
+                  ? g.running
+                  : g.idle}{" "}
+              {e.text}
             </text>
           ))}
         </Gutter>
@@ -182,27 +273,51 @@ export function MessageView(props: {
     case "task": {
       // A child's card (SPEC-v2 step 9): what it is, and how it stands now.
       const c = props.task;
-      if (!c?.task) return <Gutter {...row}><text attributes={DIM}>{g.task} task: its thread was deleted</text></Gutter>;
+      if (!c?.task)
+        return (
+          <Gutter {...row}>
+            <text attributes={DIM}>{g.task} task: its thread was deleted</text>
+          </Gutter>
+        );
       const [state, fg] = taskState(c, props.now, g, theme);
-      const agent = agentCatalog.find((a) => a.id === c.agentId)?.label ?? c.agentId;
-      const result = c.task.result?.split("\n").find((line) => line.trim()) ?? "";
+      const agent =
+        agentCatalog.find((a) => a.id === c.agentId)?.label ?? c.agentId;
+      const result =
+        c.task.result?.split("\n").find((line) => line.trim()) ?? "";
       return (
         <Gutter {...row} onToggle={props.onOpenTask}>
-          <box border={["left"]} borderStyle="single" customBorderChars={g.borderChars} borderColor={fg ?? theme.border.default} paddingLeft={1} flexDirection="column">
+          <box
+            border={["left"]}
+            borderStyle="single"
+            customBorderChars={g.borderChars}
+            borderColor={fg ?? theme.border.default}
+            paddingLeft={1}
+            flexDirection="column"
+          >
             <text>
               <span fg={theme.text.accent}>{g.task} task </span>
               <span attributes={textStyle.heading}>{c.task.title}</span>
-              <span attributes={DIM}>{`  ${agent}/${c.model ?? "default model"} ${g.sep} ${c.task.mode}`}</span>
+              <span
+                attributes={DIM}
+              >{`  ${agent}/${c.model ?? "default model"} ${g.sep} ${c.task.mode}`}</span>
             </text>
             <text fg={fg}>{`  ${state}`}</text>
-            {result && <text attributes={DIM}>{`  ${shortenMiddle(result, Math.max(20, props.width - 8))}`}</text>}
+            {result && (
+              <text
+                attributes={DIM}
+              >{`  ${shortenMiddle(result, Math.max(20, props.width - 8))}`}</text>
+            )}
           </box>
         </Gutter>
       );
     }
     case "turn-end": {
       const [sym, word] =
-        m.reason === "end" ? [g.done, ""] : m.reason === "cancelled" ? [g.rejected, "cancelled after "] : [g.error, "error after "];
+        m.reason === "end"
+          ? [g.done, ""]
+          : m.reason === "cancelled"
+            ? [g.rejected, "cancelled after "]
+            : [g.error, "error after "];
       return (
         <Gutter {...row}>
           <text attributes={DIM}>
@@ -229,12 +344,16 @@ type RowProps = {
 };
 
 /** The 2-column gutter with the block cursor (or an optional subtle marker such as ● on agent replies). */
-function Gutter(props: RowProps & { marker?: string; children: React.ReactNode }) {
+function Gutter(
+  props: RowProps & { marker?: string; children: React.ReactNode },
+) {
   const { theme, g, selected, marker } = props;
   return (
     <Clickable flexDirection="row" onClick={props.onToggle}>
       <text
-        fg={selected ? theme.text.accent : marker ? theme.text.muted : undefined}
+        fg={
+          selected ? theme.text.accent : marker ? theme.text.muted : undefined
+        }
         width={2}
         flexShrink={0}
         bg={selected ? theme.bg.overlay : undefined}
@@ -248,8 +367,19 @@ function Gutter(props: RowProps & { marker?: string; children: React.ReactNode }
   );
 }
 
-function status(call: ToolCall, waitingToolId: string | null, theme: AppTheme, g: GlyphSet, wide: boolean) {
-  if (call.id === waitingToolId) return { g: g.waiting, fg: theme.status.warning, word: wide ? "waiting for approval" : "waiting" };
+function status(
+  call: ToolCall,
+  waitingToolId: string | null,
+  theme: AppTheme,
+  g: GlyphSet,
+  wide: boolean,
+) {
+  if (call.id === waitingToolId)
+    return {
+      g: g.waiting,
+      fg: theme.status.warning,
+      word: wide ? "waiting for approval" : "waiting",
+    };
   switch (call.status) {
     case "pending":
       return { g: g.idle, fg: theme.text.muted, word: "pending" };
@@ -270,24 +400,46 @@ function ImageView(props: RowProps & { image: AgentImage }) {
   const { g } = props;
   const inline = props.inlineImages !== false;
   const cols = Math.min(40, props.width - 8);
-  const rows = Math.min(10, Math.max(3, Math.round((cols * height) / width / 2))); // a cell is about twice as tall as wide
+  const rows = Math.min(
+    10,
+    Math.max(3, Math.round((cols * height) / width / 2)),
+  ); // a cell is about twice as tall as wide
   return (
-    <Clickable flexDirection="column" onClick={() => props.onOpenImage?.(props.image)}>
+    <Clickable
+      flexDirection="column"
+      onClick={() => props.onOpenImage?.(props.image)}
+    >
       <text>
-        <span fg={props.theme.text.accent}>{g.image}</span>{" image   "}{name}
-        <span attributes={DIM}>{`${props.image.width ? ` ${g.sep} ${width}${g.borderChars ? "x" : "×"}${height}` : ""}  ${inline ? "click or o: full size" : "o: open (no inline graphics)"}`}</span>
+        <span fg={props.theme.text.accent}>{g.image}</span>
+        {" image   "}
+        {name}
+        <span
+          attributes={DIM}
+        >{`${props.image.width ? ` ${g.sep} ${width}${g.borderChars ? "x" : "×"}${height}` : ""}  ${inline ? "click or o: full size" : "o: open (no inline graphics)"}`}</span>
       </text>
-      {inline && <image source={source} fit="fit" width={cols} height={rows} marginLeft={4} />}
+      {inline && (
+        <image
+          source={source}
+          fit="fit"
+          width={cols}
+          height={rows}
+          marginLeft={4}
+        />
+      )}
     </Clickable>
   );
 }
 
 /** One tool call: fold glyph, status glyph, kind word, target (shortened in the middle), summary. */
-function ToolRow(props: RowProps & { call: ToolCall; fold: string; extra: string }) {
+function ToolRow(
+  props: RowProps & { call: ToolCall; fold: string; extra: string },
+) {
   const { call, theme, g, wide } = props;
   const s = status(call, props.waitingToolId, theme, g, wide);
   const stat = call.diff ? diffStat(call.diff) : "";
-  const summary = [stat, call.summary, s.word].filter(Boolean).join(` ${g.sep} `) + props.extra;
+  const summary =
+    [stat, call.summary, s.word].filter(Boolean).join(` ${g.sep} `) +
+    props.extra;
   const left = 2 + 2 + 8; // fold, status, kind
   const room = props.width - 2 - 1 - left - summary.length - 2; // gutter, right padding
   return (
@@ -320,7 +472,13 @@ function Preview(props: RowProps & { call: ToolCall; folded: boolean }) {
             <box key={f.path} flexDirection="column">
               {files.length > 1 && <text attributes={DIM}>{f.path}</text>}
               <box height={f.rows}>
-                <diff diff={f.diff} view="unified" showLineNumbers filetype={f.path.split(".").pop()} syntaxStyle={props.syntaxStyle} />
+                <diff
+                  diff={f.diff}
+                  view="unified"
+                  showLineNumbers
+                  filetype={f.path.split(".").pop()}
+                  syntaxStyle={props.syntaxStyle}
+                />
               </box>
             </box>
           ))}
@@ -331,20 +489,41 @@ function Preview(props: RowProps & { call: ToolCall; folded: boolean }) {
     return (
       <box paddingLeft={4} flexDirection="column">
         {rows.map((r, i) => (
-          <text key={i} wrapMode="none" truncate fg={r.sign === "+" ? theme.status.success : r.sign === "-" ? theme.status.error : theme.text.muted}>
+          <text
+            key={i}
+            wrapMode="none"
+            truncate
+            fg={
+              r.sign === "+"
+                ? theme.status.success
+                : r.sign === "-"
+                  ? theme.status.error
+                  : theme.text.muted
+            }
+          >
             {bar}
             {String(r.n).padStart(3)} {r.sign} {r.text}
           </text>
         ))}
-        {hidden > 0 && <text attributes={DIM}>{`${g.bar} ${g.ellipsis} Ctrl+D full diff`}</text>}
+        {hidden > 0 && (
+          <text
+            attributes={DIM}
+          >{`${g.bar} ${g.ellipsis} Ctrl+D full diff`}</text>
+        )}
       </box>
     );
   }
   if (!call.output) return null;
-  const { lines, hidden } = folded ? tail(call.output, wide ? 3 : 2) : tail(call.output, Infinity);
+  const { lines, hidden } = folded
+    ? tail(call.output, wide ? 3 : 2)
+    : tail(call.output, Infinity);
   return (
     <box paddingLeft={4} flexDirection="column">
-      {hidden > 0 && <text attributes={DIM}>{`${g.bar} ${g.ellipsis} ${hidden} earlier lines`}</text>}
+      {hidden > 0 && (
+        <text
+          attributes={DIM}
+        >{`${g.bar} ${g.ellipsis} ${hidden} earlier lines`}</text>
+      )}
       {lines.map((line, i) => (
         <text key={i} wrapMode="none" truncate fg={theme.text.muted}>
           {bar}
@@ -355,22 +534,32 @@ function Preview(props: RowProps & { call: ToolCall; folded: boolean }) {
   );
 }
 
-const seconds = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)}s` : clock(ms));
+const seconds = (ms: number) =>
+  ms < 60_000 ? `${Math.round(ms / 1000)}s` : clock(ms);
 
 // A link's URL becomes its span's click target. NOTE: terminals send no Cmd in mouse reports (OpenTUI's
 // MouseEvent has shift, alt and ctrl only), so Ctrl+click opens a link; a plain click stays a block select.
 // Only the link under the mouse is underlined (the theme underlines every link), and the pointer becomes a hand
 // in terminals that support it. A link that does not open (mailto:) is never underlined.
-const linkTargets = (hover: string | undefined) => (spans: MarkdownInlineSpan[]) =>
-  spans.map((s) => {
-    if (!s.link) return s;
-    const url = s.link.url;
-    const rest = (s.attributes ?? 0) & ~textStyle.link;
-    if (!openable(url)) return { ...s, attributes: rest };
-    return { ...s, target: url, attributes: url === hover ? rest | textStyle.link : rest };
-  });
+const linkTargets =
+  (hover: string | undefined) => (spans: MarkdownInlineSpan[]) =>
+    spans.map((s) => {
+      if (!s.link) return s;
+      const url = s.link.url;
+      const rest = (s.attributes ?? 0) & ~textStyle.link;
+      if (!openable(url)) return { ...s, attributes: rest };
+      return {
+        ...s,
+        target: url,
+        attributes: url === hover ? rest | textStyle.link : rest,
+      };
+    });
 
-function Reply(props: { text: string; streaming: boolean; syntaxStyle: SyntaxStyle }) {
+function Reply(props: {
+  text: string;
+  streaming: boolean;
+  syntaxStyle: SyntaxStyle;
+}) {
   const ref = useRef<MarkdownRenderable>(null);
   const openUrl = useOpenUrl();
   const renderer = useRenderer();
@@ -384,7 +573,10 @@ function Reply(props: { text: string; streaming: boolean; syntaxStyle: SyntaxSty
     setHover(url);
     renderer.setMousePointer(url ? "pointer" : "default");
   };
-  useEffect(() => () => void (shown.current && renderer.setMousePointer("default")), [renderer]); // a reply that goes away under the mouse
+  useEffect(
+    () => () => void (shown.current && renderer.setMousePointer("default")),
+    [renderer],
+  ); // a reply that goes away under the mouse
   return (
     <markdown
       ref={ref}
@@ -396,7 +588,9 @@ function Reply(props: { text: string; streaming: boolean; syntaxStyle: SyntaxSty
       onMouseMove={(e) => point(ref.current?.targetAt(e.x, e.y))}
       onMouseOut={() => point(undefined)}
       onMouseUp={(e) => {
-        const url = e.modifiers.ctrl ? ref.current?.targetAt(e.x, e.y) : undefined;
+        const url = e.modifiers.ctrl
+          ? ref.current?.targetAt(e.x, e.y)
+          : undefined;
         if (url) openUrl(url);
       }}
     />
@@ -404,12 +598,28 @@ function Reply(props: { text: string; streaming: boolean; syntaxStyle: SyntaxSty
 }
 
 /** How a subagent stands now, and its color: for its card and its row in /tasks. */
-export function taskState(t: Thread, now: number, g: GlyphSet, theme: AppTheme): [string, string | undefined] {
+export function taskState(
+  t: Thread,
+  now: number,
+  g: GlyphSet,
+  theme: AppTheme,
+): [string, string | undefined] {
   const s = t.task?.status;
-  return s === "running" && t.status === "waiting" ? [`${g.waiting} waiting for approval`, theme.status.warning]
-    : s === "running" && t.status === "idle" ? [`${g.idle} waiting for the folder (another turn edits it)`, theme.text.muted]
-    : s === "running" ? [`${g.running} running ${clock(now - (t.turnStartedAt ?? now))}`, theme.text.accent]
-    : s === "done" ? [`${g.done} done`, theme.status.success]
-    : s === "failed" ? [`${g.error} failed`, theme.status.error]
-    : [`${g.rejected} cancelled`, undefined];
+  return s === "running" && t.status === "waiting"
+    ? [`${g.waiting} waiting for approval`, theme.status.warning]
+    : s === "running" && t.status === "idle"
+      ? [
+          `${g.idle} waiting for the folder (another turn edits it)`,
+          theme.text.muted,
+        ]
+      : s === "running"
+        ? [
+            `${g.running} running ${clock(now - (t.turnStartedAt ?? now))}`,
+            theme.text.accent,
+          ]
+        : s === "done"
+          ? [`${g.done} done`, theme.status.success]
+          : s === "failed"
+            ? [`${g.error} failed`, theme.status.error]
+            : [`${g.rejected} cancelled`, undefined];
 }

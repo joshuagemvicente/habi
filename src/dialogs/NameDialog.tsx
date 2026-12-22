@@ -15,11 +15,19 @@ export function NameDialog(props: {
   const theme = useTheme();
   const body = (
     <>
-      <text attributes={textStyle.muted}>{props.label}, then Enter. Esc cancels.</text>
+      <text attributes={textStyle.muted}>
+        {props.label}, then Enter. Esc cancels.
+      </text>
       <box flexDirection="row" flexShrink={0} marginTop={1}>
         <text fg={theme.text.muted}>{"Name  "}</text>
         {/* The input's own value on submit: a paste then Enter can arrive before the next render. */}
-        <input flexGrow={1} value={props.initialName} placeholder={props.placeholder} focused onSubmit={props.onSave} />
+        <input
+          flexGrow={1}
+          value={props.initialName}
+          placeholder={props.placeholder}
+          focused
+          onSubmit={props.onSave}
+        />
       </box>
     </>
   );

@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
-import { claudeKey, type SecretStore } from "../../../../src/agents/providers/claude/key";
+import {
+  claudeKey,
+  type SecretStore,
+} from "../../../../src/agents/providers/claude/key";
 
 export function memoryStore(): SecretStore & { map: Map<string, string> } {
   const map = new Map<string, string>();
@@ -25,6 +28,9 @@ test("the key is saved under habi/<instance>-api-key, trimmed, and becomes ANTHR
 });
 
 test("a keychain that fails gives no key, not an error", async () => {
-  const broken = { ...memoryStore(), get: async () => Promise.reject(new Error("no libsecret")) };
+  const broken = {
+    ...memoryStore(),
+    get: async () => Promise.reject(new Error("no libsecret")),
+  };
   expect(await claudeKey(broken).env()).toEqual({});
 });

@@ -12,7 +12,10 @@ export function Clickable({
   onRightClick,
   backgroundColor,
   ...box
-}: BoxProps & { onClick?: (e: MouseEvent) => void; onRightClick?: (e: MouseEvent) => void }) {
+}: BoxProps & {
+  onClick?: (e: MouseEvent) => void;
+  onRightClick?: (e: MouseEvent) => void;
+}) {
   const theme = useTheme();
   const [hover, setHover] = useState(false);
   const dragged = useRef(false);
@@ -23,10 +26,18 @@ export function Clickable({
       backgroundColor={hover && onClick ? theme.bg.surface : backgroundColor}
       onMouseOver={() => setHover(true)}
       onMouseOut={() => setHover(false)}
-      onMouseDown={(e) => ((dragged.current = false), (button.current = e.button))}
+      onMouseDown={(e) => (
+        (dragged.current = false),
+        (button.current = e.button)
+      )}
       onMouseDrag={() => (dragged.current = true)}
       onMouseUp={(e) => {
-        const run = button.current === MouseButton.LEFT ? onClick : button.current === MouseButton.RIGHT ? onRightClick : undefined;
+        const run =
+          button.current === MouseButton.LEFT
+            ? onClick
+            : button.current === MouseButton.RIGHT
+              ? onRightClick
+              : undefined;
         if (!run || dragged.current) return; // NOTE: not e.isDragging: a press on text starts a selection, so even a plain click has it
         e.stopPropagation();
         run(e);

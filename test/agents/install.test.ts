@@ -15,7 +15,21 @@ import { agentCatalog, installSpecFor } from "../../src/agents/catalog";
 
 describe("install catalog", () => {
   test("includes Claude Code, Codex, Antigravity, OpenCode, Pi, Gemini CLI, and additional ACP harnesses with valid URLs", () => {
-    const required = ["claude", "codex", "antigravity", "opencode", "pi", "gemini", "copilot", "cursor", "goose", "qwen", "kimi", "vibe", "droid"];
+    const required = [
+      "claude",
+      "codex",
+      "antigravity",
+      "opencode",
+      "pi",
+      "gemini",
+      "copilot",
+      "cursor",
+      "goose",
+      "qwen",
+      "kimi",
+      "vibe",
+      "droid",
+    ];
     for (const id of required) {
       const spec = findInstallSpec(id);
       expect(spec).toBeDefined();
@@ -23,7 +37,8 @@ describe("install catalog", () => {
       expect(spec!.acpCommand.length).toBeGreaterThan(0);
       expect(spec!.docsUrl.startsWith("https://")).toBe(true);
       expect(spec!.installUrl.startsWith("https://")).toBe(true);
-      if (spec!.acpDocsUrl) expect(spec!.acpDocsUrl.startsWith("https://")).toBe(true);
+      if (spec!.acpDocsUrl)
+        expect(spec!.acpDocsUrl.startsWith("https://")).toBe(true);
       expect(spec!.methods.length).toBeGreaterThan(0);
     }
     expect(allInstallSpecs.length).toBeGreaterThanOrEqual(required.length);
@@ -42,20 +57,37 @@ describe("install catalog", () => {
 
 describe("availableInstallMethods", () => {
   test("filters by platform and available prerequisite binary", () => {
-    const macWithNpmOnly = availableInstallMethods(installSpecs.claude!, "darwin", (bin) => (bin === "npm" ? "/usr/local/bin/npm" : null));
+    const macWithNpmOnly = availableInstallMethods(
+      installSpecs.claude!,
+      "darwin",
+      (bin) => (bin === "npm" ? "/usr/local/bin/npm" : null),
+    );
     expect(macWithNpmOnly.map((m) => m.id)).toEqual(["claude-npm"]);
 
-    const winMethods = availableInstallMethods(installSpecs.claude!, "win32", () => null);
+    const winMethods = availableInstallMethods(
+      installSpecs.claude!,
+      "win32",
+      () => null,
+    );
     expect(winMethods.map((m) => m.id)).toEqual(["claude-win-ps"]);
 
-    const linuxWithCurlAndBrew = availableInstallMethods(installSpecs.opencode!, "linux", (bin) =>
-      bin === "curl" || bin === "brew" ? `/usr/bin/${bin}` : null,
+    const linuxWithCurlAndBrew = availableInstallMethods(
+      installSpecs.opencode!,
+      "linux",
+      (bin) => (bin === "curl" || bin === "brew" ? `/usr/bin/${bin}` : null),
     );
-    expect(linuxWithCurlAndBrew.map((m) => m.id)).toEqual(["opencode-script", "opencode-brew"]);
+    expect(linuxWithCurlAndBrew.map((m) => m.id)).toEqual([
+      "opencode-script",
+      "opencode-brew",
+    ]);
   });
 
   test("falls back to all platform-compatible methods when no prerequisite binary is on PATH", () => {
-    const fallback = availableInstallMethods(installSpecs.codex!, "linux", () => null);
+    const fallback = availableInstallMethods(
+      installSpecs.codex!,
+      "linux",
+      () => null,
+    );
     expect(fallback.map((m) => m.id)).toEqual(["codex-npm", "codex-script"]);
   });
 });
@@ -81,11 +113,15 @@ describe("findInstalledBinary", () => {
   });
 
   test("returns installed: false when binary is nowhere", () => {
-    const found = findInstalledBinary("nonexistent-agent-cli", ["/definitely/missing/dir"], {
-      which: () => null,
-      exists: () => false,
-      mutatePath: false,
-    });
+    const found = findInstalledBinary(
+      "nonexistent-agent-cli",
+      ["/definitely/missing/dir"],
+      {
+        which: () => null,
+        exists: () => false,
+        mutatePath: false,
+      },
+    );
     expect(found).toEqual({ installed: false });
   });
 });
@@ -98,7 +134,11 @@ describe("runInstall", () => {
         id: "test-ok",
         label: "Test",
         command: "bun -e ...",
-        args: [process.execPath, "-e", 'console.log("step 1"); console.error("step 2");'],
+        args: [
+          process.execPath,
+          "-e",
+          'console.log("step 1"); console.error("step 2");',
+        ],
       },
       { onOutput: (line) => seen.push(line) },
     );

@@ -10,9 +10,9 @@ Rule: write a failing test first, write the code, then run `bun check` and `bun 
 
 ## 2. Implementation Step
 
-| Step | Task | Files | Verification | Status |
-|---|---|---|---|---|
-| **36** | **Composer history and clear keys:** Add prompt history on `↑`/`↓`, history search on `Ctrl+R`, clear on `Esc Esc`, and clear before quit on `Ctrl+C`. Section 3 gives the behavior. | `src/components/Composer.tsx`, `src/screens/MainScreen.tsx`, `src/app.tsx`, `src/keys.ts`, `test/composer-keys.test.tsx` | Tests pass for each rule in section 3. The F1 help shows the four keys. | Done |
+| Step   | Task                                                                                                                                                                                 | Files                                                                                                                    | Verification                                                            | Status |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------- | ------ |
+| **36** | **Composer history and clear keys:** Add prompt history on `↑`/`↓`, history search on `Ctrl+R`, clear on `Esc Esc`, and clear before quit on `Ctrl+C`. Section 3 gives the behavior. | `src/components/Composer.tsx`, `src/screens/MainScreen.tsx`, `src/app.tsx`, `src/keys.ts`, `test/composer-keys.test.tsx` | Tests pass for each rule in section 3. The F1 help shows the four keys. | Done   |
 
 ## 3. Behavior
 
@@ -44,10 +44,10 @@ These keys apply only when the prompt has focus and no dialog or approval is ope
 
 ## 4. Decisions
 
-| Topic | Decision | Reason |
-|---|---|---|
-| History source | The `user` messages of the current thread, plus the last cleared draft. Skip empty prompts and adjacent duplicates. In a subagent's thread, skip the first message, because the parent agent wrote it. | The messages are already in the database, so history survives a restart with no new table. |
-| Cleared draft | `Esc Esc` and `Ctrl+C` keep the cleared text and its attachments as the newest history entry until the user leaves the thread. | A wrong key press must not lose a long prompt. |
-| Recalled attachments | A prompt recalled from a message brings back its text only. | A queued or steered prompt is also text only. |
+| Topic                | Decision                                                                                                                                                                                               | Reason                                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| History source       | The `user` messages of the current thread, plus the last cleared draft. Skip empty prompts and adjacent duplicates. In a subagent's thread, skip the first message, because the parent agent wrote it. | The messages are already in the database, so history survives a restart with no new table. |
+| Cleared draft        | `Esc Esc` and `Ctrl+C` keep the cleared text and its attachments as the newest history entry until the user leaves the thread.                                                                         | A wrong key press must not lose a long prompt.                                             |
+| Recalled attachments | A prompt recalled from a message brings back its text only.                                                                                                                                            | A queued or steered prompt is also text only.                                              |
 
 Not in this step: history across threads or projects, a stash key, and an external editor key.

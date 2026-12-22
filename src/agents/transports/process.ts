@@ -2,7 +2,11 @@
 // Keeps stderr out of the TUI, tracks exit status, and cleans up the entire detached process group on exit or dispose.
 import { spawn, type ChildProcess } from "node:child_process";
 
-export type ProcessExit = { code: number | null; signal: NodeJS.Signals | null; error?: Error };
+export type ProcessExit = {
+  code: number | null;
+  signal: NodeJS.Signals | null;
+  error?: Error;
+};
 
 export type ManagedProcess = {
   child: ChildProcess;
@@ -28,7 +32,10 @@ export async function stopProcessGroup(pid: number): Promise<void> {
 }
 
 /** Spawns a detached child process with piped stdio and a bounded stderr ring buffer. */
-export function spawnManagedProcess(command: string[], env: Record<string, string | undefined>): ManagedProcess {
+export function spawnManagedProcess(
+  command: string[],
+  env: Record<string, string | undefined>,
+): ManagedProcess {
   const [cmd, ...args] = command;
   const stderr: string[] = [];
   const child = spawn(cmd!, args, {
@@ -37,7 +44,8 @@ export function spawnManagedProcess(command: string[], env: Record<string, strin
     env,
   });
   child.stderr!.on("data", (chunk: Buffer) => {
-    if (stderr.push(...chunk.toString().split("\n").filter(Boolean)) > 20) stderr.splice(0, stderr.length - 20);
+    if (stderr.push(...chunk.toString().split("\n").filter(Boolean)) > 20)
+      stderr.splice(0, stderr.length - 20);
   });
   child.stdin!.on("error", () => {}); // EPIPE when the adapter is gone; exit reports it
 
@@ -56,11 +64,18 @@ export function spawnManagedProcess(command: string[], env: Record<string, strin
   };
 
   const formatCrash = async (fallback: unknown): Promise<unknown> => {
-    const exit = await Promise.race([exited, Bun.sleep(500).then(() => undefined)]);
+    const exit = await Promise.race([
+      exited,
+      Bun.sleep(500).then(() => undefined),
+    ]);
     if (!exit) return fallback;
     const joined = command.join(" ");
-    if (exit.error) return new Error(`Could not start the agent (${joined}): ${exit.error.message}`);
-    const how = exit.code !== null ? `exit code ${exit.code}` : `signal ${exit.signal}`;
+    if (exit.error)
+      return new Error(
+        `Could not start the agent (${joined}): ${exit.error.message}`,
+      );
+    const how =
+      exit.code !== null ? `exit code ${exit.code}` : `signal ${exit.signal}`;
     const tail = stderrTail(5);
     return new Error(`The agent stopped (${how}).${tail ? `\n${tail}` : ""}`);
   };

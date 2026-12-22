@@ -13,16 +13,32 @@ export type AgentInstance = {
 };
 
 /** Default config-dir env vars by provider id when a caller does not pass `configDirEnv` explicitly. */
-const DEFAULT_DIR_VAR: Record<string, string> = { claude: "CLAUDE_CONFIG_DIR", codex: "CODEX_HOME" };
+const DEFAULT_DIR_VAR: Record<string, string> = {
+  claude: "CLAUDE_CONFIG_DIR",
+  codex: "CODEX_HOME",
+};
 
-export const expandHome = (path: string) => (path === "~" ? homedir() : path.startsWith("~/") ? join(homedir(), path.slice(2)) : path);
+export const expandHome = (path: string) =>
+  path === "~"
+    ? homedir()
+    : path.startsWith("~/")
+      ? join(homedir(), path.slice(2))
+      : path;
 
 /** The binary to run and the environment for both the agent and its sign-in CLI. */
-export function instanceSetup(binaryName: string, instance?: AgentInstance, configDirEnv?: string) {
-  const binary = instance?.binary ? (Bun.which(expandHome(instance.binary)) ?? expandHome(instance.binary)) : Bun.which(binaryName);
+export function instanceSetup(
+  binaryName: string,
+  instance?: AgentInstance,
+  configDirEnv?: string,
+) {
+  const binary = instance?.binary
+    ? (Bun.which(expandHome(instance.binary)) ?? expandHome(instance.binary))
+    : Bun.which(binaryName);
   const dirVar = configDirEnv ?? DEFAULT_DIR_VAR[binaryName];
   const env: Record<string, string> = {
-    ...(instance?.configDir && dirVar ? { [dirVar]: expandHome(instance.configDir) } : {}),
+    ...(instance?.configDir && dirVar
+      ? { [dirVar]: expandHome(instance.configDir) }
+      : {}),
     ...instance?.env,
   };
   return { binary, env };

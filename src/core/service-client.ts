@@ -2,7 +2,14 @@
 // UI actions stay local per terminal (focus, route, sidebarCursor, filters, capabilities);
 // domain actions and orchestrator commands go to the service as `command` frames;
 // incoming `snapshot` and `event` frames advance local state through the same pure reducer.
-import type { Agent, AgentEvent, AgentId, Attachment, FormAnswer, SavedSession } from "../agents/types";
+import type {
+  Agent,
+  AgentEvent,
+  AgentId,
+  Attachment,
+  FormAnswer,
+  SavedSession,
+} from "../agents/types";
 import { reducer } from "../state/reducer";
 import type { Action, AppState, SidebarCursor } from "../state/types";
 import type { EngineActions } from "./engine";
@@ -51,26 +58,56 @@ export type ServiceClient = EngineActions & {
   detach: () => void;
 };
 
-function reconcileCursor(cursor: SidebarCursor, state: AppState): SidebarCursor {
-  if (cursor.kind === "thread" && state.threads.some((t) => t.id === cursor.threadId)) return cursor;
-  if (cursor.kind === "group" && (cursor.groupId === null || state.groups.some((g) => g.id === cursor.groupId))) return cursor;
+function reconcileCursor(
+  cursor: SidebarCursor,
+  state: AppState,
+): SidebarCursor {
+  if (
+    cursor.kind === "thread" &&
+    state.threads.some((t) => t.id === cursor.threadId)
+  )
+    return cursor;
+  if (
+    cursor.kind === "group" &&
+    (cursor.groupId === null ||
+      state.groups.some((g) => g.id === cursor.groupId))
+  )
+    return cursor;
   const active = state.activeThreadId;
-  return active ? { kind: "thread", threadId: active } : { kind: "group", groupId: null };
+  return active
+    ? { kind: "thread", threadId: active }
+    : { kind: "group", groupId: null };
 }
 
 function mergeSnapshot(prev: AppState, domain: DomainState): AppState {
-  const activeStillExists = prev.activeThreadId !== null && domain.threads.some((t) => t.id === prev.activeThreadId);
-  const activeThreadId = activeStillExists ? prev.activeThreadId : (domain.threads[0]?.id ?? null);
+  const activeStillExists =
+    prev.activeThreadId !== null &&
+    domain.threads.some((t) => t.id === prev.activeThreadId);
+  const activeThreadId = activeStillExists
+    ? prev.activeThreadId
+    : (domain.threads[0]?.id ?? null);
   const merged: AppState = {
     ...prev,
     ...domain,
     activeThreadId,
   };
-  return { ...merged, sidebarCursor: reconcileCursor(prev.sidebarCursor, merged) };
+  return {
+    ...merged,
+    sidebarCursor: reconcileCursor(prev.sidebarCursor, merged),
+  };
 }
 
-export function createServiceClient(options: ServiceClientOptions): ServiceClient {
-  const { agents = [], onNotify, onOpenThread, onQuit, stopOwnedService, reconnect } = options;
+export function createServiceClient(
+  options: ServiceClientOptions,
+): ServiceClient {
+  const {
+    agents = [],
+    onNotify,
+    onOpenThread,
+    onQuit,
+    stopOwnedService,
+    reconnect,
+  } = options;
   let link = options.link;
   let quitting = false;
   let down = false; // the link closed and no new one is attached yet: a command sent now would never be acked
@@ -102,20 +139,28 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
 
   const notifyForEvents = (threadId: string, events: AgentEvent[]) => {
     if (!onNotify) return;
-    if (threadId === state.activeThreadId && state.route.name === "main") return;
-    const title = state.threads.find((t) => t.id === threadId)?.title ?? "A thread";
+    if (threadId === state.activeThreadId && state.route.name === "main")
+      return;
+    const title =
+      state.threads.find((t) => t.id === threadId)?.title ?? "A thread";
     for (const e of events) {
       const message =
-        e.type === "approval-request" && state.settings.notifyApprovals ? `${title} needs approval`
-        : e.type === "done" && e.reason === "end" && state.settings.notifyTurnEnd ? `${title} finished`
-        : e.type === "error" && state.settings.notifyTurnEnd ? `${title} failed`
-        : null;
+        e.type === "approval-request" && state.settings.notifyApprovals
+          ? `${title} needs approval`
+          : e.type === "done" &&
+              e.reason === "end" &&
+              state.settings.notifyTurnEnd
+            ? `${title} finished`
+            : e.type === "error" && state.settings.notifyTurnEnd
+              ? `${title} failed`
+              : null;
       if (message) onNotify(message);
     }
   };
 
   const applyDomainEvent = (action: DomainAction) => {
-    if (action.type === "agent-events") notifyForEvents(action.threadId, action.events);
+    if (action.type === "agent-events")
+      notifyForEvents(action.threadId, action.events);
 
     const prev = state;
     const next = reducer(prev, action);
@@ -123,14 +168,19 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
 
     const isOwnCreate =
       action.type === "thread-create" &&
-      (ownCreatedThreads.delete(action.id) || (expectingSessionThread && ((expectingSessionThread = false), true)));
+      (ownCreatedThreads.delete(action.id) ||
+        (expectingSessionThread && ((expectingSessionThread = false), true)));
 
     if (isOwnCreate) {
       state = next;
     } else {
       // Preserve this terminal's local UI state when domain events arrive (especially from other terminals).
-      const prevActiveStillExists = prev.activeThreadId !== null && next.threads.some((t) => t.id === prev.activeThreadId);
-      const activeThreadId = prevActiveStillExists ? prev.activeThreadId : next.activeThreadId;
+      const prevActiveStillExists =
+        prev.activeThreadId !== null &&
+        next.threads.some((t) => t.id === prev.activeThreadId);
+      const activeThreadId = prevActiveStillExists
+        ? prev.activeThreadId
+        : next.activeThreadId;
       const merged: AppState = {
         ...next,
         activeThreadId,
@@ -141,7 +191,10 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         queuePick: prev.queuePick,
         capabilities: prev.capabilities,
       };
-      state = { ...merged, sidebarCursor: reconcileCursor(prev.sidebarCursor, merged) };
+      state = {
+        ...merged,
+        sidebarCursor: reconcileCursor(prev.sidebarCursor, merged),
+      };
     }
 
     if (state.activeThreadId !== prev.activeThreadId) openActive();
@@ -170,7 +223,11 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         if (lastSeq !== undefined && frame.seq > lastSeq + 1) {
           // Gap detected: ask the service to replay missed events or send a fresh snapshot.
           synced = false;
-          link.send({ v: PROTOCOL_VERSION, type: "subscribe", afterSeq: lastSeq });
+          link.send({
+            v: PROTOCOL_VERSION,
+            type: "subscribe",
+            afterSeq: lastSeq,
+          });
           return;
         }
         lastSeq = frame.seq;
@@ -194,7 +251,11 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
         const resolve = pendingAcks.get(frame.commandId);
         if (resolve) {
           pendingAcks.delete(frame.commandId);
-          resolve({ commandId: frame.commandId, ok: frame.ok, error: frame.error });
+          resolve({
+            commandId: frame.commandId,
+            ok: frame.ok,
+            error: frame.error,
+          });
         }
         return;
       }
@@ -210,10 +271,18 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
     if (quitting) return;
     synced = false;
     down = true;
-    for (const [id, resolve] of pendingAcks) resolve({ commandId: id, ok: false, error: `Service disconnected (${reason ?? "closed"}).` });
+    for (const [id, resolve] of pendingAcks)
+      resolve({
+        commandId: id,
+        ok: false,
+        error: `Service disconnected (${reason ?? "closed"}).`,
+      });
     pendingAcks.clear();
     // A version mismatch would close every new link too: say so once instead of looping.
-    if (!reconnect || reason?.includes("version mismatch")) return void onNotify?.(`habi service disconnected: ${reason ?? "closed"}`);
+    if (!reconnect || reason?.includes("version mismatch"))
+      return void onNotify?.(
+        `habi service disconnected: ${reason ?? "closed"}`,
+      );
     onNotify?.("habi service disconnected; reconnecting");
     void (async () => {
       for (let wait = 250; !quitting; wait = Math.min(wait * 2, 5000)) {
@@ -245,8 +314,16 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
     }),
   );
 
-  const sendCommand = (cmd: Command, commandId: string = crypto.randomUUID()): Promise<AckResult> => {
-    if (down || quitting) return Promise.resolve({ commandId, ok: false, error: "Service disconnected." });
+  const sendCommand = (
+    cmd: Command,
+    commandId: string = crypto.randomUUID(),
+  ): Promise<AckResult> => {
+    if (down || quitting)
+      return Promise.resolve({
+        commandId,
+        ok: false,
+        error: "Service disconnected.",
+      });
     if (cmd.type === "thread-create") ownCreatedThreads.add(cmd.id);
     if (cmd.type === "open-session") expectingSessionThread = true;
     return new Promise<AckResult>((resolve) => {
@@ -289,13 +366,15 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
       unsubFrame();
       unsubClose?.();
       agentUnsubs.forEach((off) => off?.());
-      for (const [id, resolve] of pendingAcks) resolve({ commandId: id, ok: false, error: "Client detached." });
+      for (const [id, resolve] of pendingAcks)
+        resolve({ commandId: id, ok: false, error: "Client detached." });
       pendingAcks.clear();
     },
     dispatch,
     send(threadId, text, images) {
       const thread = state.threads.find((t) => t.id === threadId);
-      if (!thread || thread.status === "running" || thread.status === "waiting") return false;
+      if (!thread || thread.status === "running" || thread.status === "waiting")
+        return false;
       if (!text.trim() && !images?.length) return false;
       void sendCommand({ type: "send", threadId, text, images });
       return true;
@@ -326,9 +405,17 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
       void sendCommand({ type: "plan-toggle", threadId });
     },
     respond(threadId, optionId, answer, expectedRequestId) {
-      const requestId = expectedRequestId ?? state.threads.find((t) => t.id === threadId)?.approval?.id;
+      const requestId =
+        expectedRequestId ??
+        state.threads.find((t) => t.id === threadId)?.approval?.id;
       if (!requestId) return false;
-      void sendCommand({ type: "respond", threadId, requestId, optionId, answer });
+      void sendCommand({
+        type: "respond",
+        threadId,
+        requestId,
+        optionId,
+        answer,
+      });
       return true;
     },
     async quit() {

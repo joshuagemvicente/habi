@@ -49,7 +49,15 @@ export type SocketServer = {
  * protocol v1 check on inbound frames, slow-consumer disconnect, and clean teardown.
  */
 export function startSocketServer(options: SocketServerOptions): SocketServer {
-  const { core, socketPath, socketDir, lockPath, infoPath, installSignals = false, onLog } = options;
+  const {
+    core,
+    socketPath,
+    socketDir,
+    lockPath,
+    infoPath,
+    installSignals = false,
+    onLog,
+  } = options;
 
   ensureSocketDir(socketDir);
 
@@ -57,7 +65,9 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
   if (lockPath) {
     lock = acquireServiceLock(lockPath);
     if (!lock) {
-      throw new Error(`Another habi service already holds the lock (${lockPath}).`);
+      throw new Error(
+        `Another habi service already holds the lock (${lockPath}).`,
+      );
     }
   }
 
@@ -72,7 +82,10 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
     server = Bun.serve<WsData>({
       unix: socketPath,
       fetch(req, srv) {
-        if (srv.upgrade(req, { data: { peer: null as unknown as ServicePeer } })) return undefined;
+        if (
+          srv.upgrade(req, { data: { peer: null as unknown as ServicePeer } })
+        )
+          return undefined;
         return new Response("habi background service\n", { status: 200 });
       },
       websocket: {
@@ -80,7 +93,8 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
           const peer: ServicePeer = {
             send(frame) {
               try {
-                if (ws.getBufferedAmount() > SLOW_CLIENT_MAX_BUFFER) return false;
+                if (ws.getBufferedAmount() > SLOW_CLIENT_MAX_BUFFER)
+                  return false;
                 const sent = ws.send(encodeFrame(frame));
                 return sent !== 0;
               } catch {
@@ -110,7 +124,11 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
             return;
           }
           const frame = decoded.frame;
-          if (frame.type !== "hello" && frame.type !== "subscribe" && frame.type !== "command") {
+          if (
+            frame.type !== "hello" &&
+            frame.type !== "subscribe" &&
+            frame.type !== "command"
+          ) {
             ws.close(1003, "Unexpected service frame from client");
             return;
           }
@@ -188,7 +206,9 @@ export function connectSocketClient(
       try {
         ws.close();
       } catch {}
-      reject(new Error(`Timed out connecting to habi service at ${socketPath}.`));
+      reject(
+        new Error(`Timed out connecting to habi service at ${socketPath}.`),
+      );
     }, timeoutMs);
 
     ws.onopen = () => {
@@ -219,20 +239,34 @@ export function connectSocketClient(
     };
 
     ws.onmessage = (event) => {
-      const text = typeof event.data === "string" ? event.data : String(event.data);
+      const text =
+        typeof event.data === "string" ? event.data : String(event.data);
       const decoded = decodeFrame(text);
       if (!decoded.ok) return;
       const frame = decoded.frame;
-      if (frame.type === "hello" || frame.type === "subscribe" || frame.type === "command") return;
+      if (
+        frame.type === "hello" ||
+        frame.type === "subscribe" ||
+        frame.type === "command"
+      )
+        return;
       for (const listener of [...frameListeners]) listener(frame);
     };
 
     ws.onclose = (event) => {
-      const reason = event.reason || (event.code === VERSION_MISMATCH_CLOSE_CODE ? "Protocol version mismatch" : "closed");
+      const reason =
+        event.reason ||
+        (event.code === VERSION_MISMATCH_CLOSE_CODE
+          ? "Protocol version mismatch"
+          : "closed");
       if (!opened && !settled) {
         settled = true;
         clearTimeout(timer);
-        reject(new Error(`Could not connect to habi service at ${socketPath}: ${reason}`));
+        reject(
+          new Error(
+            `Could not connect to habi service at ${socketPath}: ${reason}`,
+          ),
+        );
         return;
       }
       for (const listener of [...closeListeners]) listener(reason);
@@ -242,7 +276,9 @@ export function connectSocketClient(
       if (!opened && !settled) {
         settled = true;
         clearTimeout(timer);
-        reject(new Error(`Could not connect to habi service at ${socketPath}.`));
+        reject(
+          new Error(`Could not connect to habi service at ${socketPath}.`),
+        );
       }
     };
   });
@@ -267,7 +303,12 @@ const isHabiService = (pid: number, name: string) => {
   const ps = Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)]);
   if (ps.exitCode !== 0) return false;
   const args = ps.stdout.toString().trim().split(/\s+/);
-  return args.some((arg, i) => arg === "--service" && args[i + 1] === "--service-name" && args[i + 2] === name);
+  return args.some(
+    (arg, i) =>
+      arg === "--service" &&
+      args[i + 1] === "--service-name" &&
+      args[i + 2] === name,
+  );
 };
 
 const signal = (pid: number, sig: NodeJS.Signals) => {
@@ -289,7 +330,12 @@ const waitForExit = async (pid: number, ms: number) => {
  */
 async function reclaimOrphanedService(paths: ServicePaths): Promise<boolean> {
   const info = readServiceInfo(paths.infoPath);
-  if (!info || info.socket !== paths.socketPath || existsSync(paths.socketPath) || !isHabiService(info.pid, paths.name)) {
+  if (
+    !info ||
+    info.socket !== paths.socketPath ||
+    existsSync(paths.socketPath) ||
+    !isHabiService(info.pid, paths.name)
+  ) {
     return false;
   }
   signal(info.pid, "SIGTERM");
@@ -299,7 +345,8 @@ async function reclaimOrphanedService(paths: ServicePaths): Promise<boolean> {
     await waitForExit(info.pid, 1000); // bounded: a zombie still answers kill(0); fall through to polling
   }
   // Another client may already have started a new service and written a fresh info file.
-  if (readServiceInfo(paths.infoPath)?.pid === info.pid) removeServiceInfo(paths.infoPath);
+  if (readServiceInfo(paths.infoPath)?.pid === info.pid)
+    removeServiceInfo(paths.infoPath);
   return true;
 }
 
@@ -324,11 +371,14 @@ export async function ensureService(options: {
 
   // Coordinate startup via the SQLite singleton lock: only the winner spawns the service.
   let startLock = acquireServiceLock(paths.lockPath);
-  if (!startLock && (await reclaimOrphanedService(paths))) startLock = acquireServiceLock(paths.lockPath);
+  if (!startLock && (await reclaimOrphanedService(paths)))
+    startLock = acquireServiceLock(paths.lockPath);
   if (startLock) {
     // Re-check once after taking the lock in case another service finished starting right before.
     try {
-      const existing = await connectSocketClient(paths.socketPath, { timeoutMs: 250 });
+      const existing = await connectSocketClient(paths.socketPath, {
+        timeoutMs: 250,
+      });
       startLock.release();
       return existing;
     } catch {}

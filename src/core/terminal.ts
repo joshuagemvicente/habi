@@ -19,31 +19,149 @@ export type TerminalSupportEntry = {
  * Runtime behaviour always prefers live OpenTUI `renderer.capabilities` over static defaults.
  */
 export const TERMINAL_SUPPORT_TABLE: readonly TerminalSupportEntry[] = [
-  { name: "Ghostty", kittyKeyboard: true, hyperlinks: true, notifications: true, truecolor: true, inlineImages: "kitty", osc52: true, syncOutput: true },
-  { name: "iTerm2", kittyKeyboard: true, hyperlinks: true, notifications: true, truecolor: true, inlineImages: "sixel", osc52: true, syncOutput: true, notes: "Kitty keyboard requires CSI u / report modifiers enabled; OSC 9 notifications." },
-  { name: "Kitty", kittyKeyboard: true, hyperlinks: true, notifications: true, truecolor: true, inlineImages: "kitty", osc52: true, syncOutput: true },
-  { name: "WezTerm", kittyKeyboard: true, hyperlinks: true, notifications: true, truecolor: true, inlineImages: "both", osc52: true, syncOutput: true, notes: "enable_kitty_keyboard = true recommended for Cmd/Ctrl+Enter." },
-  { name: "Alacritty", kittyKeyboard: true, hyperlinks: true, notifications: false, truecolor: true, inlineImages: "none", osc52: true, syncOutput: true, notes: "No inline image protocol or OSC notifications." },
-  { name: "macOS Terminal", kittyKeyboard: false, hyperlinks: false, notifications: false, truecolor: false, inlineImages: "none", osc52: false, syncOutput: false, notes: "256-colour only; no Kitty keyboard, OSC 8 hyperlinks, OSC 52, or inline images." },
-  { name: "Warp", kittyKeyboard: true, hyperlinks: true, notifications: true, truecolor: true, inlineImages: "kitty", osc52: true, syncOutput: true },
-  { name: "VS Code", kittyKeyboard: false, hyperlinks: true, notifications: false, truecolor: true, inlineImages: "sixel", osc52: true, syncOutput: true, notes: "xterm.js integrated terminal; Sixel requires terminal.integrated.enableImages." },
-  { name: "Windows Terminal", kittyKeyboard: false, hyperlinks: true, notifications: false, truecolor: true, inlineImages: "sixel", osc52: true, syncOutput: true, notes: "Sixel in preview/modern builds; no Kitty keyboard yet." },
-  { name: "tmux", kittyKeyboard: false, hyperlinks: true, notifications: false, truecolor: true, inlineImages: "none", osc52: true, syncOutput: true, notes: "Captures Ctrl+B by default; inline images & OSC notifications need allow-passthrough." },
-  { name: "Zellij", kittyKeyboard: true, hyperlinks: true, notifications: false, truecolor: true, inlineImages: "sixel", osc52: true, syncOutput: true, notes: "Captures Ctrl+P (pane), Ctrl+O (session), and Ctrl+G (lock) in default mode." },
+  {
+    name: "Ghostty",
+    kittyKeyboard: true,
+    hyperlinks: true,
+    notifications: true,
+    truecolor: true,
+    inlineImages: "kitty",
+    osc52: true,
+    syncOutput: true,
+  },
+  {
+    name: "iTerm2",
+    kittyKeyboard: true,
+    hyperlinks: true,
+    notifications: true,
+    truecolor: true,
+    inlineImages: "sixel",
+    osc52: true,
+    syncOutput: true,
+    notes:
+      "Kitty keyboard requires CSI u / report modifiers enabled; OSC 9 notifications.",
+  },
+  {
+    name: "Kitty",
+    kittyKeyboard: true,
+    hyperlinks: true,
+    notifications: true,
+    truecolor: true,
+    inlineImages: "kitty",
+    osc52: true,
+    syncOutput: true,
+  },
+  {
+    name: "WezTerm",
+    kittyKeyboard: true,
+    hyperlinks: true,
+    notifications: true,
+    truecolor: true,
+    inlineImages: "both",
+    osc52: true,
+    syncOutput: true,
+    notes: "enable_kitty_keyboard = true recommended for Cmd/Ctrl+Enter.",
+  },
+  {
+    name: "Alacritty",
+    kittyKeyboard: true,
+    hyperlinks: true,
+    notifications: false,
+    truecolor: true,
+    inlineImages: "none",
+    osc52: true,
+    syncOutput: true,
+    notes: "No inline image protocol or OSC notifications.",
+  },
+  {
+    name: "macOS Terminal",
+    kittyKeyboard: false,
+    hyperlinks: false,
+    notifications: false,
+    truecolor: false,
+    inlineImages: "none",
+    osc52: false,
+    syncOutput: false,
+    notes:
+      "256-colour only; no Kitty keyboard, OSC 8 hyperlinks, OSC 52, or inline images.",
+  },
+  {
+    name: "Warp",
+    kittyKeyboard: true,
+    hyperlinks: true,
+    notifications: true,
+    truecolor: true,
+    inlineImages: "kitty",
+    osc52: true,
+    syncOutput: true,
+  },
+  {
+    name: "VS Code",
+    kittyKeyboard: false,
+    hyperlinks: true,
+    notifications: false,
+    truecolor: true,
+    inlineImages: "sixel",
+    osc52: true,
+    syncOutput: true,
+    notes:
+      "xterm.js integrated terminal; Sixel requires terminal.integrated.enableImages.",
+  },
+  {
+    name: "Windows Terminal",
+    kittyKeyboard: false,
+    hyperlinks: true,
+    notifications: false,
+    truecolor: true,
+    inlineImages: "sixel",
+    osc52: true,
+    syncOutput: true,
+    notes: "Sixel in preview/modern builds; no Kitty keyboard yet.",
+  },
+  {
+    name: "tmux",
+    kittyKeyboard: false,
+    hyperlinks: true,
+    notifications: false,
+    truecolor: true,
+    inlineImages: "none",
+    osc52: true,
+    syncOutput: true,
+    notes:
+      "Captures Ctrl+B by default; inline images & OSC notifications need allow-passthrough.",
+  },
+  {
+    name: "Zellij",
+    kittyKeyboard: true,
+    hyperlinks: true,
+    notifications: false,
+    truecolor: true,
+    inlineImages: "sixel",
+    osc52: true,
+    syncOutput: true,
+    notes:
+      "Captures Ctrl+P (pane), Ctrl+O (session), and Ctrl+G (lock) in default mode.",
+  },
 ];
 
 export type ColorMode = "truecolor" | "ansi256" | "basic";
 
 // Optimistic when capabilities === null (probe still in flight or minimal unit test without overrides).
-export const hasKittyKeyboard = (caps: TerminalCapabilities | null): boolean => caps === null || caps.kitty_keyboard;
-export const hasHyperlinks = (caps: TerminalCapabilities | null): boolean => caps === null || caps.hyperlinks;
-export const hasNotifications = (caps: TerminalCapabilities | null): boolean => caps === null || caps.notifications;
-export const hasClipboard = (caps: TerminalCapabilities | null): boolean => caps === null || caps.osc52;
-export const hasSyncOutput = (caps: TerminalCapabilities | null): boolean => caps === null || caps.sync;
+export const hasKittyKeyboard = (caps: TerminalCapabilities | null): boolean =>
+  caps === null || caps.kitty_keyboard;
+export const hasHyperlinks = (caps: TerminalCapabilities | null): boolean =>
+  caps === null || caps.hyperlinks;
+export const hasNotifications = (caps: TerminalCapabilities | null): boolean =>
+  caps === null || caps.notifications;
+export const hasClipboard = (caps: TerminalCapabilities | null): boolean =>
+  caps === null || caps.osc52;
+export const hasSyncOutput = (caps: TerminalCapabilities | null): boolean =>
+  caps === null || caps.sync;
 
 /** Inline image graphics require Kitty graphics or Sixel and cannot pass through tmux by default. */
 export const hasInlineImages = (caps: TerminalCapabilities | null): boolean =>
-  caps === null || ((caps.kitty_graphics || caps.sixel) && caps.multiplexer !== "tmux");
+  caps === null ||
+  ((caps.kitty_graphics || caps.sixel) && caps.multiplexer !== "tmux");
 
 export function colorMode(caps: TerminalCapabilities | null): ColorMode {
   if (caps === null || caps.rgb) return "truecolor";
@@ -54,13 +172,17 @@ export function colorMode(caps: TerminalCapabilities | null): ColorMode {
 export const otherFollowUpKey = (caps: TerminalCapabilities | null): string =>
   hasKittyKeyboard(caps) ? "⌘/^Enter" : "Ctrl+X";
 
-export function copyFallbackMessage(caps: TerminalCapabilities | null): string | null {
+export function copyFallbackMessage(
+  caps: TerminalCapabilities | null,
+): string | null {
   if (hasClipboard(caps)) return null;
   return "This terminal lacks OSC 52 clipboard support — select text with your mouse (or Shift+drag) to copy.";
 }
 
 /** Warnings about habi bindings captured by an active terminal multiplexer (SPEC-phase3 section 5). */
-export function multiplexerWarnings(caps: TerminalCapabilities | null): string[] {
+export function multiplexerWarnings(
+  caps: TerminalCapabilities | null,
+): string[] {
   if (!caps) return [];
   if (caps.multiplexer === "tmux") {
     return [
@@ -80,33 +202,54 @@ export function multiplexerWarnings(caps: TerminalCapabilities | null): string[]
  * Best-effort environment inference for non-TUI commands (such as `habi doctor`) that do not
  * mount an OpenTUI renderer. Matches TERM_PROGRAM, TERM, COLORTERM, and multiplexer env vars.
  */
-export function detectCapabilitiesFromEnv(env: Record<string, string | undefined> = process.env): TerminalCapabilities {
+export function detectCapabilitiesFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): TerminalCapabilities {
   const term = (env.TERM ?? "").toLowerCase();
   const program = (env.TERM_PROGRAM ?? "").toLowerCase();
   const colorterm = (env.COLORTERM ?? "").toLowerCase();
 
-  const multiplexer: TerminalMultiplexer =
-    env.TMUX ? "tmux"
-    : env.ZELLIJ || env.ZELLIJ_SESSION_NAME ? "zellij"
-    : term.startsWith("screen") ? "screen"
-    : "none";
+  const multiplexer: TerminalMultiplexer = env.TMUX
+    ? "tmux"
+    : env.ZELLIJ || env.ZELLIJ_SESSION_NAME
+      ? "zellij"
+      : term.startsWith("screen")
+        ? "screen"
+        : "none";
 
   const entry =
-    env.GHOSTTY_RESOURCES_DIR || program === "ghostty" || term === "xterm-ghostty" ? findEntry("Ghostty")
-    : env.KITTY_WINDOW_ID || term === "xterm-kitty" ? findEntry("Kitty")
-    : program === "iterm.app" || env.ITERM_SESSION_ID ? findEntry("iTerm2")
-    : program === "wezterm" || env.WEZTERM_EXECUTABLE ? findEntry("WezTerm")
-    : program === "alacritty" || term === "alacritty" ? findEntry("Alacritty")
-    : program === "apple_terminal" ? findEntry("macOS Terminal")
-    : program === "warpterminal" || env.WARP_IS_LOCAL_SHELL_SESSION ? findEntry("Warp")
-    : program === "vscode" ? findEntry("VS Code")
-    : env.WT_SESSION ? findEntry("Windows Terminal")
-    : null;
+    env.GHOSTTY_RESOURCES_DIR ||
+    program === "ghostty" ||
+    term === "xterm-ghostty"
+      ? findEntry("Ghostty")
+      : env.KITTY_WINDOW_ID || term === "xterm-kitty"
+        ? findEntry("Kitty")
+        : program === "iterm.app" || env.ITERM_SESSION_ID
+          ? findEntry("iTerm2")
+          : program === "wezterm" || env.WEZTERM_EXECUTABLE
+            ? findEntry("WezTerm")
+            : program === "alacritty" || term === "alacritty"
+              ? findEntry("Alacritty")
+              : program === "apple_terminal"
+                ? findEntry("macOS Terminal")
+                : program === "warpterminal" || env.WARP_IS_LOCAL_SHELL_SESSION
+                  ? findEntry("Warp")
+                  : program === "vscode"
+                    ? findEntry("VS Code")
+                    : env.WT_SESSION
+                      ? findEntry("Windows Terminal")
+                      : null;
 
-  const rgb = colorterm === "truecolor" || colorterm === "24bit" || (entry?.truecolor ?? false);
-  const ansi256 = rgb || term.includes("256color") || entry?.name === "macOS Terminal";
-  const kittyGraphics = entry?.inlineImages === "kitty" || entry?.inlineImages === "both";
-  const sixel = entry?.inlineImages === "sixel" || entry?.inlineImages === "both";
+  const rgb =
+    colorterm === "truecolor" ||
+    colorterm === "24bit" ||
+    (entry?.truecolor ?? false);
+  const ansi256 =
+    rgb || term.includes("256color") || entry?.name === "macOS Terminal";
+  const kittyGraphics =
+    entry?.inlineImages === "kitty" || entry?.inlineImages === "both";
+  const sixel =
+    entry?.inlineImages === "sixel" || entry?.inlineImages === "both";
   const osc52 = entry?.osc52 ?? false;
 
   return {
@@ -140,4 +283,5 @@ export function detectCapabilitiesFromEnv(env: Record<string, string | undefined
   };
 }
 
-const findEntry = (name: string) => TERMINAL_SUPPORT_TABLE.find((e) => e.name === name) ?? null;
+const findEntry = (name: string) =>
+  TERMINAL_SUPPORT_TABLE.find((e) => e.name === name) ?? null;

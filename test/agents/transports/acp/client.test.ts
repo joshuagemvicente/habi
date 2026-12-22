@@ -7,29 +7,82 @@ import { createAcpAgent } from "../../../../src/agents/transports/acp/client";
 import { habiServer } from "../../../../src/agents/transports/acp/mcp";
 import { startingHost } from "../../../../src/agents/mcp/habi-server";
 import { createFakeAgent } from "../../../fixtures/fake-agent";
-import type { Agent, AgentEvent, AgentImage, PermissionMode } from "../../../../src/agents/types";
+import type {
+  Agent,
+  AgentEvent,
+  AgentImage,
+  PermissionMode,
+} from "../../../../src/agents/types";
 
 const fake = `${import.meta.dir}/../../../fixtures/fake-acp-agent.ts`;
 const agents: Agent[] = [];
 const pidFiles: string[] = [];
 /** A fresh path for the fake's FAKE_PID_FILE; deleted after the test, also when it fails. */
-const pidFile = () => pidFiles[pidFiles.push(join(tmpdir(), `habi-fake-${crypto.randomUUID()}.pid`)) - 1]!;
+const pidFile = () =>
+  pidFiles[
+    pidFiles.push(join(tmpdir(), `habi-fake-${crypto.randomUUID()}.pid`)) - 1
+  ]!;
 afterEach(async () => {
   await Promise.all(agents.splice(0).map((a) => a.dispose()));
-  await Promise.all(pidFiles.splice(0).map((f) => Bun.file(f).delete().catch(() => {})));
+  await Promise.all(
+    pidFiles.splice(0).map((f) =>
+      Bun.file(f)
+        .delete()
+        .catch(() => {}),
+    ),
+  );
 });
 
 function make(extra: Partial<Parameters<typeof createAcpAgent>[0]> = {}) {
-  const agent = createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised"], planMode: true, ...extra });
+  const agent = createAcpAgent({
+    id: "claude",
+    label: "Fake",
+    command: [process.execPath, fake],
+    permissions: ["supervised"],
+    planMode: true,
+    ...extra,
+  });
   agents.push(agent);
   return agent;
 }
 
-type TurnOptions = { threadId?: string; permission?: PermissionMode; plan?: boolean; sessionId?: string; model?: string; effort?: string; tools?: boolean; images?: AgentImage[] };
+type TurnOptions = {
+  threadId?: string;
+  permission?: PermissionMode;
+  plan?: boolean;
+  sessionId?: string;
+  model?: string;
+  effort?: string;
+  tools?: boolean;
+  images?: AgentImage[];
+};
 async function allEvents(agent: Agent, text: string, opts: TurnOptions = {}) {
   const events: AgentEvent[] = [];
-  const { threadId = "t1", permission = "supervised", plan = false, sessionId, model, effort, tools, images } = opts;
-  await agent.prompt({ threadId, cwd: process.cwd(), text, images, permission, plan, sessionId, model, effort, tools }, (e) => events.push(e));
+  const {
+    threadId = "t1",
+    permission = "supervised",
+    plan = false,
+    sessionId,
+    model,
+    effort,
+    tools,
+    images,
+  } = opts;
+  await agent.prompt(
+    {
+      threadId,
+      cwd: process.cwd(),
+      text,
+      images,
+      permission,
+      plan,
+      sessionId,
+      model,
+      effort,
+      tools,
+    },
+    (e) => events.push(e),
+  );
   return events;
 }
 /** Starts a turn; `sent` resolves at its session event, just before habi sends the prompt (REVIEW-acp X5: no fixed sleep). */
@@ -37,42 +90,104 @@ function started(agent: Agent, text: string) {
   let sent!: () => void;
   const ready = new Promise<void>((resolve) => (sent = resolve));
   const events: AgentEvent[] = [];
-  const done = agent.prompt({ threadId: "t1", cwd: process.cwd(), text, permission: "supervised", plan: false }, (e) => (e.type === "session" ? sent() : events.push(e)));
-  return { sent: ready, events: done.then(() => events.filter((e) => e.type !== "model")) };
+  const done = agent.prompt(
+    {
+      threadId: "t1",
+      cwd: process.cwd(),
+      text,
+      permission: "supervised",
+      plan: false,
+    },
+    (e) => (e.type === "session" ? sent() : events.push(e)),
+  );
+  return {
+    sent: ready,
+    events: done.then(() => events.filter((e) => e.type !== "model")),
+  };
 }
 // Without the model event, for the session tests.
-const withSession = async (agent: Agent, text: string, opts: TurnOptions = {}) => (await allEvents(agent, text, opts)).filter((e) => e.type !== "model");
+const withSession = async (
+  agent: Agent,
+  text: string,
+  opts: TurnOptions = {},
+) => (await allEvents(agent, text, opts)).filter((e) => e.type !== "model");
 // Without the session and model events, which have their own tests.
-const turn = async (agent: Agent, text: string, opts: TurnOptions = {}) => (await allEvents(agent, text, opts)).filter((e) => e.type !== "session" && e.type !== "model");
+const turn = async (agent: Agent, text: string, opts: TurnOptions = {}) =>
+  (await allEvents(agent, text, opts)).filter(
+    (e) => e.type !== "session" && e.type !== "model",
+  );
 
-const said = (events: AgentEvent[]) => events.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join("");
+const said = (events: AgentEvent[]) =>
+  events.flatMap((e) => (e.type === "text" ? [e.delta] : [])).join("");
 
 test("a prompt streams the answer and ends with done", async () => {
-  expect(await turn(make(), "ping")).toEqual([{ type: "text", delta: "pong" }, { type: "done", reason: "end" }]);
+  expect(await turn(make(), "ping")).toEqual([
+    { type: "text", delta: "pong" },
+    { type: "done", reason: "end" },
+  ]);
 });
 
 test("each update kind reaches the turn; commands are kept; usage is dropped", async () => {
   const agent = make();
   const events = await turn(agent, "updates");
-  expect(events.map((e) => e.type)).toEqual(["usage", "thought", "plan", "image", "tool-call", "tool-call", "text", "done"]);
-  expect(events[4]).toMatchObject({ type: "tool-call", call: { id: "e1", kind: "edit", status: "running", diff: "--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,1 @@\n-a\n+b" } });
-  expect(events[5]).toMatchObject({ call: { id: "e1", title: "Edit a.ts", status: "done" } });
-  expect(agent.commands).toEqual([{ name: "review", description: "Review", hint: "[pr]" }]);
+  expect(events.map((e) => e.type)).toEqual([
+    "usage",
+    "thought",
+    "plan",
+    "image",
+    "tool-call",
+    "tool-call",
+    "text",
+    "done",
+  ]);
+  expect(events[4]).toMatchObject({
+    type: "tool-call",
+    call: {
+      id: "e1",
+      kind: "edit",
+      status: "running",
+      diff: "--- a/a.ts\n+++ b/a.ts\n@@ -1,1 +1,1 @@\n-a\n+b",
+    },
+  });
+  expect(events[5]).toMatchObject({
+    call: { id: "e1", title: "Edit a.ts", status: "done" },
+  });
+  expect(agent.commands).toEqual([
+    { name: "review", description: "Review", hint: "[pr]" },
+  ]);
 });
 
 test("stop reasons: max_tokens and refusal are errors", async () => {
   const agent = make();
-  expect(await turn(agent, "stop:max_tokens")).toEqual([{ type: "error", kind: "other", message: "The turn stopped: max tokens." }]);
-  expect(await turn(agent, "stop:refusal")).toEqual([{ type: "error", kind: "other", message: "The turn stopped: refusal." }]);
+  expect(await turn(agent, "stop:max_tokens")).toEqual([
+    { type: "error", kind: "other", message: "The turn stopped: max tokens." },
+  ]);
+  expect(await turn(agent, "stop:refusal")).toEqual([
+    { type: "error", kind: "other", message: "The turn stopped: refusal." },
+  ]);
 });
 
 test("errors from the agent: usage limit, auth, other", async () => {
   const agent = make();
-  expect(await turn(agent, "fail:-32003")).toEqual([{ type: "error", kind: "usage-limit", message: "Usage limit reached." }]);
-  expect(await turn(agent, "fail:-32000")).toMatchObject([{ type: "error", kind: "auth" }]);
-  expect(await turn(agent, "fail:-32603")).toEqual([{ type: "error", kind: "other", message: "failed with -32603" }]);
+  expect(await turn(agent, "fail:-32003")).toEqual([
+    { type: "error", kind: "usage-limit", message: "Usage limit reached." },
+  ]);
+  expect(await turn(agent, "fail:-32000")).toMatchObject([
+    { type: "error", kind: "auth" },
+  ]);
+  expect(await turn(agent, "fail:-32603")).toEqual([
+    { type: "error", kind: "other", message: "failed with -32603" },
+  ]);
   // REVIEW-acp C1: the agent's own sign-in advice.
-  expect(await turn(make({ signIn: "Run `codex login`" }), "fail:-32000")).toEqual([{ type: "error", kind: "auth", message: "Not signed in. Run `codex login`, and send again." }]);
+  expect(
+    await turn(make({ signIn: "Run `codex login`" }), "fail:-32000"),
+  ).toEqual([
+    {
+      type: "error",
+      kind: "auth",
+      message: "Not signed in. Run `codex login`, and send again.",
+    },
+  ]);
 });
 
 test("models: listed after the first session; a thread with no model learns the session's", async () => {
@@ -81,7 +196,10 @@ test("models: listed after the first session; a thread with no model learns the 
   const events = await allEvents(agent, "model?");
   expect(events).toContainEqual({ type: "model", model: "fake-a" });
   expect(said(events)).toBe("fake-a");
-  expect(agent.models).toEqual([{ id: "fake-a", name: "Fake A" }, { id: "fake-b", name: "Fake B" }]); // groups flattened
+  expect(agent.models).toEqual([
+    { id: "fake-a", name: "Fake A" },
+    { id: "fake-b", name: "Fake B" },
+  ]); // groups flattened
 });
 
 test("the thread's model is set before the prompt; the same model sends no event", async () => {
@@ -97,39 +215,69 @@ test("a model the agent does not offer: a notice, and the session's model comes 
   const agent = make();
   await turn(agent, "ping");
   const events = await allEvents(agent, "model?", { model: "gone" });
-  expect(events).toContainEqual({ type: "notice", text: "The agent does not offer the model gone; this turn uses fake-a." });
+  expect(events).toContainEqual({
+    type: "notice",
+    text: "The agent does not offer the model gone; this turn uses fake-a.",
+  });
   expect(events).toContainEqual({ type: "model", model: "fake-a" });
 });
 
 test("the agent changes its own model: a model event in the turn", async () => {
   const agent = make();
-  expect(await allEvents(agent, "switch:fake-b", { model: "fake-a" })).toContainEqual({ type: "model", model: "fake-b" });
+  expect(
+    await allEvents(agent, "switch:fake-b", { model: "fake-a" }),
+  ).toContainEqual({ type: "model", model: "fake-b" });
 });
 
 test("an agent with its own mode ids (codex) gets them in session/set_mode", async () => {
-  const agent = createAcpAgent({ id: "codex", label: "Fake codex", command: [process.execPath, fake], env: { FAKE_MODES: Object.values(codexModes).join(",") }, permissions: ["supervised", "full"], planMode: false, modes: codexModes });
+  const agent = createAcpAgent({
+    id: "codex",
+    label: "Fake codex",
+    command: [process.execPath, fake],
+    env: { FAKE_MODES: Object.values(codexModes).join(",") },
+    permissions: ["supervised", "full"],
+    planMode: false,
+    modes: codexModes,
+  });
   agents.push(agent);
   expect(said(await turn(agent, "mode?"))).toBe("read-only");
-  expect(said(await turn(agent, "mode?", { permission: "full" }))).toBe("agent-full-access");
-  expect(await turn(agent, "leave:agent")).toContainEqual({ type: "mode", permission: "auto", plan: false });
+  expect(said(await turn(agent, "mode?", { permission: "full" }))).toBe(
+    "agent-full-access",
+  );
+  expect(await turn(agent, "leave:agent")).toContainEqual({
+    type: "mode",
+    permission: "auto",
+    plan: false,
+  });
 });
 
 test("the mode is set before the prompt and follows plan and permission", async () => {
   const agent = make();
   expect(said(await turn(agent, "mode?"))).toBe("default"); // the session starts in auto
   expect(said(await turn(agent, "mode?", { plan: true }))).toBe("plan");
-  expect(said(await turn(agent, "mode?", { permission: "auto-edits" }))).toBe("acceptEdits");
+  expect(said(await turn(agent, "mode?", { permission: "auto-edits" }))).toBe(
+    "acceptEdits",
+  );
 });
 
 test("the agent leaves plan mode: a mode event, and the next plan prompt sets plan again", async () => {
   const agent = make();
-  expect(await turn(agent, "leave:acceptEdits", { plan: true })).toEqual([{ type: "mode", permission: "auto-edits", plan: false }, { type: "done", reason: "end" }]);
+  expect(await turn(agent, "leave:acceptEdits", { plan: true })).toEqual([
+    { type: "mode", permission: "auto-edits", plan: false },
+    { type: "done", reason: "end" },
+  ]);
   expect(said(await turn(agent, "mode?", { plan: true }))).toBe("plan");
 });
 
 test("an unavailable mode fails the turn with the agent's -32602 message", async () => {
   const events = await turn(make(), "ping", { permission: "full" }); // the fake has no bypassPermissions
-  expect(events).toEqual([{ type: "error", kind: "other", message: "Invalid params: no mode bypassPermissions" }]);
+  expect(events).toEqual([
+    {
+      type: "error",
+      kind: "other",
+      message: "Invalid params: no mode bypassPermissions",
+    },
+  ]);
 });
 
 test("one session per thread, kept across turns", async () => {
@@ -156,7 +304,13 @@ test("cancel during a prompt ends the turn with cancelled; cancel before it is s
 test("a second prompt in a running thread is refused", async () => {
   const agent = make();
   const waiting = turn(agent, "wait");
-  expect(await turn(agent, "ping")).toEqual([{ type: "error", kind: "other", message: "A turn is already running in this thread." }]);
+  expect(await turn(agent, "ping")).toEqual([
+    {
+      type: "error",
+      kind: "other",
+      message: "A turn is already running in this thread.",
+    },
+  ]);
   agent.cancel("t1");
   await waiting;
 });
@@ -170,7 +324,10 @@ test("steer puts a prompt into the running turn; with no turn it is not taken", 
   await waiting.sent; // initialize has answered
   expect(agent.canSteer).toBe(true);
   expect(await agent.steer("t1", "use tabs")).toBe(true);
-  expect(await waiting.events).toEqual([{ type: "text", delta: "steered: use tabs" }, { type: "done", reason: "end" }]);
+  expect(await waiting.events).toEqual([
+    { type: "text", delta: "steered: use tabs" },
+    { type: "done", reason: "end" },
+  ]);
   expect(await agent.steer("t1", "after the turn")).toBe(false);
   // A running turn that the agent does not steer: the adapter answers promptRequired.
   const other = turn(agent, "updates", { threadId: "t2" });
@@ -182,7 +339,10 @@ test("a steer sent while the turn still starts (session/resume, set_mode) is tak
   const agent = make();
   const waiting = turn(agent, "wait", { sessionId: "saved-1" }); // a restarted thread: session/resume first
   expect(await agent.steer("t1", "now")).toBe(true);
-  expect(await waiting).toEqual([{ type: "text", delta: "steered: now" }, { type: "done", reason: "end" }]);
+  expect(await waiting).toEqual([
+    { type: "text", delta: "steered: now" },
+    { type: "done", reason: "end" },
+  ]);
 });
 
 test("a steer of a turn that is cancelled before its prompt is not taken", async () => {
@@ -213,8 +373,18 @@ test("X3: a prompt after dispose starts no process and gives no event", async ()
 
 test("pasted images go after the text as ACP image blocks, with their type; an image alone sends no text block", async () => {
   const png = { name: "shot.png", source: Uint8Array.from([1, 2, 3]) };
-  expect(said(await turn(make(), "look", { images: [png, { name: "b.jpg", source: Uint8Array.from([4]) }] }))).toBe('3 blocks, text "look", images: image/png 3 bytes, image/jpeg 1 bytes');
-  expect(said(await turn(make(), "", { images: [png] }))).toBe('1 blocks, text "", images: image/png 3 bytes');
+  expect(
+    said(
+      await turn(make(), "look", {
+        images: [png, { name: "b.jpg", source: Uint8Array.from([4]) }],
+      }),
+    ),
+  ).toBe(
+    '3 blocks, text "look", images: image/png 3 bytes, image/jpeg 1 bytes',
+  );
+  expect(said(await turn(make(), "", { images: [png] }))).toBe(
+    '1 blocks, text "", images: image/png 3 bytes',
+  );
 });
 
 test("startEnv is read at each start; restart() makes the next prompt start a new process with the new value", async () => {
@@ -234,12 +404,20 @@ test("a subagent's calls keep their Task call's id; its text is that call's outp
   expect(said(events)).toBe("All explored.");
   const calls = events.flatMap((e) => (e.type === "tool-call" ? [e.call] : []));
   expect(calls.find((c) => c.id === "r1")?.parentId).toBe("task1");
-  expect(calls.filter((c) => c.id === "task1").at(-1)).toMatchObject({ status: "done", output: "found 3 files" });
+  expect(calls.filter((c) => c.id === "task1").at(-1)).toMatchObject({
+    status: "done",
+    output: "found 3 files",
+  });
 });
 
 // PLAN-inline-subagents phase 1: the session (and its / commands) before the first prompt.
 describe("open: a session with no prompt", () => {
-  const request = { threadId: "t1", cwd: process.cwd(), permission: "supervised" as const, plan: false };
+  const request = {
+    threadId: "t1",
+    cwd: process.cwd(),
+    permission: "supervised" as const,
+    plan: false,
+  };
 
   test("open sets up the session; its commands come with no prompt, and onChange says so", async () => {
     const agent = make();
@@ -247,7 +425,9 @@ describe("open: a session with no prompt", () => {
     const off = agent.onChange!(() => seen.push(agent.commands.length));
     await agent.open!(request);
     for (let i = 0; i < 50 && !agent.commands.length; i++) await Bun.sleep(10);
-    expect(agent.commands).toEqual([{ name: "init", description: "Set up the project" }]);
+    expect(agent.commands).toEqual([
+      { name: "init", description: "Set up the project" },
+    ]);
     expect(seen).toContain(1); // a call once the list is there
     off();
   });
@@ -281,40 +461,82 @@ describe("open: a session with no prompt", () => {
 
 // Phase 2, step 5: approvals and cancel.
 /** Starts a turn and answers each approval request with answer(request); returns the events. */
-function answering(agent: Agent, text: string, answer: (r: Extract<AgentEvent, { type: "approval-request" }>["request"]) => string | undefined) {
+function answering(
+  agent: Agent,
+  text: string,
+  answer: (
+    r: Extract<AgentEvent, { type: "approval-request" }>["request"],
+  ) => string | undefined,
+) {
   const events: AgentEvent[] = [];
   const done = agent
-    .prompt({ threadId: "t1", cwd: process.cwd(), text, permission: "supervised", plan: false }, (e) => {
-      events.push(e);
-      if (e.type !== "approval-request") return;
-      const optionId = answer(e.request);
-      // Like the store: respond, and only then does the next request arrive.
-      if (optionId) agent.respond("t1", e.request.id, optionId);
-    })
+    .prompt(
+      {
+        threadId: "t1",
+        cwd: process.cwd(),
+        text,
+        permission: "supervised",
+        plan: false,
+      },
+      (e) => {
+        events.push(e);
+        if (e.type !== "approval-request") return;
+        const optionId = answer(e.request);
+        // Like the store: respond, and only then does the next request arrive.
+        if (optionId) agent.respond("t1", e.request.id, optionId);
+      },
+    )
     .then(() => events);
   return done;
 }
-const statuses = (events: AgentEvent[], id: string) => events.flatMap((e) => (e.type === "tool-call" && e.call.id === id ? [e.call.status] : []));
+const statuses = (events: AgentEvent[], id: string) =>
+  events.flatMap((e) =>
+    e.type === "tool-call" && e.call.id === id ? [e.call.status] : [],
+  );
 
 test("allow: the call waits as pending, then runs, and the agent goes on", async () => {
   const events = await answering(make(), "touch probe.txt", () => "allow-once");
   expect(events.find((e) => e.type === "approval-request")).toMatchObject({
-    request: { toolCallId: "c1", title: "touch probe.txt", options: [{ id: "allow-once", label: "Yes", kind: "allow" }, { id: "reject", label: "No", kind: "reject" }] },
+    request: {
+      toolCallId: "c1",
+      title: "touch probe.txt",
+      options: [
+        { id: "allow-once", label: "Yes", kind: "allow" },
+        { id: "reject", label: "No", kind: "reject" },
+      ],
+    },
   });
-  expect(statuses(events, "c1")).toEqual(["running", "pending", "running", "done"]);
+  expect(statuses(events, "c1")).toEqual([
+    "running",
+    "pending",
+    "running",
+    "done",
+  ]);
   expect(said(events)).toBe("hi");
   expect(events.at(-1)).toEqual({ type: "done", reason: "end" });
 });
 
 test("reject: the call stays rejected after the adapter says failed", async () => {
   const events = await answering(make(), "touch probe.txt", () => "reject");
-  expect(statuses(events, "c1")).toEqual(["running", "pending", "rejected", "rejected"]);
+  expect(statuses(events, "c1")).toEqual([
+    "running",
+    "pending",
+    "rejected",
+    "rejected",
+  ]);
   expect(said(events)).toBe("I did not run it.");
 });
 
 test("two open requests are shown one at a time, each answered by its own id", async () => {
   const shown: string[] = [];
-  const events = await answering(make(), "two", (r) => (shown.push(r.toolCallId), r.toolCallId === "a" ? "allow-once" : "reject"));
+  const events = await answering(
+    make(),
+    "two",
+    (r) => (
+      shown.push(r.toolCallId),
+      r.toolCallId === "a" ? "allow-once" : "reject"
+    ),
+  );
   expect(shown).toEqual(["a", "b"]);
   expect(said(events)).toBe("a:allow-once b:reject");
 });
@@ -332,7 +554,11 @@ test("an answer to a request that is not shown, or with an unknown option, is ig
 
 test("Esc while an approval is open: the request is cancelled and the turn ends cancelled", async () => {
   const agent = make();
-  const events = await answering(agent, "two", () => (setTimeout(() => agent.cancel("t1"), 20), undefined));
+  const events = await answering(
+    agent,
+    "two",
+    () => (setTimeout(() => agent.cancel("t1"), 20), undefined),
+  );
   expect(events.filter((e) => e.type === "approval-request")).toHaveLength(1);
   expect(events.at(-1)).toEqual({ type: "done", reason: "cancelled" });
 });
@@ -362,19 +588,29 @@ test("a crash gives one error with the exit code and stderr; the next prompt sta
 });
 
 test("a command that cannot start gives an error, and a later prompt tries again", async () => {
-  const agent = createAcpAgent({ id: "claude", label: "Missing", command: ["/no/such/adapter"], permissions: ["supervised"], planMode: false });
+  const agent = createAcpAgent({
+    id: "claude",
+    label: "Missing",
+    command: ["/no/such/adapter"],
+    permissions: ["supervised"],
+    planMode: false,
+  });
   agents.push(agent);
   for (let i = 0; i < 2; i++) {
     const events = await turn(agent, "ping");
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: "error", kind: "other" });
-    expect((events[0] as { message: string }).message).toContain("/no/such/adapter");
+    expect((events[0] as { message: string }).message).toContain(
+      "/no/such/adapter",
+    );
   }
 });
 
 test("dispose leaves no process of the group, also the agent's own children", async () => {
   const agent = make();
-  const [adapter, child] = said(await turn(agent, "child")).split(" ").map(Number);
+  const [adapter, child] = said(await turn(agent, "child"))
+    .split(" ")
+    .map(Number);
   expect([alive(adapter!), alive(child!)]).toEqual([true, true]);
   await agent.dispose();
   await Bun.sleep(100);
@@ -382,9 +618,18 @@ test("dispose leaves no process of the group, also the agent's own children", as
 });
 
 test("dispose kills an adapter that ignores stdin EOF and SIGTERM, within the quit time", async () => {
-  const agent = createAcpAgent({ id: "claude", label: "Stubborn", command: [process.execPath, fake], env: { FAKE_STUBBORN: "1" }, permissions: ["supervised"], planMode: false });
+  const agent = createAcpAgent({
+    id: "claude",
+    label: "Stubborn",
+    command: [process.execPath, fake],
+    env: { FAKE_STUBBORN: "1" },
+    permissions: ["supervised"],
+    planMode: false,
+  });
   agents.push(agent);
-  const [adapter, child] = said(await turn(agent, "child")).split(" ").map(Number);
+  const [adapter, child] = said(await turn(agent, "child"))
+    .split(" ")
+    .map(Number);
   const start = Date.now();
   await agent.dispose();
   expect(Date.now() - start).toBeLessThan(2000); // store.tsx quitTimeoutMs
@@ -394,7 +639,8 @@ test("dispose kills an adapter that ignores stdin EOF and SIGTERM, within the qu
 
 // REVIEW-acp X1 and X2: habi owns the adapter's process group from the spawn on, not from initialize's answer.
 const pidsOf = async (file: string) => {
-  for (let i = 0; i < 100 && !(await Bun.file(file).exists()); i++) await Bun.sleep(20);
+  for (let i = 0; i < 100 && !(await Bun.file(file).exists()); i++)
+    await Bun.sleep(20);
   return (await Bun.file(file).text()).split(" ").map(Number);
 };
 
@@ -402,13 +648,27 @@ test("X1: dispose stops an adapter that never answers initialize, and its prompt
   const file = pidFile();
   const agent = make({ env: { FAKE_NO_INIT: "1", FAKE_PID_FILE: file } });
   const events: AgentEvent[] = [];
-  const prompt = agent.prompt({ threadId: "t1", cwd: process.cwd(), text: "ping", permission: "supervised", plan: false }, (e) => events.push(e));
+  const prompt = agent.prompt(
+    {
+      threadId: "t1",
+      cwd: process.cwd(),
+      text: "ping",
+      permission: "supervised",
+      plan: false,
+    },
+    (e) => events.push(e),
+  );
   const [adapter, child] = await pidsOf(file);
   expect([alive(adapter!), alive(child!)]).toEqual([true, true]);
   const start = Date.now();
   await agent.dispose();
   expect(Date.now() - start).toBeLessThan(2000); // store.tsx quitTimeoutMs
-  expect(await Promise.race([prompt.then(() => "ended"), Bun.sleep(1000).then(() => "still waiting")])).toBe("ended");
+  expect(
+    await Promise.race([
+      prompt.then(() => "ended"),
+      Bun.sleep(1000).then(() => "still waiting"),
+    ]),
+  ).toBe("ended");
   expect(events).toEqual([]); // disposed: no event
   await Bun.sleep(100);
   expect([alive(adapter!), alive(child!)]).toEqual([false, false]);
@@ -416,7 +676,9 @@ test("X1: dispose stops an adapter that never answers initialize, and its prompt
 
 test("X2: when the adapter crashes, its own children are stopped too", async () => {
   const agent = make();
-  const [adapter, child] = said(await turn(agent, "child")).split(" ").map(Number);
+  const [adapter, child] = said(await turn(agent, "child"))
+    .split(" ")
+    .map(Number);
   await turn(agent, "crash");
   for (let i = 0; i < 40 && alive(child!); i++) await Bun.sleep(50);
   expect([alive(adapter!), alive(child!)]).toEqual([false, false]);
@@ -432,7 +694,10 @@ test("a new process resumes the saved session: the same id, no new session event
   const first = await withSession(make(), "session?");
   const id = said(first);
   const events = await withSession(make(), "session?", { sessionId: id });
-  expect(events).toEqual([{ type: "text", delta: id }, { type: "done", reason: "end" }]);
+  expect(events).toEqual([
+    { type: "text", delta: id },
+    { type: "done", reason: "end" },
+  ]);
 });
 
 test("no session event before the first prompt: a turn cancelled before it saves no id; the next turn does", async () => {
@@ -455,8 +720,16 @@ test("forget drops the thread's session: the next prompt in that thread gets a n
 
 test("a session that cannot be resumed: a notice, a new session, and the turn ends normally", async () => {
   const events = await withSession(make(), "session?", { sessionId: "bad-1" });
-  expect(events.map((e) => e.type)).toEqual(["notice", "session", "text", "done"]);
-  expect(events[0]).toMatchObject({ type: "notice", text: expect.stringContaining("Could not resume the earlier session") });
+  expect(events.map((e) => e.type)).toEqual([
+    "notice",
+    "session",
+    "text",
+    "done",
+  ]);
+  expect(events[0]).toMatchObject({
+    type: "notice",
+    text: expect.stringContaining("Could not resume the earlier session"),
+  });
   expect(events[1]).toEqual({ type: "session", sessionId: said(events) });
   expect(said(events)).not.toBe("bad-1");
 });
@@ -464,59 +737,110 @@ test("a session that cannot be resumed: a notice, a new session, and the turn en
 describe("SPEC-v2 step 5: the habi MCP server over ACP", () => {
   const withServer = () => {
     const listed = [createFakeAgent()];
-    const agent = createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised"], planMode: true, servers: [habiServer(startingHost(() => listed, "no"))] });
+    const agent = createAcpAgent({
+      id: "claude",
+      label: "Fake",
+      command: [process.execPath, fake],
+      permissions: ["supervised"],
+      planMode: true,
+      servers: [habiServer(startingHost(() => listed, "no"))],
+    });
     agents.push(agent);
     return agent;
   };
-  const listAgents = JSON.stringify([{ id: "fake", label: "Fake", models: [{ id: "fake-fast", name: "Fake Fast" }, { id: "fake-deep", name: "Fake Deep" }], permissionModes: ["supervised", "auto-edits", "auto", "full"], planMode: true }]);
+  const listAgents = JSON.stringify([
+    {
+      id: "fake",
+      label: "Fake",
+      models: [
+        { id: "fake-fast", name: "Fake Fast" },
+        { id: "fake-deep", name: "Fake Deep" },
+      ],
+      permissionModes: ["supervised", "auto-edits", "auto", "full"],
+      planMode: true,
+    },
+  ]);
 
   test("a session with tools lists them and calls list_agents", async () => {
-    expect(said(await turn(withServer(), "tools?", { tools: true }))).toBe(`list_agents,delegate_task,task_status,cancel_task | ${listAgents}`);
+    expect(said(await turn(withServer(), "tools?", { tools: true }))).toBe(
+      `list_agents,delegate_task,task_status,cancel_task | ${listAgents}`,
+    );
   });
 
   test("a session without tools (a child thread) is not declared the server", async () => {
-    expect(said(await turn(withServer(), "tools?", { tools: false }))).toBe("no habi server");
+    expect(said(await turn(withServer(), "tools?", { tools: false }))).toBe(
+      "no habi server",
+    );
   });
 
   test("a resumed session is declared the server again", async () => {
-    expect(said(await turn(withServer(), "tools?", { tools: true, sessionId: "s-old" }))).toBe(`list_agents,delegate_task,task_status,cancel_task | ${listAgents}`);
+    expect(
+      said(
+        await turn(withServer(), "tools?", { tools: true, sessionId: "s-old" }),
+      ),
+    ).toBe(`list_agents,delegate_task,task_status,cancel_task | ${listAgents}`);
   });
 
   test("a tool call that names no session, or a session not declared the server, is rejected", async () => {
     const agent = withServer();
-    expect(said(await turn(agent, "tools:nosession", { tools: true }))).toContain("needs to know which ACP session the request is for");
-    expect(said(await turn(agent, "tools:other", { tools: true }))).toContain('rejected sessionId "other"');
+    expect(
+      said(await turn(agent, "tools:nosession", { tools: true })),
+    ).toContain("needs to know which ACP session the request is for");
+    expect(said(await turn(agent, "tools:other", { tools: true }))).toContain(
+      'rejected sessionId "other"',
+    );
   });
 
   // REVIEW-acp X4: a session's permission to call tools ends with the session, the process, or its tools.
-  const sessionOf = async (agent: Agent, threadId: string) => said(await turn(agent, "session?", { threadId, tools: true }));
+  const sessionOf = async (agent: Agent, threadId: string) =>
+    said(await turn(agent, "session?", { threadId, tools: true }));
 
   test("X4: after forget, a call that names the old session is rejected", async () => {
     const agent = withServer();
     const old = await sessionOf(agent, "a");
-    expect(said(await turn(agent, `tools:as:${old}`, { threadId: "b", tools: true }))).toContain(listAgents); // still live
+    expect(
+      said(
+        await turn(agent, `tools:as:${old}`, { threadId: "b", tools: true }),
+      ),
+    ).toContain(listAgents); // still live
     agent.forget("a");
-    expect(said(await turn(agent, `tools:as:${old}`, { threadId: "b", tools: true }))).toContain(`rejected sessionId "${old}"`);
+    expect(
+      said(
+        await turn(agent, `tools:as:${old}`, { threadId: "b", tools: true }),
+      ),
+    ).toContain(`rejected sessionId "${old}"`);
   });
 
   test("X4: after the process exits, a call that names a session of the old process is rejected", async () => {
     const agent = withServer();
     const old = await sessionOf(agent, "a");
     await turn(agent, "crash", { threadId: "c" });
-    expect(said(await turn(agent, `tools:as:${old}`, { threadId: "b", tools: true }))).toContain(`rejected sessionId "${old}"`);
+    expect(
+      said(
+        await turn(agent, `tools:as:${old}`, { threadId: "b", tools: true }),
+      ),
+    ).toContain(`rejected sessionId "${old}"`);
   });
 
   test("X4: a session made without the servers gets no permission from a later prompt with tools", async () => {
     const agent = withServer();
-    const child = said(await turn(agent, "session?", { threadId: "a", tools: false }));
+    const child = said(
+      await turn(agent, "session?", { threadId: "a", tools: false }),
+    );
     await turn(agent, "ping", { threadId: "a", tools: true });
-    expect(said(await turn(agent, `tools:as:${child}`, { threadId: "b", tools: true }))).toContain(`rejected sessionId "${child}"`);
+    expect(
+      said(
+        await turn(agent, `tools:as:${child}`, { threadId: "b", tools: true }),
+      ),
+    ).toContain(`rejected sessionId "${child}"`);
   });
 
   test("X4: a session prompted again with tools: false loses its permission", async () => {
     const agent = withServer();
     await sessionOf(agent, "a");
-    expect(said(await turn(agent, "tools?", { threadId: "a", tools: false }))).toContain("rejected sessionId");
+    expect(
+      said(await turn(agent, "tools?", { threadId: "a", tools: false })),
+    ).toContain("rejected sessionId");
   });
 });
 
@@ -525,22 +849,53 @@ describe("questionnaire form", () => {
   test("the form's fields reach the UI, and the picks go back to the agent", async () => {
     const agent = make();
     const events = await answering(agent, "ask", (r) => {
-      agent.respond("t1", r.id, "accept", { question_0: "Bun", question_0_custom: "with tests", question_1: ["Docs"] });
+      agent.respond("t1", r.id, "accept", {
+        question_0: "Bun",
+        question_0_custom: "with tests",
+        question_1: ["Docs"],
+      });
       return undefined;
     });
     expect(events.find((e) => e.type === "approval-request")).toMatchObject({
       request: {
         toolCallId: "q1",
         title: "Please answer the following questions.",
-        options: [{ id: "accept", kind: "allow" }, { id: "decline", kind: "reject" }],
+        options: [
+          { id: "accept", kind: "allow" },
+          { id: "decline", kind: "reject" },
+        ],
         form: [
-          { key: "question_0", kind: "single", title: "Stack", description: "Which runtime?", options: [{ value: "Bun", label: "Bun", description: "fast" }, { value: "Node", label: "Node" }] },
+          {
+            key: "question_0",
+            kind: "single",
+            title: "Stack",
+            description: "Which runtime?",
+            options: [
+              { value: "Bun", label: "Bun", description: "fast" },
+              { value: "Node", label: "Node" },
+            ],
+          },
           { key: "question_0_custom", kind: "text", title: "Other" },
-          { key: "question_1", kind: "multi", title: "Extras", options: [{ value: "Tests", label: "Tests" }, { value: "Docs", label: "Docs" }] },
+          {
+            key: "question_1",
+            kind: "multi",
+            title: "Extras",
+            options: [
+              { value: "Tests", label: "Tests" },
+              { value: "Docs", label: "Docs" },
+            ],
+          },
         ],
       },
     });
-    expect(JSON.parse(said(events))).toEqual({ action: "accept", content: { question_0: "Bun", question_0_custom: "with tests", question_1: ["Docs"] } });
+    expect(JSON.parse(said(events))).toEqual({
+      action: "accept",
+      content: {
+        question_0: "Bun",
+        question_0_custom: "with tests",
+        question_1: ["Docs"],
+      },
+    });
   });
 
   test("Esc (decline) tells the agent the user skipped; the turn goes on", async () => {
@@ -552,8 +907,20 @@ describe("questionnaire form", () => {
 
 test("a handoff goes as its own text block before the prompt (SPEC-phase2 step 25)", async () => {
   const events: AgentEvent[] = [];
-  await make().prompt({ threadId: "t1", cwd: process.cwd(), text: "context?", context: "<chat-history-summary>\nearlier", permission: "supervised", plan: false }, (e) => events.push(e));
-  expect(said(events)).toBe("2 text blocks; first: <chat-history-summary>\nearlier");
+  await make().prompt(
+    {
+      threadId: "t1",
+      cwd: process.cwd(),
+      text: "context?",
+      context: "<chat-history-summary>\nearlier",
+      permission: "supervised",
+      plan: false,
+    },
+    (e) => events.push(e),
+  );
+  expect(said(events)).toBe(
+    "2 text blocks; first: <chat-history-summary>\nearlier",
+  );
 });
 
 test("an @path of a file in the folder also goes as a resource link; other @words do not (SPEC-phase2 step 17)", async () => {
@@ -564,14 +931,29 @@ test("an @path of a file in the folder also goes as a resource link; other @word
   const outside = `${dir}-outside.txt`; // a real file, but not in the folder
   await Bun.write(outside, "x");
   const text = `links? @README.md, @nope.txt and @../${outside.split("/").pop()}; ask @alice`;
-  await make().prompt({ threadId: "t1", cwd: dir, text, permission: "supervised", plan: false }, (e) => events.push(e));
-  expect(said(events)).toBe(`links: README.md file://${join(dir, "README.md")}`);
+  await make().prompt(
+    { threadId: "t1", cwd: dir, text, permission: "supervised", plan: false },
+    (e) => events.push(e),
+  );
+  expect(said(events)).toBe(
+    `links: README.md file://${join(dir, "README.md")}`,
+  );
 });
 
 test("a pasted text attachment goes as an embedded text resource (SPEC-phase2 step 19)", async () => {
   const events: AgentEvent[] = [];
   const images = [{ name: "pasted text 1", text: "z".repeat(40_000) }];
-  await make().prompt({ threadId: "t1", cwd: process.cwd(), text: "resources?", images, permission: "supervised", plan: false }, (e) => events.push(e));
+  await make().prompt(
+    {
+      threadId: "t1",
+      cwd: process.cwd(),
+      text: "resources?",
+      images,
+      permission: "supervised",
+      plan: false,
+    },
+    (e) => events.push(e),
+  );
   expect(said(events)).toBe("resources: habi:paste/1 40000");
 });
 
@@ -581,7 +963,11 @@ test("quota/status_update: the agent keeps each limit's use and reset time, and 
   agent.onChange?.(() => (seen = agent.limits?.length ?? 0));
   await turn(agent, "quota");
   expect(agent.limits).toEqual([
-    { label: "Current session", usedPercent: 62, resetsAt: "2026-12-20T18:00:00Z" },
+    {
+      label: "Current session",
+      usedPercent: 62,
+      resetsAt: "2026-12-20T18:00:00Z",
+    },
     { label: "Week", usedPercent: 20, resetsAt: "2026-12-24T00:00:00Z" },
   ]);
   expect(seen).toBe(2);
@@ -590,45 +976,92 @@ test("quota/status_update: the agent keeps each limit's use and reset time, and 
 test("effort: the agent lists its levels; the thread's effort is set before the prompt; an unknown one gives a notice (SPEC-phase2 step 18)", async () => {
   const agent = make();
   expect(said(await turn(agent, "effort?", { effort: "high" }))).toBe("high");
-  expect(agent.efforts).toEqual([{ id: "default", name: "Default" }, { id: "low", name: "Low" }, { id: "high", name: "High" }]);
+  expect(agent.efforts).toEqual([
+    { id: "default", name: "Default" },
+    { id: "low", name: "Low" },
+    { id: "high", name: "High" },
+  ]);
   const events = await allEvents(agent, "effort?", { effort: "max" });
-  expect(events).toContainEqual({ type: "notice", text: "The agent does not offer the effort max; this turn uses high." });
+  expect(events).toContainEqual({
+    type: "notice",
+    text: "The agent does not offer the effort max; this turn uses high.",
+  });
 });
 
 describe("sessions started outside habi (SPEC-phase2 step 13)", () => {
   test("listSessions gives the folder's earlier sessions", async () => {
     const agent = make();
     expect(await agent.listSessions?.("/work")).toEqual([
-      { sessionId: "old-1", title: "fix the build", updatedAt: "2026-12-19T10:00:00Z" },
+      {
+        sessionId: "old-1",
+        title: "fix the build",
+        updatedAt: "2026-12-19T10:00:00Z",
+      },
       { sessionId: "old-2", updatedAt: "2026-12-18T10:00:00Z" },
     ]);
   });
   test("load replays the history as events (user chunks as user events); the next prompt goes on in that session", async () => {
     const agent = make();
     const events: AgentEvent[] = [];
-    await agent.load?.({ threadId: "t9", cwd: process.cwd(), permission: "supervised", plan: false, sessionId: "old-1" }, (e) => events.push(e));
+    await agent.load?.(
+      {
+        threadId: "t9",
+        cwd: process.cwd(),
+        permission: "supervised",
+        plan: false,
+        sessionId: "old-1",
+      },
+      (e) => events.push(e),
+    );
     expect(events).toEqual([
       { type: "user", text: "why does " },
       { type: "user", text: "the build fail?" },
       { type: "text", delta: "A missing import." },
     ]);
     // No saved id: only the session that load kept for the thread can answer old-1 (not a resume).
-    expect(said(await turn(agent, "session?", { threadId: "t9" }))).toBe("old-1");
+    expect(said(await turn(agent, "session?", { threadId: "t9" }))).toBe(
+      "old-1",
+    );
   });
   test("a load that fails gives an error event", async () => {
     const agent = make();
     const events: AgentEvent[] = [];
-    await agent.load?.({ threadId: "t9", cwd: process.cwd(), permission: "supervised", plan: false, sessionId: "bad-1" }, (e) => events.push(e));
+    await agent.load?.(
+      {
+        threadId: "t9",
+        cwd: process.cwd(),
+        permission: "supervised",
+        plan: false,
+        sessionId: "bad-1",
+      },
+      (e) => events.push(e),
+    );
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: "error" });
   });
 });
 
 describe("handoff delivery (audit findings 2 and 3)", () => {
-  const ask = (agent: Agent, sessionId: string | undefined, threadId = "t1") => {
+  const ask = (
+    agent: Agent,
+    sessionId: string | undefined,
+    threadId = "t1",
+  ) => {
     const events: AgentEvent[] = [];
     return agent
-      .prompt({ threadId, cwd: process.cwd(), text: "context?", context: "<partial>", fullContext: "<full>", sessionId, permission: "supervised", plan: false }, (e) => events.push(e))
+      .prompt(
+        {
+          threadId,
+          cwd: process.cwd(),
+          text: "context?",
+          context: "<partial>",
+          fullContext: "<full>",
+          sessionId,
+          permission: "supervised",
+          plan: false,
+        },
+        (e) => events.push(e),
+      )
       .then(() => events);
   };
   test("a resumed session gets the partial history, and the agent says the context was sent", async () => {
@@ -637,17 +1070,37 @@ describe("handoff delivery (audit findings 2 and 3)", () => {
     expect(events).toContainEqual({ type: "context-sent" });
   });
   test("when the resume fails, the new session gets the full history", async () => {
-    expect(said(await ask(make(), "bad-1"))).toBe("2 text blocks; first: <full>");
+    expect(said(await ask(make(), "bad-1"))).toBe(
+      "2 text blocks; first: <full>",
+    );
   });
   test("also when open() made the new session first", async () => {
     const agent = make();
-    await agent.open?.({ threadId: "t1", cwd: process.cwd(), permission: "supervised", plan: false, sessionId: "bad-1" });
-    expect(said(await ask(agent, "bad-1"))).toBe("2 text blocks; first: <full>");
+    await agent.open?.({
+      threadId: "t1",
+      cwd: process.cwd(),
+      permission: "supervised",
+      plan: false,
+      sessionId: "bad-1",
+    });
+    expect(said(await ask(agent, "bad-1"))).toBe(
+      "2 text blocks; first: <full>",
+    );
   });
   test("a turn cancelled before its prompt sends no context-sent", async () => {
     const agent = make();
     const events: AgentEvent[] = [];
-    const run = agent.prompt({ threadId: "t1", cwd: process.cwd(), text: "context?", context: "<partial>", permission: "supervised", plan: false }, (e) => events.push(e));
+    const run = agent.prompt(
+      {
+        threadId: "t1",
+        cwd: process.cwd(),
+        text: "context?",
+        context: "<partial>",
+        permission: "supervised",
+        plan: false,
+      },
+      (e) => events.push(e),
+    );
     agent.cancel("t1");
     await run;
     expect(events).not.toContainEqual({ type: "context-sent" });
@@ -656,14 +1109,23 @@ describe("handoff delivery (audit findings 2 and 3)", () => {
 
 describe("SPEC-phase3 part B: general ACP client (steps 12a, 12b, 12c)", () => {
   test("step 12a: modes: null never sends session/set_mode", async () => {
-    const agent = make({ modes: null, permissions: [], planMode: false, env: { FAKE_NO_MODES: "1" } });
+    const agent = make({
+      modes: null,
+      permissions: [],
+      planMode: false,
+      env: { FAKE_NO_MODES: "1" },
+    });
     expect(said(await turn(agent, "ping"))).toBe("pong");
-    expect(said(await turn(agent, "ping", { permission: "full", plan: true }))).toBe("pong");
+    expect(
+      said(await turn(agent, "ping", { permission: "full", plan: true })),
+    ).toBe("pong");
   });
 
   test("step 12b: falls back to session/load when session/resume is unsupported, without replaying duplicate history", async () => {
     const agent = make({ env: { FAKE_NO_RESUME: "1" } });
-    const events = await withSession(agent, "session?", { sessionId: "saved-99" });
+    const events = await withSession(agent, "session?", {
+      sessionId: "saved-99",
+    });
     expect(said(events)).toBe("saved-99");
     expect(events.some((e) => e.type === "notice")).toBe(false);
     expect(events.some((e) => e.type === "user")).toBe(false); // silent reopen drops replayed chunks
@@ -673,15 +1135,33 @@ describe("SPEC-phase3 part B: general ACP client (steps 12a, 12b, 12c)", () => {
     const agent = make({ env: { FAKE_LEGACY_MODELS: "1" } });
     const first = await allEvents(agent, "model?");
     expect(said(first)).toBe("legacy-a");
-    expect(agent.models).toEqual([{ id: "legacy-a", name: "Legacy A" }, { id: "legacy-b", name: "Legacy B" }]);
-    expect(said(await allEvents(agent, "model?", { model: "legacy-b" }))).toBe("legacy-b");
+    expect(agent.models).toEqual([
+      { id: "legacy-a", name: "Legacy A" },
+      { id: "legacy-b", name: "Legacy B" },
+    ]);
+    expect(said(await allEvents(agent, "model?", { model: "legacy-b" }))).toBe(
+      "legacy-b",
+    );
   });
 
   test("step 12c: local HTTP MCP server serves habi tools with bearer token and rejects unauthenticated calls", async () => {
-    const host = startingHost(() => [createFakeAgent({ id: "codex", label: "Codex" })]);
+    const host = startingHost(() => [
+      createFakeAgent({ id: "codex", label: "Codex" }),
+    ]);
     const agent = make({ httpMcp: { host } });
-    expect(said(await turn(agent, "http-tools?", { tools: true }))).toContain("Codex");
-    expect(said(await turn(agent, "http-tools:notoken", { tools: true }))).toBe("status 401");
-    expect(said(await turn(agent, "http-tools?", { threadId: "t-notools", tools: false }))).toBe("no http habi server");
+    expect(said(await turn(agent, "http-tools?", { tools: true }))).toContain(
+      "Codex",
+    );
+    expect(said(await turn(agent, "http-tools:notoken", { tools: true }))).toBe(
+      "status 401",
+    );
+    expect(
+      said(
+        await turn(agent, "http-tools?", {
+          threadId: "t-notools",
+          tools: false,
+        }),
+      ),
+    ).toBe("no http habi server");
   });
 });

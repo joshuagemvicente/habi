@@ -39,40 +39,55 @@ export function PickDialog(props: {
       return setCursor((c) =>
         Math.min(choices.length - 1, Math.max(0, c + step)),
       );
-    if (key.name === "return" && choices[cursor]) props.onPick(choices[cursor].id);
+    if (key.name === "return" && choices[cursor])
+      props.onPick(choices[cursor].id);
   });
 
   const hint = (
     <text attributes={textStyle.muted}>
-      {choices.length ? `↑↓ choose · Enter ${props.verb} · Esc back` : `${props.empty ?? "Nothing to pick."} Press Esc.`}
+      {choices.length
+        ? `↑↓ choose · Enter ${props.verb} · Esc back`
+        : `${props.empty ?? "Nothing to pick."} Press Esc.`}
     </text>
   );
   const list = (
-      <box flexDirection="column" flexShrink={0} marginTop={1}>
-        {choices.map((c, i) => {
-          const on = i === cursor;
-          return (
-            <Clickable
-              key={c.id ?? "none"}
-              flexShrink={0}
-              backgroundColor={on ? theme.bg.overlay : undefined}
-              onClick={() => props.onPick(c.id)}
-            >
-              <text fg={on ? theme.text.accent : undefined}>
-                {`${on ? g.cursor : " "} ${c.name}`}
-                <span attributes={textStyle.muted}>
-                  {c.id === props.current ? "  (now)" : ""}
-                </span>
-              </text>
-            </Clickable>
-          );
-        })}
-      </box>
+    <box flexDirection="column" flexShrink={0} marginTop={1}>
+      {choices.map((c, i) => {
+        const on = i === cursor;
+        return (
+          <Clickable
+            key={c.id ?? "none"}
+            flexShrink={0}
+            backgroundColor={on ? theme.bg.overlay : undefined}
+            onClick={() => props.onPick(c.id)}
+          >
+            <text fg={on ? theme.text.accent : undefined}>
+              {`${on ? g.cursor : " "} ${c.name}`}
+              <span attributes={textStyle.muted}>
+                {c.id === props.current ? "  (now)" : ""}
+              </span>
+            </text>
+          </Clickable>
+        );
+      })}
+    </box>
   );
   if (props.dialogWidth)
     return (
       <Backdrop zIndex={20}>
-        <box width={Math.min(64, props.dialogWidth - 4)} border borderStyle="rounded" borderColor={theme.border.focused} backgroundColor={theme.bg.overlay} flexDirection="column" paddingLeft={2} paddingRight={2} paddingTop={1} paddingBottom={1} title={` ${props.title} `}>
+        <box
+          width={Math.min(64, props.dialogWidth - 4)}
+          border
+          borderStyle="rounded"
+          borderColor={theme.border.focused}
+          backgroundColor={theme.bg.overlay}
+          flexDirection="column"
+          paddingLeft={2}
+          paddingRight={2}
+          paddingTop={1}
+          paddingBottom={1}
+          title={` ${props.title} `}
+        >
           {hint}
           {list}
         </box>
