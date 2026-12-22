@@ -53,10 +53,12 @@ if (command.kind === "daemon") {
   await moveOldSettings();
   const settings = await loadSettings(settingsPath);
   const paths = servicePaths({ name: command.serviceName });
-  const link = await ensureService({
-    paths,
-    spawnService: () => spawnDetachedService({ paths, cwd: command.cwd }),
-  });
+  const connect = () =>
+    ensureService({
+      paths,
+      spawnService: () => spawnDetachedService({ paths, cwd: command.cwd }),
+    });
+  const link = await connect();
 
   const renderer = await createCliRenderer({
     exitOnCtrlC: false, // App owns quitting so it disconnects cleanly
@@ -80,6 +82,7 @@ if (command.kind === "daemon") {
       settings={settings}
       settingsPath={settingsPath}
       link={link}
+      reconnect={connect}
       initialState={emptyState(settings, command.cwd)}
     />,
   );

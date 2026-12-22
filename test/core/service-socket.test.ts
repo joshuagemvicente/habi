@@ -95,6 +95,42 @@ describe("Phase 3 Part A, Step 5: Unix socket server, 0700 check, and version ch
   });
 });
 
+describe("reconnect after the service goes away", () => {
+  test("a client whose service stops reconnects to the next one, takes its snapshot, and its commands work again", async () => {
+    const paths = servicePaths({ name: "test", home: tempDir() });
+    const initialState = sampleState();
+    const start = (state = initialState) =>
+      startSocketServer({
+        core: createServiceCore({ agents: [createFakeAgent({ id: "fake", label: "Fake", tickMs: 5 })], initialState: state }),
+        socketPath: paths.socketPath,
+        socketDir: paths.socketDir,
+        lockPath: paths.lockPath,
+        infoPath: paths.infoPath,
+      });
+    const first = start();
+    const notes: string[] = [];
+    const client = createServiceClient({
+      link: await connectSocketClient(paths.socketPath),
+      initialState,
+      onNotify: (m) => notes.push(m),
+      reconnect: () => connectSocketClient(paths.socketPath, { timeoutMs: 200 }),
+    });
+    await Bun.sleep(40);
+    // A command the dying service never acks must fail, not hang the caller.
+    const lost = client.sendCommand({ type: "group-create", id: "g-lost", name: "Lost" });
+    await first.stop();
+    expect((await lost).ok).toBe(false);
+    expect(notes.some((m) => m.includes("reconnecting"))).toBe(true);
+
+    servers.push(start({ ...initialState, groups: [...initialState.groups, { id: "g-new", name: "FromNewService" }] as typeof initialState.groups }));
+    for (let i = 0; i < 100 && !client.isSynced(); i++) await Bun.sleep(25);
+    expect(client.isSynced()).toBe(true);
+    expect(client.getState().groups.some((g) => g.id === "g-new")).toBe(true);
+    expect((await client.sendCommand({ type: "group-create", id: "g-after", name: "After" })).ok).toBe(true);
+    await client.quit();
+  });
+});
+
 describe("Phase 3 Part A, Step 6: singleton SQLite lock, kill -9 recovery, and concurrent start", () => {
   test("second lock fails while held; after SIGKILL of lock owner, the next process acquires it immediately", async () => {
     const dir = tempDir();
