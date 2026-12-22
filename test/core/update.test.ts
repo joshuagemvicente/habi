@@ -10,6 +10,7 @@ import {
   busyThreads,
   installOf,
   isNewer,
+  latestCanary,
   latestRelease,
   runUpdate,
   type Install,
@@ -33,7 +34,27 @@ test("latestRelease reads the tag from GitHub's redirect; no release, or an odd 
   ).rejects.toThrow("500");
 });
 
+test("latestCanary picks the newest canary, whatever the order, and no other version", async () => {
+  const from = (...tags: string[]) =>
+    latestCanary(async () =>
+      Response.json(tags.map((tag_name) => ({ tag_name }))),
+    );
+  expect(
+    await from(
+      "v0.2.1-canary.202612230300",
+      "v0.3.1-canary.202701010300",
+      "v0.4.0",
+      "v0.3.1-canary.202612310300",
+      "v9.0.0-canary.$(rm)",
+    ),
+  ).toBe("v0.3.1-canary.202701010300");
+  expect(await from("v0.4.0", "v0.5.0-alpha.1")).toBeNull();
+});
+
 test("isNewer orders alphas and releases", () => {
+  // A canary is between the version it was built after and the next one.
+  expect(isNewer("v0.2.1-canary.202612230300", "0.2.0")).toBe(true);
+  expect(isNewer("v0.2.1", "0.2.1-canary.202612230300")).toBe(true);
   expect(isNewer("v0.1.0-alpha.10", "0.1.0-alpha.9")).toBe(true);
   expect(isNewer("v0.1.0", "0.1.0-alpha.9")).toBe(true);
   expect(isNewer("v0.1.0", "0.1.0")).toBe(false);
@@ -90,6 +111,25 @@ describe("runUpdate", () => {
       { install: { kind: "checkout", dir: "/repo" } as const },
     ])
       expect(await run(over)).toEqual({ code: 0, log: [] });
+  });
+  test("follows the installed channel; --canary and --stable switch, also to an older version", async () => {
+    const canary = "0.2.1-canary.202612230300";
+    const latest = async (channel: string) =>
+      channel === "canary" ? `v${canary}` : "v0.2.0";
+    const installs = async (over: Parameters<typeof run>[0]) =>
+      (await run({ latest, ...over })).log[0];
+    expect(await installs({ version: "0.2.0" })).toBeUndefined();
+    expect(await installs({ version: "0.2.0", channel: "canary" })).toBe(
+      `install v${canary}`,
+    );
+    expect(await installs({ version: canary })).toBeUndefined();
+    expect(await installs({ version: canary, channel: "stable" })).toBe(
+      "install v0.2.0",
+    );
+    expect(await run({ channel: "canary", latest: async () => null })).toEqual({
+      code: 1,
+      log: [],
+    });
   });
   test("a failed check or install fails, and leaves the service alone", async () => {
     const offline = () => Promise.reject(new Error("offline"));
@@ -148,4 +188,24 @@ test("availableUpdate asks once an hour, also when offline, and only for install
   expect(await check(2 * hour, "v0.2.0")).toBe("v0.2.0");
   expect(await check(2 * hour + 1, "v0.3.0")).toBe("v0.2.0"); // from the file
   expect(asked).toBe(2);
+});
+
+test("availableUpdate does not offer a canary saved before going back to stable", async () => {
+  const cachePath = join(tempDir(), "check.json");
+  const check = (version: string) =>
+    availableUpdate({
+      version,
+      install: installer,
+      cachePath,
+      now: 1,
+      latest: async () => "v0.2.1-canary.202612230300",
+    });
+  await Bun.write(
+    cachePath,
+    JSON.stringify({ checkedAt: 1, tag: "v0.2.1-canary.202612230300" }),
+  );
+  expect(await check("0.2.0")).toBeNull();
+  expect(await check("0.2.1-canary.202612220300")).toBe(
+    "v0.2.1-canary.202612230300",
+  );
 });

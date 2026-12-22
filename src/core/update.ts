@@ -27,6 +27,31 @@ export async function latestRelease(
   return tag && isVersion(tag) ? tag : null;
 }
 
+/** The tag of the newest canary (a pre-release built from main); null when there is none. */
+export async function latestCanary(
+  get: (url: string, init: RequestInit) => Promise<Response> = fetch,
+): Promise<string | null> {
+  // The API: /releases/latest leaves pre-releases out. Its hourly limit is far over what habi asks.
+  const res = await get(
+    `https://api.github.com/repos/${REPO}/releases?per_page=100`,
+    { signal: AbortSignal.timeout(5000) },
+  );
+  if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
+  const tags = ((await res.json()) as { tag_name: string }[])
+    .map((release) => release.tag_name)
+    .filter((tag) => isVersion(tag) && channelOf(tag) === "canary");
+  return tags.sort(Bun.semver.order).at(-1) ?? null;
+}
+
+export type Channel = "stable" | "canary";
+
+/** The installed version says which channel it follows, so there is no setting to keep in step. */
+const channelOf = (version: string): Channel =>
+  version.includes("-canary.") ? "canary" : "stable";
+
+const latestOf = (channel: Channel) =>
+  channel === "canary" ? latestCanary() : latestRelease();
+
 // A tag goes into a download address and a shell script's environment, so only a plain version passes.
 const isVersion = (tag: string) =>
   /^v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(tag);
@@ -113,11 +138,12 @@ async function runInstaller(
 /** `habi update`. The deps are for tests. */
 export async function runUpdate(options: {
   version: string;
+  channel?: Channel; // --canary or --stable; none = the installed version's own
   paths?: ServicePaths;
   confirm: (question: string) => boolean;
   say?: (line: string) => void;
   install?: Install;
-  latest?: () => Promise<string | null>;
+  latest?: (channel: Channel) => Promise<string | null>;
   runInstaller?: typeof runInstaller;
   busy?: (paths: ServicePaths) => Promise<number>;
   stop?: (paths: ServicePaths) => Promise<unknown>;
@@ -139,15 +165,22 @@ export async function runUpdate(options: {
   }
 
   const current = nameOf(options.version);
+  const channel = options.channel ?? channelOf(options.version);
   let tag: string | null;
   try {
-    tag = await (options.latest ?? latestRelease)();
+    tag = await (options.latest ?? latestOf)(channel);
   } catch (err) {
     say(`Could not check for updates: ${(err as Error).message}`);
     return 1;
   }
-  if (!tag || !isNewer(tag, options.version)) {
-    say(`habi ${current} is the latest version.`);
+  // Another channel's version is installed even when it is older: that is what going back to stable means.
+  const switching = channel !== channelOf(options.version);
+  if (!tag && switching) {
+    say(`There is no ${channel} version yet.`);
+    return 1;
+  }
+  if (!tag || (!switching && !isNewer(tag, options.version))) {
+    say(`habi ${current} is the latest ${channel} version.`);
     return 0;
   }
 
@@ -182,24 +215,26 @@ export async function availableUpdate(options: {
   install?: Install;
   cachePath?: string;
   now?: number;
-  latest?: () => Promise<string | null>;
+  latest?: (channel: Channel) => Promise<string | null>;
 }): Promise<string | null> {
   if ((options.install ?? installOf()).kind !== "installer") return null;
   const cache = Bun.file(
     options.cachePath ?? join(habiHome, "update-check.json"),
   );
   const now = options.now ?? Date.now();
+  const channel = channelOf(options.version);
   try {
     const saved = await cache.json().catch(() => null);
     let tag: unknown = saved?.tag;
     if (!(now - saved?.checkedAt < HOUR)) {
       // Saved before asking, so a machine that is offline also asks only once an hour.
       await Bun.write(cache, JSON.stringify({ checkedAt: now, tag }));
-      tag = await (options.latest ?? latestRelease)();
+      tag = await (options.latest ?? latestOf)(channel);
       await Bun.write(cache, JSON.stringify({ checkedAt: now, tag }));
     }
     return typeof tag === "string" &&
       isVersion(tag) &&
+      channelOf(tag) === channel && // the file can be from before a switch
       isNewer(tag, options.version)
       ? nameOf(tag)
       : null;

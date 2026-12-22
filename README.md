@@ -60,8 +60,13 @@ Settings (`updateCheck`).
 
 Versions follow [semver](https://semver.org): `v0.2.0` adds features, `v0.1.1` only fixes. To release one, raise
 `version` in `package.json`, merge it to `main`, then run
-`gh release create v0.2.0 --target main --generate-notes`. habi then offers it to everyone. Merging alone does
-not.
+`gh release create v0.3.0 --target main --generate-notes --notes-start-tag v0.2.0` (the last version, so the notes
+skip the canaries). habi then offers it to everyone. Merging alone does not.
+
+**Canary** is a nightly preview of `main`, for trying changes before they are released. It can break. Switch with
+`habi update --canary`, and back with `habi update --stable`. Stable users are never offered one. The Canary
+workflow publishes it each night when `main` changed and its tests pass; to publish one now, run
+`gh workflow run canary.yml`.
 
 To uninstall later (pass `--purge` to also delete `~/.habi`):
 

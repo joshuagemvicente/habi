@@ -3,12 +3,13 @@
 import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { expandHome } from "../agents/instance";
+import type { Channel } from "./update";
 
 export type CliCommand =
   | { kind: "help" }
   | { kind: "version" }
   | { kind: "doctor"; serviceName?: string }
-  | { kind: "update"; serviceName?: string }
+  | { kind: "update"; channel?: Channel; serviceName?: string }
   | { kind: "service"; subcommand?: string; serviceName?: string }
   | { kind: "daemon"; serviceName?: string }
   | { kind: "tui"; cwd: string; serviceName?: string }
@@ -36,12 +37,17 @@ export function parseCliArgs(
   const isDirectory = options?.isDirectory ?? defaultIsDirectory;
   let serviceName: string | undefined;
   let daemon = false;
+  let channel: Channel | undefined;
   const positional: string[] = [];
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "-h" || arg === "--help") return { kind: "help" };
     if (arg === "-v" || arg === "--version") return { kind: "version" };
+    if (arg === "--canary" || arg === "--stable") {
+      channel = arg === "--canary" ? "canary" : "stable";
+      continue;
+    }
     if (arg === "--service") {
       daemon = true;
       continue;
@@ -71,6 +77,12 @@ export function parseCliArgs(
     positional.push(arg);
   }
 
+  if (channel && (daemon || positional[0] !== "update"))
+    return {
+      kind: "error",
+      message: `--${channel} is for "habi update --${channel}".`,
+    };
+
   if (daemon) {
     if (positional.length > 0) {
       return {
@@ -90,7 +102,9 @@ export function parseCliArgs(
         message: `Unexpected argument "${second}" for "habi ${first}".`,
       };
     }
-    return { kind: first, serviceName };
+    return first === "update"
+      ? { kind: first, channel, serviceName }
+      : { kind: first, serviceName };
   }
 
   if (first === "service") {
@@ -137,6 +151,7 @@ export function formatHelp(version: string): string {
     "  habi [path] [--service-name <name>]       Start habi in the current or given directory",
     "  habi doctor [--service-name <name>]       Print terminal, agent, and service checks",
     "  habi update                               Install the newest version",
+    "  habi update --canary|--stable             Switch to the nightly preview, or back",
     "  habi service status|stop|restart          Show, stop, or restart the background service",
     "  habi --service [--service-name <name>]    Run the detached background service",
     "  habi --version, -v                        Print the habi version",

@@ -51,6 +51,7 @@ if (command.kind === "update") {
   process.exit(
     await runUpdate({
       version: pkg.version,
+      channel: command.channel,
       paths: servicePaths({ name: command.serviceName }),
       confirm: (question) => Boolean(process.stdin.isTTY) && confirm(question),
     }),
