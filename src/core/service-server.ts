@@ -1,7 +1,7 @@
 // Phase 3 Part A (Steps 5, 6, 7): Unix socket WebSocket server, client connector,
 // protocol version check, slow-consumer protection, singleton lock, and auto-start.
 import type { ServerWebSocket } from "bun";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import {
   decodeFrame,
   encodeFrame,
@@ -13,6 +13,7 @@ import type { ClientLink, ServiceCore, ServicePeer } from "./service";
 import {
   acquireServiceLock,
   ensureSocketDir,
+  readServiceInfo,
   removeServiceInfo,
   writeServiceInfo,
   type ServiceLock,
@@ -247,6 +248,35 @@ export function connectSocketClient(
   });
 }
 
+const isAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Kills a live service whose socket file is gone (e.g. /tmp was cleaned): it still holds the lock,
+ * so nothing could reach it and no new service could start. The info file is written only after the
+ * socket is bound, so "info points at a live pid but no socket" can't be a service still starting.
+ * Returns true if an orphan was stopped.
+ */
+async function reclaimOrphanedService(paths: ServicePaths): Promise<boolean> {
+  const info = readServiceInfo(paths.infoPath);
+  if (!info || info.socket !== paths.socketPath || existsSync(paths.socketPath) || !isAlive(info.pid)) return false;
+  process.kill(info.pid, "SIGTERM");
+  const deadline = Date.now() + 2000;
+  while (isAlive(info.pid) && Date.now() < deadline) await Bun.sleep(25);
+  if (isAlive(info.pid)) {
+    process.kill(info.pid, "SIGKILL");
+    while (isAlive(info.pid)) await Bun.sleep(25);
+  }
+  removeServiceInfo(paths.infoPath);
+  return true;
+}
+
 /**
  * Step 6: Connects to the running service, or races safely under the SQLite lock so only one
  * detached background service is spawned when multiple terminals start simultaneously.
@@ -267,7 +297,8 @@ export async function ensureService(options: {
   ensureSocketDir(paths.socketDir);
 
   // Coordinate startup via the SQLite singleton lock: only the winner spawns the service.
-  const startLock = acquireServiceLock(paths.lockPath);
+  let startLock = acquireServiceLock(paths.lockPath);
+  if (!startLock && (await reclaimOrphanedService(paths))) startLock = acquireServiceLock(paths.lockPath);
   if (startLock) {
     // Re-check once after taking the lock in case another service finished starting right before.
     try {

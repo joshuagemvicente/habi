@@ -131,6 +131,54 @@ setInterval(() => {}, 1000);
     acquired!.release();
   });
 
+  test("ensureService kills a live service whose socket file was deleted, then starts a new one", async () => {
+    const home = tempDir();
+    const paths = servicePaths({ name: "orphan", home });
+    const orphanScript = join(home, "orphan.ts");
+    writeFileSync(
+      orphanScript,
+      `
+import { createServiceCore } from ${JSON.stringify(join(import.meta.dir, "../../src/core/service.ts"))};
+import { startSocketServer } from ${JSON.stringify(join(import.meta.dir, "../../src/core/service-server.ts"))};
+import { defaultSettings } from ${JSON.stringify(join(import.meta.dir, "../../src/core/settings.ts"))};
+import { emptyState } from ${JSON.stringify(join(import.meta.dir, "../../src/app.tsx"))};
+startSocketServer({
+  core: createServiceCore({ agents: [], initialState: emptyState(defaultSettings) }),
+  socketPath: ${JSON.stringify(paths.socketPath)},
+  socketDir: ${JSON.stringify(paths.socketDir)},
+  lockPath: ${JSON.stringify(paths.lockPath)},
+  infoPath: ${JSON.stringify(paths.infoPath)},
+});
+`,
+    );
+    const proc = Bun.spawn([process.execPath, orphanScript], { stdio: ["ignore", "ignore", "inherit"] });
+    childPids.push(proc.pid);
+    const deadline = Date.now() + 5000;
+    while (!existsSync(paths.infoPath) && Date.now() < deadline) await Bun.sleep(20);
+    expect(existsSync(paths.infoPath)).toBe(true);
+
+    rmSync(paths.socketPath); // simulate /tmp cleanup: process alive, lock held, socket gone
+    let spawns = 0;
+    const link = await ensureService({
+      paths,
+      spawnService: () => {
+        spawns++;
+        servers.push(
+          startSocketServer({
+            core: createServiceCore({ agents: [], initialState: sampleState() }),
+            socketPath: paths.socketPath,
+            socketDir: paths.socketDir,
+            lockPath: paths.lockPath,
+            infoPath: paths.infoPath,
+          }),
+        );
+      },
+    });
+    expect(spawns).toBe(1);
+    expect(proc.exitCode !== null || proc.signalCode !== null).toBe(true);
+    link.close();
+  });
+
   test("two concurrent ensureService calls spawn only one service", async () => {
     const home = tempDir();
     const paths = servicePaths({ name: "race", home });
