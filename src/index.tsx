@@ -6,8 +6,9 @@
 const before = process.env.NODE_ENV;
 process.env.NODE_ENV = "production";
 require("react");
-require("react/jsx-runtime");
-require("react/jsx-dev-runtime");
+const { jsx } = require("react/jsx-runtime");
+// Outside habi's own folder Bun compiles JSX to jsxDEV calls, which the production build leaves undefined.
+require("react/jsx-dev-runtime").jsxDEV ??= jsx;
 // OpenTUI's own dependency, so it is looked up from there.
 const from = { paths: [require.resolve("@opentui/react")] };
 require(require.resolve("react-reconciler", from));
