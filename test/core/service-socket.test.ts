@@ -96,6 +96,20 @@ describe("Phase 3 Part A, Step 5: Unix socket server, 0700 check, and version ch
 });
 
 describe("reconnect after the service goes away", () => {
+  // A fake link: records what is sent, and lets the test close it as a dying service would.
+  const fakeLink = () => {
+    const sent: unknown[] = [];
+    let closeListener: ((reason?: string) => void) | undefined;
+    let closed = false;
+    const link: ClientLink = {
+      send: (frame) => void sent.push(frame),
+      onFrame: () => () => {},
+      onClose: (listener) => ((closeListener = listener), () => (closeListener = undefined)),
+      close: () => void (closed = true),
+    };
+    return { link, sent, drop: () => closeListener?.("closed"), isClosed: () => closed };
+  };
+
   test("a client whose service stops reconnects to the next one, takes its snapshot, and its commands work again", async () => {
     const paths = servicePaths({ name: "test", home: tempDir() });
     const initialState = sampleState();
@@ -130,20 +144,26 @@ describe("reconnect after the service goes away", () => {
     await client.quit();
   });
 
+  test("a command sent while reconnecting fails at once; after the new link is attached, commands go out again", async () => {
+    const first = fakeLink();
+    const next = fakeLink();
+    let resolveReconnect!: (link: ClientLink) => void;
+    const client = createServiceClient({
+      link: first.link,
+      initialState: sampleState(),
+      reconnect: () => new Promise<ClientLink>((resolve) => (resolveReconnect = resolve)),
+    });
+    first.drop();
+    const during = await Promise.race([client.sendCommand({ type: "group-create", id: "g1", name: "G" }), Bun.sleep(100).then(() => "hung")]);
+    expect(during).toMatchObject({ ok: false });
+    resolveReconnect(next.link);
+    await Bun.sleep(10);
+    void client.sendCommand({ type: "group-create", id: "g2", name: "G2" });
+    expect(next.sent.some((f) => (f as { type: string }).type === "command")).toBe(true);
+    client.detach();
+  });
+
   test("detach() during a reconnect: the next link is closed and never used", async () => {
-    // A fake link: records what is sent, and lets the test close it as a dying service would.
-    const fakeLink = () => {
-      const sent: unknown[] = [];
-      let closeListener: ((reason?: string) => void) | undefined;
-      let closed = false;
-      const link: ClientLink = {
-        send: (frame) => void sent.push(frame),
-        onFrame: () => () => {},
-        onClose: (listener) => ((closeListener = listener), () => (closeListener = undefined)),
-        close: () => void (closed = true),
-      };
-      return { link, sent, drop: () => closeListener?.("closed"), isClosed: () => closed };
-    };
     const first = fakeLink();
     const next = fakeLink();
     let resolveReconnect!: (link: ClientLink) => void;

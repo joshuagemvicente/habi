@@ -73,6 +73,7 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
   const { agents = [], onNotify, onOpenThread, onQuit, stopOwnedService, reconnect } = options;
   let link = options.link;
   let quitting = false;
+  let down = false; // the link closed and no new one is attached yet: a command sent now would never be acked
   const clientId = options.clientId ?? crypto.randomUUID();
 
   let state = options.initialState;
@@ -208,6 +209,7 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
   const onLinkClosed = (reason?: string) => {
     if (quitting) return;
     synced = false;
+    down = true;
     for (const [id, resolve] of pendingAcks) resolve({ commandId: id, ok: false, error: `Service disconnected (${reason ?? "closed"}).` });
     pendingAcks.clear();
     // A version mismatch would close every new link too: say so once instead of looping.
@@ -221,6 +223,7 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
           unsubFrame();
           unsubClose?.();
           link = next;
+          down = false;
           unsubFrame = link.onFrame(handleServiceFrame);
           unsubClose = link.onClose?.(onLinkClosed);
           lastSeq = undefined; // a new service counts from 0 again: take its snapshot, not a replay
@@ -243,6 +246,7 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
   );
 
   const sendCommand = (cmd: Command, commandId: string = crypto.randomUUID()): Promise<AckResult> => {
+    if (down || quitting) return Promise.resolve({ commandId, ok: false, error: "Service disconnected." });
     if (cmd.type === "thread-create") ownCreatedThreads.add(cmd.id);
     if (cmd.type === "open-session") expectingSessionThread = true;
     return new Promise<AckResult>((resolve) => {
