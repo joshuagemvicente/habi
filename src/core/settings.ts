@@ -22,7 +22,7 @@ export type Settings = {
   thinking: Thinking; // "show": thinking blocks start open (SPEC-phase2 step 30c)
   reduceMotion: boolean; // no spinner or shimmer (SPEC-phase2 step 30d)
   sidebarOpen: boolean; // whether the thread sidebar is shown on wide terminals (SPEC-phase2 step 26)
-  serviceGraceSeconds: number; // idle seconds before the background service exits (SPEC-phase3 step 7 & 29; 0 = never)
+  serviceGraceSeconds: number; // idle seconds (> 0) before the background service exits (SPEC-phase3 step 7 & 29)
   keybindings: Record<string, string>; // action id → key chord overrides (SPEC-phase3 step 23)
   providers: ProviderSetting[]; // SPEC-providers: on/off per agent (more fields come with step 7's instances)
 };
@@ -195,11 +195,11 @@ export const settingDefs: SettingDef[] = [
     key: "serviceGraceSeconds",
     kind: "choice",
     options: [
-      { value: 0, label: "Never" },
       { value: 30, label: "30 seconds" },
       { value: 60, label: "1 minute" },
+      { value: 120, label: "2 minutes" },
       { value: 300, label: "5 minutes" },
-      { value: 900, label: "15 minutes" },
+      { value: 1800, label: "30 minutes" },
     ],
     title: "Idle shutdown",
     description: "How long the background service stays alive with no terminal connected and no turn running. Takes effect on next service start.",
@@ -313,7 +313,7 @@ export function parseSettings(raw: unknown): Settings {
     if (def.kind === "choice" && def.options.some((o) => o.value === value)) Object.assign(settings, { [def.key]: value });
   }
   if (typeof file.sidebarOpen === "boolean") settings.sidebarOpen = file.sidebarOpen;
-  if (typeof file.serviceGraceSeconds === "number" && Number.isFinite(file.serviceGraceSeconds) && file.serviceGraceSeconds >= 0) {
+  if (typeof file.serviceGraceSeconds === "number" && Number.isFinite(file.serviceGraceSeconds) && file.serviceGraceSeconds > 0) {
     settings.serviceGraceSeconds = file.serviceGraceSeconds;
   }
   if (file.keybindings && typeof file.keybindings === "object" && !Array.isArray(file.keybindings)) {

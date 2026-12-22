@@ -42,16 +42,16 @@ describe("parseSettings", () => {
     expect(parseSettings(raw)).toEqual(raw);
   });
 
-  test("serviceGraceSeconds: accepts non-negative numbers (including 0) and rejects negative or non-finite values", () => {
+  test("serviceGraceSeconds: accepts positive finite numbers and rejects 0, negative, or non-finite values", () => {
     expect(defaultSettings.serviceGraceSeconds).toBe(60);
-    expect(parseSettings({ serviceGraceSeconds: 0 }).serviceGraceSeconds).toBe(0);
     expect(parseSettings({ serviceGraceSeconds: 120 }).serviceGraceSeconds).toBe(120);
+    expect(parseSettings({ serviceGraceSeconds: 0 }).serviceGraceSeconds).toBe(60);
     expect(parseSettings({ serviceGraceSeconds: -10 }).serviceGraceSeconds).toBe(60);
     expect(parseSettings({ serviceGraceSeconds: "60" }).serviceGraceSeconds).toBe(60);
     expect(parseSettings({ serviceGraceSeconds: Number.NaN }).serviceGraceSeconds).toBe(60);
     expect(parseSettings({ serviceGraceSeconds: Number.POSITIVE_INFINITY }).serviceGraceSeconds).toBe(60);
     expect(settingDefs.some((d) => d.key === "serviceGraceSeconds")).toBe(true);
-    expect(changed(defaultSettings, def("serviceGraceSeconds"), 1).serviceGraceSeconds).toBe(300);
+    expect(changed(defaultSettings, def("serviceGraceSeconds"), 1).serviceGraceSeconds).toBe(120);
     expect(changed(defaultSettings, def("serviceGraceSeconds"), -1).serviceGraceSeconds).toBe(30);
   });
 
