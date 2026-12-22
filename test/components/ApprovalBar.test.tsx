@@ -149,6 +149,27 @@ test("a command of many lines keeps the options on screen, and all of it can be 
   const frame = wide.captureCharFrame().replace(/[^\w&-]/g, "");
   expect(frame).toContain("rm-rbuild");
   expect(frame).toMatch(/Allowonce.*Reject/);
-  expect(first).toContain("Esc reject");
+  expect(wide.captureCharFrame()).toContain("Esc reject");
   wide.renderer.destroy();
+
+  // Wide characters and tabs take more cells than their string length.
+  for (const filler of ["漢".repeat(150), "a\t".repeat(100)]) {
+    const cells = await show(`echo ${filler} && rm -r build`);
+    await Bun.sleep(30);
+    await cells.renderOnce();
+    const text = cells.captureCharFrame();
+    expect(text.replace(/[^\w&-]/g, "")).toContain("rm-rbuild");
+    expect(text).toMatch(/Allow once[^]*Reject/);
+    expect(text).toContain("Esc reject");
+    cells.renderer.destroy();
+  }
+  // And one too long for the box says so, and scrolls to its end.
+  const huge = await show(`echo ${"漢".repeat(320)} && rm -r build`);
+  await Bun.sleep(30);
+  await huge.renderOnce();
+  expect(huge.captureCharFrame()).toContain("PgUp/PgDn");
+  for (let i = 0; i < 3; i++)
+    await press(huge, () => huge.mockInput.pressKey("\x1b[6~"));
+  expect(huge.captureCharFrame()).toContain("build");
+  huge.renderer.destroy();
 });

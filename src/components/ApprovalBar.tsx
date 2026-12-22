@@ -1,4 +1,4 @@
-import type { ScrollBoxRenderable } from "@opentui/core";
+import type { BoxRenderable, ScrollBoxRenderable } from "@opentui/core";
 import { useKeyboard, useTerminalDimensions } from "@opentui/react";
 import { useRef, useState } from "react";
 import type { ApprovalRequest, FormAnswer, FormField } from "../agents/types";
@@ -37,7 +37,8 @@ function Approval(props: Parameters<typeof ApprovalBar>[0]) {
     request.title.trimEnd() + (props.summary && `  ${props.summary}`);
   // The whole command can be read before it is allowed; a long one scrolls, so the options always have their rows.
   const textWidth = Math.max(1, props.width - hint.length - 7); // 7: paddings, border, gap
-  const lines = rows(title, textWidth - 1); // 1: the scrollbar
+  // An estimate for the first frame, then the text's real height: wide characters and tabs wrap in their own ways.
+  const [lines, setLines] = useState(() => rows(title, textWidth - 1));
   const room = Math.max(1, Math.floor(useTerminalDimensions().height / 3));
   const shown = Math.min(lines, room);
   const hidden = lines > shown;
@@ -70,9 +71,18 @@ function Approval(props: Parameters<typeof ApprovalBar>[0]) {
       >
         <box flexDirection="row" justifyContent="space-between" flexShrink={0}>
           <scrollbox ref={scroll} width={textWidth} height={shown}>
-            <text fg={theme.status.warning} wrapMode="char">
-              {title}
-            </text>
+            {/* 1: the scrollbar, there or not, so the height does not depend on it. NOTE: a box, as <text> gives no size event. */}
+            <box
+              width={Math.max(1, textWidth - 1)}
+              flexShrink={0}
+              onSizeChange={function (this: BoxRenderable) {
+                setLines(this.height);
+              }}
+            >
+              <text fg={theme.status.warning} wrapMode="char">
+                {title}
+              </text>
+            </box>
           </scrollbox>
           <text flexShrink={0} attributes={textStyle.muted}>
             {hint}
