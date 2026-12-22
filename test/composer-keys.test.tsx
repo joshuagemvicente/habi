@@ -136,3 +136,33 @@ test("Ctrl+C clears a filled prompt and habi stays; with the prompt empty it qui
   expect(disposed()).toBe(1);
   expect(renderer.isDestroyed).toBe(true);
 });
+
+test("attachments: a recalled prompt does not take the draft's along; Ctrl+R gives a cleared prompt's back", async () => {
+  const { mockInput, frame, prompt, renderer } = await setup();
+  const chip = "pasted text 1";
+  await mockInput.typeText("with file");
+  await mockInput.pasteBracketedText("y".repeat(40 * 1024)); // 32 KiB or more: an attachment
+  expect(await frame()).toContain(chip);
+
+  mockInput.pressArrow("up"); // an older prompt: text only
+  expect(await prompt()).toContain(NEW);
+  expect(await frame()).not.toContain(chip);
+  mockInput.pressArrow("down"); // the draft comes back with its attachment
+  expect(await prompt()).toContain("with file");
+  expect(await frame()).toContain(chip);
+
+  mockInput.pressKey("c", { ctrl: true }); // clear: saved with the attachment
+  await Bun.sleep(20);
+  expect(await frame()).not.toContain(chip);
+  mockInput.pressKey("r", { ctrl: true });
+  await mockInput.typeText("with");
+  await frame();
+  mockInput.pressEnter();
+  expect(await prompt()).toContain("with file");
+  expect(await frame()).toContain(chip);
+
+  mockInput.pressKey("r", { ctrl: true }); // Esc in a search keeps the draft's attachment
+  await esc(mockInput);
+  expect(await frame()).toContain(chip);
+  renderer.destroy();
+});

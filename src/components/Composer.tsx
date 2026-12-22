@@ -125,8 +125,11 @@ export function Composer(props: {
   // The key handler reads the ref: keys typed faster than a render must not see the state from before Ctrl+R.
   const searchRef = useRef<Entry | null>(null);
   const setSearching = (entry: Entry | null) => setSearch((searchRef.current = entry));
+  // Newest first, one per text: the newest copy wins, so a cleared prompt keeps its attachments.
   const earlier = (query: string) =>
-    [...new Set(entries.map((e) => e.text).reverse())].filter((t) => t.toLowerCase().includes(query.toLowerCase()));
+    [...new Map(entries.map((e) => [e.text, e])).values()]
+      .reverse()
+      .filter((e) => e.text.toLowerCase().includes(query.toLowerCase()));
   const query = /(?:^|\s)\/(\S*)$/.exec(text)?.[1]?.toLowerCase();
   // A skill shows as /skill:name, a plugin's command as /plugin:p:name, and typing "skill" or "plugin" finds them;
   // a pick still puts the command's own name in the prompt.
@@ -181,7 +184,7 @@ export function Composer(props: {
     text: string;
   };
   const matches: Item[] = search
-    ? earlier(text).map((t, i) => ({ key: `h${i}`, label: t.split("\n")[0]!, description: t.includes("\n") ? "…" : "", text: t }))
+    ? earlier(text).map(({ text: t }, i) => ({ key: `h${i}`, label: t.split("\n")[0]!, description: t.includes("\n") ? "…" : "", text: t }))
     : hashing
     ? Array.isArray(pulls)
       ? matchPulls(pulls, hash!).map((pr) => ({
@@ -218,7 +221,7 @@ export function Composer(props: {
     const ta = ref.current;
     if (!ta) return;
     ta.replaceText(entry.text);
-    if (entry.images) setImages(entry.images);
+    setImages(entry.images ?? []); // a recalled prompt does not take the draft's attachments along
     if (cursor === "start") ta.cursorOffset = 0;
     else ta.gotoBufferEnd();
     setClosed(true);
@@ -276,16 +279,16 @@ export function Composer(props: {
       if ((key.name === "tab" || key.name === "return") && plain)
         return take(() => {
           const item = found[i];
-          if (item === undefined) return; // no match: Enter does not send the query
+          if (!item) return; // no match: Enter does not send the query
           setSearching(null);
-          put({ text: item }, "end");
+          put(item, "end");
         });
       if (key.name === "escape") return take(() => (setSearching(null), put(searching, "end")));
       return;
     }
     if (props.focused && keymap.matches(key, "prompt-history")) {
       key.preventDefault();
-      setSearching({ text: ref.current?.plainText ?? "" });
+      setSearching({ text: ref.current?.plainText ?? "", images });
       ref.current?.clear();
       return;
     }
@@ -366,7 +369,7 @@ export function Composer(props: {
           <text
             attributes={textStyle.muted}
           >{search
-            ? `Earlier prompts · ↑↓ choose · Enter or Tab put in the prompt · Esc back · ${matches.length} of ${new Set(entries.map((e) => e.text)).size}`
+            ? `Earlier prompts · ↑↓ choose · Enter or Tab put in the prompt · Esc back · ${matches.length} of ${earlier("").length}`
             : `↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${hashing ? (pulls as PullRequest[]).length : mentioning ? (files as string[]).length : commands.length}`}</text>
           {!search && !hashing && !mentioning && props.agentCommandsPending && (
             <text attributes={textStyle.muted}>
