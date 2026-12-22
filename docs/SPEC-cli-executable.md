@@ -40,7 +40,30 @@ habi --help, -h                           Print usage summary
 | 33 | **Symlink- & CWD-safe daemon spawning**: resolve the real script path (`realpathSync` / `import.meta.path`) in `spawnDetachedService`, handle compiled `/$bunfs/` mode, and ensure the target `[path]` is passed as the project folder when opening from another directory | `src/core/service-cli.ts`, `src/index.tsx`, `test/core/service-socket.test.ts` | Test spawning the daemon from a symlink in `/tmp` outside the repo succeeds and answers `service status` | |
 | 34 | **Global link verification & README update**: run `bun link`, verify `habi --version`, `habi --help`, `habi doctor`, and `habi service status` from `/tmp`, and update Quick Start in `README.md` | `README.md` | All CLI commands work from any directory; `README.md` documents `bun install && bun link` → `habi` | |
 
-## 4. Risks & Notes
+## 4. Packaging & Distribution Research (Stage 2 — Public Releases)
+
+How OpenCode (same Bun + `@opentui/core` stack), Codex CLI, Claude Code, esbuild, and Biome distribute terminal executables:
+
+### Patterns & Names
+
+| Pattern Name | Used By | Install UX |
+|---|---|---|
+| **Source-linked `bin` (`bun link`)** *(Phase 3 Part G, now)* | Local dev / alpha from source | `bun link` → `~/.bun/bin/habi` symlink to `src/index.tsx` |
+| **Single-File Executable (SEA / Standalone Binary)** via `bun build --compile` | OpenCode, Claude Code, Antigravity | `curl -fsSL https://.../install.sh \| bash` (no Bun/Node required) |
+| **Platform-Specific `optionalDependencies` npm Wrapper Pattern** *(the "esbuild pattern")* | OpenCode (`@opencode/cli`), Codex (`@openai/codex`), `@opentui/core`, esbuild, Biome | `npm i -g habi` / `bun i -g habi` (downloads only the host OS/CPU binary) |
+| **Homebrew Tap (Formula / Cask)** | OpenCode (`anomalyco/tap/opencode-v2`), Codex, Claude Code | `brew install <org>/tap/habi` (downloads GitHub Release tarball + verifies SHA-256) |
+
+### End-to-End Release Pipeline (Stage 2)
+
+1. **Cross-compile Single-File Executables (`scripts/build.ts`):** Run `bun build ./src/index.tsx --compile --target=bun-<os>-<arch>` across `darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`, and `windows-x64`. `@opentui/core` ships matching platform native packages (`@opentui/core-darwin-arm64`, etc.) whose Zig FFI libraries bundle per target.
+2. **Bundled ACP adapters (`habi`-specific):** `src/agents/providers/claude/acp.ts` and `codex/acp.ts` currently spawn `@agentclientprotocol/claude-agent-acp/dist/index.js` and `codex-acp/dist/index.js` as child processes. For standalone compiled binaries, either:
+   - Expose internal subprocess flags (`habi --acp-claude`, `habi --acp-codex`) inside the compiled binary, or
+   - Ship/extract the bundled adapter scripts alongside the binary (e.g. `~/.habi/adapters/<version>/`).
+3. **Publish Platform-Specific npm Packages:** One package per target (`habi-darwin-arm64`, `habi-darwin-x64`, `habi-linux-x64`, `habi-linux-arm64`, `habi-win32-x64`) with `"os"` and `"cpu"` fields in `package.json` containing only `bin/habi`.
+4. **Publish the Lightweight Wrapper Package (`habi`):** Lists all platform packages under `optionalDependencies` with a plain-JS `bin/habi.js` proxy (~25 lines, runs under Node or Bun) that resolves `habi-${platform}-${arch}/bin/habi` and spawns it with `stdio: "inherit"`.
+5. **GitHub Releases + Homebrew Tap + Shell Installer:** Upload tarballs + `SHA256SUMS` to GitHub Releases; generate/update the `homebrew-tap` formula and serve an `install.sh` script that detects `uname -s`/`uname -m`, verifies SHA-256, and installs into `~/.local/bin/habi`.
+
+## 5. Risks & Notes
 
 - **Symlink resolution:** On macOS/Linux, `bun link` creates a symlink at `~/.bun/bin/habi`. `spawnDetachedService` must resolve the target via `realpathSync(process.argv[1])` (or `import.meta.path`) so detached spawns never depend on the caller's `cwd`.
 - **ACP adapters from arbitrary `cwd`:** `claude/acp.ts` and `codex/acp.ts` resolve adapters with `createRequire(import.meta.url)` (not `process.cwd()`), so running `habi` from any directory already resolves bundled adapters cleanly.
