@@ -16,6 +16,29 @@ import { COMMAND_COLORS, commandSpans, shownName as showAs } from "../workspace/
 import { Clickable } from "./Clickable";
 import { Pane } from "./Pane";
 import type { ContextPreview } from "../state/usage";
+import type { Message } from "../state/types";
+
+/** What app.tsx needs for Esc Esc and Ctrl+C (SPEC-composer-keys step 36). */
+export type PromptControl = { filled: () => boolean; clear: () => void };
+type Entry = { text: string; images?: Attachment[] };
+
+/**
+ * The thread's earlier prompts, oldest first, for ↑↓ and Ctrl+R: no empty ones, no adjacent repeats.
+ * A child thread's first message is the task its parent agent wrote, so it is left out.
+ */
+export function promptHistory(messages: Message[], child: boolean) {
+  const out: string[] = [];
+  let first = child;
+  for (const m of messages) {
+    if (m.role !== "user") continue;
+    if (first) {
+      first = false;
+      continue;
+    }
+    if (m.text.trim() && m.text !== out.at(-1)) out.push(m.text);
+  }
+  return out;
+}
 
 // The textarea's own default is Enter = new line; these put submit on Enter (spec section 5).
 const KEYS: KeyBinding[] = [
@@ -45,6 +68,10 @@ export function Composer(props: {
   loadFiles?: () => Promise<string[]>; // the @ popup: the project's files (SPEC-phase2 step 17)
   skills?: Set<string>; // skill names (state/skills.ts): the popup shows these as /skill:name, a plugin's as /plugin:p:name
   context?: ContextPreview | null; // context window preview for the bottom border (SPEC-phase2 step 28)
+  history?: string[]; // promptHistory: the thread's earlier prompts for ↑↓ and Ctrl+R
+  queued?: boolean; // the thread has queued prompts: ↑ in an empty prompt picks one (MainScreen), not history
+  picking?: boolean; // a queued prompt is picked: MainScreen has ↑↓
+  control?: RefObject<PromptControl | null>; // app.tsx clears the prompt with it
 }) {
   const theme = useTheme();
   const g = useGlyphs();
@@ -89,6 +116,23 @@ export function Composer(props: {
   const [text, setText] = useState(props.initialDraft);
   const [sel, setSel] = useState(0);
   const [closed, setClosed] = useState(false); // Esc closed it; typing opens it again
+  // ↑↓ history: the cleared prompt (Esc Esc, Ctrl+C) is the newest entry until the thread is left.
+  const saved = useRef<Entry | null>(null);
+  const nav = useRef<{ at: number | null; draft: Entry }>({ at: null, draft: { text: "" } }); // at: null = not browsing
+  const entries: Entry[] = [...(props.history ?? []).map((text) => ({ text })), ...(saved.current ? [saved.current] : [])];
+  // Ctrl+R: the composer's text is the query; search holds the draft it replaced (null: not searching).
+  const [search, setSearch] = useState<Entry | null>(null);
+  // The key handler reads the ref: keys typed faster than a render must not see the state from before Ctrl+R.
+  const searchRef = useRef<Entry | null>(null);
+  const setSearching = (entry: Entry | null) => setSearch((searchRef.current = entry));
+  // Newest first, one per text, each at its newest use: the newest copy wins, so a cleared prompt keeps its attachments.
+  const earlier = (query: string) => {
+    const seen = new Set<string>();
+    return [...entries]
+      .reverse()
+      .filter((e) => !seen.has(e.text) && (seen.add(e.text), true))
+      .filter((e) => e.text.toLowerCase().includes(query.toLowerCase()));
+  };
   const query = /(?:^|\s)\/(\S*)$/.exec(text)?.[1]?.toLowerCase();
   // A skill shows as /skill:name, a plugin's command as /plugin:p:name, and typing "skill" or "plugin" finds them;
   // a pick still puts the command's own name in the prompt.
@@ -111,7 +155,7 @@ export function Composer(props: {
   const hash = /(?:^|\s)#(\S*)$/.exec(text)?.[1];
   const [pulls, setPulls] = useState<PullRequest[] | string>(); // a string: why they could not load
   const { loadPulls } = props;
-  const hashing = hash !== undefined && Boolean(loadPulls);
+  const hashing = hash !== undefined && Boolean(loadPulls) && !search;
   useEffect(() => {
     if (!hashing) return setPulls(undefined);
     let live = true;
@@ -125,7 +169,7 @@ export function Composer(props: {
   const mention = /(?:^|\s)@(\S*)$/.exec(text)?.[1];
   const [files, setFiles] = useState<string[] | string>(); // a string: why they could not load
   const { loadFiles } = props;
-  const mentioning = mention !== undefined && Boolean(loadFiles);
+  const mentioning = mention !== undefined && Boolean(loadFiles) && !search;
   useEffect(() => {
     if (!mentioning) return setFiles(undefined);
     let live = true;
@@ -142,7 +186,9 @@ export function Composer(props: {
     description: string;
     text: string;
   };
-  const matches: Item[] = hashing
+  const matches: Item[] = search
+    ? earlier(text).map(({ text: t }, i) => ({ key: `h${i}`, label: t.split("\n")[0]!, description: t.includes("\n") ? "…" : "", text: t }))
+    : hashing
     ? Array.isArray(pulls)
       ? matchPulls(pulls, hash!).map((pr) => ({
           key: `#${pr.number}`,
@@ -162,30 +208,95 @@ export function Composer(props: {
         description: c.description,
         text: text.replace(/\/\S*$/, `/${c.name} `),
       })); // the next Enter sends it, with any arguments typed after it
-  const open = props.focused && !closed && matches.length > 0;
+  const open = props.focused && (!closed || search !== null) && matches.length > 0;
   const at = Math.min(sel, matches.length - 1);
   const { onSlashOpen } = props;
-  useEffect(() => onSlashOpen?.(open), [open, onSlashOpen]);
+  // A search with no match still owns Tab and Esc.
+  const owning = open || (props.focused && search !== null);
+  useEffect(() => onSlashOpen?.(owning), [owning, onSlashOpen]);
   const pick = (item: Item) => {
     ref.current?.clear();
     ref.current?.insertText(item.text);
     setText((draft.current = item.text));
   };
+  // Puts an entry in the prompt; a recalled "/word" must not open the popup, which would take the next ↑.
+  const put = (entry: Entry, cursor: "start" | "end") => {
+    const ta = ref.current;
+    if (!ta) return;
+    ta.replaceText(entry.text);
+    setImages(entry.images ?? []); // a recalled prompt does not take the draft's attachments along
+    if (cursor === "start") ta.cursorOffset = 0;
+    else ta.gotoBufferEnd();
+    setClosed(true);
+  };
 
   // Pasted images (a dropped image file's path, or Ctrl+V on macOS) wait here and go with the next prompt.
   const [images, setImages] = useState<Attachment[]>([]);
   const attach = (added: Attachment[]) => added.length && setImages((now) => [...now, ...added]);
-  const submit = (other: boolean) => {
-    const text = ref.current?.plainText ?? "";
-    if ((!text.trim() && !images.length) || !props.onSubmit(text, other, images)) return;
+  const reset = () => {
     setImages([]);
     ref.current?.clear();
     draft.current = "";
     setText("");
     setLines(1);
+    nav.current.at = null;
+    setSearching(null);
+  };
+  const submit = (other: boolean) => {
+    const text = ref.current?.plainText ?? "";
+    if ((!text.trim() && !images.length) || !props.onSubmit(text, other, images)) return;
+    reset();
+  };
+  // While a Ctrl+R search is active, the prompt's real contents are the draft the search replaced, not the query.
+  const contents = () => (searchRef.current ? searchRef.current.text : ref.current?.plainText) ?? "";
+  if (props.control)
+    props.control.current = {
+      filled: () => searchRef.current !== null || Boolean(contents()) || images.length > 0, // Ctrl+C ends a search first
+      clear: () => {
+        const text = contents();
+        if (text.trim() || images.length) saved.current = { text, images };
+        reset();
+      },
+    };
+  const { control } = props;
+  useEffect(() => () => void (control && (control.current = null)), [control]);
+  // ↑ from the first row recalls the next older prompt, ↓ from the last row the next newer, then the draft.
+  const recall = (dir: -1 | 1) => {
+    const h = nav.current;
+    if (h.at === null && dir === 1) return;
+    const next = (h.at ?? entries.length) + dir;
+    if (next < 0) return;
+    if (h.at === null) h.draft = { text: ref.current?.plainText ?? "", images };
+    h.at = next < entries.length ? next : null;
+    put(h.at === null ? h.draft : entries[next]!, dir === -1 ? "start" : "end");
   };
   // Cmd+Enter (super) or Ctrl+Enter: only with the kitty keyboard protocol; other terminals send a plain Enter.
   useKeyboard((key) => {
+    const plain = !key.shift && !key.super && !key.ctrl && !key.meta;
+    const searching = searchRef.current;
+    if (props.focused && searching) {
+      const take = (run: () => void) => (key.preventDefault(), run());
+      const found = earlier(ref.current?.plainText ?? "");
+      const n = found.length;
+      const i = Math.min(sel, n - 1);
+      if (key.name === "up") return take(() => n && setSel((i - 1 + n) % n));
+      if (key.name === "down" || keymap.matches(key, "prompt-history")) return take(() => n && setSel((i + 1) % n));
+      if ((key.name === "tab" || key.name === "return") && plain)
+        return take(() => {
+          const item = found[i];
+          if (!item) return; // no match: Enter does not send the query
+          setSearching(null);
+          put(item, "end");
+        });
+      if (key.name === "escape") return take(() => (setSearching(null), put(searching, "end")));
+      return;
+    }
+    if (props.focused && keymap.matches(key, "prompt-history")) {
+      key.preventDefault();
+      setSearching({ text: ref.current?.plainText ?? "", images });
+      ref.current?.clear();
+      return;
+    }
     if (open) {
       // preventDefault keeps the key from the textarea; app.tsx skips Tab and Esc while onSlashOpen said open.
       const take = (run: () => void) => (key.preventDefault(), run());
@@ -201,6 +312,17 @@ export function Composer(props: {
       )
         return take(() => pick(matches[at]!));
       if (key.name === "escape") return take(() => setClosed(true));
+    }
+    const vertical = key.name === "up" || key.name === "down";
+    if (props.focused && plain && vertical && !props.picking && !(key.name === "up" && !ref.current?.plainText && props.queued)) {
+      const ta = ref.current;
+      if (!ta) return;
+      key.preventDefault();
+      const before = ta.cursorOffset;
+      if (key.name === "up") ta.moveCursorUp();
+      else ta.moveCursorDown();
+      if (ta.cursorOffset === before) recall(key.name === "up" ? -1 : 1); // the cursor was on the first or last row
+      return;
     }
     if (props.focused && keymap.matches(key, "attach-image")) return void clipboardImage().then((image) => image && attach([image]));
     // Backspace in an empty prompt takes the last image off.
@@ -251,15 +373,24 @@ export function Composer(props: {
           ))}
           <text
             attributes={textStyle.muted}
-          >{`↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${hashing ? (pulls as PullRequest[]).length : mentioning ? (files as string[]).length : commands.length}`}</text>
-          {!hashing && !mentioning && props.agentCommandsPending && (
+          >{search
+            ? `Earlier prompts · ↑↓ choose · Enter or Tab put in the prompt · Esc back · ${matches.length} of ${earlier("").length}`
+            : `↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${hashing ? (pulls as PullRequest[]).length : mentioning ? (files as string[]).length : commands.length}`}</text>
+          {!search && !hashing && !mentioning && props.agentCommandsPending && (
             <text attributes={textStyle.muted}>
               {`${props.agentLabel ?? "The agent"} lists its / commands after its first answer.`}
             </text>
           )}
         </box>
       )}
-      {props.focused && !closed && hashing && !open && (
+      {props.focused && search && !open && (
+        <box flexShrink={0} paddingLeft={2}>
+          <text attributes={textStyle.muted}>
+            {entries.length ? `No earlier prompt matches "${text}". Esc back` : "No earlier prompts in this thread. Esc back"}
+          </text>
+        </box>
+      )}
+      {props.focused && !closed && !search && hashing && !open && (
         <box flexShrink={0} paddingLeft={2}>
           <text attributes={textStyle.muted}>
             {pulls === undefined
@@ -272,7 +403,7 @@ export function Composer(props: {
           </text>
         </box>
       )}
-      {props.focused && !closed && mentioning && !open && (
+      {props.focused && !closed && !search && mentioning && !open && (
         <box flexShrink={0} paddingLeft={2}>
           <text attributes={textStyle.muted}>
             {files === undefined ? "Loading files…" : typeof files === "string" ? `No files: ${files}` : `No file matches @${mention}.`}
@@ -280,7 +411,7 @@ export function Composer(props: {
         </box>
       )}
       {props.focused &&
-        !closed &&
+        !closed && !search &&
         query !== undefined &&
         !open &&
         (commands.length === 0 || props.agentCommandsPending) && (

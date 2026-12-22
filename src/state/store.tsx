@@ -27,6 +27,7 @@ export function AppProvider(props: {
   settingsPath: string | null;
   db: Database | null;
   link?: ClientLink;
+  reconnect?: () => Promise<ClientLink>;
   onBell?: () => void;
   children: ReactNode;
 }) {
@@ -50,6 +51,7 @@ export function AppProvider(props: {
     const link = props.link ?? ownedService!.connectInMemory();
     clientRef.current = createServiceClient({
       link,
+      reconnect: props.reconnect,
       initialState,
       agents: props.agents,
       onOpenThread: ownedService ? (threadId) => ownedService.engine.openThread(threadId) : undefined,

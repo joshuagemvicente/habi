@@ -32,6 +32,8 @@ export type ServiceClientOptions = {
   onQuit?: () => void;
   /** Optional teardown hook for an owned in-memory service (tests). Not set for external daemon links. */
   stopOwnedService?: () => Promise<void>;
+  /** Reconnects (or restarts) the background service after the link drops. Not set: a dropped link stays dropped. */
+  reconnect?: () => Promise<ClientLink>;
 };
 
 export type AckResult = { commandId: string; ok: boolean; error?: string };
@@ -68,7 +70,10 @@ function mergeSnapshot(prev: AppState, domain: DomainState): AppState {
 }
 
 export function createServiceClient(options: ServiceClientOptions): ServiceClient {
-  const { link, agents = [], onNotify, onOpenThread, onQuit, stopOwnedService } = options;
+  const { agents = [], onNotify, onOpenThread, onQuit, stopOwnedService, reconnect } = options;
+  let link = options.link;
+  let quitting = false;
+  let down = false; // the link closed and no new one is attached yet: a command sent now would never be acked
   const clientId = options.clientId ?? crypto.randomUUID();
 
   let state = options.initialState;
@@ -196,7 +201,43 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
     }
   };
 
-  const unsubFrame = link.onFrame(handleServiceFrame);
+  let unsubFrame = link.onFrame(handleServiceFrame);
+  let unsubClose: (() => void) | undefined;
+
+  // The service went away (crash, stop, restart): fail the commands it will never ack, then connect again
+  // and take a fresh snapshot, so the screen never sits on a dead socket.
+  const onLinkClosed = (reason?: string) => {
+    if (quitting) return;
+    synced = false;
+    down = true;
+    for (const [id, resolve] of pendingAcks) resolve({ commandId: id, ok: false, error: `Service disconnected (${reason ?? "closed"}).` });
+    pendingAcks.clear();
+    // A version mismatch would close every new link too: say so once instead of looping.
+    if (!reconnect || reason?.includes("version mismatch")) return void onNotify?.(`habi service disconnected: ${reason ?? "closed"}`);
+    onNotify?.("habi service disconnected; reconnecting");
+    void (async () => {
+      for (let wait = 250; !quitting; wait = Math.min(wait * 2, 5000)) {
+        try {
+          const next = await reconnect();
+          if (quitting) return next.close();
+          unsubFrame();
+          unsubClose?.();
+          link = next;
+          down = false;
+          unsubFrame = link.onFrame(handleServiceFrame);
+          unsubClose = link.onClose?.(onLinkClosed);
+          lastSeq = undefined; // a new service counts from 0 again: take its snapshot, not a replay
+          lastOpenedThreadId = null; // the new service has no session open yet
+          link.send({ v: PROTOCOL_VERSION, type: "hello", clientId });
+          link.send({ v: PROTOCOL_VERSION, type: "subscribe" });
+          return;
+        } catch {
+          await Bun.sleep(wait);
+        }
+      }
+    })();
+  };
+  unsubClose = link.onClose?.(onLinkClosed);
   const agentUnsubs = agents.map((agent) =>
     agent.onChange?.(() => {
       state = { ...state };
@@ -205,6 +246,7 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
   );
 
   const sendCommand = (cmd: Command, commandId: string = crypto.randomUUID()): Promise<AckResult> => {
+    if (down || quitting) return Promise.resolve({ commandId, ok: false, error: "Service disconnected." });
     if (cmd.type === "thread-create") ownCreatedThreads.add(cmd.id);
     if (cmd.type === "open-session") expectingSessionThread = true;
     return new Promise<AckResult>((resolve) => {
@@ -243,7 +285,9 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
     openActive,
     sendCommand,
     detach() {
+      quitting = true; // a reconnect loop already running must not attach the next link to a torn-down client
       unsubFrame();
+      unsubClose?.();
       agentUnsubs.forEach((off) => off?.());
       for (const [id, resolve] of pendingAcks) resolve({ commandId: id, ok: false, error: "Client detached." });
       pendingAcks.clear();
@@ -288,7 +332,9 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
       return true;
     },
     async quit() {
+      quitting = true;
       unsubFrame();
+      unsubClose?.();
       agentUnsubs.forEach((off) => off?.());
       link.close();
       if (stopOwnedService) await stopOwnedService();

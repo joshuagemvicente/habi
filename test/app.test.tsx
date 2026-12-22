@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { MouseButtons } from "@opentui/core/testing";
+import { MouseButtons, setRendererCapabilities } from "@opentui/core/testing";
 import { testRender } from "@opentui/react/test-utils";
 import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -770,6 +770,8 @@ test("a background thread that needs approval sends a notification; the open thr
   const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
   const sent: string[] = [];
   renderer.triggerNotification = (message: string) => (sent.push(message), true);
+  // A terminal with desktop notifications, whatever terminal runs the tests (CI has none: it would ring the bell).
+  renderer.emit("capabilities", setRendererCapabilities(renderer, { notifications: true }));
   await renderOnce();
   await mockInput.typeText("edit");
   mockInput.pressEnter();
@@ -2509,6 +2511,8 @@ test("a Ctrl+click on a link in an agent reply opens it; a plain click and a non
     <RealApp initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} openUrl={(u) => opened.push(u)} skillNames={noSkills} />,
     { width: 120, height: 40 },
   );
+  // A terminal with hyperlinks, whatever terminal runs the tests: without them the reply shows each link's URL.
+  renderer.emit("capabilities", setRendererCapabilities(renderer, { hyperlinks: true }));
   await renderOnce();
   const lines = captureCharFrame().split("\n");
   const y = lines.findIndex((l) => l.includes("Read the docs or mail now."));

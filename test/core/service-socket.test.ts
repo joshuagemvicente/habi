@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createServiceCore } from "../../src/core/service";
+import { createServiceCore, type ClientLink } from "../../src/core/service";
 import { createServiceClient } from "../../src/core/service-client";
 import { runServiceCli, spawnDetachedService } from "../../src/core/service-cli";
 import { acquireServiceLock, ensureSocketDir, servicePaths } from "../../src/core/service-paths";
@@ -95,6 +95,92 @@ describe("Phase 3 Part A, Step 5: Unix socket server, 0700 check, and version ch
   });
 });
 
+describe("reconnect after the service goes away", () => {
+  // A fake link: records what is sent, and lets the test close it as a dying service would.
+  const fakeLink = () => {
+    const sent: unknown[] = [];
+    let closeListener: ((reason?: string) => void) | undefined;
+    let closed = false;
+    const link: ClientLink = {
+      send: (frame) => void sent.push(frame),
+      onFrame: () => () => {},
+      onClose: (listener) => ((closeListener = listener), () => (closeListener = undefined)),
+      close: () => void (closed = true),
+    };
+    return { link, sent, drop: () => closeListener?.("closed"), isClosed: () => closed };
+  };
+
+  test("a client whose service stops reconnects to the next one, takes its snapshot, and its commands work again", async () => {
+    const paths = servicePaths({ name: "test", home: tempDir() });
+    const initialState = sampleState();
+    const start = (state = initialState) =>
+      startSocketServer({
+        core: createServiceCore({ agents: [createFakeAgent({ id: "fake", label: "Fake", tickMs: 5 })], initialState: state }),
+        socketPath: paths.socketPath,
+        socketDir: paths.socketDir,
+        lockPath: paths.lockPath,
+        infoPath: paths.infoPath,
+      });
+    const first = start();
+    const notes: string[] = [];
+    const client = createServiceClient({
+      link: await connectSocketClient(paths.socketPath),
+      initialState,
+      onNotify: (m) => notes.push(m),
+      reconnect: () => connectSocketClient(paths.socketPath, { timeoutMs: 200 }),
+    });
+    await Bun.sleep(40);
+    // A command the dying service never acks must fail, not hang the caller.
+    const lost = client.sendCommand({ type: "group-create", id: "g-lost", name: "Lost" });
+    await first.stop();
+    expect((await lost).ok).toBe(false);
+    expect(notes.some((m) => m.includes("reconnecting"))).toBe(true);
+
+    servers.push(start({ ...initialState, groups: [...initialState.groups, { id: "g-new", name: "FromNewService" }] as typeof initialState.groups }));
+    for (let i = 0; i < 100 && !client.isSynced(); i++) await Bun.sleep(25);
+    expect(client.isSynced()).toBe(true);
+    expect(client.getState().groups.some((g) => g.id === "g-new")).toBe(true);
+    expect((await client.sendCommand({ type: "group-create", id: "g-after", name: "After" })).ok).toBe(true);
+    await client.quit();
+  });
+
+  test("a command sent while reconnecting fails at once; after the new link is attached, commands go out again", async () => {
+    const first = fakeLink();
+    const next = fakeLink();
+    let resolveReconnect!: (link: ClientLink) => void;
+    const client = createServiceClient({
+      link: first.link,
+      initialState: sampleState(),
+      reconnect: () => new Promise<ClientLink>((resolve) => (resolveReconnect = resolve)),
+    });
+    first.drop();
+    const during = await Promise.race([client.sendCommand({ type: "group-create", id: "g1", name: "G" }), Bun.sleep(100).then(() => "hung")]);
+    expect(during).toMatchObject({ ok: false });
+    resolveReconnect(next.link);
+    await Bun.sleep(10);
+    void client.sendCommand({ type: "group-create", id: "g2", name: "G2" });
+    expect(next.sent.some((f) => (f as { type: string }).type === "command")).toBe(true);
+    client.detach();
+  });
+
+  test("detach() during a reconnect: the next link is closed and never used", async () => {
+    const first = fakeLink();
+    const next = fakeLink();
+    let resolveReconnect!: (link: ClientLink) => void;
+    const client = createServiceClient({
+      link: first.link,
+      initialState: sampleState(),
+      reconnect: () => new Promise<ClientLink>((resolve) => (resolveReconnect = resolve)),
+    });
+    first.drop(); // the service went away: the reconnect loop starts and waits
+    client.detach(); // the app unmounts meanwhile
+    resolveReconnect(next.link);
+    await Bun.sleep(10);
+    expect(next.isClosed()).toBe(true);
+    expect(next.sent).toEqual([]); // no hello or subscribe for a torn-down client
+  });
+});
+
 describe("Phase 3 Part A, Step 6: singleton SQLite lock, kill -9 recovery, and concurrent start", () => {
   test("second lock fails while held; after SIGKILL of lock owner, the next process acquires it immediately", async () => {
     const dir = tempDir();
@@ -129,6 +215,74 @@ setInterval(() => {}, 1000);
     const acquired = acquireServiceLock(lockPath);
     expect(acquired).not.toBeNull();
     acquired!.release();
+  });
+
+  test("ensureService kills a live service whose socket file was deleted, then starts a new one", async () => {
+    const home = tempDir();
+    const paths = servicePaths({ name: "orphan", home });
+    const orphanScript = join(home, "orphan.ts");
+    writeFileSync(
+      orphanScript,
+      `
+import { createServiceCore } from ${JSON.stringify(join(import.meta.dir, "../../src/core/service.ts"))};
+import { startSocketServer } from ${JSON.stringify(join(import.meta.dir, "../../src/core/service-server.ts"))};
+import { defaultSettings } from ${JSON.stringify(join(import.meta.dir, "../../src/core/settings.ts"))};
+import { emptyState } from ${JSON.stringify(join(import.meta.dir, "../../src/app.tsx"))};
+startSocketServer({
+  core: createServiceCore({ agents: [], initialState: emptyState(defaultSettings) }),
+  socketPath: ${JSON.stringify(paths.socketPath)},
+  socketDir: ${JSON.stringify(paths.socketDir)},
+  lockPath: ${JSON.stringify(paths.lockPath)},
+  infoPath: ${JSON.stringify(paths.infoPath)},
+});
+`,
+    );
+    // The arguments spawnDetachedService passes: the reclaim check matches them exactly.
+    const proc = Bun.spawn([process.execPath, orphanScript, "--service", "--service-name", paths.name], { stdio: ["ignore", "ignore", "inherit"] });
+    childPids.push(proc.pid);
+    const deadline = Date.now() + 5000;
+    while (!existsSync(paths.infoPath) && Date.now() < deadline) await Bun.sleep(20);
+    expect(existsSync(paths.infoPath)).toBe(true);
+
+    rmSync(paths.socketPath); // simulate /tmp cleanup: process alive, lock held, socket gone
+    let spawns = 0;
+    const link = await ensureService({
+      paths,
+      spawnService: () => {
+        spawns++;
+        servers.push(
+          startSocketServer({
+            core: createServiceCore({ agents: [], initialState: sampleState() }),
+            socketPath: paths.socketPath,
+            socketDir: paths.socketDir,
+            lockPath: paths.lockPath,
+            infoPath: paths.infoPath,
+          }),
+        );
+      },
+    });
+    expect(spawns).toBe(1);
+    expect(proc.exitCode !== null || proc.signalCode !== null).toBe(true);
+    link.close();
+  });
+
+  test("ensureService never kills a non-habi process named by a stale info file, even one run with --service", async () => {
+    const home = tempDir();
+    const paths = servicePaths({ name: "stale", home });
+    const script = join(home, "bystander.ts");
+    writeFileSync(script, "setInterval(() => {}, 1000);");
+    const bystander = Bun.spawn([process.execPath, script, "--service"]); // its own --service flag, not habi's
+    childPids.push(bystander.pid);
+    writeFileSync(
+      paths.infoPath,
+      JSON.stringify({ pid: bystander.pid, serviceId: "x", version: 1, socket: paths.socketPath, startedAt: "" }),
+    );
+    const lock = acquireServiceLock(paths.lockPath); // held lock + missing socket, as in the orphan case
+    expect(lock).not.toBeNull();
+    await expect(ensureService({ paths, spawnService: () => {}, timeoutMs: 200 })).rejects.toThrow();
+    lock!.release();
+    const outcome = await Promise.race([bystander.exited.then(() => "killed"), Bun.sleep(300).then(() => "alive")]);
+    expect(outcome).toBe("alive");
   });
 
   test("two concurrent ensureService calls spawn only one service", async () => {

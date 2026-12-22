@@ -31,6 +31,7 @@ export type KeyActionId =
   | "prompt-send"
   | "prompt-other"
   | "prompt-newline"
+  | "prompt-history"
   | "attach-image"
   | "sidebar-down"
   | "sidebar-up"
@@ -241,12 +242,13 @@ const DEFAULT_BINDINGS: readonly BindingSpec[] = [
   { id: "git-diff", scope: "Global", chords: ["ctrl+g"], label: "git diff pane: the project's changes, each file whole ([ ] file, n p change, r reload)", palette: "git diff pane", action: "git-diff", rebindable: true },
   { id: "tasks", scope: "Global", chords: ["ctrl+t"], label: "running subagents, under the prompt: ↑↓ choose, Enter open, x stop, X stop all, Esc back", palette: "running subagents", action: "tasks", rebindable: true },
   { id: "logs", scope: "Global", chords: ["ctrl+\\", "f12"], display: "Ctrl+\\, /logs", label: "logs", palette: "toggle logs", action: "logs", rebindable: true },
-  { id: "quit", scope: "Global", chords: ["ctrl+c"], label: "quit (press it twice while an agent works)", palette: "quit habi", action: "quit", rebindable: true },
+  { id: "quit", scope: "Global", chords: ["ctrl+c"], label: "clear the prompt; if it is empty, quit (press it twice while an agent works)", palette: "quit habi", action: "quit", rebindable: true },
 
   // Prompt
   { id: "prompt-send", scope: "Prompt", chords: ["return"], label: "send; while the agent works, steer or queue it (F2 › Threads › Follow-up)" },
   { id: "prompt-other", scope: "Prompt", chords: ["super+return", "ctrl+return", "ctrl+x"], display: "⌘/^Enter, Ctrl+X", label: "while the agent works: the other of steer and queue (Ctrl+X works in any terminal)", rebindable: true },
   { id: "prompt-newline", scope: "Prompt", chords: ["shift+return", "ctrl+j"], display: "Shift+Enter, Ctrl+J", label: "new line" },
+  { id: "prompt-history", scope: "Prompt", chords: ["ctrl+r"], label: "search this thread's earlier prompts", rebindable: true },
   { id: "permission", scope: "Prompt", chords: ["ctrl+p"], label: "permission mode", palette: "permission mode", action: "permission", rebindable: true },
   { id: "plan", scope: "Prompt", chords: ["ctrl+o"], label: "plan mode", palette: "plan mode", action: "plan", rebindable: true },
   { id: "attach-image", scope: "Prompt", chords: ["ctrl+v"], label: "attach the clipboard's image (macOS); a dropped image file attaches too", rebindable: true },
@@ -290,6 +292,8 @@ const INFO_ROWS: readonly InformationalRow[] = [
   { scope: "Prompt", keys: "@", label: "after a space: a project file, sent as a link", afterId: "plan" },
   { scope: "Prompt", keys: "Esc", label: "cancel the running turn; in a subagent with nothing running, back to its parent", afterId: "theme" },
   { scope: "Prompt", keys: "↑ (empty prompt)", label: "pick a queued prompt: ↑↓ move, Enter send now, s steer, e edit, x delete, Esc back", afterId: "theme" },
+  { scope: "Prompt", keys: "↑ ↓", label: "on the first or last row: this thread's older or newer prompts; past the newest, the draft", afterId: "theme" },
+  { scope: "Prompt", keys: "Esc Esc", label: "clear the prompt (↑ brings it back)", afterId: "theme" },
   { scope: "Threads", keys: "right-click", label: "a row's menu: rename, move, pin, delete (↑↓ Enter, Esc closes)", afterId: "undo" },
   { scope: "Transcript", keys: "Ctrl+click", label: "open a link of a reply in the browser", afterId: "transcript-prev" },
 ];
