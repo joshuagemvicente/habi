@@ -86,6 +86,10 @@ export function ensureSocketDir(dir: string): void {
  * Returns null if another live process currently holds the lock. If the lock holder dies (even SIGKILL),
  * the OS releases the file lock automatically so the next service acquires it cleanly.
  */
+// Held lock databases stay reachable until released: Bun closes a collected Database, which drops its lock,
+// so a caller that keeps the returned lock in an unused variable would lose it after a garbage collection.
+const heldLocks = new Set<Database>();
+
 export function acquireServiceLock(lockPath: string): ServiceLock | null {
   mkdirSync(dirname(lockPath), { recursive: true });
   const db = new Database(lockPath, { create: true });
@@ -99,10 +103,12 @@ export function acquireServiceLock(lockPath: string): ServiceLock | null {
     return null;
   }
   let released = false;
+  heldLocks.add(db);
   return {
     release() {
       if (released) return;
       released = true;
+      heldLocks.delete(db);
       try {
         db.run("ROLLBACK;");
       } catch {}
