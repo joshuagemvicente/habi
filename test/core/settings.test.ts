@@ -38,8 +38,33 @@ describe("parseSettings", () => {
   });
 
   test("keeps valid fields", () => {
-    const raw = { notifyApprovals: false, notifyTurnEnd: false, notifyFallback: "none" as const, theme: "catppuccin" as const, glyphs: "ascii" as const, density: "compact" as const, defaultPermission: "full" as const, defaultPlan: true, defaultAgent: "codex" as const, followUp: "queue" as const, thinking: "show" as const, reduceMotion: true, sidebarOpen: false, keybindings: { "git-diff": "ctrl+y" }, providers: [{ id: "codex", enabled: false }] };
+    const raw = { notifyApprovals: false, notifyTurnEnd: false, notifyFallback: "none" as const, theme: "catppuccin" as const, glyphs: "ascii" as const, density: "compact" as const, defaultPermission: "full" as const, defaultPlan: true, defaultAgent: "codex" as const, followUp: "queue" as const, thinking: "show" as const, reduceMotion: true, sidebarOpen: false, serviceGraceSeconds: 300, keybindings: { "git-diff": "ctrl+y" }, providers: [{ id: "codex", enabled: false }] };
     expect(parseSettings(raw)).toEqual(raw);
+  });
+
+  test("serviceGraceSeconds: accepts non-negative numbers (including 0) and rejects negative or non-finite values", () => {
+    expect(defaultSettings.serviceGraceSeconds).toBe(60);
+    expect(parseSettings({ serviceGraceSeconds: 0 }).serviceGraceSeconds).toBe(0);
+    expect(parseSettings({ serviceGraceSeconds: 120 }).serviceGraceSeconds).toBe(120);
+    expect(parseSettings({ serviceGraceSeconds: -10 }).serviceGraceSeconds).toBe(60);
+    expect(parseSettings({ serviceGraceSeconds: "60" }).serviceGraceSeconds).toBe(60);
+    expect(parseSettings({ serviceGraceSeconds: Number.NaN }).serviceGraceSeconds).toBe(60);
+    expect(parseSettings({ serviceGraceSeconds: Number.POSITIVE_INFINITY }).serviceGraceSeconds).toBe(60);
+    expect(settingDefs.some((d) => d.key === "serviceGraceSeconds")).toBe(true);
+    expect(changed(defaultSettings, def("serviceGraceSeconds"), 1).serviceGraceSeconds).toBe(300);
+    expect(changed(defaultSettings, def("serviceGraceSeconds"), -1).serviceGraceSeconds).toBe(30);
+  });
+
+  test("settingDefsFor surfaces custom keybindings count and conflict status under General", () => {
+    const plain = settingDefsFor(defaultSettings).find((d) => d.key === "keybindings-info");
+    expect(plain?.kind).toBe("info");
+    if (plain?.kind === "info") expect(plain.value).toBe("defaults");
+
+    const custom = settingDefsFor({ ...defaultSettings, keybindings: { "git-diff": "ctrl+y" } }).find((d) => d.key === "keybindings-info");
+    if (custom?.kind === "info") expect(custom.value).toContain("1 custom");
+
+    const conflict = settingDefsFor({ ...defaultSettings, keybindings: { "git-diff": "ctrl+n" } }).find((d) => d.key === "keybindings-info");
+    if (conflict?.kind === "info") expect(conflict.value).toContain("1 conflict");
   });
 
   test("keybindings: keeps non-empty string entries and drops invalid values", () => {

@@ -207,7 +207,7 @@ export async function runServiceDaemon(options?: {
     ...instances(settings).map((inst) => createAgentForInstance(inst, tasks)),
   );
 
-  const idleGraceMs = (options?.idleGraceSeconds ?? DEFAULT_IDLE_GRACE_SECONDS) * 1000;
+  const idleGraceMs = (options?.idleGraceSeconds ?? settings.serviceGraceSeconds ?? DEFAULT_IDLE_GRACE_SECONDS) * 1000;
   let socketServer: ReturnType<typeof startSocketServer> | null = null;
 
   const core = createServiceCore({
