@@ -23,7 +23,7 @@ test("lists running subagents under the composer, hides finished ones, and caps 
     child("c", "Finished one", "claude", { task: { title: "Finished one", mode: "review", status: "done" } }),
     ...["d", "e", "f"].map((id) => child(id, `Extra ${id}`, "codex")),
   ];
-  const { renderOnce, captureCharFrame, renderer } = await testRender(<TaskStrip tasks={tasks} activeId="x" width={70} onOpen={() => {}} />, { width: 70, height: 8 });
+  const { renderOnce, captureCharFrame, renderer } = await testRender(<TaskStrip tasks={tasks} activeId="x" focused={false} onOpen={() => {}} onStop={() => {}} onLeave={() => {}} />, { width: 70, height: 8 });
   await renderOnce();
   const frame = captureCharFrame();
   expect(frame).toContain("Review service");
@@ -34,8 +34,27 @@ test("lists running subagents under the composer, hides finished ones, and caps 
 });
 
 test("renders nothing when no subagent runs", async () => {
-  const { renderOnce, captureCharFrame, renderer } = await testRender(<TaskStrip tasks={[]} activeId="x" width={40} onOpen={() => {}} />, { width: 40, height: 3 });
+  const { renderOnce, captureCharFrame, renderer } = await testRender(<TaskStrip tasks={[]} activeId="x" focused={false} onOpen={() => {}} onStop={() => {}} onLeave={() => {}} />, { width: 40, height: 3 });
   await renderOnce();
   expect(captureCharFrame().trim()).toBe("");
+  renderer.destroy();
+});
+
+test("with focus: the arrows choose (and scroll to) a row, Enter opens it, x stops it, X stops all; Ctrl+X does nothing", async () => {
+  const tasks = ["a", "b", "c", "d", "e"].map((id) => child(id, `Task ${id}`, "codex"));
+  const log: string[] = [];
+  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
+    <TaskStrip tasks={tasks} activeId="x" focused onOpen={(id) => log.push(`open ${id}`)} onStop={(id) => log.push(`stop ${id}`)} onLeave={() => log.push("leave")} />, { width: 70, height: 8 });
+  await renderOnce();
+  const press = async (run: () => void) => (run(), await renderOnce());
+  await press(() => mockInput.pressArrow("up")); // stays on the first
+  await press(() => mockInput.pressEnter());
+  for (let i = 0; i < 6; i++) await press(() => mockInput.pressArrow("down")); // stops at the last
+  expect(captureCharFrame()).toContain("Task e");
+  await press(() => mockInput.pressKey("x", { ctrl: true }));
+  await press(() => mockInput.pressKey("x"));
+  expect(log).toEqual(["open a", "stop e"]);
+  await press(() => mockInput.pressKey("X"));
+  expect(log.slice(2)).toEqual(["stop a", "stop b", "stop c", "stop d", "stop e"]);
   renderer.destroy();
 });

@@ -363,6 +363,8 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     setGitPane(!gitPane);
     dispatch({ type: "focus", pane: gitPane ? "prompt" : "diff" });
   };
+  const tasksRunning = Boolean(thread) && threads.some((t) => t.parentId === (thread!.parentId ?? thread!.id) && t.task?.status === "running");
+  const toggleTasks = () => tasksRunning && dispatch({ type: "focus", pane: state.focus === "tasks" ? "prompt" : "tasks" });
   const toggleSidebar = () => {
     // SPEC-phase2 step 26: Ctrl+B hides/shows the sidebar on wide terminals (saved in settings);
     // under 90 columns it toggles the sidebar view in place of the transcript.
@@ -391,6 +393,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       effort: pickEffort,
       resume,
       "git-diff": toggleGitPane,
+      tasks: toggleTasks,
     };
     run[action]();
   };
@@ -461,10 +464,11 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       // Nothing to stop in a subagent's thread: Esc goes back to its parent (PLAN-inline-subagents phase 2).
       if (thread.parentId) return (handled(), dispatch({ type: "thread-select", threadId: thread.parentId }));
     }
-    if (keymap.matches(key, "focus-next")) return (handled(), dispatch({ type: "focus-cycle", dir: 1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false, diffPane: gitPane }));
-    if (keymap.matches(key, "focus-prev")) return (handled(), dispatch({ type: "focus-cycle", dir: -1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false, diffPane: gitPane }));
+    if (keymap.matches(key, "focus-next")) return (handled(), dispatch({ type: "focus-cycle", dir: 1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false, diffPane: gitPane, tasks: tasksRunning }));
+    if (keymap.matches(key, "focus-prev")) return (handled(), dispatch({ type: "focus-cycle", dir: -1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false, diffPane: gitPane, tasks: tasksRunning }));
     if (keymap.matches(key, "threads")) return (handled(), toggleSidebar());
     if (keymap.matches(key, "git-diff") && thread) return (handled(), toggleGitPane());
+    if (keymap.matches(key, "tasks")) return (handled(), toggleTasks());
     if (keymap.matches(key, "new-thread")) return (handled(), newThread());
     if (keymap.matches(key, "permission")) return (handled(), cyclePermission());
     if (keymap.matches(key, "plan") && thread) return (handled(), togglePlan(thread.id));
@@ -707,6 +711,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       onSendNow={(index) => sendNow(thread.id, index)}
       onDeleteQueued={(index) => dispatch({ type: "queue-remove", threadId: thread.id, index })}
       onRespond={respond}
+      onStopTask={cancel}
       showPermission={showPermission}
       onCyclePermission={cyclePermission}
       onTogglePlan={() => togglePlan(thread.id)}

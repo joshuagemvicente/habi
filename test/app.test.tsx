@@ -2206,6 +2206,24 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.done();
   });
 
+  test("Ctrl+T focuses the strip of running subagents: Enter opens one, x stops it, and focus goes back to the prompt", async () => {
+    const ui = await delegating();
+    const press = async (run: () => void) => (run(), await Bun.sleep(30), await ui.frame());
+    expect(await press(() => ui.mockInput.pressKey("t", { ctrl: true }))).not.toContain("X stop all"); // nothing runs: no focus
+    await ui.mockInput.typeText('delegate:{"agent":"codex","title":"Hold","prompt":"wait","mode":"review"}');
+    ui.mockInput.pressEnter();
+    await ui.until("Codex · review  Hold"); // the strip's row
+    expect(await press(() => ui.mockInput.pressKey("t", { ctrl: true }))).toContain("X stop all");
+    expect(await press(() => ui.mockInput.pressKey("t", { ctrl: true }))).not.toContain("X stop all"); // again: the prompt
+    await press(() => ui.mockInput.pressTab({ shift: true })); // the strip comes last in the Tab order
+    expect(await press(() => ui.mockInput.pressEnter())).toContain("‹ back to design demo");
+    await press(() => ui.mockInput.pressKey("x"));
+    for (let i = 0; i < 100 && (await ui.frame()).includes("X stop all"); i++) await Bun.sleep(30);
+    await ui.mockInput.typeText("typed");
+    expect(await ui.until("typed")).toContain("typed"); // the prompt has focus again
+    await ui.done();
+  });
+
   test("step 10: Esc in a child that waits for the folder takes it out of the line", async () => {
     const ui = await delegating();
     await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"};hold');

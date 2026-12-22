@@ -89,6 +89,7 @@ export function MainScreen(props: {
   onDeleteQueued: (index: number) => void;
   /** threadId: the thread the shown approval belongs to, this thread or one of its children. */
   onRespond: (threadId: string, optionId: string, answer?: FormAnswer) => void;
+  onStopTask: (threadId: string) => void; // a running subagent, from the strip
   showPermission?: boolean; // false when the thread's agent has no permission modes (SPEC-phase3 D3)
   onCyclePermission: () => void;
   onTogglePlan: () => void;
@@ -161,6 +162,8 @@ export function MainScreen(props: {
   const hints: string[] =
     props.focus === "diff"
       ? ["[ ] file", "n p change", "r reload", `${kGit} close`, "? help"]
+      : props.focus === "tasks"
+      ? ["↑↓ choose", "Enter open", "x stop", "X stop all", "Esc back"]
       : props.focus === "sidebar"
       ? ["↑↓ move", "/ filter", "a group", "r rename", "m move", "x del", "? help"]
       : props.focus === "transcript"
@@ -298,8 +301,10 @@ export function MainScreen(props: {
             <TaskStrip
               tasks={props.threads.filter((t) => t.parentId === (thread.parentId ?? thread.id))}
               activeId={thread.id}
-              width={mainWidth}
+              focused={props.focus === "tasks"}
               onOpen={(threadId) => props.onSidebarAction({ type: "thread-select", threadId })}
+              onStop={props.onStopTask}
+              onLeave={() => props.onFocus("prompt")}
             />
           </box>
         )}

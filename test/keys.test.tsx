@@ -32,6 +32,7 @@ describe("Step 22: unified keymap and chord matching", () => {
       "sign-in",
       "diff",
       "git-diff",
+      "tasks",
       "logs",
       "quit",
       "permission",
@@ -262,7 +263,7 @@ describe("Step 24: multiplexer key-capture warnings", () => {
   test("warns about Ctrl+B in tmux and clears when threads is rebound away from Ctrl+B", async () => {
     const tmux = createTerminalCapabilities({ multiplexer: "tmux" });
     expect(keymapWarnings(defaultKeymap, tmux).some((w) => w.includes("Ctrl+B") && w.includes("toggle sidebar"))).toBe(true);
-    expect(keymapWarnings(buildKeymap({ threads: "ctrl+t" }), tmux).some((w) => w.includes("Ctrl+B"))).toBe(false);
+    expect(keymapWarnings(buildKeymap({ threads: "ctrl+y" }), tmux).some((w) => w.includes("Ctrl+B"))).toBe(false);
 
     // Live app test with fake tmux capabilities: warning shows in StatusBar and Help.
     const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
@@ -279,11 +280,11 @@ describe("Step 24: multiplexer key-capture warnings", () => {
     expect(captureCharFrame()).toContain("tmux captures Ctrl+B");
     renderer.destroy();
 
-    // When threads is rebound to Ctrl+T, the warning disappears in the live app.
+    // When threads is rebound to Ctrl+Y, the warning disappears in the live app.
     const { renderOnce: render2, captureCharFrame: frame2, renderer: r2 } = await testRender(
       <App
         agents={[createFakeAgent()]}
-        initialState={sampleState({ ...defaultSettings, keybindings: { threads: "ctrl+t" } })}
+        initialState={sampleState({ ...defaultSettings, keybindings: { threads: "ctrl+y" } })}
         skillNames={noSkills}
       />,
       { width: 120, height: 24 },
