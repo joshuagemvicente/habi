@@ -102,6 +102,7 @@ export type Route =
   | { name: "settings" }
   | { name: "help" } // F1: every key
   | { name: "tasks" } // /tasks: every subagent, running and ended
+  | { name: "waiting" } // a click on "N waiting": every thread and subagent that needs an approval
   | { name: "palette" } // F5: run any action that has a key (SPEC-phase2 step 23)
   | { name: "diff"; threadId: string; toolCallId: string } // F3: one tool call's diff
   | { name: "image"; image: AgentImage } // an image at full size: a click on it, or o on its block

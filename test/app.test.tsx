@@ -3820,6 +3820,66 @@ test("clicking the waiting fleet counter in the status bar jumps straight to the
   renderer.destroy();
 });
 
+test("with several waiting, the fleet counter lists them by name; a pick opens it without answering its approval", async () => {
+  const s = sampleState();
+  const waiting = s.threads.find((t) => t.status === "waiting")!;
+  const child = {
+    ...waiting,
+    id: "child",
+    title: "Review UI",
+    parentId: s.threads[0]!.id,
+    groupId: null,
+  };
+  const { mockMouse, mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(
+      <RealApp
+        initialState={{ ...s, threads: [...s.threads, child] }}
+        skillNames={noSkills}
+      />,
+      { width: 120, height: 28, useMouse: true, autoFocus: false },
+    );
+  const openList = async () => {
+    await renderOnce();
+    const lines = captureCharFrame().trimEnd().split("\n");
+    const y = lines.length - 1;
+    await mockMouse.click(lines[y]!.indexOf("◆ 2 waiting") + 2, y);
+    await renderOnce();
+    return captureCharFrame();
+  };
+  const frame = await openList();
+  expect(frame).toContain("Waiting for you");
+  expect(frame).toMatch(/add dark mode · \S+/);
+  expect(frame).toContain("Review UI · subagent of design demo");
+
+  mockInput.pressArrow("down");
+  await renderOnce();
+  mockInput.pressEnter();
+  await Bun.sleep(50);
+  await renderOnce();
+  let after = captureCharFrame();
+  expect(after).not.toContain("Waiting for you");
+  expect(after).toContain("Approval needed");
+  expect(after).toContain("◆ 2 waiting"); // the Enter did not answer it
+
+  // From a thread whose own approval is on screen: Enter still only picks.
+  after = await openList();
+  expect(after).toContain("Review UI · subagent of design demo  (now)");
+  mockInput.pressArrow("up");
+  await renderOnce();
+  mockInput.pressEnter();
+  await Bun.sleep(50);
+  await renderOnce();
+  expect(captureCharFrame()).toContain(`add dark mode · fake · `);
+  expect(captureCharFrame()).toContain("◆ 2 waiting");
+  await openList();
+  mockInput.pressEscape();
+  await Bun.sleep(50);
+  await renderOnce();
+  expect(captureCharFrame()).not.toContain("Waiting for you");
+  expect(captureCharFrame()).toContain("◆ 2 waiting"); // nor did Esc reject it
+  renderer.destroy();
+});
+
 test("status bar hides running and waiting counters when their count is 0", async () => {
   const s = sampleState();
   const idleThreads = s.threads.map((t) => ({

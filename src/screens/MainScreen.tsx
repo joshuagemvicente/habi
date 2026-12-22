@@ -495,7 +495,14 @@ export function MainScreen(props: {
         model={props.model}
         onPickModel={props.onPickModel}
         onJumpRunning={() => jumpTo("running")}
-        onJumpWaiting={() => jumpTo("waiting")}
+        onJumpWaiting={() =>
+          props.threads.filter((t) => t.status === "waiting").length > 1
+            ? props.onSidebarAction({
+                type: "route",
+                route: { name: "waiting" },
+              })
+            : jumpTo("waiting")
+        }
         agentOff={props.agentOff}
         alert={props.alert}
         usage={props.usage}
