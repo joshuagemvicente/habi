@@ -152,7 +152,7 @@ async function runInstaller(ref: string, install: Installed): Promise<boolean> {
     stderr: "inherit",
     env: {
       ...process.env,
-      HABI_REF: install.commit ? "main" : ref, // "main" makes it record the commit again
+      HABI_REF: ref, // the exact commit, not "main": that archive can lag behind
       HABI_INSTALL_DIR: install.dir,
       HABI_BIN_DIR: install.binDir,
     },

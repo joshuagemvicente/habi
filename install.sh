@@ -110,7 +110,7 @@ main() {
   fi
 
   # Tells "habi update" to follow main, and from which commit. GitHub puts the commit's id in the archive's header.
-  if [[ "$HABI_REF" == "main" && -f "$tmp_dir/habi.tar.gz" ]]; then
+  if [[ "$HABI_REF" =~ ^(main|[0-9a-f]{40})$ && -f "$tmp_dir/habi.tar.gz" ]]; then
     { gzip -dc "$tmp_dir/habi.tar.gz" 2>/dev/null || true; } | head -c 1024 \
       | LC_ALL=C grep -aoE 'comment=[0-9a-f]{40}' | cut -d= -f2 > "$stage_dir/.commit" || rm -f "$stage_dir/.commit"
   fi
