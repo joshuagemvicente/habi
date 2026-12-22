@@ -274,7 +274,7 @@ function ImageView(props: RowProps & { image: AgentImage }) {
   return (
     <Clickable flexDirection="column" onClick={() => props.onOpenImage?.(props.image)}>
       <text>
-        <span fg={props.theme.text.accent}>{g.image}</span> image   {name}
+        <span fg={props.theme.text.accent}>{g.image}</span>{" image   "}{name}
         <span attributes={DIM}>{`${props.image.width ? ` ${g.sep} ${width}${g.borderChars ? "x" : "×"}${height}` : ""}  ${inline ? "click or o: full size" : "o: open (no inline graphics)"}`}</span>
       </text>
       {inline && <image source={source} fit="fit" width={cols} height={rows} marginLeft={4} />}

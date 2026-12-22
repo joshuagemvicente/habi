@@ -12,11 +12,13 @@
   "scripts": {
     "dev": "bun run --watch src/index.tsx",
     "start": "bun src/index.tsx",
-    "typecheck": "bun check"
+    "typecheck": "bun check",
+    "format": "prettier --write ."
   },
   "devDependencies": {
     "@types/bun": "1.4.4",
     "@types/react": "^19.3.4",
+    "prettier": "3.10.3",
     "typescript": "^5.9.3"
   },
   "dependencies": {

@@ -238,7 +238,7 @@ export function NewThreadScreen(props: {
           if (step) setHighlight((h) => Math.min(folders.length - 1, Math.max(0, h + step)));
         }}
       >
-        {folders.length === 0 && <text attributes={textStyle.muted}>  no folders here</text>}
+        {folders.length === 0 && <text attributes={textStyle.muted}>{"  no folders here"}</text>}
         {folders.slice(first, first + ROWS).map((name, i) => {
           const index = first + i;
           const on = index === highlight;
@@ -255,7 +255,7 @@ export function NewThreadScreen(props: {
           );
         })}
         {folders.length > ROWS && (
-          <text attributes={textStyle.muted}>  {folders.length} folders, ↑↓ to see more</text>
+          <text attributes={textStyle.muted}>{"  "}{folders.length} folders, ↑↓ to see more</text>
         )}
       </box>
       {props.projects.length > 0 && (
