@@ -257,23 +257,43 @@ const isAlive = (pid: number) => {
   }
 };
 
+/** True only if `pid` is a running habi daemon, so a stale info file plus a reused pid never kills an unrelated process. */
+const isHabiService = (pid: number) => {
+  if (!Number.isInteger(pid) || pid <= 0 || !isAlive(pid)) return false;
+  const ps = Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)]);
+  return ps.exitCode === 0 && ps.stdout.toString().includes("--service");
+};
+
+const signal = (pid: number, sig: NodeJS.Signals) => {
+  try {
+    process.kill(pid, sig);
+  } catch {} // already exited
+};
+
+const waitForExit = async (pid: number, ms: number) => {
+  const deadline = Date.now() + ms;
+  while (isAlive(pid) && Date.now() < deadline) await Bun.sleep(25);
+};
+
 /**
  * Kills a live service whose socket file is gone (e.g. /tmp was cleaned): it still holds the lock,
  * so nothing could reach it and no new service could start. The info file is written only after the
- * socket is bound, so "info points at a live pid but no socket" can't be a service still starting.
+ * socket is bound, so a live habi daemon named there with no socket can't be one still starting.
  * Returns true if an orphan was stopped.
  */
 async function reclaimOrphanedService(paths: ServicePaths): Promise<boolean> {
   const info = readServiceInfo(paths.infoPath);
-  if (!info || info.socket !== paths.socketPath || existsSync(paths.socketPath) || !isAlive(info.pid)) return false;
-  process.kill(info.pid, "SIGTERM");
-  const deadline = Date.now() + 2000;
-  while (isAlive(info.pid) && Date.now() < deadline) await Bun.sleep(25);
-  if (isAlive(info.pid)) {
-    process.kill(info.pid, "SIGKILL");
-    while (isAlive(info.pid)) await Bun.sleep(25);
+  if (!info || info.socket !== paths.socketPath || existsSync(paths.socketPath) || !isHabiService(info.pid)) {
+    return false;
   }
-  removeServiceInfo(paths.infoPath);
+  signal(info.pid, "SIGTERM");
+  await waitForExit(info.pid, 2000);
+  if (isAlive(info.pid)) {
+    signal(info.pid, "SIGKILL");
+    await waitForExit(info.pid, 1000); // bounded: a zombie still answers kill(0); fall through to polling
+  }
+  // Another client may already have started a new service and written a fresh info file.
+  if (readServiceInfo(paths.infoPath)?.pid === info.pid) removeServiceInfo(paths.infoPath);
   return true;
 }
 

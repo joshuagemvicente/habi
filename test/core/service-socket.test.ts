@@ -151,7 +151,7 @@ startSocketServer({
 });
 `,
     );
-    const proc = Bun.spawn([process.execPath, orphanScript], { stdio: ["ignore", "ignore", "inherit"] });
+    const proc = Bun.spawn([process.execPath, orphanScript, "--service"], { stdio: ["ignore", "ignore", "inherit"] });
     childPids.push(proc.pid);
     const deadline = Date.now() + 5000;
     while (!existsSync(paths.infoPath) && Date.now() < deadline) await Bun.sleep(20);
@@ -177,6 +177,23 @@ startSocketServer({
     expect(spawns).toBe(1);
     expect(proc.exitCode !== null || proc.signalCode !== null).toBe(true);
     link.close();
+  });
+
+  test("ensureService never kills a non-habi process named by a stale info file", async () => {
+    const home = tempDir();
+    const paths = servicePaths({ name: "stale", home });
+    const bystander = Bun.spawn(["sleep", "30"]);
+    childPids.push(bystander.pid);
+    writeFileSync(
+      paths.infoPath,
+      JSON.stringify({ pid: bystander.pid, serviceId: "x", version: 1, socket: paths.socketPath, startedAt: "" }),
+    );
+    const lock = acquireServiceLock(paths.lockPath); // held lock + missing socket, as in the orphan case
+    expect(lock).not.toBeNull();
+    await expect(ensureService({ paths, spawnService: () => {}, timeoutMs: 200 })).rejects.toThrow();
+    lock!.release();
+    const outcome = await Promise.race([bystander.exited.then(() => "killed"), Bun.sleep(300).then(() => "alive")]);
+    expect(outcome).toBe("alive");
   });
 
   test("two concurrent ensureService calls spawn only one service", async () => {
