@@ -18,6 +18,7 @@ import { reducer } from "../state/reducer";
 import { taskReport } from "../state/tasks";
 import type { Action, AppState, Thread } from "../state/types";
 import { saveState } from "./db";
+import { worktreeOf } from "../workspace/worktree";
 import { isEnabled, saveSettings, type Settings } from "./settings";
 
 export type EngineActions = {
@@ -132,9 +133,7 @@ export function createEngine(options: EngineOptions): Engine {
     const thread = state.threads.find((t) => t.id === threadId);
     const agent = agents.find((a) => a.id === thread?.agentId);
     if (!thread || !agent || turns.has(thread.id)) return;
-    const cwd =
-      state.projects.find((p) => p.id === thread.projectId)?.path ??
-      process.cwd();
+    const cwd = folderOf(thread);
     void agent.open?.({
       threadId: thread.id,
       cwd,
@@ -198,6 +197,7 @@ export function createEngine(options: EngineOptions): Engine {
   };
 
   const folderOf = (thread: Thread) =>
+    thread.task?.worktree ??
     state.projects.find((p) => p.id === thread.projectId)?.path ??
     process.cwd();
   const folderBusy = (thread: Thread) =>
@@ -460,6 +460,12 @@ export function createEngine(options: EngineOptions): Engine {
         return {
           error: `Unknown model "${model}" for ${agentId}. Valid ids: ${agent.models.map((m) => m.id).join(", ")}.`,
         };
+      const worktree =
+        input.worktree && worktreeOf(folderOf(parent), input.worktree);
+      if (worktree === null)
+        return {
+          error: `"${input.worktree}" is not a git worktree of this project. Make one first: git worktree add <path> -b <branch>.`,
+        };
       const review = input.mode === "review" || parent.plan;
       const permission =
         review && !agent.planMode
@@ -482,9 +488,14 @@ export function createEngine(options: EngineOptions): Engine {
         permission,
         plan: review && agent.planMode,
         model,
-        effort: parent.effort,
+        effort: input.effort ?? parent.effort,
         parentId: parent.id,
-        task: { title, mode: review ? "review" : "edit", status: "running" },
+        task: {
+          title,
+          mode: review ? "review" : "edit",
+          ...(worktree ? { worktree } : {}),
+          status: "running",
+        },
       };
       dispatch({ type: "task-start", thread: child, at: Date.now() });
       if (!review && folderBusy(child))

@@ -327,6 +327,8 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         const turn = bySession.get(params.sessionId);
         if (!turn || turn.cancelled) return cancelledOutcome; // NOTE: habi never answers yes by itself
         const request = toApprovalRequest(params, `approval-${++nextRequest}`);
+        // codex-acp asks about an MCP tool with no title: show the call's own.
+        request.title ||= turn.calls.get(request.toolCallId)?.title ?? "";
         return new Promise<RequestPermissionResponse>((resolve) => {
           ask(turn, request, (optionId) =>
             resolve(

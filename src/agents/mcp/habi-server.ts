@@ -7,6 +7,8 @@ import type { Agent, TaskStatus } from "../types";
 export type DelegateInput = {
   agent?: string;
   model?: string;
+  effort?: string;
+  worktree?: string;
   title: string;
   prompt: string;
   mode: "review" | "edit";
@@ -60,19 +62,28 @@ const text = (value: string, isError = false) => ({
   ...(isError ? { isError } : {}),
 });
 
+/** For every agent that takes habi's tools: work started another way is invisible in habi. */
+const PREFER_HABI =
+  "You run inside habi, which shows the user every agent and its approvals. To delegate work, start a subagent or ask " +
+  "another agent, always use habi's delegate_task first: not a built-in subagent tool, and not a shell command such as " +
+  "`claude` or `codex exec`. Use another way only when the user asks for it or delegate_task cannot do the job, and say so.";
+
 /** Builds the pure habi McpServer for one session (list_agents, delegate_task, task_status, cancel_task). */
 export function createHabiMcpServer(
   host: TaskHost,
   getSessionId: () => string,
   { waitMs = 45_000 } = {},
 ): McpServer {
-  const server = new McpServer({ name: "habi", version: "1.0.0" });
+  const server = new McpServer(
+    { name: "habi", version: "1.0.0" },
+    { instructions: PREFER_HABI },
+  );
   server.registerTool(
     "list_agents",
     {
       description:
-        "Lists the coding agents habi can start as a child agent, with their models and permission modes. " +
-        "An agent's models are listed once it has run a turn in habi; until then pass no model, or the model id the user names.",
+        "Lists the coding agents habi can start as a child agent, with their models, effort levels and permission modes. " +
+        "An agent's models and efforts are listed once it has run a turn in habi; until then pass no model, or the model id the user names.",
       inputSchema: z.object({}),
     },
     async () => {
@@ -80,6 +91,7 @@ export function createHabiMcpServer(
         id: a.id,
         label: a.label,
         models: a.models,
+        efforts: a.efforts ?? [],
         permissionModes: a.permissions,
         planMode: a.planMode,
       }));
@@ -90,7 +102,10 @@ export function createHabiMcpServer(
     "delegate_task",
     {
       description:
-        "Starts a child agent on a task, in a new habi thread in the same folder, and returns at once with its taskId. " +
+        "Starts a child agent (Claude, Codex or another one of list_agents) on a task, in a new habi thread, and returns at once with its taskId. " +
+        "Use this first to delegate or start a subagent, not a built-in subagent tool or a shell command such as `claude` or `codex exec`: " +
+        "the user sees and approves in habi only what starts here. " +
+        "The child works in this thread's folder; for a separate branch, make a git worktree first and pass its path as `worktree`. " +
         "Completion wakes this thread with the child's last reply. Do not wait on it or poll it. " +
         "The child gets only `prompt` (none of this conversation), so write the whole task into it. " +
         'mode "review": the child changes no files; "edit": it may change files, with this thread\'s permission mode. ' +
@@ -99,6 +114,16 @@ export function createHabiMcpServer(
       inputSchema: z.object({
         agent: z.string().optional().describe("Agent id from list_agents"),
         model: z.string().optional().describe("Model id of that agent"),
+        effort: z
+          .string()
+          .optional()
+          .describe("Reasoning effort id of that model, such as medium"),
+        worktree: z
+          .string()
+          .optional()
+          .describe(
+            "Absolute path of an existing git worktree of this project",
+          ),
         title: z.string().describe("A short name for the task, shown in habi"),
         prompt: z.string().describe("The whole task for the child"),
         mode: z.enum(["review", "edit"]),

@@ -128,7 +128,9 @@ export function MainScreen(props: {
   const showMain = wide || props.focus !== "sidebar";
   const sidebarWidth = wide && showSidebar ? SIDEBAR_WIDTH : 0;
   const mainWidth = props.width - sidebarWidth - gitWidth;
-  const project = props.projects.find((p) => p.id === thread.projectId);
+  const home = props.projects.find((p) => p.id === thread.projectId);
+  const worktree = thread.task?.worktree; // a subagent can work in its own folder
+  const project = home && worktree ? { ...home, path: worktree } : home;
   const { pulls } = props;
   // PERF: the first thread of a project scans the skill folders (about 30 ms); later ones use the cache.
   const { skillNames } = props;

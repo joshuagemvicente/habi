@@ -63,6 +63,7 @@ export type ThreadStatus = "idle" | "running" | "waiting" | "error"; // waiting 
 export type Task = {
   title: string;
   mode: "review" | "edit";
+  worktree?: string; // the folder it works in; none = its project's
   status: TaskStatus;
   result?: string;
 };

@@ -1,5 +1,8 @@
 // Headless unit tests for the orchestrator engine (src/core/engine.ts) — zero React, zero OpenTUI.
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { startingHost } from "../../src/agents/mcp/habi-server";
 import { createFakeAgent } from "../fixtures/fake-agent";
 import type { Agent, AgentEvent } from "../../src/agents/types";
@@ -117,6 +120,66 @@ describe("createEngine (headless orchestrator)", () => {
     await waitFor(() => started.some((s) => s.endsWith(":do edit")));
     finishChild();
     engine.detach();
+  });
+
+  test("delegate_task passes effort and a worktree; only a worktree of the project is accepted", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "habi-wt-")));
+    const [repo, tree, other] = ["repo", "tree", "other"].map((d) =>
+      join(root, d),
+    ) as [string, string, string];
+    mkdirSync(other);
+    const git = (...args: string[]) =>
+      expect(Bun.spawnSync(["git", ...args]).exitCode).toBe(0);
+    git("init", "-q", repo);
+    git(
+      ...["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t"],
+      ...["commit", "-q", "--allow-empty", "-m", "x"],
+    );
+    git("-C", repo, "worktree", "add", "-q", "-b", "side", tree);
+
+    const seen: { cwd: string; effort?: string }[] = [];
+    const agent: Agent = {
+      ...createFakeAgent({ tickMs: 1 }),
+      async prompt({ cwd, effort }, emit) {
+        seen.push({ cwd, effort });
+        emit({ type: "done", reason: "end" });
+      },
+    };
+    const sample = sampleState(defaultSettings);
+    const tasks = startingHost(() => [agent]);
+    const engine = createEngine({
+      agents: [agent],
+      tasks,
+      initialState: {
+        ...sample,
+        projects: sample.projects.map((p) => ({ ...p, path: repo })),
+        threads: [{ ...sample.threads[0]!, sessionId: "s" }],
+      },
+    });
+    const delegate = (worktree: string) =>
+      tasks.delegate("s", {
+        ...{ title: "T", prompt: "p", mode: "edit", effort: "medium" },
+        worktree,
+      } as const);
+    expect(delegate(other)).toMatchObject({
+      error: expect.stringContaining("not a git worktree"),
+    });
+    expect(delegate(join(root, "missing"))).toHaveProperty("error");
+    expect(seen).toEqual([]);
+    const started = delegate(tree);
+    if (!("taskId" in started)) throw new Error(started.error);
+    await waitFor(() => seen.length > 0);
+    expect(seen[0]).toEqual({ cwd: tree, effort: "medium" });
+    // After the task ends, the child keeps its folder.
+    await waitFor(
+      () =>
+        engine.getState().threads.find((t) => t.id === started.taskId)?.task
+          ?.status === "done",
+    );
+    expect(engine.send(started.taskId, "more")).toBe(true);
+    await waitFor(() => seen.some((s, i) => i > 0 && s.cwd === tree));
+    engine.detach();
+    rmSync(root, { recursive: true, force: true });
   });
 
   test("sendNow cancels the active turn and runs the chosen prompt; a second sendNow keeps the first at front", async () => {

@@ -16,5 +16,5 @@ export const codexProvider: ProviderDefinition = {
   transports: ["acp"],
   defaultTransport: "acp",
   install: installSpecs.codex,
-  create: (options) => createCodexAgent(options?.instance),
+  create: (options) => createCodexAgent(options?.instance, options?.tasks),
 };

@@ -533,11 +533,11 @@ test("two open requests are shown one at a time, each answered by its own id", a
     make(),
     "two",
     (r) => (
-      shown.push(r.toolCallId),
+      shown.push(r.title),
       r.toolCallId === "a" ? "allow-once" : "reject"
     ),
   );
-  expect(shown).toEqual(["a", "b"]);
+  expect(shown).toEqual(["touch a", "touch b"]); // the request has no title: the call's own is shown
   expect(said(events)).toBe("a:allow-once b:reject");
 });
 
@@ -756,6 +756,7 @@ describe("SPEC-v2 step 5: the habi MCP server over ACP", () => {
         { id: "fake-fast", name: "Fake Fast" },
         { id: "fake-deep", name: "Fake Deep" },
       ],
+      efforts: [],
       permissionModes: ["supervised", "auto-edits", "auto", "full"],
       planMode: true,
     },

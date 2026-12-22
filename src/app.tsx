@@ -1162,7 +1162,9 @@ function Routed(
     } else if (route.name === "session-pick") {
       const agent = props.agents.find((a) => a.id === target.agentId);
       const cwd =
-        projects.find((p) => p.id === target.projectId)?.path ?? process.cwd();
+        target.task?.worktree ??
+        projects.find((p) => p.id === target.projectId)?.path ??
+        process.cwd();
       const open = new Set(threads.map((t) => t.sessionId));
       // Sessions open in a thread already are left out: a second thread on one session would fight over it.
       const load = async () =>
