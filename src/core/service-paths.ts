@@ -1,7 +1,15 @@
 // Phase 3 Part A (Steps 5, 6, 8): Unix socket paths, 0700 directory security check,
 // SQLite BEGIN EXCLUSIVE singleton lock, and service info / log file helpers.
 import { Database } from "bun:sqlite";
-import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { habiHome } from "./settings";
 
@@ -30,20 +38,28 @@ export type ServiceLock = {
 export function resolveServiceName(explicit?: string): string {
   const name = (explicit ?? process.env.HABI_SERVICE ?? "default").trim();
   if (!/^[a-zA-Z0-9_-]{1,40}$/.test(name)) {
-    throw new Error(`Invalid habi service name "${name}" (use letters, digits, _ or -).`);
+    throw new Error(
+      `Invalid habi service name "${name}" (use letters, digits, _ or -).`,
+    );
   }
   return name;
 }
 
 /** Computes socket, lock, info, and log paths for a named habi service. */
-export function servicePaths(options?: { name?: string; home?: string; socketDir?: string }): ServicePaths {
+export function servicePaths(options?: {
+  name?: string;
+  home?: string;
+  socketDir?: string;
+}): ServicePaths {
   const name = resolveServiceName(options?.name);
   const home = options?.home ?? habiHome;
   const uid = typeof process.getuid === "function" ? process.getuid() : 0;
   const defaultSocketDir = process.env.XDG_RUNTIME_DIR
     ? join(process.env.XDG_RUNTIME_DIR, "habi")
     : join("/tmp", `habi-${uid}`);
-  const socketDir = options?.socketDir ?? (options?.home ? join(options.home, "run") : defaultSocketDir);
+  const socketDir =
+    options?.socketDir ??
+    (options?.home ? join(options.home, "run") : defaultSocketDir);
   return {
     name,
     socketDir,
@@ -72,7 +88,9 @@ export function ensureSocketDir(dir: string): void {
     throw new Error(`Socket path parent "${dir}" is not a directory.`);
   }
   if (typeof process.getuid === "function" && st.uid !== process.getuid()) {
-    throw new Error(`Refusing socket directory "${dir}": owned by uid ${st.uid}, expected ${process.getuid()}.`);
+    throw new Error(
+      `Refusing socket directory "${dir}": owned by uid ${st.uid}, expected ${process.getuid()}.`,
+    );
   }
   if ((st.mode & 0o077) !== 0) {
     throw new Error(
@@ -122,7 +140,9 @@ export function acquireServiceLock(lockPath: string): ServiceLock | null {
 /** Writes service metadata with mode 0600. */
 export function writeServiceInfo(infoPath: string, info: ServiceInfo): void {
   mkdirSync(dirname(infoPath), { recursive: true });
-  writeFileSync(infoPath, `${JSON.stringify(info, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(infoPath, `${JSON.stringify(info, null, 2)}\n`, {
+    mode: 0o600,
+  });
   try {
     chmodSync(infoPath, 0o600);
   } catch {}
@@ -131,8 +151,15 @@ export function writeServiceInfo(infoPath: string, info: ServiceInfo): void {
 /** Reads service metadata if present and valid. */
 export function readServiceInfo(infoPath: string): ServiceInfo | null {
   try {
-    const raw = JSON.parse(readFileSync(infoPath, "utf8")) as Partial<ServiceInfo>;
-    if (typeof raw.pid !== "number" || typeof raw.socket !== "string" || typeof raw.version !== "number") return null;
+    const raw = JSON.parse(
+      readFileSync(infoPath, "utf8"),
+    ) as Partial<ServiceInfo>;
+    if (
+      typeof raw.pid !== "number" ||
+      typeof raw.socket !== "string" ||
+      typeof raw.version !== "number"
+    )
+      return null;
     return {
       pid: raw.pid,
       serviceId: typeof raw.serviceId === "string" ? raw.serviceId : "",

@@ -1,11 +1,27 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServiceCore, type ClientLink } from "../../src/core/service";
 import { createServiceClient } from "../../src/core/service-client";
-import { runServiceCli, spawnDetachedService } from "../../src/core/service-cli";
-import { acquireServiceLock, ensureSocketDir, servicePaths } from "../../src/core/service-paths";
+import {
+  runServiceCli,
+  spawnDetachedService,
+} from "../../src/core/service-cli";
+import {
+  acquireServiceLock,
+  ensureSocketDir,
+  servicePaths,
+} from "../../src/core/service-paths";
 import {
   connectSocketClient,
   ensureService,
@@ -68,22 +84,43 @@ describe("Phase 3 Part A, Step 5: Unix socket server, 0700 check, and version ch
 
     const linkA = await connectSocketClient(paths.socketPath);
     const linkB = await connectSocketClient(paths.socketPath);
-    const clientA = createServiceClient({ link: linkA, initialState, clientId: "ws-A" });
-    const clientB = createServiceClient({ link: linkB, initialState, clientId: "ws-B" });
+    const clientA = createServiceClient({
+      link: linkA,
+      initialState,
+      clientId: "ws-A",
+    });
+    const clientB = createServiceClient({
+      link: linkB,
+      initialState,
+      clientId: "ws-B",
+    });
     await Bun.sleep(40);
 
-    const ack = await clientA.sendCommand({ type: "group-create", id: "g-ws", name: "OverSocket" });
+    const ack = await clientA.sendCommand({
+      type: "group-create",
+      id: "g-ws",
+      name: "OverSocket",
+    });
     expect(ack.ok).toBe(true);
     await Bun.sleep(40);
-    expect(clientB.getState().groups.some((g) => g.id === "g-ws" && g.name === "OverSocket")).toBe(true);
+    expect(
+      clientB
+        .getState()
+        .groups.some((g) => g.id === "g-ws" && g.name === "OverSocket"),
+    ).toBe(true);
 
     // Wrong protocol version receives close code 4000 and a clear restart hint
-    const closed = await new Promise<{ code: number; reason: string }>((resolve, reject) => {
-      const ws = new WebSocket(`ws+unix://${paths.socketPath}`);
-      ws.onopen = () => ws.send(JSON.stringify({ v: 99, type: "hello", clientId: "stale-client" }));
-      ws.onclose = (ev) => resolve({ code: ev.code, reason: ev.reason });
-      ws.onerror = () => reject(new Error("unexpected ws error"));
-    });
+    const closed = await new Promise<{ code: number; reason: string }>(
+      (resolve, reject) => {
+        const ws = new WebSocket(`ws+unix://${paths.socketPath}`);
+        ws.onopen = () =>
+          ws.send(
+            JSON.stringify({ v: 99, type: "hello", clientId: "stale-client" }),
+          );
+        ws.onclose = (ev) => resolve({ code: ev.code, reason: ev.reason });
+        ws.onerror = () => reject(new Error("unexpected ws error"));
+      },
+    );
     expect(closed.code).toBe(VERSION_MISMATCH_CLOSE_CODE);
     expect(closed.reason).toContain("Protocol version mismatch");
     expect(closed.reason).toContain("habi service restart");
@@ -104,10 +141,18 @@ describe("reconnect after the service goes away", () => {
     const link: ClientLink = {
       send: (frame) => void sent.push(frame),
       onFrame: () => () => {},
-      onClose: (listener) => ((closeListener = listener), () => (closeListener = undefined)),
+      onClose: (listener) => (
+        (closeListener = listener),
+        () => (closeListener = undefined)
+      ),
       close: () => void (closed = true),
     };
-    return { link, sent, drop: () => closeListener?.("closed"), isClosed: () => closed };
+    return {
+      link,
+      sent,
+      drop: () => closeListener?.("closed"),
+      isClosed: () => closed,
+    };
   };
 
   test("a client whose service stops reconnects to the next one, takes its snapshot, and its commands work again", async () => {
@@ -115,7 +160,10 @@ describe("reconnect after the service goes away", () => {
     const initialState = sampleState();
     const start = (state = initialState) =>
       startSocketServer({
-        core: createServiceCore({ agents: [createFakeAgent({ id: "fake", label: "Fake", tickMs: 5 })], initialState: state }),
+        core: createServiceCore({
+          agents: [createFakeAgent({ id: "fake", label: "Fake", tickMs: 5 })],
+          initialState: state,
+        }),
         socketPath: paths.socketPath,
         socketDir: paths.socketDir,
         lockPath: paths.lockPath,
@@ -127,20 +175,41 @@ describe("reconnect after the service goes away", () => {
       link: await connectSocketClient(paths.socketPath),
       initialState,
       onNotify: (m) => notes.push(m),
-      reconnect: () => connectSocketClient(paths.socketPath, { timeoutMs: 200 }),
+      reconnect: () =>
+        connectSocketClient(paths.socketPath, { timeoutMs: 200 }),
     });
     await Bun.sleep(40);
     // A command the dying service never acks must fail, not hang the caller.
-    const lost = client.sendCommand({ type: "group-create", id: "g-lost", name: "Lost" });
+    const lost = client.sendCommand({
+      type: "group-create",
+      id: "g-lost",
+      name: "Lost",
+    });
     await first.stop();
     expect((await lost).ok).toBe(false);
     expect(notes.some((m) => m.includes("reconnecting"))).toBe(true);
 
-    servers.push(start({ ...initialState, groups: [...initialState.groups, { id: "g-new", name: "FromNewService" }] as typeof initialState.groups }));
+    servers.push(
+      start({
+        ...initialState,
+        groups: [
+          ...initialState.groups,
+          { id: "g-new", name: "FromNewService" },
+        ] as typeof initialState.groups,
+      }),
+    );
     for (let i = 0; i < 100 && !client.isSynced(); i++) await Bun.sleep(25);
     expect(client.isSynced()).toBe(true);
     expect(client.getState().groups.some((g) => g.id === "g-new")).toBe(true);
-    expect((await client.sendCommand({ type: "group-create", id: "g-after", name: "After" })).ok).toBe(true);
+    expect(
+      (
+        await client.sendCommand({
+          type: "group-create",
+          id: "g-after",
+          name: "After",
+        })
+      ).ok,
+    ).toBe(true);
     await client.quit();
   });
 
@@ -151,15 +220,21 @@ describe("reconnect after the service goes away", () => {
     const client = createServiceClient({
       link: first.link,
       initialState: sampleState(),
-      reconnect: () => new Promise<ClientLink>((resolve) => (resolveReconnect = resolve)),
+      reconnect: () =>
+        new Promise<ClientLink>((resolve) => (resolveReconnect = resolve)),
     });
     first.drop();
-    const during = await Promise.race([client.sendCommand({ type: "group-create", id: "g1", name: "G" }), Bun.sleep(100).then(() => "hung")]);
+    const during = await Promise.race([
+      client.sendCommand({ type: "group-create", id: "g1", name: "G" }),
+      Bun.sleep(100).then(() => "hung"),
+    ]);
     expect(during).toMatchObject({ ok: false });
     resolveReconnect(next.link);
     await Bun.sleep(10);
     void client.sendCommand({ type: "group-create", id: "g2", name: "G2" });
-    expect(next.sent.some((f) => (f as { type: string }).type === "command")).toBe(true);
+    expect(
+      next.sent.some((f) => (f as { type: string }).type === "command"),
+    ).toBe(true);
     client.detach();
   });
 
@@ -170,7 +245,8 @@ describe("reconnect after the service goes away", () => {
     const client = createServiceClient({
       link: first.link,
       initialState: sampleState(),
-      reconnect: () => new Promise<ClientLink>((resolve) => (resolveReconnect = resolve)),
+      reconnect: () =>
+        new Promise<ClientLink>((resolve) => (resolveReconnect = resolve)),
     });
     first.drop(); // the service went away: the reconnect loop starts and waits
     client.detach(); // the app unmounts meanwhile
@@ -199,7 +275,9 @@ setInterval(() => {}, 1000);
 `,
     );
 
-    const proc = Bun.spawn([process.execPath, holderScript], { stdio: ["ignore", "ignore", "ignore"] });
+    const proc = Bun.spawn([process.execPath, holderScript], {
+      stdio: ["ignore", "ignore", "ignore"],
+    });
     childPids.push(proc.pid);
     const deadline = Date.now() + 2000;
     while (!existsSync(readyFile) && Date.now() < deadline) await Bun.sleep(20);
@@ -238,10 +316,20 @@ startSocketServer({
 `,
     );
     // The arguments spawnDetachedService passes: the reclaim check matches them exactly.
-    const proc = Bun.spawn([process.execPath, orphanScript, "--service", "--service-name", paths.name], { stdio: ["ignore", "ignore", "inherit"] });
+    const proc = Bun.spawn(
+      [
+        process.execPath,
+        orphanScript,
+        "--service",
+        "--service-name",
+        paths.name,
+      ],
+      { stdio: ["ignore", "ignore", "inherit"] },
+    );
     childPids.push(proc.pid);
     const deadline = Date.now() + 5000;
-    while (!existsSync(paths.infoPath) && Date.now() < deadline) await Bun.sleep(20);
+    while (!existsSync(paths.infoPath) && Date.now() < deadline)
+      await Bun.sleep(20);
     expect(existsSync(paths.infoPath)).toBe(true);
 
     rmSync(paths.socketPath); // simulate /tmp cleanup: process alive, lock held, socket gone
@@ -252,7 +340,10 @@ startSocketServer({
         spawns++;
         servers.push(
           startSocketServer({
-            core: createServiceCore({ agents: [], initialState: sampleState() }),
+            core: createServiceCore({
+              agents: [],
+              initialState: sampleState(),
+            }),
             socketPath: paths.socketPath,
             socketDir: paths.socketDir,
             lockPath: paths.lockPath,
@@ -275,13 +366,24 @@ startSocketServer({
     childPids.push(bystander.pid);
     writeFileSync(
       paths.infoPath,
-      JSON.stringify({ pid: bystander.pid, serviceId: "x", version: 1, socket: paths.socketPath, startedAt: "" }),
+      JSON.stringify({
+        pid: bystander.pid,
+        serviceId: "x",
+        version: 1,
+        socket: paths.socketPath,
+        startedAt: "",
+      }),
     );
     const lock = acquireServiceLock(paths.lockPath); // held lock + missing socket, as in the orphan case
     expect(lock).not.toBeNull();
-    await expect(ensureService({ paths, spawnService: () => {}, timeoutMs: 200 })).rejects.toThrow();
+    await expect(
+      ensureService({ paths, spawnService: () => {}, timeoutMs: 200 }),
+    ).rejects.toThrow();
     lock!.release();
-    const outcome = await Promise.race([bystander.exited.then(() => "killed"), Bun.sleep(300).then(() => "alive")]);
+    const outcome = await Promise.race([
+      bystander.exited.then(() => "killed"),
+      Bun.sleep(300).then(() => "alive"),
+    ]);
     expect(outcome).toBe("alive");
   });
 
@@ -352,7 +454,10 @@ process.on("SIGTERM", () => {
     );
 
     const spawnMini = () => {
-      const p = Bun.spawn([process.execPath, daemonScript], { detached: true, stdio: ["ignore", "ignore", "ignore"] });
+      const p = Bun.spawn([process.execPath, daemonScript], {
+        detached: true,
+        stdio: ["ignore", "ignore", "ignore"],
+      });
       childPids.push(p.pid);
       p.unref();
     };
@@ -363,7 +468,10 @@ process.on("SIGTERM", () => {
     expect(s0.output).toContain("not running");
 
     // Restart starts a fresh daemon
-    const r1 = await runServiceCli("restart", { paths, spawnService: spawnMini });
+    const r1 = await runServiceCli("restart", {
+      paths,
+      spawnService: spawnMini,
+    });
     expect(r1.code).toBe(0);
     expect(r1.output).toContain("Restarted habi service");
 
@@ -416,7 +524,12 @@ process.on("SIGTERM", () => void srv.stop().then(() => process.exit(0)));
 
     const link = await ensureService({
       paths,
-      spawnService: () => spawnDetachedService({ paths, entryScript: symlinkPath, cwd: otherCwd }),
+      spawnService: () =>
+        spawnDetachedService({
+          paths,
+          entryScript: symlinkPath,
+          cwd: otherCwd,
+        }),
     });
     link.close();
 

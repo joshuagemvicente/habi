@@ -10,18 +10,30 @@ const noSkills = () => new Set<string>();
 
 test("hovering a link underlines it and shows the hand pointer; a non-web link and plain text do not", async () => {
   const s = sampleState();
-  const text = "Read [the docs](https://opentui.dev/docs) or [mail](mailto:a@b.c) now.";
+  const text =
+    "Read [the docs](https://opentui.dev/docs) or [mail](mailto:a@b.c) now.";
   // Only this reply in the thread, so it is on screen whatever the transcript's scroll.
-  const t1 = { ...s.threads[0]!, messages: [{ role: "agent" as const, text, streaming: false, at: 0 }] };
-  const { mockMouse, renderOnce, captureCharFrame, captureSpans, renderer } = await testRender(
-    <App initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} openUrl={() => {}} skillNames={noSkills} />,
-    { width: 120, height: 40 },
-  );
+  const t1 = {
+    ...s.threads[0]!,
+    messages: [{ role: "agent" as const, text, streaming: false, at: 0 }],
+  };
+  const { mockMouse, renderOnce, captureCharFrame, captureSpans, renderer } =
+    await testRender(
+      <App
+        initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }}
+        openUrl={() => {}}
+        skillNames={noSkills}
+      />,
+      { width: 120, height: 40 },
+    );
   const pointers: string[] = [];
   const set = renderer.setMousePointer.bind(renderer);
   renderer.setMousePointer = (style) => (pointers.push(style), set(style));
   // A terminal with hyperlinks, whatever terminal runs the tests: without them the reply shows each link's URL.
-  renderer.emit("capabilities", setRendererCapabilities(renderer, { hyperlinks: true }));
+  renderer.emit(
+    "capabilities",
+    setRendererCapabilities(renderer, { hyperlinks: true }),
+  );
   await renderOnce();
   const lines = captureCharFrame().split("\n");
   const y = lines.findIndex((l) => l.includes("Read the docs or mail now."));
@@ -33,7 +45,8 @@ test("hovering a link underlines it and shows the hand pointer; a non-web link a
     let x = 0;
     for (const span of captureSpans().lines[y]!.spans) {
       const from = lines[y]!.indexOf(word);
-      if (x <= from && from < x + span.width) return Boolean(span.attributes & TextAttributes.UNDERLINE);
+      if (x <= from && from < x + span.width)
+        return Boolean(span.attributes & TextAttributes.UNDERLINE);
       x += span.width;
     }
     return false;

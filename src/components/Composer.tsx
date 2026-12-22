@@ -1,18 +1,35 @@
 import { textStyle } from "../theme";
 import {
-  SyntaxStyle, 
+  SyntaxStyle,
   type KeyBinding,
   type TextareaRenderable,
 } from "@opentui/core";
 import { useKeyboard, useRenderer } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { clipboardImage, pastedImagePaths, readImage } from "../workspace/images";
-import { attachmentName, isPastedText, type Attachment, type SlashCommand } from "../agents/types";
+import {
+  clipboardImage,
+  pastedImagePaths,
+  readImage,
+} from "../workspace/images";
+import {
+  attachmentName,
+  isPastedText,
+  type Attachment,
+  type SlashCommand,
+} from "../agents/types";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { useKeymap } from "../hooks/useKeymap";
-import { matchPulls, pullReference, type PullRequest } from "../workspace/pulls";
+import {
+  matchPulls,
+  pullReference,
+  type PullRequest,
+} from "../workspace/pulls";
 import { matchFiles } from "../workspace/files";
-import { COMMAND_COLORS, commandSpans, shownName as showAs } from "../workspace/skills";
+import {
+  COMMAND_COLORS,
+  commandSpans,
+  shownName as showAs,
+} from "../workspace/skills";
 import { Clickable } from "./Clickable";
 import { Pane } from "./Pane";
 import type { ContextPreview } from "../state/usage";
@@ -86,28 +103,47 @@ export function Composer(props: {
   useEffect(() => () => save.current(draft.current), []);
   // SPEC-phase2 step 29: skill names purple, plugin commands blue, each a virtual extmark (one block, as OpenCode).
   const renderer = useRenderer();
-  const colors = useMemo(() => SyntaxStyle.fromStyles(COMMAND_COLORS, renderer.nativeScene!), [renderer]);
+  const colors = useMemo(
+    () => SyntaxStyle.fromStyles(COMMAND_COLORS, renderer.nativeScene!),
+    [renderer],
+  );
   useEffect(() => () => colors.destroy(), [colors]);
-  const names = useMemo(() => (props.commands ?? []).map((c) => c.name), [props.commands]);
+  const names = useMemo(
+    () => (props.commands ?? []).map((c) => c.name),
+    [props.commands],
+  );
   const markCommands = () => {
     const ta = ref.current;
     if (!ta) return;
     const { extmarks, editBuffer } = ta;
-    const type = extmarks.getTypeId("habi-command") ?? extmarks.registerType("habi-command");
+    const type =
+      extmarks.getTypeId("habi-command") ??
+      extmarks.registerType("habi-command");
     const text = ta.plainText;
     const key = (s: { start: number; end: number }) => `${s.start}:${s.end}`;
     // A mark stays while its text is still a whole known name (also at the end, after its space is deleted).
-    const valid = new Set(commandSpans(text, props.skills, names, true).map(key));
+    const valid = new Set(
+      commandSpans(text, props.skills, names, true).map(key),
+    );
     const kept = new Set<string>();
     for (const m of extmarks.getAllForTypeId(type)) {
-      const at = key({ start: editBuffer.cellOffsetToStringIndex(m.start), end: editBuffer.cellOffsetToStringIndex(m.end) });
+      const at = key({
+        start: editBuffer.cellOffsetToStringIndex(m.start),
+        end: editBuffer.cellOffsetToStringIndex(m.end),
+      });
       if (valid.has(at)) kept.add(at);
       else extmarks.delete(m.id);
     }
     // A new mark only once a space or new line follows the name, so a name still being typed is not a block yet.
     for (const s of commandSpans(text, props.skills, names, false))
       if (!kept.has(key(s)))
-        extmarks.create({ start: editBuffer.stringIndexToCellOffset(s.start), end: editBuffer.stringIndexToCellOffset(s.end), virtual: true, styleId: colors.getStyleId(s.kind)!, typeId: type });
+        extmarks.create({
+          start: editBuffer.stringIndexToCellOffset(s.start),
+          end: editBuffer.stringIndexToCellOffset(s.end),
+          virtual: true,
+          styleId: colors.getStyleId(s.kind)!,
+          typeId: type,
+        });
   };
   useEffect(markCommands, [props.skills, names, colors]); // a restored draft, and the agent's list that comes later
 
@@ -118,13 +154,20 @@ export function Composer(props: {
   const [closed, setClosed] = useState(false); // Esc closed it; typing opens it again
   // ↑↓ history: the cleared prompt (Esc Esc, Ctrl+C) is the newest entry until the thread is left.
   const saved = useRef<Entry | null>(null);
-  const nav = useRef<{ at: number | null; draft: Entry }>({ at: null, draft: { text: "" } }); // at: null = not browsing
-  const entries: Entry[] = [...(props.history ?? []).map((text) => ({ text })), ...(saved.current ? [saved.current] : [])];
+  const nav = useRef<{ at: number | null; draft: Entry }>({
+    at: null,
+    draft: { text: "" },
+  }); // at: null = not browsing
+  const entries: Entry[] = [
+    ...(props.history ?? []).map((text) => ({ text })),
+    ...(saved.current ? [saved.current] : []),
+  ];
   // Ctrl+R: the composer's text is the query; search holds the draft it replaced (null: not searching).
   const [search, setSearch] = useState<Entry | null>(null);
   // The key handler reads the ref: keys typed faster than a render must not see the state from before Ctrl+R.
   const searchRef = useRef<Entry | null>(null);
-  const setSearching = (entry: Entry | null) => setSearch((searchRef.current = entry));
+  const setSearching = (entry: Entry | null) =>
+    setSearch((searchRef.current = entry));
   // Newest first, one per text, each at its newest use: the newest copy wins, so a cleared prompt keeps its attachments.
   const earlier = (query: string) => {
     const seen = new Set<string>();
@@ -187,28 +230,39 @@ export function Composer(props: {
     text: string;
   };
   const matches: Item[] = search
-    ? earlier(text).map(({ text: t }, i) => ({ key: `h${i}`, label: t.split("\n")[0]!, description: t.includes("\n") ? "…" : "", text: t }))
+    ? earlier(text).map(({ text: t }, i) => ({
+        key: `h${i}`,
+        label: t.split("\n")[0]!,
+        description: t.includes("\n") ? "…" : "",
+        text: t,
+      }))
     : hashing
-    ? Array.isArray(pulls)
-      ? matchPulls(pulls, hash!).map((pr) => ({
-          key: `#${pr.number}`,
-          label: `#${pr.number}`,
-          description: pr.title,
-          text: text.replace(/#\S*$/, `${pullReference(pr)} `),
-        }))
-      : []
-    : mentioning
-      ? Array.isArray(files)
-        ? matchFiles(files, mention!).map((f) => ({ key: f, label: `@${f}`, description: "", text: text.replace(/@\S*$/, `@${f} `) }))
+      ? Array.isArray(pulls)
+        ? matchPulls(pulls, hash!).map((pr) => ({
+            key: `#${pr.number}`,
+            label: `#${pr.number}`,
+            description: pr.title,
+            text: text.replace(/#\S*$/, `${pullReference(pr)} `),
+          }))
         : []
-    : slash.map((c) => ({
-        key: c.name,
-        label: `/${shownName(c)}`,
-        hint: c.hint,
-        description: c.description,
-        text: text.replace(/\/\S*$/, `/${c.name} `),
-      })); // the next Enter sends it, with any arguments typed after it
-  const open = props.focused && (!closed || search !== null) && matches.length > 0;
+      : mentioning
+        ? Array.isArray(files)
+          ? matchFiles(files, mention!).map((f) => ({
+              key: f,
+              label: `@${f}`,
+              description: "",
+              text: text.replace(/@\S*$/, `@${f} `),
+            }))
+          : []
+        : slash.map((c) => ({
+            key: c.name,
+            label: `/${shownName(c)}`,
+            hint: c.hint,
+            description: c.description,
+            text: text.replace(/\/\S*$/, `/${c.name} `),
+          })); // the next Enter sends it, with any arguments typed after it
+  const open =
+    props.focused && (!closed || search !== null) && matches.length > 0;
   const at = Math.min(sel, matches.length - 1);
   const { onSlashOpen } = props;
   // A search with no match still owns Tab and Esc.
@@ -232,7 +286,8 @@ export function Composer(props: {
 
   // Pasted images (a dropped image file's path, or Ctrl+V on macOS) wait here and go with the next prompt.
   const [images, setImages] = useState<Attachment[]>([]);
-  const attach = (added: Attachment[]) => added.length && setImages((now) => [...now, ...added]);
+  const attach = (added: Attachment[]) =>
+    added.length && setImages((now) => [...now, ...added]);
   const reset = () => {
     setImages([]);
     ref.current?.clear();
@@ -244,14 +299,20 @@ export function Composer(props: {
   };
   const submit = (other: boolean) => {
     const text = ref.current?.plainText ?? "";
-    if ((!text.trim() && !images.length) || !props.onSubmit(text, other, images)) return;
+    if (
+      (!text.trim() && !images.length) ||
+      !props.onSubmit(text, other, images)
+    )
+      return;
     reset();
   };
   // While a Ctrl+R search is active, the prompt's real contents are the draft the search replaced, not the query.
-  const contents = () => (searchRef.current ? searchRef.current.text : ref.current?.plainText) ?? "";
+  const contents = () =>
+    (searchRef.current ? searchRef.current.text : ref.current?.plainText) ?? "";
   if (props.control)
     props.control.current = {
-      filled: () => searchRef.current !== null || Boolean(contents()) || images.length > 0, // Ctrl+C ends a search first
+      filled: () =>
+        searchRef.current !== null || Boolean(contents()) || images.length > 0, // Ctrl+C ends a search first
       clear: () => {
         const text = contents();
         if (text.trim() || images.length) saved.current = { text, images };
@@ -280,7 +341,8 @@ export function Composer(props: {
       const n = found.length;
       const i = Math.min(sel, n - 1);
       if (key.name === "up") return take(() => n && setSel((i - 1 + n) % n));
-      if (key.name === "down" || keymap.matches(key, "prompt-history")) return take(() => n && setSel((i + 1) % n));
+      if (key.name === "down" || keymap.matches(key, "prompt-history"))
+        return take(() => n && setSel((i + 1) % n));
       if ((key.name === "tab" || key.name === "return") && plain)
         return take(() => {
           const item = found[i];
@@ -288,7 +350,8 @@ export function Composer(props: {
           setSearching(null);
           put(item, "end");
         });
-      if (key.name === "escape") return take(() => (setSearching(null), put(searching, "end")));
+      if (key.name === "escape")
+        return take(() => (setSearching(null), put(searching, "end")));
       return;
     }
     if (props.focused && keymap.matches(key, "prompt-history")) {
@@ -314,7 +377,13 @@ export function Composer(props: {
       if (key.name === "escape") return take(() => setClosed(true));
     }
     const vertical = key.name === "up" || key.name === "down";
-    if (props.focused && plain && vertical && !props.picking && !(key.name === "up" && !ref.current?.plainText && props.queued)) {
+    if (
+      props.focused &&
+      plain &&
+      vertical &&
+      !props.picking &&
+      !(key.name === "up" && !ref.current?.plainText && props.queued)
+    ) {
       const ta = ref.current;
       if (!ta) return;
       key.preventDefault();
@@ -324,9 +393,16 @@ export function Composer(props: {
       if (ta.cursorOffset === before) recall(key.name === "up" ? -1 : 1); // the cursor was on the first or last row
       return;
     }
-    if (props.focused && keymap.matches(key, "attach-image")) return void clipboardImage().then((image) => image && attach([image]));
+    if (props.focused && keymap.matches(key, "attach-image"))
+      return void clipboardImage().then((image) => image && attach([image]));
     // Backspace in an empty prompt takes the last image off.
-    if (props.focused && key.name === "backspace" && !ref.current?.plainText && images.length) return setImages((now) => now.slice(0, -1));
+    if (
+      props.focused &&
+      key.name === "backspace" &&
+      !ref.current?.plainText &&
+      images.length
+    )
+      return setImages((now) => now.slice(0, -1));
     if (!props.focused || !keymap.matches(key, "prompt-other")) return;
     key.preventDefault();
     submit(true);
@@ -365,17 +441,15 @@ export function Composer(props: {
               <text wrapMode="none" truncate>
                 <span fg={theme.text.accent}>{c.label}</span>
                 {c.hint ? ` ${c.hint}` : ""}
-                <span
-                  attributes={textStyle.muted}
-                >{`  ${c.description}`}</span>
+                <span attributes={textStyle.muted}>{`  ${c.description}`}</span>
               </text>
             </Clickable>
           ))}
-          <text
-            attributes={textStyle.muted}
-          >{search
-            ? `Earlier prompts · ↑↓ choose · Enter or Tab put in the prompt · Esc back · ${matches.length} of ${earlier("").length}`
-            : `↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${hashing ? (pulls as PullRequest[]).length : mentioning ? (files as string[]).length : commands.length}`}</text>
+          <text attributes={textStyle.muted}>
+            {search
+              ? `Earlier prompts · ↑↓ choose · Enter or Tab put in the prompt · Esc back · ${matches.length} of ${earlier("").length}`
+              : `↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${hashing ? (pulls as PullRequest[]).length : mentioning ? (files as string[]).length : commands.length}`}
+          </text>
           {!search && !hashing && !mentioning && props.agentCommandsPending && (
             <text attributes={textStyle.muted}>
               {`${props.agentLabel ?? "The agent"} lists its / commands after its first answer.`}
@@ -386,7 +460,9 @@ export function Composer(props: {
       {props.focused && search && !open && (
         <box flexShrink={0} paddingLeft={2}>
           <text attributes={textStyle.muted}>
-            {entries.length ? `No earlier prompt matches "${text}". Esc back` : "No earlier prompts in this thread. Esc back"}
+            {entries.length
+              ? `No earlier prompt matches "${text}". Esc back`
+              : "No earlier prompts in this thread. Esc back"}
           </text>
         </box>
       )}
@@ -406,12 +482,17 @@ export function Composer(props: {
       {props.focused && !closed && !search && mentioning && !open && (
         <box flexShrink={0} paddingLeft={2}>
           <text attributes={textStyle.muted}>
-            {files === undefined ? "Loading files…" : typeof files === "string" ? `No files: ${files}` : `No file matches @${mention}.`}
+            {files === undefined
+              ? "Loading files…"
+              : typeof files === "string"
+                ? `No files: ${files}`
+                : `No file matches @${mention}.`}
           </text>
         </box>
       )}
       {props.focused &&
-        !closed && !search &&
+        !closed &&
+        !search &&
         query !== undefined &&
         !open &&
         (commands.length === 0 || props.agentCommandsPending) && (
@@ -422,67 +503,89 @@ export function Composer(props: {
           </box>
         )}
       <box paddingLeft={1} paddingRight={1} flexShrink={0}>
-      <Pane
-        title={props.busy ? `Prompt ${g.sep} ${props.busy} ${g.sep} Esc cancel` : "Prompt"}
-        bottomTitle={props.context?.text}
-        bottomTitleAlignment="right"
-        borderColor={ctxColor && !props.focused ? ctxColor : undefined}
-        titleColor={ctxColor}
-        height={Math.min(6, Math.max(1, lines)) + 2 + (images.length ? 1 : 0)}
-        focused={props.focused}
-        onFocus={props.onFocus}
-      >
-        {images.length > 0 && (
-          <box flexDirection="row" flexShrink={0} gap={2}>
-            {images.map((image, i) => (
-              <Clickable key={i} onClick={() => setImages((now) => now.filter((_, j) => j !== i))}>
-                <text>
-                  <span fg={theme.text.accent}>{isPastedText(image) ? g.paste : g.image}</span> {attachmentName(image)}
-                  <span attributes={textStyle.muted}>{` ${g.close}`}</span>
-                </text>
-              </Clickable>
-            ))}
-            <text attributes={textStyle.muted}>
-              {props.busy ? "sent after this turn" : `click ${g.close} or Backspace`}
-            </text>
-          </box>
-        )}
-        <box flexDirection="row" flexGrow={1}>
-          <text flexShrink={0} fg={props.focused ? theme.text.accent : theme.text.muted}>{`${g.prompt} `}</text>
-          <textarea
-            ref={ref}
-            flexGrow={1}
-            initialValue={props.initialDraft}
-            placeholder={`Ask the agent${g.ellipsis}`}
-            placeholderColor={theme.text.muted}
-            wrapMode="word"
-            keyBindings={KEYS}
-            focused={props.focused}
-            syntaxStyle={colors}
-            onContentChange={() => {
-              markCommands();
-              draft.current = ref.current?.plainText ?? "";
-              setLines(rows(draft.current, ref.current?.width ?? 80));
-              setText(draft.current);
-              setClosed(false);
-              setSel(0);
-            }}
-            onSubmit={() => submit(false)}
-            onPaste={(event) => {
-              const text = new TextDecoder().decode(event.bytes);
-              const paths = pastedImagePaths(text);
-              // SPEC-phase2 step 19, as T3 Code: a paste of 32 KiB or more is an attachment, not prompt text.
-              if (!paths.length && event.bytes.length >= 32 * 1024) {
+        <Pane
+          title={
+            props.busy
+              ? `Prompt ${g.sep} ${props.busy} ${g.sep} Esc cancel`
+              : "Prompt"
+          }
+          bottomTitle={props.context?.text}
+          bottomTitleAlignment="right"
+          borderColor={ctxColor && !props.focused ? ctxColor : undefined}
+          titleColor={ctxColor}
+          height={Math.min(6, Math.max(1, lines)) + 2 + (images.length ? 1 : 0)}
+          focused={props.focused}
+          onFocus={props.onFocus}
+        >
+          {images.length > 0 && (
+            <box flexDirection="row" flexShrink={0} gap={2}>
+              {images.map((image, i) => (
+                <Clickable
+                  key={i}
+                  onClick={() =>
+                    setImages((now) => now.filter((_, j) => j !== i))
+                  }
+                >
+                  <text>
+                    <span fg={theme.text.accent}>
+                      {isPastedText(image) ? g.paste : g.image}
+                    </span>{" "}
+                    {attachmentName(image)}
+                    <span attributes={textStyle.muted}>{` ${g.close}`}</span>
+                  </text>
+                </Clickable>
+              ))}
+              <text attributes={textStyle.muted}>
+                {props.busy
+                  ? "sent after this turn"
+                  : `click ${g.close} or Backspace`}
+              </text>
+            </box>
+          )}
+          <box flexDirection="row" flexGrow={1}>
+            <text
+              flexShrink={0}
+              fg={props.focused ? theme.text.accent : theme.text.muted}
+            >{`${g.prompt} `}</text>
+            <textarea
+              ref={ref}
+              flexGrow={1}
+              initialValue={props.initialDraft}
+              placeholder={`Ask the agent${g.ellipsis}`}
+              placeholderColor={theme.text.muted}
+              wrapMode="word"
+              keyBindings={KEYS}
+              focused={props.focused}
+              syntaxStyle={colors}
+              onContentChange={() => {
+                markCommands();
+                draft.current = ref.current?.plainText ?? "";
+                setLines(rows(draft.current, ref.current?.width ?? 80));
+                setText(draft.current);
+                setClosed(false);
+                setSel(0);
+              }}
+              onSubmit={() => submit(false)}
+              onPaste={(event) => {
+                const text = new TextDecoder().decode(event.bytes);
+                const paths = pastedImagePaths(text);
+                // SPEC-phase2 step 19, as T3 Code: a paste of 32 KiB or more is an attachment, not prompt text.
+                if (!paths.length && event.bytes.length >= 32 * 1024) {
+                  event.preventDefault();
+                  return void attach([
+                    {
+                      name: `pasted text ${images.filter(isPastedText).length + 1}`,
+                      text,
+                    },
+                  ]);
+                }
+                if (!paths.length) return; // text: the textarea inserts it
                 event.preventDefault();
-                return void attach([{ name: `pasted text ${images.filter(isPastedText).length + 1}`, text }]);
-              }
-              if (!paths.length) return; // text: the textarea inserts it
-              event.preventDefault();
-              void Promise.all(paths.map(readImage)).then(attach);
-            }}
-          />
-        </box>
-      </Pane>
+                void Promise.all(paths.map(readImage)).then(attach);
+              }}
+            />
+          </box>
+        </Pane>
       </box>
     </>
   );

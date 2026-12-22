@@ -8,24 +8,55 @@ const request: ApprovalRequest = {
   id: "approval-1",
   toolCallId: "q1",
   title: "Please answer the following questions.",
-  options: [{ id: "accept", label: "Send", kind: "allow" }, { id: "decline", label: "Skip", kind: "reject" }],
+  options: [
+    { id: "accept", label: "Send", kind: "allow" },
+    { id: "decline", label: "Skip", kind: "reject" },
+  ],
   form: [
-    { key: "question_0", kind: "single", title: "Stack", description: "Which runtime?", options: [{ value: "Bun", label: "Bun", description: "fast" }, { value: "Node", label: "Node" }] },
+    {
+      key: "question_0",
+      kind: "single",
+      title: "Stack",
+      description: "Which runtime?",
+      options: [
+        { value: "Bun", label: "Bun", description: "fast" },
+        { value: "Node", label: "Node" },
+      ],
+    },
     { key: "question_0_custom", kind: "text", title: "Other", options: [] },
-    { key: "question_1", kind: "multi", title: "Extras", options: [{ value: "Tests", label: "Tests" }, { value: "Docs", label: "Docs" }] },
+    {
+      key: "question_1",
+      kind: "multi",
+      title: "Extras",
+      options: [
+        { value: "Tests", label: "Tests" },
+        { value: "Docs", label: "Docs" },
+      ],
+    },
   ],
 };
 
 async function open() {
   const answers: [string, FormAnswer | undefined][] = [];
   const r = await testRender(
-    <ApprovalBar request={request} summary="" focused onFocus={() => {}} onRespond={(id, answer) => answers.push([id, answer])} />,
+    <ApprovalBar
+      request={request}
+      summary=""
+      focused
+      onFocus={() => {}}
+      onRespond={(id, answer) => answers.push([id, answer])}
+    />,
     { width: 80, height: 24 },
   );
   await r.renderOnce();
   return { ...r, answers };
 }
-const press = async (r: Awaited<ReturnType<typeof open>>, key: () => void) => (key(), await r.renderOnce(), await Bun.sleep(30), await r.renderOnce());
+const press = async (r: Awaited<ReturnType<typeof open>>, key: () => void) => (
+  key(),
+  await r.renderOnce(),
+  await Bun.sleep(30),
+  await r.renderOnce()
+);
 
 test("a questionnaire shows each question with its options; Enter picks, the Send row sends the answers", async () => {
   const r = await open();
@@ -49,7 +80,16 @@ test("a questionnaire shows each question with its options; Enter picks, the Sen
   expect(r.captureCharFrame()).toContain("[x] Docs");
   await press(r, () => r.mockInput.pressArrow("down")); // Send
   await press(r, () => r.mockInput.pressEnter());
-  expect(r.answers).toEqual([["accept", { question_0: "Bun", question_0_custom: "with tests", question_1: ["Docs"] }]]);
+  expect(r.answers).toEqual([
+    [
+      "accept",
+      {
+        question_0: "Bun",
+        question_0_custom: "with tests",
+        question_1: ["Docs"],
+      },
+    ],
+  ]);
   r.renderer.destroy();
 });
 
@@ -59,7 +99,8 @@ test("Esc skips the questionnaire; a lone pick sends only that answer", async ()
   expect(r.answers).toEqual([["decline", undefined]]);
   await press(r, () => r.mockInput.pressArrow("down")); // Node
   await press(r, () => r.mockInput.pressEnter());
-  for (let i = 0; i < 3; i++) await press(r, () => r.mockInput.pressArrow("down")); // Tests, Docs, Send
+  for (let i = 0; i < 3; i++)
+    await press(r, () => r.mockInput.pressArrow("down")); // Tests, Docs, Send
   await press(r, () => r.mockInput.pressEnter());
   expect(r.answers.at(-1)).toEqual(["accept", { question_0: "Node" }]);
   r.renderer.destroy();

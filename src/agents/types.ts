@@ -49,33 +49,86 @@ export type ToolCall = {
 };
 
 /** An image the agent shows. source is a file path or the image bytes (OpenTUI's ImageSource subset). */
-export type AgentImage = { name: string; source: string | Uint8Array; width?: number; height?: number };
+export type AgentImage = {
+  name: string;
+  source: string | Uint8Array;
+  width?: number;
+  height?: number;
+};
 /** A paste of 32 KiB or more (SPEC-phase2 step 19): an attachment, sent as an embedded text resource. */
 export type PastedText = { name: string; text: string };
 /** What waits in the composer and goes with a prompt; the field is still called images. */
 export type Attachment = AgentImage | PastedText;
 export const isPastedText = (a: Attachment): a is PastedText => "text" in a;
 /** An attachment's row label: a pasted text with its size. */
-export const attachmentName = (a: Attachment) => (isPastedText(a) ? `${a.name} · ${Math.round(new TextEncoder().encode(a.text).length / 1000)} KB` : a.name);
+export const attachmentName = (a: Attachment) =>
+  isPastedText(a)
+    ? `${a.name} · ${Math.round(new TextEncoder().encode(a.text).length / 1000)} KB`
+    : a.name;
 
 /** How much the agent may do without asking; `sessionMode` in acp.ts maps it to each adapter's session mode. */
 export type PermissionMode = "supervised" | "auto-edits" | "auto" | "full";
-export const permissionModes: { id: PermissionMode; label: string; short: string; description: string }[] = [
-  { id: "supervised", label: "Supervised", short: "supervised", description: "Ask before commands and file changes." },
-  { id: "auto-edits", label: "Auto-accept edits", short: "auto-edits", description: "Auto-approve edits, ask before other actions." },
-  { id: "auto", label: "Auto", short: "auto", description: "Supported providers approve routine actions; others still ask." },
-  { id: "full", label: "Full access", short: "full", description: "Allow commands and edits without prompts." },
+export const permissionModes: {
+  id: PermissionMode;
+  label: string;
+  short: string;
+  description: string;
+}[] = [
+  {
+    id: "supervised",
+    label: "Supervised",
+    short: "supervised",
+    description: "Ask before commands and file changes.",
+  },
+  {
+    id: "auto-edits",
+    label: "Auto-accept edits",
+    short: "auto-edits",
+    description: "Auto-approve edits, ask before other actions.",
+  },
+  {
+    id: "auto",
+    label: "Auto",
+    short: "auto",
+    description:
+      "Supported providers approve routine actions; others still ask.",
+  },
+  {
+    id: "full",
+    label: "Full access",
+    short: "full",
+    description: "Allow commands and edits without prompts.",
+  },
 ];
 
-export type ApprovalOption = { id: string; label: string; kind: "allow" | "reject" };
+export type ApprovalOption = {
+  id: string;
+  label: string;
+  kind: "allow" | "reject";
+};
 /** A form an agent asks the user to fill (ACP form elicitation, e.g. Claude's AskUserQuestion; SPEC-phase2 step 14). */
-export type FormField = { key: string; kind: "single" | "multi" | "text"; title?: string; description?: string; options: { value: string; label: string; description?: string }[] };
+export type FormField = {
+  key: string;
+  kind: "single" | "multi" | "text";
+  title?: string;
+  description?: string;
+  options: { value: string; label: string; description?: string }[];
+};
 export type FormAnswer = Record<string, string | string[]>;
 /** form: set for a questionnaire; then options are "accept" (send the answer) and "decline" (the user skipped). */
-export type ApprovalRequest = { id: string; toolCallId: string; title: string; options: ApprovalOption[]; form?: FormField[] };
+export type ApprovalRequest = {
+  id: string;
+  toolCallId: string;
+  title: string;
+  options: ApprovalOption[];
+  form?: FormField[];
+};
 
 /** One step of the agent's plan (ACP's "plan" update). */
-export type PlanEntry = { text: string; status: "pending" | "running" | "done" };
+export type PlanEntry = {
+  text: string;
+  status: "pending" | "running" | "done";
+};
 
 /** A command the agent offers; the composer suggests it after "/" and sends the text as typed. */
 export type SlashCommand = { name: string; description: string; hint?: string };
@@ -99,7 +152,11 @@ export type AgentEvent =
   | { type: "error"; message: string; kind: "usage-limit" | "auth" | "other" }; // ends the turn; no "done" follows
 
 /** An agent session that habi may not have started (SPEC-phase2 step 13). */
-export type SavedSession = { sessionId: string; title?: string; updatedAt?: string };
+export type SavedSession = {
+  sessionId: string;
+  title?: string;
+  updatedAt?: string;
+};
 export const sessionTitle = (s: SavedSession) => s.title ?? "Untitled session";
 
 /** One usage limit of the account, as T3 Code's rate-limit row (SPEC-phase2 step 16). */
@@ -144,18 +201,29 @@ export interface Agent {
    * Opens the request's sessionId in the thread (ACP session/load): emits its replayed history, then resolves; the next prompt
    * goes on in it. A failure emits one "error" event. Never rejects.
    */
-  load?(request: Omit<PromptRequest, "text">, emit: (event: AgentEvent) => void): Promise<void>;
+  load?(
+    request: Omit<PromptRequest, "text">,
+    emit: (event: AgentEvent) => void,
+  ): Promise<void>;
   /** Calls listener when commands, models or limits change; returns the unsubscribe. */
   onChange?(listener: () => void): () => void;
   /** Runs one turn. Emits events, the last one is "done" or "error", then the promise resolves. Never rejects. */
-  prompt(request: PromptRequest, emit: (event: AgentEvent) => void): Promise<void>;
+  prompt(
+    request: PromptRequest,
+    emit: (event: AgentEvent) => void,
+  ): Promise<void>;
   /**
    * Puts a prompt into the thread's running turn, without a cancel; its reply streams in that turn.
    * Resolves false when the agent did not take it (no running turn, or it cannot steer); never rejects.
    */
   steer(threadId: string, text: string): Promise<boolean>;
   /** Answers the pending approval request of a thread. Ignored if requestId is not the pending one. */
-  respond(threadId: string, requestId: string, optionId: string, answer?: FormAnswer): void; // answer: a form's, with "accept"
+  respond(
+    threadId: string,
+    requestId: string,
+    optionId: string,
+    answer?: FormAnswer,
+  ): void; // answer: a form's, with "accept"
   /**
    * Stops the running turn of a thread; the turn then emits { type: "done", reason: "cancelled" }.
    * Safe at any time, also before the agent has registered the prompt (an early ACP cancel can strand a session).
@@ -166,6 +234,10 @@ export interface Agent {
   /** Stops everything, without further events. Called once from quit(). */
   dispose(): void | Promise<void>;
   auth?: ProviderAuth; // sign-in status and methods
-  apiKey?: { save: (key: string) => Promise<void>; remove: () => Promise<unknown>; saved: () => Promise<boolean> }; // Claude's keychain key
+  apiKey?: {
+    save: (key: string) => Promise<void>;
+    remove: () => Promise<unknown>;
+    saved: () => Promise<boolean>;
+  }; // Claude's keychain key
   restart?(): Promise<void>; // stop the agent's process; the next prompt starts a new one (after a sign-in change)
 }

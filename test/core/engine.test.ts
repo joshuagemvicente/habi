@@ -30,13 +30,20 @@ describe("createEngine (headless orchestrator)", () => {
 
     // Send on background thread t4 (active is t1): should notify when done.
     expect(engine.send("t4", "hello background")).toBe(true);
-    await waitFor(() => engine.getState().threads.find((t) => t.id === "t4")?.status === "idle");
+    await waitFor(
+      () =>
+        engine.getState().threads.find((t) => t.id === "t4")?.status === "idle",
+    );
     expect(notices).toEqual(["bump deps finished"]);
 
     // Reload from SQLite: the turn was persisted.
     const reloaded = loadState(db, defaultSettings, initial.projects[0]!.path);
     const t4 = reloaded.threads.find((t) => t.id === "t4")!;
-    expect(t4.messages.some((m) => m.role === "user" && m.text === "hello background")).toBe(true);
+    expect(
+      t4.messages.some(
+        (m) => m.role === "user" && m.text === "hello background",
+      ),
+    ).toBe(true);
     engine.detach();
     db.close();
   });
@@ -73,21 +80,35 @@ describe("createEngine (headless orchestrator)", () => {
     const agents = [agent];
     const tasks = startingHost(() => agents);
     const baseState = sampleState(defaultSettings);
-    const initial = { ...baseState, threads: [{ ...baseState.threads[0]!, agentId: "claude" }, ...baseState.threads.slice(1)] };
+    const initial = {
+      ...baseState,
+      threads: [
+        { ...baseState.threads[0]!, agentId: "claude" },
+        ...baseState.threads.slice(1),
+      ],
+    };
     const engine = createEngine({ agents, tasks, initialState: initial });
 
     engine.send("t1", "parent");
     await waitFor(() => started.includes("t1:parent"));
 
     // Delegate an edit child: waits because parent is editing in the same folder.
-    const edit = tasks.delegate("sess-parent", { title: "Edit child", prompt: "do edit", mode: "edit" });
+    const edit = tasks.delegate("sess-parent", {
+      title: "Edit child",
+      prompt: "do edit",
+      mode: "edit",
+    });
     expect("taskId" in edit).toBe(true);
     if (!("taskId" in edit)) throw new Error("expected taskId");
     await Bun.sleep(20);
     expect(started.some((s) => s.endsWith(":do edit"))).toBe(false);
 
     // Delegate a review child: runs immediately in parallel.
-    const review = tasks.delegate("sess-parent", { title: "Review child", prompt: "do review", mode: "review" });
+    const review = tasks.delegate("sess-parent", {
+      title: "Review child",
+      prompt: "do review",
+      mode: "review",
+    });
     expect("taskId" in review).toBe(true);
     await waitFor(() => started.some((s) => s.endsWith(":do review")));
 
@@ -109,7 +130,10 @@ describe("createEngine (headless orchestrator)", () => {
         prompts.push(req.text);
         return new Promise<void>((resolve) => {
           resolvers.push(() => {
-            emit({ type: "done", reason: cancels.length ? "cancelled" : "end" });
+            emit({
+              type: "done",
+              reason: cancels.length ? "cancelled" : "end",
+            });
             resolve();
           });
         });
@@ -118,7 +142,10 @@ describe("createEngine (headless orchestrator)", () => {
         cancels.push(threadId);
       },
     };
-    const engine = createEngine({ agents: [agent], initialState: sampleState(defaultSettings) });
+    const engine = createEngine({
+      agents: [agent],
+      initialState: sampleState(defaultSettings),
+    });
     engine.send("t1", "first");
     engine.queue("t1", "alpha");
     engine.queue("t1", "bravo");

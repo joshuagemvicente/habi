@@ -1,0 +1,7 @@
+# the website's build output and generated files (Prettier reads only the root .gitignore)
+web/.output
+web/.nitro
+web/.source
+web/.tanstack
+web/.vercel
+web/src/routeTree.gen.ts

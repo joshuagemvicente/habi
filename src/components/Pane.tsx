@@ -38,7 +38,9 @@ export function Pane(props: {
       border
       borderStyle={focused ? "heavy" : "rounded"}
       customBorderChars={g.borderChars}
-      borderColor={borderColor ?? (focused ? theme.border.focused : theme.border.default)}
+      borderColor={
+        borderColor ?? (focused ? theme.border.focused : theme.border.default)
+      }
       title={focused ? ` ${g.focus} ${title} ` : ` ${title} `}
       titleColor={titleColor}
       bottomTitle={bottomTitle ? ` ${bottomTitle} ` : undefined}

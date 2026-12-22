@@ -34,7 +34,9 @@ export function SessionPickDialog(props: {
             paddingBottom={1}
             title=" Earlier sessions "
           >
-            <text attributes={textStyle.muted}>Looking for earlier sessions…</text>
+            <text attributes={textStyle.muted}>
+              Looking for earlier sessions…
+            </text>
           </box>
         </Backdrop>
       );
@@ -47,7 +49,10 @@ export function SessionPickDialog(props: {
       title="Earlier sessions of this folder"
       verb="open"
       empty="The agent lists no earlier sessions for this folder."
-      choices={found.map((s) => ({ id: s.sessionId, name: `${sessionTitle(s)}${s.updatedAt ? ` · ${s.updatedAt.slice(0, 16).replace("T", " ")}` : ""}` }))}
+      choices={found.map((s) => ({
+        id: s.sessionId,
+        name: `${sessionTitle(s)}${s.updatedAt ? ` · ${s.updatedAt.slice(0, 16).replace("T", " ")}` : ""}`,
+      }))}
       current={null}
       onPick={(id) => {
         const session = found.find((s) => s.sessionId === id);

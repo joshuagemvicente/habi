@@ -1,6 +1,14 @@
 // Phase 3 background service protocol (v1): shared JSON frame types, binary-safe encoding,
 // UI vs. domain action classification, and pure catch-up resume decision (SPEC-phase3 step 1).
-import type { AgentId, Attachment, FormAnswer, Limit, Model, SavedSession, SlashCommand } from "../agents/types";
+import type {
+  AgentId,
+  Attachment,
+  FormAnswer,
+  Limit,
+  Model,
+  SavedSession,
+  SlashCommand,
+} from "../agents/types";
 import type { Action, AppState } from "../state/types";
 
 export const PROTOCOL_VERSION = 1 as const;
@@ -30,13 +38,20 @@ export type DomainAction = Exclude<Action, { type: UiActionType }>;
 
 const uiActionSet = new Set<string>(UI_ACTION_TYPES);
 
-export const isUiAction = (action: Action): action is UiAction => uiActionSet.has(action.type);
-export const isDomainAction = (action: Action): action is DomainAction => !uiActionSet.has(action.type);
+export const isUiAction = (action: Action): action is UiAction =>
+  uiActionSet.has(action.type);
+export const isDomainAction = (action: Action): action is DomainAction =>
+  !uiActionSet.has(action.type);
 
 /** The shared domain slice of AppState owned by the service and sent in snapshots. */
 export type DomainState = Pick<
   AppState,
-  "projects" | "threads" | "settings" | "groups" | "ungroupedCollapsed" | "queues"
+  | "projects"
+  | "threads"
+  | "settings"
+  | "groups"
+  | "ungroupedCollapsed"
+  | "queues"
 >;
 
 export function toDomainState(state: AppState): DomainState {
@@ -65,9 +80,20 @@ export type ServiceCommand =
   | { type: "send"; threadId: string; text: string; images?: Attachment[] }
   | { type: "steer"; threadId: string; text: string }
   | { type: "send-now"; threadId: string; index: number }
-  | { type: "open-session"; projectId: string; agentId: AgentId; session: SavedSession }
+  | {
+      type: "open-session";
+      projectId: string;
+      agentId: AgentId;
+      session: SavedSession;
+    }
   | { type: "open-thread"; threadId: string }
-  | { type: "respond"; threadId: string; requestId: string; optionId: string; answer?: FormAnswer }
+  | {
+      type: "respond";
+      threadId: string;
+      requestId: string;
+      optionId: string;
+      answer?: FormAnswer;
+    }
   | { type: "cancel"; threadId: string };
 
 export type Command = DomainAction | ServiceCommand;
@@ -80,12 +106,24 @@ export type ClientFrame =
 
 /** Service-to-client WebSocket frames (every frame carries v: 1). */
 export type ServiceFrame =
-  | { v: ProtocolVersion; type: "welcome"; serviceId: string; pid: number; agents?: AgentMeta[] }
+  | {
+      v: ProtocolVersion;
+      type: "welcome";
+      serviceId: string;
+      pid: number;
+      agents?: AgentMeta[];
+    }
   | { v: ProtocolVersion; type: "snapshot"; seq: number; state: DomainState }
   | { v: ProtocolVersion; type: "event"; seq: number; action: DomainAction }
   | { v: ProtocolVersion; type: "synced" }
   | { v: ProtocolVersion; type: "agent-meta"; agents: AgentMeta[] }
-  | { v: ProtocolVersion; type: "ack"; commandId: string; ok: boolean; error?: string };
+  | {
+      v: ProtocolVersion;
+      type: "ack";
+      commandId: string;
+      ok: boolean;
+      error?: string;
+    };
 
 export type ProtocolFrame = ClientFrame | ServiceFrame;
 
@@ -102,7 +140,10 @@ export type ResumeInput = {
 
 export type ResumeDecision =
   | { kind: "replay"; events: SequencedEvent[] }
-  | { kind: "snapshot"; reason: "initial" | "invalid-cursor" | "cursor-ahead" | "gap" };
+  | {
+      kind: "snapshot";
+      reason: "initial" | "invalid-cursor" | "cursor-ahead" | "gap";
+    };
 
 /**
  * Pure catch-up decision (T3 Code's decideThreadResume pattern):
@@ -115,8 +156,10 @@ export type ResumeDecision =
 export function decideResume(input: ResumeInput): ResumeDecision {
   const { afterSeq, currentSeq, ring } = input;
   if (afterSeq === undefined) return { kind: "snapshot", reason: "initial" };
-  if (!Number.isInteger(afterSeq) || afterSeq < 0) return { kind: "snapshot", reason: "invalid-cursor" };
-  if (afterSeq > currentSeq) return { kind: "snapshot", reason: "cursor-ahead" };
+  if (!Number.isInteger(afterSeq) || afterSeq < 0)
+    return { kind: "snapshot", reason: "invalid-cursor" };
+  if (afterSeq > currentSeq)
+    return { kind: "snapshot", reason: "cursor-ahead" };
   if (afterSeq === currentSeq) return { kind: "replay", events: [] };
 
   const startSeq = afterSeq + 1;
@@ -124,11 +167,13 @@ export function decideResume(input: ResumeInput): ResumeDecision {
   if (startIdx === -1) return { kind: "snapshot", reason: "gap" };
 
   const expectedCount = currentSeq - afterSeq;
-  if (ring.length - startIdx !== expectedCount) return { kind: "snapshot", reason: "gap" };
+  if (ring.length - startIdx !== expectedCount)
+    return { kind: "snapshot", reason: "gap" };
 
   const events = ring.slice(startIdx);
   for (let i = 0; i < events.length; i++) {
-    if (events[i]!.seq !== startSeq + i) return { kind: "snapshot", reason: "gap" };
+    if (events[i]!.seq !== startSeq + i)
+      return { kind: "snapshot", reason: "gap" };
   }
   return { kind: "replay", events };
 }
@@ -141,14 +186,21 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
 /** Encodes a protocol frame to JSON, preserving Uint8Array payloads (e.g. image attachments). */
 export function encodeFrame(frame: ProtocolFrame): string {
   return JSON.stringify(frame, (_, value: unknown) =>
-    value instanceof Uint8Array ? { [U8_KEY]: Buffer.from(value).toString("base64") } : value,
+    value instanceof Uint8Array
+      ? { [U8_KEY]: Buffer.from(value).toString("base64") }
+      : value,
   );
 }
 
 export type DecodeResult =
   | { ok: true; frame: ProtocolFrame }
   | { ok: false; reason: "invalid-json" | "invalid-frame" }
-  | { ok: false; reason: "version-mismatch"; found: number; expected: ProtocolVersion };
+  | {
+      ok: false;
+      reason: "version-mismatch";
+      found: number;
+      expected: ProtocolVersion;
+    };
 
 function isValidFrameShape(raw: Record<string, unknown>): boolean {
   switch (raw.type) {
@@ -168,7 +220,11 @@ function isValidFrameShape(raw: Record<string, unknown>): boolean {
     case "snapshot":
       return typeof raw.seq === "number" && isRecord(raw.state);
     case "event":
-      return typeof raw.seq === "number" && isRecord(raw.action) && typeof raw.action.type === "string";
+      return (
+        typeof raw.seq === "number" &&
+        isRecord(raw.action) &&
+        typeof raw.action.type === "string"
+      );
     case "synced":
       return true;
     case "agent-meta":
@@ -189,7 +245,11 @@ export function decodeFrame(raw: string): DecodeResult {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw, (_, value: unknown) => {
-      if (isRecord(value) && typeof value[U8_KEY] === "string" && Object.keys(value).length === 1) {
+      if (
+        isRecord(value) &&
+        typeof value[U8_KEY] === "string" &&
+        Object.keys(value).length === 1
+      ) {
         return Uint8Array.from(Buffer.from(value[U8_KEY], "base64"));
       }
       return value;
@@ -202,7 +262,12 @@ export function decodeFrame(raw: string): DecodeResult {
     return { ok: false, reason: "invalid-frame" };
   }
   if (parsed.v !== PROTOCOL_VERSION) {
-    return { ok: false, reason: "version-mismatch", found: parsed.v, expected: PROTOCOL_VERSION };
+    return {
+      ok: false,
+      reason: "version-mismatch",
+      found: parsed.v,
+      expected: PROTOCOL_VERSION,
+    };
   }
   if (!isValidFrameShape(parsed)) {
     return { ok: false, reason: "invalid-frame" };

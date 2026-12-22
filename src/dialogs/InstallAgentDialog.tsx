@@ -68,11 +68,14 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
     setLines([]);
     setPhase({ name: "running", method });
     const runner = props.run ?? runInstall;
-    const verify = props.checkBinary ?? ((s: InstallSpec) => findInstalledBinary(s.binary, s.pathHints));
+    const verify =
+      props.checkBinary ??
+      ((s: InstallSpec) => findInstalledBinary(s.binary, s.pathHints));
 
     void runner(method, {
       signal: abort.signal,
-      onOutput: (line) => setLines((prev) => [...prev.slice(-(MAX_LOG_LINES - 1)), line]),
+      onOutput: (line) =>
+        setLines((prev) => [...prev.slice(-(MAX_LOG_LINES - 1)), line]),
     })
       .then(async (result) => {
         if (result.aborted) {
@@ -179,14 +182,15 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
             <span fg={theme.text.accent}>{props.spec.docsUrl}</span>
           </text>
         </Clickable>
-        {props.spec.acpDocsUrl && props.spec.acpDocsUrl !== props.spec.docsUrl && (
-          <Clickable onClick={() => props.openUrl(props.spec.acpDocsUrl!)}>
-            <text>
-              <span attributes={DIM}>{"ACP      "}</span>
-              <span fg={theme.text.muted}>{props.spec.acpDocsUrl}</span>
-            </text>
-          </Clickable>
-        )}
+        {props.spec.acpDocsUrl &&
+          props.spec.acpDocsUrl !== props.spec.docsUrl && (
+            <Clickable onClick={() => props.openUrl(props.spec.acpDocsUrl!)}>
+              <text>
+                <span attributes={DIM}>{"ACP      "}</span>
+                <span fg={theme.text.muted}>{props.spec.acpDocsUrl}</span>
+              </text>
+            </Clickable>
+          )}
 
         <text> </text>
 
@@ -199,10 +203,17 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
             ) : (
               <>
                 {methods.map((m, i) => (
-                  <Clickable key={m.id} onClick={() => (setSel(i), startInstall(m))}>
+                  <Clickable
+                    key={m.id}
+                    onClick={() => (setSel(i), startInstall(m))}
+                  >
                     <text>
-                      <span attributes={DIM}>{i === 0 ? "Method   " : "         "}</span>
-                      <span fg={i === sel ? theme.text.accent : undefined}>{`${i === sel ? "▸" : " "} ${m.label}`}</span>
+                      <span attributes={DIM}>
+                        {i === 0 ? "Method   " : "         "}
+                      </span>
+                      <span
+                        fg={i === sel ? theme.text.accent : undefined}
+                      >{`${i === sel ? "▸" : " "} ${m.label}`}</span>
                     </text>
                   </Clickable>
                 ))}
@@ -216,7 +227,9 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
                     paddingRight={1}
                     flexDirection="column"
                   >
-                    <text attributes={DIM}>Command to run (press Enter to confirm):</text>
+                    <text attributes={DIM}>
+                      Command to run (press Enter to confirm):
+                    </text>
                     <text fg={theme.text.primary}>{current.command}</text>
                   </box>
                 )}
@@ -227,7 +240,9 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
 
         {phase.name === "running" && (
           <box flexDirection="column">
-            <text fg={theme.text.accent}>{`Installing ${props.spec.label}…`}</text>
+            <text
+              fg={theme.text.accent}
+            >{`Installing ${props.spec.label}…`}</text>
             <text attributes={DIM}>{phase.method.command}</text>
             <box
               marginTop={1}
@@ -242,7 +257,12 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
                 <text attributes={DIM}>Running installer…</text>
               ) : (
                 lines.map((line, i) => (
-                  <text key={`${i}-${line.slice(0, 16)}`} attributes={DIM} wrapMode="none" truncate>
+                  <text
+                    key={`${i}-${line.slice(0, 16)}`}
+                    attributes={DIM}
+                    wrapMode="none"
+                    truncate
+                  >
                     {line}
                   </text>
                 ))
@@ -255,7 +275,9 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
           <box flexDirection="column">
             {phase.check.installed ? (
               <>
-                <text fg={theme.status.success}>{`● ${props.spec.label} installed (${phase.check.path ?? props.spec.binary})`}</text>
+                <text
+                  fg={theme.status.success}
+                >{`● ${props.spec.label} installed (${phase.check.path ?? props.spec.binary})`}</text>
                 {phase.check.addedToPath && (
                   <text fg={theme.status.warning} marginTop={1}>
                     {`Added ${phase.check.addedToPath} to PATH for this session. Add it to your shell profile for future terminals.`}
@@ -272,7 +294,9 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
 
         {phase.name === "error" && (
           <box flexDirection="column">
-            <text fg={theme.status.error}>{`Install failed (exit ${phase.code}).`}</text>
+            <text
+              fg={theme.status.error}
+            >{`Install failed (exit ${phase.code}).`}</text>
             {lines.length > 0 && (
               <box
                 marginTop={1}
@@ -284,7 +308,12 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
                 flexDirection="column"
               >
                 {lines.slice(-4).map((line, i) => (
-                  <text key={`${i}-${line.slice(0, 16)}`} attributes={DIM} wrapMode="none" truncate>
+                  <text
+                    key={`${i}-${line.slice(0, 16)}`}
+                    attributes={DIM}
+                    wrapMode="none"
+                    truncate
+                  >
                     {line}
                   </text>
                 ))}

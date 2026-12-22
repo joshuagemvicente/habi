@@ -12,7 +12,10 @@ import { useTheme } from "./useTheme";
 export function useSyntaxStyle(): SyntaxStyle {
   const renderer = useRenderer();
   const theme = useTheme();
-  const style = useMemo(() => createSyntaxStyle(theme, renderer.nativeScene!), [theme, renderer]);
+  const style = useMemo(
+    () => createSyntaxStyle(theme, renderer.nativeScene!),
+    [theme, renderer],
+  );
   useEffect(() => () => style.destroy(), [style]);
   return style;
 }

@@ -49,7 +49,9 @@ const pad = (label: string) => label.padEnd(26);
 /** Pure formatter for `habi doctor` so unit tests can verify output with fake capabilities and agents. */
 export function formatDoctorReport(input: DoctorInput): string {
   const { capabilities: c, agents, service } = input;
-  const termName = [c.terminal.name || "unknown", c.terminal.version].filter(Boolean).join(" ");
+  const termName = [c.terminal.name || "unknown", c.terminal.version]
+    .filter(Boolean)
+    .join(" ");
   const lines: string[] = [];
 
   lines.push("habi doctor");
@@ -62,7 +64,14 @@ export function formatDoctorReport(input: DoctorInput): string {
   lines.push("");
   lines.push("Features");
   const mode = colorMode(c);
-  const imgProto = c.kitty_graphics && c.sixel ? "kitty, sixel" : c.kitty_graphics ? "kitty" : c.sixel ? "sixel" : "none";
+  const imgProto =
+    c.kitty_graphics && c.sixel
+      ? "kitty, sixel"
+      : c.kitty_graphics
+        ? "kitty"
+        : c.sixel
+          ? "sixel"
+          : "none";
   lines.push(
     `  ${pad("Kitty keyboard")}${hasKittyKeyboard(c) ? "supported (⌘/^Enter)" : `missing → fallback: ${otherFollowUpKey(c)} for alternate steer/queue`}`,
   );
@@ -86,7 +95,11 @@ export function formatDoctorReport(input: DoctorInput): string {
   );
 
   const keymap = buildKeymap(input.keybindings);
-  const warnings = [...keymap.errors, ...keymapWarnings(keymap, c), ...multiplexerWarnings(c).filter((w) => !w.includes("captures"))];
+  const warnings = [
+    ...keymap.errors,
+    ...keymapWarnings(keymap, c),
+    ...multiplexerWarnings(c).filter((w) => !w.includes("captures")),
+  ];
   if (warnings.length > 0) {
     lines.push("");
     lines.push("Warnings");
@@ -100,7 +113,13 @@ export function formatDoctorReport(input: DoctorInput): string {
   } else {
     for (const a of agents) {
       const icon = !a.installed ? "✗" : a.signedIn === false ? "○" : "✓";
-      const status = a.detail ?? (!a.installed ? "not installed" : a.signedIn === false ? "installed, not signed in" : "installed");
+      const status =
+        a.detail ??
+        (!a.installed
+          ? "not installed"
+          : a.signedIn === false
+            ? "installed, not signed in"
+            : "installed");
       lines.push(`  ${icon} ${pad(`${a.label} (${a.binary})`)}${status}`);
     }
   }
@@ -108,7 +127,9 @@ export function formatDoctorReport(input: DoctorInput): string {
   lines.push("");
   lines.push("Service");
   if (service?.running) {
-    const info = [service.pid ? `pid ${service.pid}` : "", service.socket ?? ""].filter(Boolean).join(", ");
+    const info = [service.pid ? `pid ${service.pid}` : "", service.socket ?? ""]
+      .filter(Boolean)
+      .join(", ");
     lines.push(`  ✓ running${info ? ` (${info})` : ""}`);
   } else {
     lines.push(`  ○ not running (${service?.detail ?? "in-process mode"})`);
@@ -120,14 +141,29 @@ export function formatDoctorReport(input: DoctorInput): string {
 async function probeAgents(): Promise<DoctorAgentStatus[]> {
   return Promise.all(
     providerRegistry.map(async (p): Promise<DoctorAgentStatus> => {
-      const bin = findInstalledBinary(p.binary, p.install?.pathHints, { mutatePath: false });
+      const bin = findInstalledBinary(p.binary, p.install?.pathHints, {
+        mutatePath: false,
+      });
       if (!bin.installed) {
-        return { id: p.id, label: p.label, binary: p.binary, installed: false, detail: "not installed" };
+        return {
+          id: p.id,
+          label: p.label,
+          binary: p.binary,
+          installed: false,
+          detail: "not installed",
+        };
       }
       const agent = p.create();
       try {
         const auth = await agent.auth?.status();
-        if (!auth) return { id: p.id, label: p.label, binary: p.binary, installed: true, detail: bin.path };
+        if (!auth)
+          return {
+            id: p.id,
+            label: p.label,
+            binary: p.binary,
+            installed: true,
+            detail: bin.path,
+          };
         return {
           id: p.id,
           label: p.label,
@@ -138,10 +174,18 @@ async function probeAgents(): Promise<DoctorAgentStatus[]> {
             ? [auth.method, auth.user].filter(Boolean).length
               ? `signed in (${[auth.method, auth.user].filter(Boolean).join(" · ")})`
               : "signed in"
-            : auth.error ? `installed (${auth.error})` : "installed, not signed in",
+            : auth.error
+              ? `installed (${auth.error})`
+              : "installed, not signed in",
         };
       } catch {
-        return { id: p.id, label: p.label, binary: p.binary, installed: true, detail: bin.path };
+        return {
+          id: p.id,
+          label: p.label,
+          binary: p.binary,
+          installed: true,
+          detail: bin.path,
+        };
       } finally {
         await Promise.resolve(agent.dispose()).catch(() => {});
       }
@@ -159,7 +203,18 @@ export async function runDoctor(options?: {
   const env = options?.env ?? process.env;
   const capabilities = detectCapabilitiesFromEnv(env);
   const agents = await (options?.checkAgents ?? probeAgents)();
-  const service = options?.service ?? (await probeServiceStatus(servicePaths()));
-  const keybindings = options?.keybindings ?? (await loadSettings(settingsPath).then((s) => s.keybindings).catch(() => ({})));
-  return formatDoctorReport({ capabilities, agents, service, keybindings, env });
+  const service =
+    options?.service ?? (await probeServiceStatus(servicePaths()));
+  const keybindings =
+    options?.keybindings ??
+    (await loadSettings(settingsPath)
+      .then((s) => s.keybindings)
+      .catch(() => ({})));
+  return formatDoctorReport({
+    capabilities,
+    agents,
+    service,
+    keybindings,
+    env,
+  });
 }

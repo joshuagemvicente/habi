@@ -108,10 +108,16 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
 
   const pushRing = (action: DomainAction): SequencedEvent => {
     const nextSeq = ++seq;
-    const bytes = Buffer.byteLength(encodeFrame({ v: PROTOCOL_VERSION, type: "event", seq: nextSeq, action }), "utf8");
+    const bytes = Buffer.byteLength(
+      encodeFrame({ v: PROTOCOL_VERSION, type: "event", seq: nextSeq, action }),
+      "utf8",
+    );
     ring.push({ seq: nextSeq, action, bytes });
     ringBytes += bytes;
-    while (ring.length > maxRingEvents || (ring.length > 0 && ringBytes > maxRingBytes)) {
+    while (
+      ring.length > maxRingEvents ||
+      (ring.length > 0 && ringBytes > maxRingBytes)
+    ) {
       const dropped = ring.shift()!;
       ringBytes -= dropped.bytes;
     }
@@ -120,7 +126,12 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
 
   const broadcastDomainAction = (action: DomainAction) => {
     const event = pushRing(action);
-    const frame: ServiceFrame = { v: PROTOCOL_VERSION, type: "event", seq: event.seq, action: event.action };
+    const frame: ServiceFrame = {
+      v: PROTOCOL_VERSION,
+      type: "event",
+      seq: event.seq,
+      action: event.action,
+    };
     for (const [peer, meta] of [...peers.entries()]) {
       if (!meta.subscribed) continue;
       sendToPeer(peer, frame);
@@ -138,14 +149,20 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     }));
 
   const broadcastAgentMeta = () => {
-    const frame: ServiceFrame = { v: PROTOCOL_VERSION, type: "agent-meta", agents: snapshotAgentMeta() };
+    const frame: ServiceFrame = {
+      v: PROTOCOL_VERSION,
+      type: "agent-meta",
+      agents: snapshotAgentMeta(),
+    };
     for (const [peer, meta] of [...peers.entries()]) {
       if (!meta.subscribed) continue;
       sendToPeer(peer, frame);
     }
   };
 
-  const agentMetaUnsubs = options.agents.map((agent) => agent.onChange?.(broadcastAgentMeta));
+  const agentMetaUnsubs = options.agents.map((agent) =>
+    agent.onChange?.(broadcastAgentMeta),
+  );
 
   const recordReceipt = (commandId: string, receipt: Receipt) => {
     receipts.set(commandId, receipt);
@@ -193,7 +210,9 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     switch (cmd.type) {
       case "send": {
         const started = engine.send(cmd.threadId, cmd.text, cmd.images);
-        return started ? { ok: true } : { ok: false, error: "Thread cannot accept a prompt right now." };
+        return started
+          ? { ok: true }
+          : { ok: false, error: "Thread cannot accept a prompt right now." };
       }
       case "steer":
         engine.steer(cmd.threadId, cmd.text);
@@ -208,8 +227,18 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
         engine.openThread(cmd.threadId);
         return { ok: true };
       case "respond": {
-        const answered = engine.respond(cmd.threadId, cmd.optionId, cmd.answer, cmd.requestId);
-        return answered ? { ok: true } : { ok: false, error: "Approval already answered or no longer pending." };
+        const answered = engine.respond(
+          cmd.threadId,
+          cmd.optionId,
+          cmd.answer,
+          cmd.requestId,
+        );
+        return answered
+          ? { ok: true }
+          : {
+              ok: false,
+              error: "Approval already answered or no longer pending.",
+            };
       }
       case "cancel":
         engine.cancel(cmd.threadId);
@@ -254,16 +283,42 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     switch (frame.type) {
       case "hello":
         meta.clientId = frame.clientId;
-        sendToPeer(peer, { v: PROTOCOL_VERSION, type: "welcome", serviceId, pid: process.pid, agents: snapshotAgentMeta() });
+        sendToPeer(peer, {
+          v: PROTOCOL_VERSION,
+          type: "welcome",
+          serviceId,
+          pid: process.pid,
+          agents: snapshotAgentMeta(),
+        });
         return;
 
       case "subscribe": {
-        const decision = decideResume({ afterSeq: frame.afterSeq, currentSeq: seq, ring });
+        const decision = decideResume({
+          afterSeq: frame.afterSeq,
+          currentSeq: seq,
+          ring,
+        });
         if (decision.kind === "snapshot") {
-          if (!sendToPeer(peer, { v: PROTOCOL_VERSION, type: "snapshot", seq, state: toDomainState(engine.getState()) })) return;
+          if (
+            !sendToPeer(peer, {
+              v: PROTOCOL_VERSION,
+              type: "snapshot",
+              seq,
+              state: toDomainState(engine.getState()),
+            })
+          )
+            return;
         } else {
           for (const ev of decision.events) {
-            if (!sendToPeer(peer, { v: PROTOCOL_VERSION, type: "event", seq: ev.seq, action: ev.action })) return;
+            if (
+              !sendToPeer(peer, {
+                v: PROTOCOL_VERSION,
+                type: "event",
+                seq: ev.seq,
+                action: ev.action,
+              })
+            )
+              return;
           }
         }
         meta.subscribed = true;
@@ -274,12 +329,22 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
       case "command": {
         const cached = receipts.get(frame.commandId);
         if (cached) {
-          sendToPeer(peer, { v: PROTOCOL_VERSION, type: "ack", commandId: frame.commandId, ...cached });
+          sendToPeer(peer, {
+            v: PROTOCOL_VERSION,
+            type: "ack",
+            commandId: frame.commandId,
+            ...cached,
+          });
           return;
         }
         const receipt = executeCommand(frame.cmd);
         recordReceipt(frame.commandId, receipt);
-        sendToPeer(peer, { v: PROTOCOL_VERSION, type: "ack", commandId: frame.commandId, ...receipt });
+        sendToPeer(peer, {
+          v: PROTOCOL_VERSION,
+          type: "ack",
+          commandId: frame.commandId,
+          ...receipt,
+        });
         return;
       }
     }

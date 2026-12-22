@@ -1,7 +1,10 @@
 // Unit & renderer tests for Phase 3 Part C (Steps 17–18): terminal support matrix,
 // capability helpers, and reading OpenTUI renderer.capabilities into app state.
 import { describe, expect, test } from "bun:test";
-import { createTerminalCapabilities, setRendererCapabilities } from "@opentui/core/testing";
+import {
+  createTerminalCapabilities,
+  setRendererCapabilities,
+} from "@opentui/core/testing";
 import { testRender } from "@opentui/react/test-utils";
 import {
   TERMINAL_SUPPORT_TABLE,
@@ -69,7 +72,11 @@ describe("capability helpers (Step 18)", () => {
       notifications: false,
       sync: false,
       multiplexer: "none",
-      terminal: { name: "Apple_Terminal", version: "453", from_xtversion: false },
+      terminal: {
+        name: "Apple_Terminal",
+        version: "453",
+        from_xtversion: false,
+      },
     });
 
     expect(hasKittyKeyboard(bare)).toBe(false);
@@ -89,9 +96,21 @@ describe("capability helpers (Step 18)", () => {
   });
 
   test("inline images require kitty_graphics or sixel and are disabled inside tmux", () => {
-    const kitty = createTerminalCapabilities({ kitty_graphics: true, sixel: false, multiplexer: "none" });
-    const sixel = createTerminalCapabilities({ kitty_graphics: false, sixel: true, multiplexer: "none" });
-    const inTmux = createTerminalCapabilities({ kitty_graphics: true, sixel: true, multiplexer: "tmux" });
+    const kitty = createTerminalCapabilities({
+      kitty_graphics: true,
+      sixel: false,
+      multiplexer: "none",
+    });
+    const sixel = createTerminalCapabilities({
+      kitty_graphics: false,
+      sixel: true,
+      multiplexer: "none",
+    });
+    const inTmux = createTerminalCapabilities({
+      kitty_graphics: true,
+      sixel: true,
+      multiplexer: "tmux",
+    });
 
     expect(hasInlineImages(kitty)).toBe(true);
     expect(hasInlineImages(sixel)).toBe(true);
@@ -103,8 +122,14 @@ describe("capability helpers (Step 18)", () => {
     const zellij = createTerminalCapabilities({ multiplexer: "zellij" });
     const none = createTerminalCapabilities({ multiplexer: "none" });
 
-    expect(multiplexerWarnings(tmux).some((w) => w.includes("Ctrl+B"))).toBe(true);
-    expect(multiplexerWarnings(zellij).some((w) => w.includes("Ctrl+P") || w.includes("Ctrl+O"))).toBe(true);
+    expect(multiplexerWarnings(tmux).some((w) => w.includes("Ctrl+B"))).toBe(
+      true,
+    );
+    expect(
+      multiplexerWarnings(zellij).some(
+        (w) => w.includes("Ctrl+P") || w.includes("Ctrl+O"),
+      ),
+    ).toBe(true);
     expect(multiplexerWarnings(none)).toEqual([]);
   });
 
@@ -154,7 +179,12 @@ describe("AppProvider reads renderer.capabilities into state (Step 18)", () => {
     }
 
     const { renderOnce, captureCharFrame, renderer } = await testRender(
-      <AppProvider agents={[createFakeAgent()]} initialState={sampleState(defaultSettings)} settingsPath={null} db={null}>
+      <AppProvider
+        agents={[createFakeAgent()]}
+        initialState={sampleState(defaultSettings)}
+        settingsPath={null}
+        db={null}
+      >
         <Probe />
       </AppProvider>,
       { width: 100, height: 10 },
@@ -170,7 +200,9 @@ describe("AppProvider reads renderer.capabilities into state (Step 18)", () => {
     renderer.emit("capabilities", next);
     await renderOnce();
 
-    expect(captureCharFrame()).toContain("caps:Ghostty|kb:false|img:true|mux:tmux");
+    expect(captureCharFrame()).toContain(
+      "caps:Ghostty|kb:false|img:true|mux:tmux",
+    );
     renderer.destroy();
   });
 });

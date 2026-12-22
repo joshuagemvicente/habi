@@ -18,10 +18,18 @@ import { defaultSettings } from "../src/core/settings";
 
 // Most tests start from the sample threads; habi itself starts empty (see the empty-start test).
 const noSkills = () => new Set<string>(); // the tests do not read this machine's skill folders
-const App = (props: Parameters<typeof RealApp>[0]) => <RealApp initialState={sampleState(props.settings)} skillNames={noSkills} {...props} agents={props.agents ?? [createFakeAgent()]} />;
+const App = (props: Parameters<typeof RealApp>[0]) => (
+  <RealApp
+    initialState={sampleState(props.settings)}
+    skillNames={noSkills}
+    {...props}
+    agents={props.agents ?? [createFakeAgent()]}
+  />
+);
 
 test("typing a prompt shows it and streams a reply", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 24 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 100, height: 24 });
   await renderOnce();
   expect(captureCharFrame()).toContain("Threads");
 
@@ -37,7 +45,10 @@ test("typing a prompt shows it and streams a reply", async () => {
 });
 
 test("hides the thread sidebar under 90 columns", async () => {
-  const { renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 80, height: 24 });
+  const { renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
+    width: 80,
+    height: 24,
+  });
   await renderOnce();
   const frame = captureCharFrame();
   expect(frame).not.toContain("Threads");
@@ -46,14 +57,18 @@ test("hides the thread sidebar under 90 columns", async () => {
 });
 
 test("asks for a bigger terminal under 80x24", async () => {
-  const { renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 70, height: 20 });
+  const { renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
+    width: 70,
+    height: 20,
+  });
   await renderOnce();
   expect(captureCharFrame()).toContain("habi needs 80x24 (now 70x20)");
   renderer.destroy();
 });
 
 test("Tab cycles focus prompt → threads → transcript, Shift+Tab goes back", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 24 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 100, height: 24 });
   await renderOnce();
   expect(captureCharFrame()).toContain("▸ Prompt");
   mockInput.pressTab();
@@ -69,7 +84,8 @@ test("Tab cycles focus prompt → threads → transcript, Shift+Tab goes back", 
 });
 
 test("Ctrl+N, Enter on a project starts a thread there, named after its first prompt", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 24 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 100, height: 24 });
   await renderOnce();
   mockInput.pressTab(); // focus leaves the prompt; the new thread brings it back
   mockInput.pressKey("n", { ctrl: true });
@@ -81,7 +97,9 @@ test("Ctrl+N, Enter on a project starts a thread there, named after its first pr
   mockInput.pressEnter();
   await renderOnce();
   expect(captureCharFrame()).toContain("▸ Prompt");
-  expect(captureCharFrame()).toContain(`New thread · fake · ${basename(process.cwd())}`);
+  expect(captureCharFrame()).toContain(
+    `New thread · fake · ${basename(process.cwd())}`,
+  );
 
   await mockInput.typeText("rename the login button");
   mockInput.pressEnter();
@@ -92,7 +110,8 @@ test("Ctrl+N, Enter on a project starts a thread there, named after its first pr
 
 test("a typed folder path becomes a project; a missing one shows an error", async () => {
   const dir = mkdtempSync(join(tmpdir(), "habi-app-"));
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 24 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 100, height: 24 });
   await renderOnce();
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce(); // keys are handled against the last rendered route
@@ -116,7 +135,8 @@ test("↓ and → browse into a folder; Enter opens the highlighted one", async 
   const dir = mkdtempSync(join(tmpdir(), "habi-browse-"));
   mkdirSync(join(dir, "alpha", "inner"), { recursive: true });
   mkdirSync(join(dir, "beta"));
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 30 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 100, height: 30 });
   await renderOnce();
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
@@ -143,7 +163,8 @@ test("↓ and → browse into a folder; Enter opens the highlighted one", async 
 });
 
 test("Esc leaves the new-thread screen without a thread", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 24 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 100, height: 24 });
   await renderOnce();
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
@@ -156,12 +177,13 @@ test("Esc leaves the new-thread screen without a thread", async () => {
 });
 
 test("clicking + New thread opens the new-thread screen", async () => {
-  const { mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
-    width: 100,
-    height: 24,
-    useMouse: true,
-    autoFocus: false,
-  });
+  const { mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, {
+      width: 100,
+      height: 24,
+      useMouse: true,
+      autoFocus: false,
+    });
   await renderOnce();
   const lines = captureCharFrame().split("\n");
   const row = lines.findIndex((l) => l.includes("+ New thread"));
@@ -172,7 +194,8 @@ test("clicking + New thread opens the new-thread screen", async () => {
 });
 
 test("under 90 columns Ctrl+B shows the threads in place of the transcript", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 80, height: 24 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 80, height: 24 });
   await renderOnce();
   mockInput.pressKey("b", { ctrl: true });
   await renderOnce();
@@ -183,12 +206,13 @@ test("under 90 columns Ctrl+B shows the threads in place of the transcript", asy
 });
 
 test("clicking a pane focuses it", async () => {
-  const { mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
-    width: 100,
-    height: 24,
-    useMouse: true,
-    autoFocus: false,
-  });
+  const { mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, {
+      width: 100,
+      height: 24,
+      useMouse: true,
+      autoFocus: false,
+    });
   await renderOnce();
   await mockMouse.click(5, 5); // inside the 30-column sidebar
   await renderOnce();
@@ -197,7 +221,10 @@ test("clicking a pane focuses it", async () => {
 });
 
 test("the demo thread draws every block: prompt bar, thinking, run, output, diff, error, footer", async () => {
-  const { renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 100 });
+  const { renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
+    width: 120,
+    height: 100,
+  });
   await renderOnce();
   const frame = captureCharFrame();
   for (const part of [
@@ -218,7 +245,8 @@ test("the demo thread draws every block: prompt bar, thinking, run, output, diff
 });
 
 test("in the transcript ] moves the block cursor and Enter unfolds thinking and a run", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 100 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 100 });
   await renderOnce();
   mockInput.pressTab();
   mockInput.pressTab(); // prompt → threads → transcript
@@ -242,7 +270,8 @@ test("in the transcript ] moves the block cursor and Enter unfolds thinking and 
 });
 
 test("a short transcript (sticky to the bottom) scrolls the block under the cursor into view, up and back down", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 26 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 26 });
   await renderOnce();
   expect(captureCharFrame()).not.toContain("Thought for 3s"); // the top of the thread is out of view
   mockInput.pressTab();
@@ -252,14 +281,15 @@ test("a short transcript (sticky to the bottom) scrolls the block under the curs
   await renderOnce();
   await renderOnce();
   expect(captureCharFrame()).toMatch(/▶ \S+ Thought for 3s/);
-  for (let i = 0; i < 20; i++) mockInput.pressKey("]"), await renderOnce(); // on to the last stop, at the bottom
+  for (let i = 0; i < 20; i++) (mockInput.pressKey("]"), await renderOnce()); // on to the last stop, at the bottom
   await renderOnce();
   expect(captureCharFrame()).toMatch(/▶ +✓ edit +rounded corners/);
   renderer.destroy();
 });
 
 test("the transcript scrolls on the wheel and on ↑ / PgUp / Home when focused (SPEC-phase1 WARNs)", async () => {
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 26 });
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 26 });
   await renderOnce();
   expect(captureCharFrame()).not.toContain("Thought for 3s");
   for (let i = 0; i < 40; i++) await mockMouse.scroll(60, 10, "up");
@@ -280,14 +310,19 @@ test("the transcript scrolls on the wheel and on ↑ / PgUp / Home when focused 
     return atBottom && captureCharFrame().includes("Thought for 3s");
   };
   const home = await top(() => mockInput.pressKey("HOME"));
-  const up = await top(() => Array.from({ length: 60 }, () => mockInput.pressArrow("up")));
-  const pageUp = await top(() => Array.from({ length: 6 }, () => mockInput.pressKey("\x1b[5~"))); // PageUp: the mock has no name for it
+  const up = await top(() =>
+    Array.from({ length: 60 }, () => mockInput.pressArrow("up")),
+  );
+  const pageUp = await top(() =>
+    Array.from({ length: 6 }, () => mockInput.pressKey("\x1b[5~")),
+  ); // PageUp: the mock has no name for it
   expect({ home, up, pageUp }).toEqual({ home: true, up: true, pageUp: true });
   renderer.destroy();
 });
 
 test("sidebar and status bar show thread status; a waiting thread shows the approval bar", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 32 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 32 });
   await renderOnce();
   let frame = captureCharFrame();
   expect(frame).toContain("◆ add dark mode");
@@ -308,14 +343,18 @@ test("sidebar and status bar show thread status; a waiting thread shows the appr
 });
 
 test("mouse: a click on a thread row opens it; a drag over a block selects text without folding it", async () => {
-  const { mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
-    width: 120,
-    height: 100,
-    useMouse: true,
-    autoFocus: false,
-  });
+  const { mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, {
+      width: 120,
+      height: 100,
+      useMouse: true,
+      autoFocus: false,
+    });
   await renderOnce();
-  const rowOf = (text: string) => captureCharFrame().split("\n").findIndex((line) => line.includes(text));
+  const rowOf = (text: string) =>
+    captureCharFrame()
+      .split("\n")
+      .findIndex((line) => line.includes(text));
 
   const thought = rowOf("Thought for 3s");
   const x = captureCharFrame().split("\n")[thought]!.indexOf("Thought");
@@ -327,19 +366,23 @@ test("mouse: a click on a thread row opens it; a drag over a block selects text 
   expect(captureCharFrame()).toContain("A tour, then one real edit.");
 
   const row = rowOf("add dark mode");
-  await mockMouse.click(captureCharFrame().split("\n")[row]!.indexOf("add dark mode"), row);
+  await mockMouse.click(
+    captureCharFrame().split("\n")[row]!.indexOf("add dark mode"),
+    row,
+  );
   await renderOnce();
   expect(captureCharFrame()).toContain("Approval needed");
   renderer.destroy();
 });
 
 test("approval options take a click; a new thread shows its folder, agent and what to do", async () => {
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createFakeAgent({ tickMs: 1 })]} />, {
-    width: 120,
-    height: 40,
-    useMouse: true,
-    autoFocus: false,
-  });
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={[createFakeAgent({ tickMs: 1 })]} />, {
+      width: 120,
+      height: 40,
+      useMouse: true,
+      autoFocus: false,
+    });
   await renderOnce();
   await mockInput.typeText("edit the settings page");
   mockInput.pressEnter();
@@ -365,9 +408,13 @@ test("approval options take a click; a new thread shows its folder, agent and wh
 });
 
 test("composer: Ctrl+J adds a line and the box grows; Enter sends both lines; a draft survives a thread switch", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 32 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 32 });
   await renderOnce();
-  const promptRows = () => captureCharFrame().split("\n").findIndex((l) => l.includes("Prompt"));
+  const promptRows = () =>
+    captureCharFrame()
+      .split("\n")
+      .findIndex((l) => l.includes("Prompt"));
   const before = promptRows();
   await mockInput.typeText("first");
   mockInput.pressKey("j", { ctrl: true });
@@ -397,12 +444,13 @@ test("composer: Ctrl+J adds a line and the box grows; Enter sends both lines; a 
 });
 
 test("the status bar shows the thread's permission mode; Ctrl+P and a click cycle it, per thread", async () => {
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
-    width: 120,
-    height: 32,
-    useMouse: true,
-    autoFocus: false,
-  });
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, {
+      width: 120,
+      height: 32,
+      useMouse: true,
+      autoFocus: false,
+    });
   await renderOnce();
   const last = () => captureCharFrame().trimEnd().split("\n").at(-1)!;
   expect(last()).toContain("◈ Supervised · ◐ 1 running");
@@ -428,8 +476,17 @@ test("the status bar shows the thread's permission mode; Ctrl+P and a click cycl
 test("SPEC-v2 step 3: Ctrl+L lists the agent's models; the pick shows in the status bar and goes with the next prompt", async () => {
   const mock = createFakeAgent({ tickMs: 1 });
   const sent: (string | undefined)[] = [];
-  const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push(r.model), mock.prompt(r, e)) }];
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
+  const agents = [
+    {
+      ...mock,
+      prompt: (
+        r: Parameters<typeof mock.prompt>[0],
+        e: Parameters<typeof mock.prompt>[1],
+      ) => (sent.push(r.model), mock.prompt(r, e)),
+    },
+  ];
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={agents} />, { width: 120, height: 32 });
   await renderOnce();
   const last = () => captureCharFrame().trimEnd().split("\n").at(-1)!;
   expect(last()).toContain("default model · ◈ Supervised");
@@ -453,10 +510,24 @@ test("SPEC-v2 step 3: Ctrl+L lists the agent's models; the pick shows in the sta
 
 test("an image in a tool's result shows under its row", async () => {
   const s = sampleState();
-  const png = Uint8Array.from(await Bun.file("test/fixtures/sample.png").bytes());
-  const call = { id: "r9", title: "/tmp/taste-preview.png", kind: "read" as const, status: "done" as const, images: [{ name: "image.png", source: png }] };
-  const t1 = { ...s.threads[0]!, messages: [...s.threads[0]!.messages, { role: "tool" as const, call }] };
-  const { renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} />, { width: 120, height: 40 });
+  const png = Uint8Array.from(
+    await Bun.file("test/fixtures/sample.png").bytes(),
+  );
+  const call = {
+    id: "r9",
+    title: "/tmp/taste-preview.png",
+    kind: "read" as const,
+    status: "done" as const,
+    images: [{ name: "image.png", source: png }],
+  };
+  const t1 = {
+    ...s.threads[0]!,
+    messages: [...s.threads[0]!.messages, { role: "tool" as const, call }],
+  };
+  const { renderOnce, captureCharFrame, renderer } = await testRender(
+    <RealApp initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} />,
+    { width: 120, height: 40 },
+  );
   await renderOnce();
   const lines = captureCharFrame().split("\n");
   const row = lines.findIndex((l) => l.includes("/tmp/taste-preview.png"));
@@ -468,11 +539,22 @@ test("an image in a tool's result shows under its row", async () => {
 test("a pasted image file path becomes an attachment, not text; it goes with the prompt and shows in it", async () => {
   const mock = createFakeAgent({ tickMs: 1 });
   const sent: { text: string; images?: unknown[] }[] = [];
-  const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push({ text: r.text, images: r.images }), mock.prompt(r, e)) }];
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
+  const agents = [
+    {
+      ...mock,
+      prompt: (
+        r: Parameters<typeof mock.prompt>[0],
+        e: Parameters<typeof mock.prompt>[1],
+      ) => (sent.push({ text: r.text, images: r.images }), mock.prompt(r, e)),
+    },
+  ];
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={agents} />, { width: 120, height: 40 });
   await renderOnce();
-  await mockInput.pasteBracketedText(`${process.cwd()}/test/fixtures/sample.png`);
-  await Bun.sleep(50), await renderOnce();
+  await mockInput.pasteBracketedText(
+    `${process.cwd()}/test/fixtures/sample.png`,
+  );
+  (await Bun.sleep(50), await renderOnce());
   let frame = captureCharFrame();
   expect(frame).toContain("▣ sample.png ×");
   expect(frame).not.toContain("fixtures/sample.png"); // not inserted as text
@@ -482,7 +564,7 @@ test("a pasted image file path becomes an attachment, not text; it goes with the
   expect(lines[at]!.slice(28).trimStart()[0]).toMatch(/[┃│]/); // and its border is on the left
   await mockInput.typeText("what is this");
   mockInput.pressEnter();
-  await Bun.sleep(100), await renderOnce();
+  (await Bun.sleep(100), await renderOnce());
   expect(sent).toHaveLength(1);
   expect(sent[0]!.text).toBe("what is this");
   expect(sent[0]!.images).toHaveLength(1);
@@ -493,10 +575,13 @@ test("a pasted image file path becomes an attachment, not text; it goes with the
 });
 
 test("Backspace in an empty prompt removes the last attachment; pasted text stays text", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 40 });
   await renderOnce();
-  await mockInput.pasteBracketedText(`${process.cwd()}/test/fixtures/sample.png`);
-  await Bun.sleep(50), await renderOnce();
+  await mockInput.pasteBracketedText(
+    `${process.cwd()}/test/fixtures/sample.png`,
+  );
+  (await Bun.sleep(50), await renderOnce());
   expect(captureCharFrame()).toContain("▣ sample.png ×");
   mockInput.pressBackspace();
   await renderOnce();
@@ -509,11 +594,26 @@ test("Backspace in an empty prompt removes the last attachment; pasted text stay
 
 test("a click on an image, or o on its block, opens it full size; Esc closes", async () => {
   const s = sampleState();
-  const png = Uint8Array.from(await Bun.file("test/fixtures/sample.png").bytes());
-  const t1 = { ...s.threads[0]!, messages: [...s.threads[0]!.messages, { role: "image" as const, image: { name: "shot.png", source: png, width: 64, height: 48 } }] };
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} />, { width: 120, height: 40 });
+  const png = Uint8Array.from(
+    await Bun.file("test/fixtures/sample.png").bytes(),
+  );
+  const t1 = {
+    ...s.threads[0]!,
+    messages: [
+      ...s.threads[0]!.messages,
+      {
+        role: "image" as const,
+        image: { name: "shot.png", source: png, width: 64, height: 48 },
+      },
+    ],
+  };
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(
+      <RealApp initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} />,
+      { width: 120, height: 40 },
+    );
   await renderOnce();
-  mockInput.pressTab(), mockInput.pressTab(); // prompt → threads → transcript
+  (mockInput.pressTab(), mockInput.pressTab()); // prompt → threads → transcript
   await renderOnce();
   mockInput.pressKey("["); // the last stop: the image
   await renderOnce();
@@ -522,9 +622,11 @@ test("a click on an image, or o on its block, opens it full size; Esc closes", a
   expect(captureCharFrame()).toContain("Esc close"); // the full-size screen (the caption also says 64×48)
   expect(captureCharFrame()).toContain("shot.png · 64×48");
   mockInput.pressEscape();
-  await Bun.sleep(50), await renderOnce();
+  (await Bun.sleep(50), await renderOnce());
   expect(captureCharFrame()).not.toContain("Esc close");
-  const y = captureCharFrame().split("\n").findIndex((l) => l.includes("▣ image   shot.png"));
+  const y = captureCharFrame()
+    .split("\n")
+    .findIndex((l) => l.includes("▣ image   shot.png"));
   await mockMouse.click(50, y);
   await renderOnce();
   expect(captureCharFrame()).toContain("Esc close");
@@ -533,10 +635,35 @@ test("a click on an image, or o on its block, opens it full size; Esc closes", a
 
 test("in a run of calls (folded), a call's image still shows", async () => {
   const s = sampleState();
-  const png = Uint8Array.from(await Bun.file("test/fixtures/sample.png").bytes());
-  const tool = (id: string, images?: { name: string; source: Uint8Array }[]) => ({ role: "tool" as const, call: { id, title: `/tmp/${id}`, kind: "read" as const, status: "done" as const, images } });
-  const t1 = { ...s.threads[0]!, messages: [...s.threads[0]!.messages, tool("a.png", [{ name: "image.png", source: png }]), tool("b.ts"), tool("c.ts")] };
-  const { renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} />, { width: 120, height: 40 });
+  const png = Uint8Array.from(
+    await Bun.file("test/fixtures/sample.png").bytes(),
+  );
+  const tool = (
+    id: string,
+    images?: { name: string; source: Uint8Array }[],
+  ) => ({
+    role: "tool" as const,
+    call: {
+      id,
+      title: `/tmp/${id}`,
+      kind: "read" as const,
+      status: "done" as const,
+      images,
+    },
+  });
+  const t1 = {
+    ...s.threads[0]!,
+    messages: [
+      ...s.threads[0]!.messages,
+      tool("a.png", [{ name: "image.png", source: png }]),
+      tool("b.ts"),
+      tool("c.ts"),
+    ],
+  };
+  const { renderOnce, captureCharFrame, renderer } = await testRender(
+    <RealApp initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} />,
+    { width: 120, height: 40 },
+  );
   await renderOnce();
   const frame = captureCharFrame();
   expect(frame).toContain("· 3 calls");
@@ -547,8 +674,17 @@ test("in a run of calls (folded), a call's image still shows", async () => {
 test("a bare /model opens the model picker and is not sent; /model with an argument is sent", async () => {
   const mock = createFakeAgent({ tickMs: 1 });
   const sent: string[] = [];
-  const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push(r.text), mock.prompt(r, e)) }];
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
+  const agents = [
+    {
+      ...mock,
+      prompt: (
+        r: Parameters<typeof mock.prompt>[0],
+        e: Parameters<typeof mock.prompt>[1],
+      ) => (sent.push(r.text), mock.prompt(r, e)),
+    },
+  ];
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={agents} />, { width: 120, height: 32 });
   await renderOnce();
   await mockInput.typeText("/model ");
   mockInput.pressEnter();
@@ -567,18 +703,29 @@ test("a bare /model opens the model picker and is not sent; /model with an argum
 test("a bare /clear starts a fresh thread on the same folder and agent and is not sent; the old thread stays", async () => {
   const mock = createFakeAgent({ tickMs: 1 });
   const sent: string[] = [];
-  const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push(r.text), mock.prompt(r, e)) }];
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
+  const agents = [
+    {
+      ...mock,
+      prompt: (
+        r: Parameters<typeof mock.prompt>[0],
+        e: Parameters<typeof mock.prompt>[1],
+      ) => (sent.push(r.text), mock.prompt(r, e)),
+    },
+  ];
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={agents} />, { width: 120, height: 40 });
   await renderOnce();
   const before = captureCharFrame();
   expect(before).toContain(`design demo · fake · ${basename(process.cwd())}`);
   await mockInput.typeText("/cle");
   await renderOnce();
-  expect(captureCharFrame()).toContain("Start a fresh thread on this folder and agent (habi)"); // listed, though the agent does not list it
+  expect(captureCharFrame()).toContain(
+    "Start a fresh thread on this folder and agent (habi)",
+  ); // listed, though the agent does not list it
   mockInput.pressEnter(); // picks "/clear "
   await renderOnce();
   mockInput.pressEnter(); // runs it
-  await Bun.sleep(50), await renderOnce();
+  (await Bun.sleep(50), await renderOnce());
   const after = captureCharFrame();
   expect(sent).toEqual([]);
   expect(after).toContain(`New thread · fake · ${basename(process.cwd())}`); // the fresh thread is open
@@ -588,7 +735,8 @@ test("a bare /clear starts a fresh thread on the same folder and agent and is no
 
 test("SPEC-v2 step 3: Ctrl+L before the agent lists models says so; Esc goes back", async () => {
   const agents = [{ ...createFakeAgent({ tickMs: 1 }), models: [] }];
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={agents} />, { width: 120, height: 32 });
   await renderOnce();
   mockInput.pressKey("l", { ctrl: true });
   await renderOnce();
@@ -602,10 +750,14 @@ test("SPEC-v2 step 3: Ctrl+L before the agent lists models says so; Esc goes bac
 
 test("live mock: an edit prompt asks for approval; Yes finishes the turn", async () => {
   const agents = [createFakeAgent({ tickMs: 1 })];
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={agents} />, { width: 120, height: 40 });
   await renderOnce();
   const sent: string[] = [];
-  renderer.triggerNotification = (message: string) => (sent.push(message), true);
+  renderer.triggerNotification = (message: string) => (
+    sent.push(message),
+    true
+  );
   await mockInput.typeText("edit the settings page");
   mockInput.pressEnter();
   await Bun.sleep(150);
@@ -625,19 +777,23 @@ test("live mock: an edit prompt asks for approval; Yes finishes the turn", async
 
 test("live mock: a fail prompt shows the error line", async () => {
   const agents = [createFakeAgent({ tickMs: 1 })];
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={agents} />, { width: 120, height: 32 });
   await renderOnce();
   await mockInput.typeText("fail please");
   mockInput.pressEnter();
   await Bun.sleep(100);
   await renderOnce();
-  expect(captureCharFrame()).toContain("Error: The fake agent failed on purpose.");
+  expect(captureCharFrame()).toContain(
+    "Error: The fake agent failed on purpose.",
+  );
   renderer.destroy();
 });
 
 test("Esc in the prompt cancels a running turn; Esc in another pane goes back to the prompt", async () => {
   const agents = [createFakeAgent({ tickMs: 50 })];
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={agents} />, { width: 120, height: 32 });
   await renderOnce();
   await mockInput.typeText("hello");
   mockInput.pressEnter();
@@ -660,7 +816,8 @@ test("Esc in the prompt cancels a running turn; Esc in another pane goes back to
 
 test("Ctrl+O turns plan mode on: an edit prompt gives a plan and no approval", async () => {
   const agents = [createFakeAgent({ tickMs: 1 })];
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={agents} />, { width: 120, height: 40 });
   await renderOnce();
   expect(captureCharFrame()).not.toContain("· plan");
   mockInput.pressKey("o", { ctrl: true });
@@ -677,8 +834,12 @@ test("Ctrl+O turns plan mode on: an edit prompt gives a plan and no approval", a
 });
 
 test("F2 opens settings; Space changes a switch and saves the file; F2 closes", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "habi-settings-")), "settings.json");
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App settingsPath={path} />, { width: 120, height: 32 });
+  const path = join(
+    mkdtempSync(join(tmpdir(), "habi-settings-")),
+    "settings.json",
+  );
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App settingsPath={path} />, { width: 120, height: 32 });
   await renderOnce();
   mockInput.pressKey("F2");
   await renderOnce();
@@ -694,7 +855,10 @@ test("F2 opens settings; Space changes a switch and saves the file; F2 closes", 
   await Bun.sleep(50);
   await renderOnce();
   expect(captureCharFrame()).toContain("━━○ off");
-  expect(await Bun.file(path).json()).toMatchObject({ notifyApprovals: false, notifyTurnEnd: true });
+  expect(await Bun.file(path).json()).toMatchObject({
+    notifyApprovals: false,
+    notifyTurnEnd: true,
+  });
 
   mockInput.pressKey("F2");
   await renderOnce();
@@ -705,7 +869,8 @@ test("F2 opens settings; Space changes a switch and saves the file; F2 closes", 
 });
 
 test("settings: the default permission mode applies to a new thread; Esc closes settings", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 32 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 32 });
   await renderOnce();
   mockInput.pressKey("F2");
   await renderOnce();
@@ -735,7 +900,8 @@ test("settings: the default permission mode applies to a new thread; Esc closes 
 });
 
 test("settings: / searches all sections; R twice restores the defaults", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 32 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 32 });
   await renderOnce();
   mockInput.pressKey("F2");
   await renderOnce();
@@ -767,11 +933,18 @@ test("settings: / searches all sections; R twice restores the defaults", async (
 
 test("a background thread that needs approval sends a notification; the open thread does not", async () => {
   const agents = [createFakeAgent({ tickMs: 30 })];
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 32 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={agents} />, { width: 120, height: 32 });
   const sent: string[] = [];
-  renderer.triggerNotification = (message: string) => (sent.push(message), true);
+  renderer.triggerNotification = (message: string) => (
+    sent.push(message),
+    true
+  );
   // A terminal with desktop notifications, whatever terminal runs the tests (CI has none: it would ring the bell).
-  renderer.emit("capabilities", setRendererCapabilities(renderer, { notifications: true }));
+  renderer.emit(
+    "capabilities",
+    setRendererCapabilities(renderer, { notifications: true }),
+  );
   await renderOnce();
   await mockInput.typeText("edit");
   mockInput.pressEnter();
@@ -787,8 +960,12 @@ test("a background thread that needs approval sends a notification; the open thr
 });
 
 test("settings: fast changes are saved in order, so the file has the last value", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "habi-settings-")), "settings.json");
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App settingsPath={path} />, { width: 120, height: 32 });
+  const path = join(
+    mkdtempSync(join(tmpdir(), "habi-settings-")),
+    "settings.json",
+  );
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App settingsPath={path} />, { width: 120, height: 32 });
   await renderOnce();
   mockInput.pressKey("F2");
   await renderOnce();
@@ -805,8 +982,12 @@ test("settings: fast changes are saved in order, so the file has the last value"
 });
 
 test("settings: Providers previews the agents; its rows do not change or save anything", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "habi-settings-")), "settings.json");
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App settingsPath={path} />, { width: 120, height: 40 });
+  const path = join(
+    mkdtempSync(join(tmpdir(), "habi-settings-")),
+    "settings.json",
+  );
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App settingsPath={path} />, { width: 120, height: 40 });
   await renderOnce();
   mockInput.pressKey("F2");
   await renderOnce();
@@ -814,7 +995,18 @@ test("settings: Providers previews the agents; its rows do not change or save an
   await renderOnce();
   const frame = captureCharFrame();
   expect(frame).toContain("Settings / Providers");
-  for (const text of ["Claude Code", "Codex", "Antigravity", "Pi", "Gemini CLI", "OpenCode", "Enter: sign in", "Phase 4", "Default agent", "‹ Claude Code ›"])
+  for (const text of [
+    "Claude Code",
+    "Codex",
+    "Antigravity",
+    "Pi",
+    "Gemini CLI",
+    "OpenCode",
+    "Enter: sign in",
+    "Phase 4",
+    "Default agent",
+    "‹ Claude Code ›",
+  ])
     expect(frame).toContain(text);
 
   mockInput.pressEnter(); // into the rows
@@ -832,12 +1024,19 @@ test("settings: Providers previews the agents; its rows do not change or save an
 });
 
 test("groups: the sidebar shows groups; Enter folds one; a adds, m moves, r renames, x deletes", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 40 });
   const step = async (press: () => void) => (press(), await renderOnce());
   await renderOnce();
   await step(() => mockInput.pressTab()); // prompt → threads
   let frame = captureCharFrame();
-  for (const text of ["▾ ui (2)", "▾ auth (1)", "▾ Ungrouped (1)", "◆ add dark mode"]) expect(frame).toContain(text);
+  for (const text of [
+    "▾ ui (2)",
+    "▾ auth (1)",
+    "▾ Ungrouped (1)",
+    "◆ add dark mode",
+  ])
+    expect(frame).toContain(text);
 
   await step(() => mockInput.pressArrow("up")); // design demo → the ui header
   await step(() => mockInput.pressEnter()); // fold it
@@ -880,14 +1079,16 @@ test("groups: the sidebar shows groups; Enter folds one; a adds, m moves, r rena
 });
 
 test("threads: r renames the thread under the cursor; x asks first, Esc keeps it, y deletes it", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 40 });
   const step = async (press: () => void) => (press(), await renderOnce());
   await renderOnce();
   await step(() => mockInput.pressTab()); // prompt → threads, on design demo
 
   await step(() => mockInput.pressKey("r"));
   expect(captureCharFrame()).toContain("Rename thread");
-  for (let i = 0; i < "design demo".length; i++) await step(() => mockInput.pressBackspace());
+  for (let i = 0; i < "design demo".length; i++)
+    await step(() => mockInput.pressBackspace());
   await step(() => mockInput.pressEnter()); // blank: ignored, the screen stays
   expect(captureCharFrame()).toContain("Rename thread");
   await mockInput.typeText("intro");
@@ -916,13 +1117,32 @@ test("SPEC-v2 step 4: deleting a parent stops its running child's turn, and the 
   const agent = createFakeAgent({ tickMs: 1 });
   const stopped: string[] = [];
   const cancel = agent.cancel.bind(agent);
-  agent.cancel = (threadId) => (stopped.push(`cancel ${threadId}`), cancel(threadId));
+  agent.cancel = (threadId) => (
+    stopped.push(`cancel ${threadId}`),
+    cancel(threadId)
+  );
   agent.forget = (threadId) => void stopped.push(`forget ${threadId}`);
   const s = sampleState();
-  const child = { ...s.threads[3]!, id: "c1", title: "child task", parentId: "t1", status: "running" as const,
-    task: { title: "Check", mode: "review" as const, status: "running" as const } };
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
-    <RealApp agents={[agent]} initialState={{ ...s, threads: [...s.threads, child] }} />, { width: 120, height: 40 });
+  const child = {
+    ...s.threads[3]!,
+    id: "c1",
+    title: "child task",
+    parentId: "t1",
+    status: "running" as const,
+    task: {
+      title: "Check",
+      mode: "review" as const,
+      status: "running" as const,
+    },
+  };
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(
+      <RealApp
+        agents={[agent]}
+        initialState={{ ...s, threads: [...s.threads, child] }}
+      />,
+      { width: 120, height: 40 },
+    );
   await renderOnce();
   expect(captureCharFrame()).not.toContain("child task"); // a subagent's thread has no row (PLAN-inline-subagents phase 2)
   mockInput.pressTab(); // prompt → threads, on design demo (t1)
@@ -938,13 +1158,30 @@ test("SPEC-v2 step 4: deleting a parent stops its running child's turn, and the 
 });
 
 test("SPEC-v2 step 5: a thread's prompt asks for habi's tools; a child thread's does not (depth 1)", async () => {
-  for (const [parentId, tools] of [[undefined, true], ["t4", false]] as const) {
+  for (const [parentId, tools] of [
+    [undefined, true],
+    ["t4", false],
+  ] as const) {
     const mock = createFakeAgent({ tickMs: 1 });
     const sent: (boolean | undefined)[] = [];
-    const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push(r.tools), mock.prompt(r, e)) }];
+    const agents = [
+      {
+        ...mock,
+        prompt: (
+          r: Parameters<typeof mock.prompt>[0],
+          e: Parameters<typeof mock.prompt>[1],
+        ) => (sent.push(r.tools), mock.prompt(r, e)),
+      },
+    ];
     const s = sampleState();
-    const initial = { ...s, threads: s.threads.map((t) => (t.id === "t1" ? { ...t, parentId } : t)) };
-    const { mockInput, renderOnce, renderer } = await testRender(<RealApp agents={agents} initialState={initial} />, { width: 120, height: 32 });
+    const initial = {
+      ...s,
+      threads: s.threads.map((t) => (t.id === "t1" ? { ...t, parentId } : t)),
+    };
+    const { mockInput, renderOnce, renderer } = await testRender(
+      <RealApp agents={agents} initialState={initial} />,
+      { width: 120, height: 32 },
+    );
     await renderOnce();
     await mockInput.typeText("hello");
     mockInput.pressEnter();
@@ -959,7 +1196,8 @@ test("threads: deleting a thread that waits for approval cancels its turn first"
   const cancelled: string[] = [];
   const cancel = agent.cancel.bind(agent);
   agent.cancel = (threadId) => (cancelled.push(threadId), cancel(threadId));
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[agent]} />, { width: 120, height: 40 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={[agent]} />, { width: 120, height: 40 });
   await renderOnce();
   await mockInput.typeText("edit the settings page");
   mockInput.pressEnter();
@@ -981,7 +1219,8 @@ test("threads: deleting a thread that waits for approval cancels its turn first"
 });
 
 test("threads: deleting the only thread shows the no-threads view", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp />, { width: 100, height: 24 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<RealApp />, { width: 100, height: 24 });
   await renderOnce();
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
@@ -1001,9 +1240,14 @@ test("threads: deleting the only thread shows the no-threads view", async () => 
 });
 
 test("threads: / filters the sidebar by title; Enter goes to the first match; Esc clears", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 32 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 32 });
   const step = async (press: () => void) => (press(), await renderOnce());
-  const sidebar = () => captureCharFrame().split("\n").map((l) => l.slice(0, 30)).join("\n"); // the transcript title repeats a thread's name
+  const sidebar = () =>
+    captureCharFrame()
+      .split("\n")
+      .map((l) => l.slice(0, 30))
+      .join("\n"); // the transcript title repeats a thread's name
   await renderOnce();
   await step(() => mockInput.pressTab()); // prompt → threads
   await step(() => mockInput.pressKey("/"));
@@ -1013,7 +1257,14 @@ test("threads: / filters the sidebar by title; Enter goes to the first match; Es
   expect(frame).toContain("/ DARK");
   expect(frame).toContain("▾ ui (1)");
   expect(frame).toContain("◆ add dark mode");
-  for (const gone of ["design demo", "fix login bug", "bump deps", "auth", "Ungrouped"]) expect(frame).not.toContain(gone);
+  for (const gone of [
+    "design demo",
+    "fix login bug",
+    "bump deps",
+    "auth",
+    "Ungrouped",
+  ])
+    expect(frame).not.toContain(gone);
 
   await step(() => mockInput.pressEnter()); // to the first match, which opens
   await step(() => mockInput.pressTab({ shift: true })); // back to the prompt: the match's approval bar
@@ -1032,12 +1283,14 @@ test("threads: / filters the sidebar by title; Enter goes to the first match; Es
   frame = sidebar();
   expect(frame).toContain("+ New thread");
   expect(frame).toContain("▸ Threads"); // the first Esc only clears the filter
-  for (const back of ["design demo", "fix login bug", "bump deps"]) expect(frame).toContain(back);
+  for (const back of ["design demo", "fix login bug", "bump deps"])
+    expect(frame).toContain(back);
   renderer.destroy();
 });
 
 test("threads: under 90 columns / filters too", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 80, height: 24 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 80, height: 24 });
   await renderOnce();
   mockInput.pressKey("b", { ctrl: true });
   await renderOnce();
@@ -1052,12 +1305,13 @@ test("threads: under 90 columns / filters too", async () => {
 });
 
 test("groups: a click on a header folds it; an empty group name is not saved", async () => {
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
-    width: 120,
-    height: 40,
-    useMouse: true,
-    autoFocus: false,
-  });
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, {
+      width: 120,
+      height: 40,
+      useMouse: true,
+      autoFocus: false,
+    });
   await renderOnce();
   const at = (text: string) => {
     const lines = captureCharFrame().split("\n");
@@ -1087,7 +1341,10 @@ test("groups: a click on a header folds it; an empty group name is not saved", a
 });
 
 test("one theme_mode listener for the whole app (no MaxListenersExceeded warning over the screen)", async () => {
-  const { renderOnce, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  const { renderOnce, renderer } = await testRender(<App />, {
+    width: 120,
+    height: 40,
+  });
   await renderOnce();
   expect(renderer.listenerCount("theme_mode")).toBe(1);
   renderer.destroy();
@@ -1100,11 +1357,12 @@ test("Ctrl+C during a running turn stops every agent before the screen closes", 
   let disposeCalls = 0;
   const dispose = agent.dispose.bind(agent);
   agent.dispose = async () => (disposeCalls++, await dispose(), await disposed); // like a child process that takes time to exit
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[agent]} />, {
-    width: 120,
-    height: 32,
-    exitOnCtrlC: false, // as in src/index.tsx: the app quits, not the renderer
-  });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={[agent]} />, {
+      width: 120,
+      height: 32,
+      exitOnCtrlC: false, // as in src/index.tsx: the app quits, not the renderer
+    });
   await renderOnce();
   await mockInput.typeText("hello");
   mockInput.pressEnter();
@@ -1114,7 +1372,9 @@ test("Ctrl+C during a running turn stops every agent before the screen closes", 
   await renderOnce();
   // SPEC-phase2 step 20: a turn runs, so the first Ctrl+C only warns.
   expect(disposeCalls).toBe(0);
-  expect(captureCharFrame()).toContain("Press Ctrl+C again to quit · 3 agents running"); // the sample has 2 more busy threads
+  expect(captureCharFrame()).toContain(
+    "Press Ctrl+C again to quit · 3 agents running",
+  ); // the sample has 2 more busy threads
   mockInput.pressKey("c", { ctrl: true });
   await Bun.sleep(20);
   expect(disposeCalls).toBe(1);
@@ -1125,9 +1385,20 @@ test("Ctrl+C during a running turn stops every agent before the screen closes", 
 });
 
 test("new thread: an agent turned off (SPEC-providers step 6) is not offered", async () => {
-  const agents = [createFakeAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 }), createFakeAgent({ tickMs: 1 })];
-  const settings = { ...defaultSettings, providers: [{ id: "codex", enabled: false }] };
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} settings={settings} />, { width: 120, height: 40 });
+  const agents = [
+    createFakeAgent({ id: "claude", label: "Claude Code", tickMs: 1 }),
+    createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 }),
+    createFakeAgent({ tickMs: 1 }),
+  ];
+  const settings = {
+    ...defaultSettings,
+    providers: [{ id: "codex", enabled: false }],
+  };
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={agents} settings={settings} />, {
+      width: 120,
+      height: 40,
+    });
   await renderOnce();
   mockInput.pressTab();
   mockInput.pressKey("n", { ctrl: true });
@@ -1140,8 +1411,12 @@ test("new thread: an agent turned off (SPEC-providers step 6) is not offered", a
 });
 
 test("new thread: the first agent is the default; Tab to Agent and → picks another", async () => {
-  const agents = [createFakeAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createFakeAgent({ tickMs: 1 })];
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
+  const agents = [
+    createFakeAgent({ id: "claude", label: "Claude Code", tickMs: 1 }),
+    createFakeAgent({ tickMs: 1 }),
+  ];
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={agents} />, { width: 120, height: 40 });
   await renderOnce();
   const start = async (pick: boolean) => {
     mockInput.pressTab(); // focus leaves the prompt
@@ -1166,14 +1441,19 @@ test("new thread: the first agent is the default; Tab to Agent and → picks ano
   };
 
   await start(false);
-  expect(captureCharFrame()).toContain(`New thread · claude · ${basename(process.cwd())}`);
+  expect(captureCharFrame()).toContain(
+    `New thread · claude · ${basename(process.cwd())}`,
+  );
   await start(true);
-  expect(captureCharFrame()).toContain(`New thread · fake · ${basename(process.cwd())}`);
+  expect(captureCharFrame()).toContain(
+    `New thread · fake · ${basename(process.cwd())}`,
+  );
   renderer.destroy();
 });
 
 test("new thread: with one agent there is no Agent row", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 40 });
   await renderOnce();
   mockInput.pressTab();
   mockInput.pressKey("n", { ctrl: true });
@@ -1184,7 +1464,8 @@ test("new thread: with one agent there is no Agent row", async () => {
 });
 
 test("a first start is empty: no sample threads, and Ctrl+N starts one", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp />, { width: 100, height: 24 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<RealApp />, { width: 100, height: 24 });
   await renderOnce();
   expect(captureCharFrame()).toContain("Run coding agents in your terminal");
   expect(captureCharFrame()).toMatch(/Ctrl\+N +start a thread/);
@@ -1199,7 +1480,10 @@ test("restart: a thread made and answered with a database comes back from it", a
   const db = openDb(":memory:");
   const start = loadState(db, defaultSettings, process.cwd());
   const agents = [createFakeAgent({ tickMs: 1 })];
-  const { mockInput, renderOnce, renderer } = await testRender(<RealApp agents={agents} db={db} initialState={start} />, { width: 100, height: 24 });
+  const { mockInput, renderOnce, renderer } = await testRender(
+    <RealApp agents={agents} db={db} initialState={start} />,
+    { width: 100, height: 24 },
+  );
   await renderOnce();
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
@@ -1215,17 +1499,28 @@ test("restart: a thread made and answered with a database comes back from it", a
 
   const again = loadState(db, defaultSettings, process.cwd());
   expect(again.threads).toHaveLength(1);
-  expect(again.threads[0]).toMatchObject({ title: "hello", status: "idle", agentId: "fake" });
-  expect(again.threads[0]!.messages[0]).toMatchObject({ role: "user", text: "hello" });
-  expect(again.threads[0]!.messages.at(-1)).toMatchObject({ role: "turn-end", reason: "end" });
+  expect(again.threads[0]).toMatchObject({
+    title: "hello",
+    status: "idle",
+    agentId: "fake",
+  });
+  expect(again.threads[0]!.messages[0]).toMatchObject({
+    role: "user",
+    text: "hello",
+  });
+  expect(again.threads[0]!.messages.at(-1)).toMatchObject({
+    role: "turn-end",
+    reason: "end",
+  });
   expect(again.activeThreadId).toBe(again.threads[0]!.id);
 });
 
 test("a new thread shows a welcome: project, path, agent, mode and keys; the first prompt replaces it", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp agents={[createFakeAgent({ tickMs: 1 })]} />, {
-    width: 80,
-    height: 24,
-  });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<RealApp agents={[createFakeAgent({ tickMs: 1 })]} />, {
+      width: 80,
+      height: 24,
+    });
   await renderOnce();
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
@@ -1250,9 +1545,22 @@ test("a new thread shows a welcome: project, path, agent, mode and keys; the fir
 
 test("the first-start welcome shows the folder habi started in, not the oldest project", async () => {
   const empty = sampleState();
-  const projects = [{ id: "old", name: "old", path: "/tmp/an-old-project" }, { id: "here", name: basename(process.cwd()), path: process.cwd() }];
-  const state = { ...empty, projects, threads: [], activeThreadId: null, groups: [], sidebarCursor: { kind: "group", groupId: null } as const };
-  const { renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={state} />, { width: 100, height: 24 });
+  const projects = [
+    { id: "old", name: "old", path: "/tmp/an-old-project" },
+    { id: "here", name: basename(process.cwd()), path: process.cwd() },
+  ];
+  const state = {
+    ...empty,
+    projects,
+    threads: [],
+    activeThreadId: null,
+    groups: [],
+    sidebarCursor: { kind: "group", groupId: null } as const,
+  };
+  const { renderOnce, captureCharFrame, renderer } = await testRender(
+    <RealApp initialState={state} />,
+    { width: 100, height: 24 },
+  );
   await renderOnce();
   expect(captureCharFrame()).toContain(basename(process.cwd()));
   expect(captureCharFrame()).not.toContain("an-old-project");
@@ -1260,18 +1568,29 @@ test("the first-start welcome shows the folder habi started in, not the oldest p
 });
 
 test("the mouse wheel scrolls the transcript without taking focus; it follows the bottom again at the end", async () => {
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createFakeAgent({ tickMs: 20 })]} />, {
-    width: 120,
-    height: 24,
-    useMouse: true,
-    autoFocus: false,
-  });
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={[createFakeAgent({ tickMs: 20 })]} />, {
+      width: 120,
+      height: 24,
+      useMouse: true,
+      autoFocus: false,
+    });
   await renderOnce();
   expect(captureCharFrame()).toContain("▸ Prompt");
-  const transcript = captureCharFrame().split("\n").slice(1, 19).map((l) => l.slice(30)).join("\n");
+  const transcript = captureCharFrame()
+    .split("\n")
+    .slice(1, 19)
+    .map((l) => l.slice(30))
+    .join("\n");
   for (let i = 0; i < 10; i++) await mockMouse.scroll(70, 8, "up");
   await renderOnce();
-  expect(captureCharFrame().split("\n").slice(1, 19).map((l) => l.slice(30)).join("\n")).not.toBe(transcript);
+  expect(
+    captureCharFrame()
+      .split("\n")
+      .slice(1, 19)
+      .map((l) => l.slice(30))
+      .join("\n"),
+  ).not.toBe(transcript);
   expect(captureCharFrame()).toContain("▸ Prompt"); // the wheel does not move focus
 
   // Scrolled up, a streaming reply does not pull the view down.
@@ -1290,13 +1609,23 @@ test("the mouse wheel scrolls the transcript without taking focus; it follows th
 
 test("the mouse wheel scrolls a long thread list in the sidebar", async () => {
   const state = sampleState();
-  const extra = Array.from({ length: 20 }, (_, i) => ({ ...state.threads[3]!, id: `x${i}`, title: `extra ${i}` }));
-  const { mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={{ ...state, threads: [...state.threads, ...extra] }} />, {
-    width: 120,
-    height: 24,
-    useMouse: true,
-    autoFocus: false,
-  });
+  const extra = Array.from({ length: 20 }, (_, i) => ({
+    ...state.threads[3]!,
+    id: `x${i}`,
+    title: `extra ${i}`,
+  }));
+  const { mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(
+      <RealApp
+        initialState={{ ...state, threads: [...state.threads, ...extra] }}
+      />,
+      {
+        width: 120,
+        height: 24,
+        useMouse: true,
+        autoFocus: false,
+      },
+    );
   await renderOnce();
   expect(captureCharFrame()).toContain("▾ ui (2)");
   expect(captureCharFrame()).not.toContain("extra 19");
@@ -1311,7 +1640,13 @@ test("the mouse wheel scrolls a long thread list in the sidebar", async () => {
 test("the mouse wheel moves the highlight in a long folder list", async () => {
   const dir = mkdtempSync(join(tmpdir(), "habi-wheel-"));
   for (let i = 10; i < 25; i++) mkdirSync(join(dir, `f${i}`));
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 100, height: 30, useMouse: true, autoFocus: false });
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, {
+      width: 100,
+      height: 30,
+      useMouse: true,
+      autoFocus: false,
+    });
   await renderOnce();
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
@@ -1320,7 +1655,9 @@ test("the mouse wheel moves the highlight in a long folder list", async () => {
   await mockInput.typeText(`${dir}/`);
   await renderOnce();
   expect(captureCharFrame()).not.toContain("f24/");
-  const row = captureCharFrame().split("\n").findIndex((l) => l.includes("f10/"));
+  const row = captureCharFrame()
+    .split("\n")
+    .findIndex((l) => l.includes("f10/"));
   for (let i = 0; i < 15; i++) await mockMouse.scroll(10, row, "down");
   await renderOnce();
   expect(captureCharFrame()).toContain("▶ f24/");
@@ -1328,15 +1665,31 @@ test("the mouse wheel moves the highlight in a long folder list", async () => {
 });
 
 test("F1 opens help with the real keys; F1 and Esc close it", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 48 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 48 });
   await renderOnce();
   expect(captureCharFrame()).toContain("/help");
-  for (const close of [() => mockInput.pressKey("F1"), () => mockInput.pressEscape()]) {
+  for (const close of [
+    () => mockInput.pressKey("F1"),
+    () => mockInput.pressEscape(),
+  ]) {
     mockInput.pressKey("F1");
     await renderOnce();
     const frame = captureCharFrame();
     // The keys of SPEC-phase2 steps 17, 20, 21 and 24 too.
-    for (const text of ["Help · keys", "Global", "Approval", "Ctrl+N", "Shift+Enter, Ctrl+J", "filter the threads", "Esc close", "undo a delete", "Ctrl+click", "a project file,", "twice while"])
+    for (const text of [
+      "Help · keys",
+      "Global",
+      "Approval",
+      "Ctrl+N",
+      "Shift+Enter, Ctrl+J",
+      "filter the threads",
+      "Esc close",
+      "undo a delete",
+      "Ctrl+click",
+      "a project file,",
+      "twice while",
+    ])
       expect(frame).toContain(text);
     close();
     await Bun.sleep(50); // a lone Esc byte is held briefly in case an escape sequence follows
@@ -1349,19 +1702,33 @@ test("F1 opens help with the real keys; F1 and Esc close it", async () => {
 
 // F3 (SPEC-phase1 5.1, F-37): the full diff of one tool call, each file on its own (REVIEW-acp C3).
 test("F3 opens the latest edit with each of its files; ←→ switches to split; F3 and Esc close it", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 40 });
   await renderOnce();
-  for (const close of [() => mockInput.pressKey("F3"), () => mockInput.pressEscape()]) {
+  for (const close of [
+    () => mockInput.pressKey("F3"),
+    () => mockInput.pressEscape(),
+  ]) {
     mockInput.pressKey("F3");
     await renderOnce();
     let frame = captureCharFrame();
-    for (const text of ["Diff · rounded corners · +2 −1", "[Unified]", "src/theme.ts", "export const rounded = true;", "src/glyphs.ts", 'export const corner = "╭";', "Ctrl+D or Esc close"])
+    for (const text of [
+      "Diff · rounded corners · +2 −1",
+      "[Unified]",
+      "src/theme.ts",
+      "export const rounded = true;",
+      "src/glyphs.ts",
+      'export const corner = "╭";',
+      "Ctrl+D or Esc close",
+    ])
       expect(frame).toContain(text);
     mockInput.pressArrow("right");
     await renderOnce();
     frame = captureCharFrame();
     expect(frame).toContain("[Split]");
-    expect(frame).toMatch(/export const rounded = false;\s*│?\s*\d*\s*\+?\s*export const rounded = true;/); // side by side
+    expect(frame).toMatch(
+      /export const rounded = false;\s*│?\s*\d*\s*\+?\s*export const rounded = true;/,
+    ); // side by side
     close();
     await Bun.sleep(50); // a lone Esc byte is held briefly in case an escape sequence follows
     await renderOnce();
@@ -1372,24 +1739,35 @@ test("F3 opens the latest edit with each of its files; ←→ switches to split;
 });
 
 test("F3 with the block cursor on an edit opens that edit, not the latest", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 100 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 100 });
   await renderOnce();
   mockInput.pressTab();
   mockInput.pressTab(); // prompt → threads → transcript
   await renderOnce();
   // [ from no cursor goes to the last foldable block; back up until the Pane.tsx edit has the cursor.
-  for (let i = 0; i < 10 && !captureCharFrame().split("\n").some((l) => l.includes("▶") && l.includes("Pane.tsx")); i++) {
+  for (
+    let i = 0;
+    i < 10 &&
+    !captureCharFrame()
+      .split("\n")
+      .some((l) => l.includes("▶") && l.includes("Pane.tsx"));
+    i++
+  ) {
     mockInput.pressKey("[");
     await renderOnce();
   }
   mockInput.pressKey("F3");
   await renderOnce();
-  expect(captureCharFrame()).toContain("Diff · src/components/Pane.tsx · +3 −2");
+  expect(captureCharFrame()).toContain(
+    "Diff · src/components/Pane.tsx · +3 −2",
+  );
   renderer.destroy();
 });
 
 test("an unfolded edit of two files shows each file under its name", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 100 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 100 });
   await renderOnce();
   mockInput.pressTab();
   mockInput.pressTab(); // prompt → threads → transcript
@@ -1399,12 +1777,18 @@ test("an unfolded edit of two files shows each file under its name", async () =>
   mockInput.pressEnter();
   await renderOnce();
   const frame = captureCharFrame();
-  for (const text of ["src/theme.ts", "src/glyphs.ts", 'export const corner = "╭";']) expect(frame).toContain(text);
+  for (const text of [
+    "src/theme.ts",
+    "src/glyphs.ts",
+    'export const corner = "╭";',
+  ])
+    expect(frame).toContain(text);
   renderer.destroy();
 });
 
 test("F3 in a thread that waits for approval opens the edit the bar asks about", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 40 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 40 });
   await renderOnce();
   mockInput.pressTab(); // threads
   await renderOnce();
@@ -1423,7 +1807,10 @@ test("F3 in a thread that waits for approval opens the edit the bar asks about",
 // SPEC-phase2 step 11: the / commands popup above the prompt (the mock has /compact and /review [branch]).
 describe("/ commands", () => {
   const start = async (agents?: Agent[]) => {
-    const ui = await testRender(<App agents={agents} />, { width: 120, height: 40 });
+    const ui = await testRender(<App agents={agents} />, {
+      width: 120,
+      height: 40,
+    });
     await ui.renderOnce();
     const show = async () => (await ui.renderOnce(), ui.captureCharFrame());
     return { ...ui, show };
@@ -1433,7 +1820,13 @@ describe("/ commands", () => {
     const { mockInput, show, renderer } = await start();
     await mockInput.typeText("/");
     let frame = await show();
-    for (const text of ["/compact", "Summarise the conversation", "/review [branch]", "15 of 15"]) expect(frame).toContain(text);
+    for (const text of [
+      "/compact",
+      "Summarise the conversation",
+      "/review [branch]",
+      "15 of 15",
+    ])
+      expect(frame).toContain(text);
     await mockInput.typeText("rev");
     frame = await show();
     expect(frame).not.toContain("/compact");
@@ -1466,8 +1859,17 @@ describe("/ commands", () => {
 
   test("a skill shows as /skill:name, a plugin's as /plugin:p:name; typing skill finds it; a pick puts /name in the prompt", async () => {
     const mock = createFakeAgent({ tickMs: 1 });
-    const agent = { ...mock, commands: [...mock.commands, { name: "tools:lint", description: "Lint it" }] };
-    const ui = await testRender(<App agents={[agent]} skillNames={() => new Set(["review"])} />, { width: 120, height: 40 });
+    const agent = {
+      ...mock,
+      commands: [
+        ...mock.commands,
+        { name: "tools:lint", description: "Lint it" },
+      ],
+    };
+    const ui = await testRender(
+      <App agents={[agent]} skillNames={() => new Set(["review"])} />,
+      { width: 120, height: 40 },
+    );
     const show = async () => (await ui.renderOnce(), ui.captureCharFrame());
     await ui.mockInput.typeText("/");
     let frame = await show();
@@ -1488,12 +1890,32 @@ describe("/ commands", () => {
 
   test("# lists the open pull requests; typing filters by number or title; Enter puts the number in", async () => {
     let asked = "";
-    const pulls = async (cwd: string) => ((asked = cwd), [{ number: 41, title: "Fix login" }, { number: 7, title: "Add dark mode", url: "https://x/7", headRefName: "dark", baseRefName: "main" }]);
-    const ui = await testRender(<App pulls={pulls} />, { width: 120, height: 40 });
-    const show = async () => (await Bun.sleep(20), await ui.renderOnce(), ui.captureCharFrame());
+    const pulls = async (cwd: string) => (
+      (asked = cwd),
+      [
+        { number: 41, title: "Fix login" },
+        {
+          number: 7,
+          title: "Add dark mode",
+          url: "https://x/7",
+          headRefName: "dark",
+          baseRefName: "main",
+        },
+      ]
+    );
+    const ui = await testRender(<App pulls={pulls} />, {
+      width: 120,
+      height: 40,
+    });
+    const show = async () => (
+      await Bun.sleep(20),
+      await ui.renderOnce(),
+      ui.captureCharFrame()
+    );
     await ui.mockInput.typeText("see #");
     let frame = await show();
-    for (const text of ["#41", "Fix login", "#7", "2 of 2"]) expect(frame).toContain(text);
+    for (const text of ["#41", "Fix login", "#7", "2 of 2"])
+      expect(frame).toContain(text);
     expect(asked).not.toBe(""); // the thread's project folder
     await ui.mockInput.typeText("dark");
     frame = await show();
@@ -1502,15 +1924,26 @@ describe("/ commands", () => {
     await show();
     await ui.mockInput.typeText("please");
     ui.mockInput.pressEnter();
-    expect(await show()).toContain("┃ see #7 (Add dark mode · https://x/7 · dark → main) please");
+    expect(await show()).toContain(
+      "┃ see #7 (Add dark mode · https://x/7 · dark → main) please",
+    );
     ui.renderer.destroy();
   });
 
   test("# says why when the pull requests cannot load", async () => {
-    const ui = await testRender(<App pulls={async () => { throw new Error("not a git repository"); }} />, { width: 120, height: 40 });
+    const ui = await testRender(
+      <App
+        pulls={async () => {
+          throw new Error("not a git repository");
+        }}
+      />,
+      { width: 120, height: 40 },
+    );
     await ui.mockInput.typeText("#");
-    await Bun.sleep(20), await ui.renderOnce();
-    expect(ui.captureCharFrame()).toContain("No pull requests: not a git repository");
+    (await Bun.sleep(20), await ui.renderOnce());
+    expect(ui.captureCharFrame()).toContain(
+      "No pull requests: not a git repository",
+    );
     ui.renderer.destroy();
   });
 
@@ -1533,7 +1966,8 @@ describe("/ commands", () => {
     mockInput.pressTab(); // threads
     await show();
     // Down to "bump deps": idle, no approval bar (group header rows take the cursor too).
-    for (let i = 0; i < 8 && !(await show()).includes("bump deps · fake"); i++) mockInput.pressArrow("down");
+    for (let i = 0; i < 8 && !(await show()).includes("bump deps · fake"); i++)
+      mockInput.pressArrow("down");
     expect(await show()).toContain("bump deps · fake");
     mockInput.pressTab({ shift: true }); // back to the prompt
     await show();
@@ -1562,20 +1996,31 @@ describe("/ commands", () => {
   });
 
   test("an agent with no commands yet says when they come", async () => {
-    const { mockInput, show, renderer } = await start([{ ...createFakeAgent(), commands: [] }]);
+    const { mockInput, show, renderer } = await start([
+      { ...createFakeAgent(), commands: [] },
+    ]);
     await mockInput.typeText("/");
-    expect(await show()).toContain("The agent lists its / commands after its first answer.");
+    expect(await show()).toContain(
+      "The agent lists its / commands after its first answer.",
+    );
     renderer.destroy();
   });
 });
 
 test("settings: Default agent → Codex is saved, and Ctrl+N then starts with Codex", async () => {
-  const path = join(mkdtempSync(join(tmpdir(), "habi-settings-")), "settings.json");
-  const agents = [createFakeAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 })];
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} settingsPath={path} />, {
-    width: 120,
-    height: 40,
-  });
+  const path = join(
+    mkdtempSync(join(tmpdir(), "habi-settings-")),
+    "settings.json",
+  );
+  const agents = [
+    createFakeAgent({ id: "claude", label: "Claude Code", tickMs: 1 }),
+    createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 }),
+  ];
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={agents} settingsPath={path} />, {
+      width: 120,
+      height: 40,
+    });
   await renderOnce();
   mockInput.pressKey("F2");
   await renderOnce();
@@ -1605,12 +2050,16 @@ test("settings: Default agent → Codex is saved, and Ctrl+N then starts with Co
 });
 
 test("new thread: a saved Default agent of Codex is chosen first", async () => {
-  const agents = [createFakeAgent({ id: "claude", label: "Claude Code", tickMs: 1 }), createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 })];
+  const agents = [
+    createFakeAgent({ id: "claude", label: "Claude Code", tickMs: 1 }),
+    createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 }),
+  ];
   const settings = { ...defaultSettings, defaultAgent: "codex" as const };
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} settings={settings} />, {
-    width: 120,
-    height: 40,
-  });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={agents} settings={settings} />, {
+      width: 120,
+      height: 40,
+    });
   await renderOnce();
   mockInput.pressTab();
   mockInput.pressKey("n", { ctrl: true });
@@ -1624,7 +2073,8 @@ test("new thread: a saved Default agent of Codex is chosen first", async () => {
 });
 
 test("threads: letters right after / go to the filter, also before a render; no screen opens", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 32 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 32 });
   await renderOnce();
   mockInput.pressTab(); // prompt → threads
   await renderOnce();
@@ -1638,7 +2088,8 @@ test("threads: letters right after / go to the filter, also before a render; no 
 });
 
 test("help: the footer always says that ↑↓ scroll, also in two columns", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 112, height: 24 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 112, height: 24 });
   await renderOnce();
   mockInput.pressKey("F1");
   await renderOnce();
@@ -1648,12 +2099,16 @@ test("help: the footer always says that ↑↓ scroll, also in two columns", asy
 
 test("queue: Enter during a turn queues; the queue runs in order; Delete, Send now, Esc and Edit", async () => {
   const settings = { ...defaultSettings, followUp: "queue" as const };
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createFakeAgent({ tickMs: 5 })]} settings={settings} />, {
-    width: 120,
-    height: 40,
-    useMouse: true,
-    autoFocus: false,
-  });
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(
+      <App agents={[createFakeAgent({ tickMs: 5 })]} settings={settings} />,
+      {
+        width: 120,
+        height: 40,
+        useMouse: true,
+        autoFocus: false,
+      },
+    );
   const frame = async () => (await renderOnce(), captureCharFrame());
   const until = async (ok: (f: string) => boolean) => {
     for (let i = 0; i < 200 && !ok(await frame()); i++) await Bun.sleep(10);
@@ -1662,7 +2117,10 @@ test("queue: Enter during a turn queues; the queue runs in order; Delete, Send n
   const click = async (row: string, label: string) => {
     const lines = (await frame()).split("\n");
     const y = lines.findIndex((l) => l.includes(row));
-    await mockMouse.click(lines[y]!.indexOf(label, lines[y]!.indexOf(row)) + 1, y);
+    await mockMouse.click(
+      lines[y]!.indexOf(label, lines[y]!.indexOf(row)) + 1,
+      y,
+    );
   };
   await renderOnce();
   for (const text of ["first", "second", "third"]) {
@@ -1707,12 +2165,13 @@ test("queue: Enter during a turn queues; the queue runs in order; Delete, Send n
 });
 
 test("steer: Enter steers by default; the badge waits to be read, then says Steer; Ctrl+Enter and Cmd+Enter queue", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createFakeAgent({ tickMs: 20 })]} />, {
-    width: 120,
-    height: 40,
-    autoFocus: false,
-    kittyKeyboard: true,
-  });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={[createFakeAgent({ tickMs: 20 })]} />, {
+      width: 120,
+      height: 40,
+      autoFocus: false,
+      kittyKeyboard: true,
+    });
   const frame = async () => (await renderOnce(), captureCharFrame());
   const until = async (ok: (f: string) => boolean) => {
     for (let i = 0; i < 300 && !ok(await frame()); i++) await Bun.sleep(10);
@@ -1725,10 +2184,14 @@ test("steer: Enter steers by default; the badge waits to be read, then says Stee
   await mockInput.typeText("use tabs");
   mockInput.pressEnter();
   // The plain reply has no tool call, so the mock reads the steer after it.
-  let f = await until((f) => f.includes("Steer · waiting to be read  use tabs"));
+  let f = await until((f) =>
+    f.includes("Steer · waiting to be read  use tabs"),
+  );
   expect(f).not.toContain("┃ use tabs"); // above the composer, not yet in the transcript
   expect(f).not.toContain("queued 1");
-  f = await until((f) => f.includes("Noted: use tabs.") && !f.includes("agent is working"));
+  f = await until(
+    (f) => f.includes("Noted: use tabs.") && !f.includes("agent is working"),
+  );
   expect(f).not.toContain("waiting to be read");
   expect(f).toContain("┃ Steer");
   expect(f).toContain("┃ use tabs");
@@ -1748,10 +2211,17 @@ test("steer: Enter steers by default; the badge waits to be read, then says Stee
 
 test("steer: with Follow-up set to Queue, Cmd+Enter steers and the Steer button steers a queued prompt", async () => {
   const settings = { ...defaultSettings, followUp: "queue" as const };
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(
-    <App agents={[createFakeAgent({ tickMs: 20 })]} settings={settings} />,
-    { width: 120, height: 40, useMouse: true, autoFocus: false, kittyKeyboard: true },
-  );
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(
+      <App agents={[createFakeAgent({ tickMs: 20 })]} settings={settings} />,
+      {
+        width: 120,
+        height: 40,
+        useMouse: true,
+        autoFocus: false,
+        kittyKeyboard: true,
+      },
+    );
   const frame = async () => (await renderOnce(), captureCharFrame());
   const until = async (ok: (f: string) => boolean) => {
     for (let i = 0; i < 300 && !ok(await frame()); i++) await Bun.sleep(10);
@@ -1768,19 +2238,25 @@ test("steer: with Follow-up set to Queue, Cmd+Enter steers and the Steer button 
   const lines = (await frame()).split("\n");
   const y = lines.findIndex((l) => l.includes("queued 1  second"));
   await mockMouse.click(lines[y]!.indexOf("Steer") + 1, y);
-  const f = await until((f) => f.includes("Noted: now.") && f.includes("Noted: second.") && !f.includes("agent is working"));
+  const f = await until(
+    (f) =>
+      f.includes("Noted: now.") &&
+      f.includes("Noted: second.") &&
+      !f.includes("agent is working"),
+  );
   expect(f).not.toContain("queued 1");
   expect(f).not.toContain("waiting to be read");
   renderer.destroy();
 });
 
 test("right-click menu: a thread row opens Rename, Move to group, Delete; Esc closes it; a group header's right-click does not fold it", async () => {
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
-    width: 120,
-    height: 40,
-    useMouse: true,
-    autoFocus: false,
-  });
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, {
+      width: 120,
+      height: 40,
+      useMouse: true,
+      autoFocus: false,
+    });
   const frame = async () => (await renderOnce(), captureCharFrame());
   const at = (f: string, text: string) => {
     const lines = f.split("\n").map((line) => line.slice(0, 30)); // the sidebar only: the transcript title has the thread name too
@@ -1822,12 +2298,13 @@ test("right-click menu: a thread row opens Rename, Move to group, Delete; Esc cl
 });
 
 test("groups: a click on + New group asks for a name and adds the group", async () => {
-  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, {
-    width: 120,
-    height: 40,
-    useMouse: true,
-    autoFocus: false,
-  });
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, {
+      width: 120,
+      height: 40,
+      useMouse: true,
+      autoFocus: false,
+    });
   await renderOnce();
   const lines = captureCharFrame().split("\n");
   const row = lines.findIndex((line) => line.includes("+ New group"));
@@ -1843,10 +2320,11 @@ test("groups: a click on + New group asks for a name and adds the group", async 
 
 test("queue keys: ↑ from an empty prompt picks the last queued row; x deletes, e edits, Esc goes back and the turn runs on", async () => {
   const settings = { ...defaultSettings, followUp: "queue" as const };
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
-    <App agents={[createFakeAgent({ tickMs: 50 })]} settings={settings} />,
-    { width: 120, height: 40, autoFocus: false },
-  );
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(
+      <App agents={[createFakeAgent({ tickMs: 50 })]} settings={settings} />,
+      { width: 120, height: 40, autoFocus: false },
+    );
   const frame = async () => (await renderOnce(), captureCharFrame());
   const press = async (key: () => void) => (key(), frame());
   await renderOnce();
@@ -1867,7 +2345,8 @@ test("queue keys: ↑ from an empty prompt picks the last queued row; x deletes,
   expect(f).not.toContain("queued 2");
   expect(f).not.toContain("Enter send now");
   expect(f).toContain("❯ three");
-  for (let i = 0; i < "three".length; i++) await press(() => mockInput.pressBackspace());
+  for (let i = 0; i < "three".length; i++)
+    await press(() => mockInput.pressBackspace());
   f = await press(() => mockInput.pressArrow("up"));
   expect(f).toContain("Enter send now");
   mockInput.pressEscape();
@@ -1884,10 +2363,18 @@ test("E1: quit closes the database, so habi.db-wal is gone or empty", async () =
   const path = join(mkdtempSync(join(tmpdir(), "habi-")), "habi.db");
   const db = openDb(path);
   const start = loadState(db, defaultSettings, process.cwd());
-  const { mockInput, renderOnce } = await testRender(<RealApp agents={[createFakeAgent({ tickMs: 1 })]} db={db} initialState={start} />, { width: 100, height: 24 });
+  const { mockInput, renderOnce } = await testRender(
+    <RealApp
+      agents={[createFakeAgent({ tickMs: 1 })]}
+      db={db}
+      initialState={start}
+    />,
+    { width: 100, height: 24 },
+  );
   await renderOnce();
   expect(Bun.file(`${path}-wal`).size).toBeGreaterThan(0);
-  const log = () => (existsSync(`${path}-wal`) ? Bun.file(`${path}-wal`).size : 0);
+  const log = () =>
+    existsSync(`${path}-wal`) ? Bun.file(`${path}-wal`).size : 0;
   mockInput.pressKey("c", { ctrl: true });
   for (let i = 0; i < 100 && log() > 0; i++) await Bun.sleep(10);
   expect(log()).toBe(0);
@@ -1899,10 +2386,15 @@ test("E2: after a restart the queue shows and sends nothing by itself; ↑ Enter
   saveState(db, null, s0);
   saveState(db, s0, { ...s0, queues: { t1: ["one", "two"] } });
   const start = loadState(db, defaultSettings, s0.projects[0]!.path);
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
-    <RealApp agents={[createFakeAgent({ tickMs: 1 })]} db={db} initialState={start} />,
-    { width: 120, height: 40 },
-  );
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(
+      <RealApp
+        agents={[createFakeAgent({ tickMs: 1 })]}
+        db={db}
+        initialState={start}
+      />,
+      { width: 120, height: 40 },
+    );
   const frame = async () => (await renderOnce(), captureCharFrame());
   await renderOnce();
   await Bun.sleep(100);
@@ -1915,7 +2407,8 @@ test("E2: after a restart the queue shows and sends nothing by itself; ↑ Enter
   mockInput.pressArrow("up");
   await renderOnce();
   mockInput.pressEnter(); // Send now on "one"
-  for (let i = 0; i < 100 && !(f = await frame()).includes("┃ one"); i++) await Bun.sleep(10);
+  for (let i = 0; i < 100 && !(f = await frame()).includes("┃ one"); i++)
+    await Bun.sleep(10);
   expect(f).toContain("┃ one");
   expect(f).toContain("queued 1  two"); // "one" left the queue
   expect(f).not.toContain("queued 2");
@@ -1927,21 +2420,35 @@ test("SPEC-phase2 10a: a second Send now before the cancelled turn ends keeps th
   const cancel = agent.cancel.bind(agent);
   agent.cancel = (threadId) => void setTimeout(() => cancel(threadId), 150); // the turn ends a while after the cancel
   const s0 = sampleState({ ...defaultSettings, followUp: "queue" });
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp agents={[agent]} initialState={{ ...s0, queues: {} }} skillNames={noSkills} />, { width: 120, height: 40 });
-  const frame = async () => (await Bun.sleep(20), await renderOnce(), captureCharFrame());
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(
+      <RealApp
+        agents={[agent]}
+        initialState={{ ...s0, queues: {} }}
+        skillNames={noSkills}
+      />,
+      { width: 120, height: 40 },
+    );
+  const frame = async () => (
+    await Bun.sleep(20),
+    await renderOnce(),
+    captureCharFrame()
+  );
   await renderOnce();
   await mockInput.typeText("long job");
   mockInput.pressEnter();
   await frame();
-  for (const text of ["alpha", "bravo"]) (await mockInput.typeText(text), mockInput.pressEnter(), await frame());
+  for (const text of ["alpha", "bravo"])
+    (await mockInput.typeText(text), mockInput.pressEnter(), await frame());
   expect(await frame()).toContain("queued 2  bravo");
-  mockInput.pressArrow("up"), await frame(); // picks the last row: bravo
+  (mockInput.pressArrow("up"), await frame()); // picks the last row: bravo
   mockInput.pressEnter(); // Send now: bravo
   await frame();
-  mockInput.pressArrow("up"), await frame(); // picks alpha, now the only row
+  (mockInput.pressArrow("up"), await frame()); // picks alpha, now the only row
   mockInput.pressEnter(); // a second Send now before the turn ended: alpha
   let f = "";
-  for (let i = 0; i < 60 && !(f = await frame()).includes("┃ alpha"); i++) await Bun.sleep(20);
+  for (let i = 0; i < 60 && !(f = await frame()).includes("┃ alpha"); i++)
+    await Bun.sleep(20);
   expect(f).toContain("┃ alpha"); // the second Send now is sent
   expect(f).toContain("queued 1  bravo"); // the first is not lost: it waits at the queue's front
   renderer.destroy();
@@ -1949,19 +2456,44 @@ test("SPEC-phase2 10a: a second Send now before the cancelled turn ends keeps th
 
 describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Esc, the card, the folder", () => {
   /** A parent thread (t1) on the fake ACP agent with habi's server, and the mock agent for children. */
-  async function delegating({ waitMs = 45_000, permission = "auto" as const as "auto" | "supervised", settings = defaultSettings } = {}) {
+  async function delegating({
+    waitMs = 45_000,
+    permission = "auto" as const as "auto" | "supervised",
+    settings = defaultSettings,
+  } = {}) {
     const agents: Agent[] = [];
     const tasks = startingHost(() => agents, "not ready");
     const fake = `${import.meta.dir}/fixtures/fake-acp-agent.ts`;
     agents.push(
-      createAcpAgent({ id: "claude", label: "Fake", command: [process.execPath, fake], permissions: ["supervised", "auto"], planMode: true, servers: [habiServer(tasks, { waitMs })] }),
+      createAcpAgent({
+        id: "claude",
+        label: "Fake",
+        command: [process.execPath, fake],
+        permissions: ["supervised", "auto"],
+        planMode: true,
+        servers: [habiServer(tasks, { waitMs })],
+      }),
       createFakeAgent({ tickMs: 1 }),
       // An agent without plan mode, as Codex: its review child runs supervised, not in plan mode.
-      createAcpAgent({ id: "codex", label: "Fake C", command: [process.execPath, fake], permissions: ["supervised", "auto"], planMode: false }),
+      createAcpAgent({
+        id: "codex",
+        label: "Fake C",
+        command: [process.execPath, fake],
+        permissions: ["supervised", "auto"],
+        planMode: false,
+      }),
     );
     const s = sampleState(settings);
-    const initial = { ...s, threads: s.threads.map((t) => (t.id === "t1" ? { ...t, agentId: "claude" as const, permission } : t)) };
-    const ui = await testRender(<RealApp agents={agents} tasks={tasks} initialState={initial} />, { width: 180, height: 50, kittyKeyboard: true }); // kitty: Ctrl+Enter is its own key
+    const initial = {
+      ...s,
+      threads: s.threads.map((t) =>
+        t.id === "t1" ? { ...t, agentId: "claude" as const, permission } : t,
+      ),
+    };
+    const ui = await testRender(
+      <RealApp agents={agents} tasks={tasks} initialState={initial} />,
+      { width: 180, height: 50, kittyKeyboard: true },
+    ); // kitty: Ctrl+Enter is its own key
     await ui.renderOnce();
     ui.renderer.triggerNotification = () => true; // a child ends in a thread that is not open: habi notifies
     // A live turn makes the renderer draw on its own; a capture during that draw throws OutputBusy, so render, then read.
@@ -1974,10 +2506,18 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
       }
     };
     const until = async (text: string) => {
-      for (let i = 0; i < 100 && !(await captureCharFrame()).includes(text); i++) await Bun.sleep(30);
+      for (
+        let i = 0;
+        i < 100 && !(await captureCharFrame()).includes(text);
+        i++
+      )
+        await Bun.sleep(30);
       return captureCharFrame();
     };
-    const done = async () => (ui.renderer.destroy(), await Promise.all(agents.map((a) => a.dispose())));
+    const done = async () => (
+      ui.renderer.destroy(),
+      await Promise.all(agents.map((a) => a.dispose()))
+    );
     return { ...ui, until, done, agents, frame: captureCharFrame };
   }
 
@@ -2000,7 +2540,12 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     expect(frame).toMatch(/▸ ✓ other\s+Explore the repo\s+· 1 call/);
     expect(frame).toContain("found 3 files"); // the folded row keeps the tail of the subagent's text
     expect(frame).not.toContain("src/a.ts"); // its call is folded away, not a row of the parent
-    expect(frame.split("\n").map((line) => line.slice(0, 30)).join("\n")).not.toContain("Explore"); // no thread in the list
+    expect(
+      frame
+        .split("\n")
+        .map((line) => line.slice(0, 30))
+        .join("\n"),
+    ).not.toContain("Explore"); // no thread in the list
     ui.mockInput.pressTab();
     ui.mockInput.pressTab(); // prompt → threads → transcript
     await ui.renderOnce();
@@ -2015,10 +2560,16 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
   test("starts a child on another agent; the child's last reply wakes the parent", async () => {
     const ui = await delegating();
     // The mock's edit script says "I'll add the toggle.", calls tools, then "The toggle is in.": only the last reply is the result.
-    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Add the toggle","prompt":"edit the settings page","mode":"edit"}');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"Add the toggle","prompt":"edit the settings page","mode":"edit"}',
+    );
     ui.mockInput.pressEnter();
-    const frame = await ui.until('read: Task "Add the toggle" on fake/default model finished: The toggle is in.');
-    expect(frame).toContain('read: Task "Add the toggle" on fake/default model finished: The toggle is in.');
+    const frame = await ui.until(
+      'read: Task "Add the toggle" on fake/default model finished: The toggle is in.',
+    );
+    expect(frame).toContain(
+      'read: Task "Add the toggle" on fake/default model finished: The toggle is in.',
+    );
     expect(frame).toMatch(/\{"taskId":"[0-9a-f-]+","status":"running"\}/);
     expect(frame).toContain("Add the toggle"); // the child's card
     await ui.done();
@@ -2026,98 +2577,143 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
 
   test("an unknown agent is a tool error that lists the valid ids", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"nope","title":"x","prompt":"y","mode":"review"}');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"nope","title":"x","prompt":"y","mode":"review"}',
+    );
     ui.mockInput.pressEnter();
-    expect(await ui.until("error: Unknown agent")).toContain('error: Unknown agent "nope". Valid ids: claude, fake, codex.');
+    expect(await ui.until("error: Unknown agent")).toContain(
+      'error: Unknown agent "nope". Valid ids: claude, fake, codex.',
+    );
     await ui.done();
   });
 
   test("an agent turned off (SPEC-providers step 6) is not in list_agents, and delegate_task refuses it", async () => {
-    const ui = await delegating({ settings: { ...defaultSettings, providers: [{ id: "codex", enabled: false }] } });
+    const ui = await delegating({
+      settings: {
+        ...defaultSettings,
+        providers: [{ id: "codex", enabled: false }],
+      },
+    });
     await ui.mockInput.typeText("tools?");
     ui.mockInput.pressEnter();
     let frame = await ui.until('"id":"fake"');
     expect(frame).toContain('"id":"claude"');
     expect(frame).not.toContain('"id":"codex"');
-    await ui.mockInput.typeText('delegate:{"agent":"codex","title":"x","prompt":"y","mode":"review"}');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"codex","title":"x","prompt":"y","mode":"review"}',
+    );
     ui.mockInput.pressEnter();
     frame = await ui.until("error: Unknown agent");
-    expect(frame).toContain('error: Unknown agent "codex". Valid ids: claude, fake.');
+    expect(frame).toContain(
+      'error: Unknown agent "codex". Valid ids: claude, fake.',
+    );
     await ui.done();
   });
 
   test("a model the agent does not list is a tool error that lists its models", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"fake","model":"gpt-x","title":"x","prompt":"y","mode":"review"}');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","model":"gpt-x","title":"x","prompt":"y","mode":"review"}',
+    );
     ui.mockInput.pressEnter();
-    expect(await ui.until("error: Unknown model")).toContain('error: Unknown model "gpt-x" for fake. Valid ids: fake-fast, fake-deep.');
+    expect(await ui.until("error: Unknown model")).toContain(
+      'error: Unknown model "gpt-x" for fake. Valid ids: fake-fast, fake-deep.',
+    );
     await ui.done();
   });
 
   // SPEC-v2 step 7. The fake agent's "wait" prompt runs until it is cancelled or steered: a child that does not end.
   test("wait: a review child that ends in time gives its result in the call, and wakes no thread", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Look","prompt":"look at the code","mode":"review","wait":true}');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"Look","prompt":"look at the code","mode":"review","wait":true}',
+    );
     ui.mockInput.pressEnter();
     const frame = await ui.until('"status":"done","result":');
-    expect(frame).toMatch(/\{"taskId":"[0-9a-f-]+","status":"done","result":"## Dark mode/); // the mock's review reply
-    await Bun.sleep(200), await ui.renderOnce();
-    expect((await ui.frame())).not.toContain('read: Task "Look"');
+    expect(frame).toMatch(
+      /\{"taskId":"[0-9a-f-]+","status":"done","result":"## Dark mode/,
+    ); // the mock's review reply
+    (await Bun.sleep(200), await ui.renderOnce());
+    expect(await ui.frame()).not.toContain('read: Task "Look"');
     await ui.done();
   });
 
   test("wait: a child still running at the limit returns running, and its end wakes the parent later", async () => {
     const ui = await delegating({ waitMs: 5 }); // the mock's "demo" script takes many ticks
-    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Slow","prompt":"demo","mode":"review","wait":true}');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"Slow","prompt":"demo","mode":"review","wait":true}',
+    );
     ui.mockInput.pressEnter();
-    expect(await ui.until('"status":"running"')).toMatch(/\{"taskId":"[0-9a-f-]+","status":"running"\}/);
-    expect(await ui.until('read: Task "Slow" on fake/default model finished')).toContain('read: Task "Slow" on fake/default model finished');
+    expect(await ui.until('"status":"running"')).toMatch(
+      /\{"taskId":"[0-9a-f-]+","status":"running"\}/,
+    );
+    expect(
+      await ui.until('read: Task "Slow" on fake/default model finished'),
+    ).toContain('read: Task "Slow" on fake/default model finished');
     await ui.done();
   });
 
   test("wait: a child that ends after the limit, while the parent's turn still runs, is steered into that turn", async () => {
     const ui = await delegating({ waitMs: 5 });
-    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Slow","prompt":"demo","mode":"review","wait":true};hold');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"Slow","prompt":"demo","mode":"review","wait":true};hold',
+    );
     ui.mockInput.pressEnter();
-    expect(await ui.until('steered: Task "Slow"')).toContain('steered: Task "Slow" on fake/default model finished');
+    expect(await ui.until('steered: Task "Slow"')).toContain(
+      'steered: Task "Slow" on fake/default model finished',
+    );
     await ui.done();
   });
 
   test("wait: when the parent's turn ends during the wait (Send now), the child's later end wakes it", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"claude","title":"Nap","prompt":"sleep:2500","mode":"review","wait":true}');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"claude","title":"Nap","prompt":"sleep:2500","mode":"review","wait":true}',
+    );
     ui.mockInput.pressEnter();
     await ui.until("◐ running 0:0"); // the child's card: the parent waits in the tool call
     await ui.mockInput.typeText("wait");
     ui.mockInput.pressEnter({ ctrl: true }); // queue it
-    await Bun.sleep(100), await ui.renderOnce();
+    (await Bun.sleep(100), await ui.renderOnce());
     ui.mockInput.pressArrow("up"); // pick the queued prompt
-    await Bun.sleep(50), await ui.renderOnce();
+    (await Bun.sleep(50), await ui.renderOnce());
     ui.mockInput.pressEnter(); // Send now: cancels the waiting turn, then sends "wait", a turn that runs until steered
     // The waited call is gone, so the child's end is steered into the new turn, not lost.
-    expect(await ui.until('steered: Task "Nap"')).toContain('steered: Task "Nap" on Claude Code/fake-a finished: slept');
+    expect(await ui.until('steered: Task "Nap"')).toContain(
+      'steered: Task "Nap" on Claude Code/fake-a finished: slept',
+    );
     await ui.done();
   });
 
   test("wait with mode edit is a tool error", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"x","prompt":"y","mode":"edit","wait":true}');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"x","prompt":"y","mode":"edit","wait":true}',
+    );
     ui.mockInput.pressEnter();
-    expect(await ui.until("error: wait is only")).toContain('error: wait is only for mode "review"');
+    expect(await ui.until("error: wait is only")).toContain(
+      'error: wait is only for mode "review"',
+    );
     await ui.done();
   });
 
   test("task_status says running; cancel_task stops the child, returns cancelled, and wakes no thread", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"claude","title":"Hold","prompt":"wait","mode":"review"};status');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"claude","title":"Hold","prompt":"wait","mode":"review"};status',
+    );
     ui.mockInput.pressEnter();
-    expect(await ui.until(" / {")).toMatch(/"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"running"\}/);
-    const taskId = /"taskId":"([0-9a-f-]+)"/.exec((await ui.frame()))![1]!;
+    expect(await ui.until(" / {")).toMatch(
+      /"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"running"\}/,
+    );
+    const taskId = /"taskId":"([0-9a-f-]+)"/.exec(await ui.frame())![1]!;
     await ui.mockInput.typeText(`tool:cancel_task:{"taskId":"${taskId}"}`);
     ui.mockInput.pressEnter();
-    expect(await ui.until('"status":"cancelled"')).toContain(`{"taskId":"${taskId}","status":"cancelled","result":""}`);
-    await Bun.sleep(200), await ui.renderOnce();
-    expect((await ui.frame())).not.toContain('read: Task "Hold"');
+    expect(await ui.until('"status":"cancelled"')).toContain(
+      `{"taskId":"${taskId}","status":"cancelled","result":""}`,
+    );
+    (await Bun.sleep(200), await ui.renderOnce());
+    expect(await ui.frame()).not.toContain('read: Task "Hold"');
     await ui.done();
   });
 
@@ -2125,26 +2721,37 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     const ui = await delegating({ permission: "supervised" });
     // The child's approval replaces the parent's composer (step 8), so the fake asks for the status itself, 300 ms on.
     // A review child: it runs while the parent's turn runs (an edit child would wait for the folder, step 10).
-    await ui.mockInput.typeText('delegate:{"agent":"claude","title":"Touch","prompt":"touch probe.txt","mode":"review"};status@300');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"claude","title":"Touch","prompt":"touch probe.txt","mode":"review"};status@300',
+    );
     ui.mockInput.pressEnter();
     const frame = await ui.until('"status":"waiting-');
-    expect(frame).toMatch(/"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"waiting-[\s│█]*approval"\}/); // the line wraps
+    expect(frame).toMatch(
+      /"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"waiting-[\s│█]*approval"\}/,
+    ); // the line wraps
     ui.mockInput.pressEnter(); // allow the child's command: the composer comes back
     await ui.until('read: Task "Touch"');
     await ui.mockInput.typeText('tool:task_status:{"taskId":"nope"}');
     ui.mockInput.pressEnter();
-    expect(await ui.until("error: Unknown task")).toContain('error: Unknown task "nope": not a task of this thread.');
+    expect(await ui.until("error: Unknown task")).toContain(
+      'error: Unknown task "nope": not a task of this thread.',
+    );
     await ui.done();
   });
 
   // PLAN-inline-subagents phase 2: the child has no row in the list; it opens from its card and goes back.
   test("step 9: the parent shows the child as a live card, not as a row in the list; a click opens it, and back returns", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Add the toggle","prompt":"edit the settings page","mode":"edit"}');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"Add the toggle","prompt":"edit the settings page","mode":"edit"}',
+    );
     ui.mockInput.pressEnter();
     let frame = await ui.until("⧉ task Add the toggle");
     expect(frame).toContain("⧉ task Add the toggle  fake/default model · edit");
-    const sidebar = frame.split("\n").map((line) => line.slice(0, 30)).join("\n");
+    const sidebar = frame
+      .split("\n")
+      .map((line) => line.slice(0, 30))
+      .join("\n");
     expect(sidebar).not.toContain("Add the toggle");
     frame = await ui.until("The toggle is in.");
     const lines = frame.split("\n");
@@ -2154,16 +2761,25 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.mockMouse.click(40, y);
     await ui.renderOnce();
     frame = await ui.frame();
-    expect(frame).toContain(`▸ Add the toggle · fake · ${basename(process.cwd())}`); // the child thread is open (and focused)
-    const back = frame.split("\n").findIndex((line) => line.includes("‹ back to design demo"));
+    expect(frame).toContain(
+      `▸ Add the toggle · fake · ${basename(process.cwd())}`,
+    ); // the child thread is open (and focused)
+    const back = frame
+      .split("\n")
+      .findIndex((line) => line.includes("‹ back to design demo"));
     expect(back).toBeGreaterThan(-1);
     await ui.mockMouse.click(40, back);
-    expect(await ui.until("design demo · claude")).toContain("design demo · claude"); // the parent again
+    expect(await ui.until("design demo · claude")).toContain(
+      "design demo · claude",
+    ); // the parent again
     // Esc in the child, which has nothing to stop, goes back too (the first Esc moves focus to the prompt).
-    const card = (await ui.frame()).split("\n").findIndex((line) => line.includes("⧉ task"));
+    const card = (await ui.frame())
+      .split("\n")
+      .findIndex((line) => line.includes("⧉ task"));
     await ui.mockMouse.click(40, card);
     await ui.until("‹ back to design demo");
-    for (const _ of [1, 2]) (ui.mockInput.pressEscape(), await Bun.sleep(50), await ui.renderOnce());
+    for (const _ of [1, 2])
+      (ui.mockInput.pressEscape(), await Bun.sleep(50), await ui.renderOnce());
     expect(await ui.frame()).not.toContain("‹ back to design demo");
     await ui.done();
   });
@@ -2171,10 +2787,16 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
   // SPEC-v2 step 10: one turn that can edit per folder. The parent's turn can edit (not plan mode).
   test("step 10: an edit child waits for the folder while the parent's turn runs, then starts", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Add the toggle","prompt":"edit the settings page","mode":"edit"};hold@600');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"Add the toggle","prompt":"edit the settings page","mode":"edit"};hold@600',
+    );
     ui.mockInput.pressEnter();
-    expect(await ui.until("waiting for the folder")).toContain("  ○ waiting for the folder (another turn edits it)");
-    expect(await ui.until('read: Task "Add the toggle"')).toContain('read: Task "Add the toggle" on fake/default model finished: The toggle is in.');
+    expect(await ui.until("waiting for the folder")).toContain(
+      "  ○ waiting for the folder (another turn edits it)",
+    );
+    expect(await ui.until('read: Task "Add the toggle"')).toContain(
+      'read: Task "Add the toggle" on fake/default model finished: The toggle is in.',
+    );
     await ui.done();
   });
 
@@ -2182,69 +2804,122 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     const ui = await delegating();
     const mock = ui.agents.find((a) => a.id === "fake")!;
     const prompt = mock.prompt.bind(mock);
-    let active = 0, most = 0, runs = 0;
+    let active = 0,
+      most = 0,
+      runs = 0;
     mock.prompt = async (request, emit) => {
       (active++, runs++, (most = Math.max(most, active)));
       await prompt(request, emit);
       active--;
     };
-    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"};again');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"};again',
+    );
     ui.mockInput.pressEnter();
-    for (let i = 0; i < 200 && ((await ui.frame()).match(/read: Task "Edit"/g) ?? []).length < 2; i++) await Bun.sleep(30), await ui.renderOnce();
-    expect(((await ui.frame()).match(/read: Task "Edit"/g) ?? []).length).toBe(2);
+    for (
+      let i = 0;
+      i < 200 &&
+      ((await ui.frame()).match(/read: Task "Edit"/g) ?? []).length < 2;
+      i++
+    )
+      (await Bun.sleep(30), await ui.renderOnce());
+    expect(((await ui.frame()).match(/read: Task "Edit"/g) ?? []).length).toBe(
+      2,
+    );
     expect([runs, most]).toEqual([2, 1]);
     await ui.done();
   });
 
   test("step 10: a running review child does not hold the folder, also on an agent without plan mode", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"codex","title":"Hold","prompt":"wait","mode":"review"}');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"codex","title":"Hold","prompt":"wait","mode":"review"}',
+    );
     ui.mockInput.pressEnter();
     await ui.until("◐ running 0:0"); // the review child runs on
-    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"}');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"}',
+    );
     ui.mockInput.pressEnter();
-    expect(await ui.until('read: Task "Edit"')).toContain('read: Task "Edit" on fake/default model finished: The toggle is in.');
-    expect((await ui.frame())).toContain("◐ running"); // Hold still runs
+    expect(await ui.until('read: Task "Edit"')).toContain(
+      'read: Task "Edit" on fake/default model finished: The toggle is in.',
+    );
+    expect(await ui.frame()).toContain("◐ running"); // Hold still runs
     await ui.done();
   });
 
   test("/tasks lists running and ended subagents under their thread; x stops one, Enter opens it, Esc closes", async () => {
     const ui = await delegating();
-    const press = async (run: () => void) => (run(), await Bun.sleep(30), await ui.frame());
-    const tasks = async () => (await ui.mockInput.typeText("/tasks"), ui.mockInput.pressEnter(), await ui.until("Subagents ·"));
+    const press = async (run: () => void) => (
+      run(),
+      await Bun.sleep(30),
+      await ui.frame()
+    );
+    const tasks = async () => (
+      await ui.mockInput.typeText("/tasks"),
+      ui.mockInput.pressEnter(),
+      await ui.until("Subagents ·")
+    );
     expect(await tasks()).toContain("No subagents yet.");
     await press(() => ui.mockInput.pressEscape());
-    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Quick","prompt":"edit the settings page","mode":"review"}');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"Quick","prompt":"edit the settings page","mode":"review"}',
+    );
     ui.mockInput.pressEnter();
     await ui.until('read: Task "Quick"');
-    await ui.mockInput.typeText('delegate:{"agent":"codex","title":"Hold","prompt":"wait","mode":"review"}');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"codex","title":"Hold","prompt":"wait","mode":"review"}',
+    );
     ui.mockInput.pressEnter();
     await ui.until("Codex · review  Hold");
     const frame = await tasks();
     expect(frame).toContain("1 running · 1 ended");
-    expect(frame).toMatch(/design demo · .*\n.*Hold {2}◐ running .*\n.*Quick {2}✓ done \d:\d\d .*\n.*This is the plan\./); // newest first
+    expect(frame).toMatch(
+      /design demo · .*\n.*Hold {2}◐ running .*\n.*Quick {2}✓ done \d:\d\d .*\n.*This is the plan\./,
+    ); // newest first
     ui.mockInput.pressKey("x");
-    expect(await ui.until("0 running · 2 ended")).toMatch(/Hold {2}\S cancelled/);
+    expect(await ui.until("0 running · 2 ended")).toMatch(
+      /Hold {2}\S cancelled/,
+    );
     await press(() => ui.mockInput.pressArrow("down"));
-    expect(await press(() => ui.mockInput.pressEnter())).toContain("Quick · fake · ");
+    expect(await press(() => ui.mockInput.pressEnter())).toContain(
+      "Quick · fake · ",
+    );
     await tasks();
-    expect(await press(() => ui.mockInput.pressEscape())).not.toContain("0 running · 2 ended");
+    expect(await press(() => ui.mockInput.pressEscape())).not.toContain(
+      "0 running · 2 ended",
+    );
     await ui.done();
   });
 
   test("Ctrl+T focuses the strip of running subagents: Enter opens one, x stops it, and focus goes back to the prompt", async () => {
     const ui = await delegating();
-    const press = async (run: () => void) => (run(), await Bun.sleep(30), await ui.frame());
-    expect(await press(() => ui.mockInput.pressKey("t", { ctrl: true }))).not.toContain("X stop all"); // nothing runs: no focus
-    await ui.mockInput.typeText('delegate:{"agent":"codex","title":"Hold","prompt":"wait","mode":"review"}');
+    const press = async (run: () => void) => (
+      run(),
+      await Bun.sleep(30),
+      await ui.frame()
+    );
+    expect(
+      await press(() => ui.mockInput.pressKey("t", { ctrl: true })),
+    ).not.toContain("X stop all"); // nothing runs: no focus
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"codex","title":"Hold","prompt":"wait","mode":"review"}',
+    );
     ui.mockInput.pressEnter();
     await ui.until("Codex · review  Hold"); // the strip's row
-    expect(await press(() => ui.mockInput.pressKey("t", { ctrl: true }))).toContain("X stop all");
-    expect(await press(() => ui.mockInput.pressKey("t", { ctrl: true }))).not.toContain("X stop all"); // again: the prompt
+    expect(
+      await press(() => ui.mockInput.pressKey("t", { ctrl: true })),
+    ).toContain("X stop all");
+    expect(
+      await press(() => ui.mockInput.pressKey("t", { ctrl: true })),
+    ).not.toContain("X stop all"); // again: the prompt
     await press(() => ui.mockInput.pressTab({ shift: true })); // the strip comes last in the Tab order
-    expect(await press(() => ui.mockInput.pressEnter())).toContain("‹ back to design demo");
+    expect(await press(() => ui.mockInput.pressEnter())).toContain(
+      "‹ back to design demo",
+    );
     await press(() => ui.mockInput.pressKey("x"));
-    for (let i = 0; i < 100 && (await ui.frame()).includes("X stop all"); i++) await Bun.sleep(30);
+    for (let i = 0; i < 100 && (await ui.frame()).includes("X stop all"); i++)
+      await Bun.sleep(30);
     await ui.mockInput.typeText("typed");
     expect(await ui.until("typed")).toContain("typed"); // the prompt has focus again
     await ui.done();
@@ -2252,19 +2927,28 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
 
   test("step 10: Esc in a child that waits for the folder takes it out of the line", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"};hold');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"};hold',
+    );
     ui.mockInput.pressEnter();
     await ui.until("waiting for the folder");
-    await Bun.sleep(100), await ui.renderOnce(); // the transcript settles: the card's row must not move under the click
-    await ui.mockMouse.click(40, (await ui.frame()).split("\n").findIndex((line) => line.includes("⧉ task"))); // open the child
-    expect(await ui.until(`▸ Edit · fake · ${basename(process.cwd())}`)).toContain(`▸ Edit · fake · ${basename(process.cwd())}`);
+    (await Bun.sleep(100), await ui.renderOnce()); // the transcript settles: the card's row must not move under the click
+    await ui.mockMouse.click(
+      40,
+      (await ui.frame())
+        .split("\n")
+        .findIndex((line) => line.includes("⧉ task")),
+    ); // open the child
+    expect(
+      await ui.until(`▸ Edit · fake · ${basename(process.cwd())}`),
+    ).toContain(`▸ Edit · fake · ${basename(process.cwd())}`);
     ui.mockInput.pressEscape(); // focus: the transcript → the prompt
-    await Bun.sleep(50), await ui.renderOnce();
+    (await Bun.sleep(50), await ui.renderOnce());
     ui.mockInput.pressEscape();
-    await Bun.sleep(50), await ui.renderOnce();
+    (await Bun.sleep(50), await ui.renderOnce());
     // Nothing runs in the child now, so Esc goes back to the parent: its card says cancelled.
     ui.mockInput.pressEscape();
-    await Bun.sleep(50), await ui.renderOnce();
+    (await Bun.sleep(50), await ui.renderOnce());
     expect(await ui.until("⊘ cancelled")).toContain("  ⊘ cancelled");
     expect(await ui.frame()).not.toContain("‹ back to");
     await ui.done();
@@ -2272,85 +2956,128 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
 
   test("step 10: cancel_task and Esc take a child out of the folder line; it ends cancelled without a turn", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"};cancel');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"};cancel',
+    );
     ui.mockInput.pressEnter();
-    expect(await ui.until('"status":"cancelled"')).toMatch(/"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"cancelled",[\s│█]*"result":""\}/); // the line wraps
-    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Other","prompt":"edit the settings page","mode":"edit"};hold');
+    expect(await ui.until('"status":"cancelled"')).toMatch(
+      /"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"cancelled",[\s│█]*"result":""\}/,
+    ); // the line wraps
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"Other","prompt":"edit the settings page","mode":"edit"};hold',
+    );
     ui.mockInput.pressEnter();
     await ui.until("waiting for the folder");
     ui.mockInput.pressEscape(); // the parent's turn and the waiting child
-    for (let i = 0; i < 100 && (await ui.frame()).includes("waiting for the folder"); i++) await Bun.sleep(30), await ui.renderOnce();
-    const frame = (await ui.frame());
+    for (
+      let i = 0;
+      i < 100 && (await ui.frame()).includes("waiting for the folder");
+      i++
+    )
+      (await Bun.sleep(30), await ui.renderOnce());
+    const frame = await ui.frame();
     expect(frame.match(/⊘ cancelled/g)?.length).toBe(2); // both cards
     expect(frame).not.toContain("read: Task");
     await Bun.sleep(200); // nothing starts later: the line is empty
-    expect((await ui.frame())).not.toContain("The toggle is in.");
+    expect(await ui.frame()).not.toContain("The toggle is in.");
     await ui.done();
   });
 
   // SPEC-v2 step 8. The mock's edit script asks one approval when the permission is supervised.
   test("a child's approval shows in the parent, labelled with the child; Enter there answers the child", async () => {
     const ui = await delegating({ permission: "supervised" });
-    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"}');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"}',
+    );
     ui.mockInput.pressEnter();
     const frame = await ui.until('Approval needed · fake · "Edit"');
     expect(frame).toContain("Edit src/settings.tsx  +2 −0");
     expect(frame).toContain("  ◆ waiting for approval"); // the child's card (step 9)
     ui.mockInput.pressEnter(); // Yes
-    expect(await ui.until('read: Task "Edit"')).toContain('read: Task "Edit" on fake/default model finished: The toggle is in.');
+    expect(await ui.until('read: Task "Edit"')).toContain(
+      'read: Task "Edit" on fake/default model finished: The toggle is in.',
+    );
     await ui.done();
   });
 
   test("two approvals at once both reach the user, one after the other", async () => {
     const ui = await delegating();
     // Two review children run in parallel (two edit children would take turns in the folder, step 10).
-    await ui.mockInput.typeText('delegate:{"agent":"claude","title":"Touch","prompt":"touch probe.txt","mode":"review"};again');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"claude","title":"Touch","prompt":"touch probe.txt","mode":"review"};again',
+    );
     ui.mockInput.pressEnter();
-    expect(await ui.until("1 more waiting")).toContain('Approval needed · Claude Code · "Touch" · 1 more waiting');
+    expect(await ui.until("1 more waiting")).toContain(
+      'Approval needed · Claude Code · "Touch" · 1 more waiting',
+    );
     ui.mockInput.pressEnter();
-    for (let i = 0; i < 100 && (await ui.frame()).includes("1 more waiting"); i++) await Bun.sleep(30), await ui.renderOnce();
-    expect((await ui.frame())).toContain('Approval needed · Claude Code · "Touch"'); // the second child's
+    for (
+      let i = 0;
+      i < 100 && (await ui.frame()).includes("1 more waiting");
+      i++
+    )
+      (await Bun.sleep(30), await ui.renderOnce());
+    expect(await ui.frame()).toContain(
+      'Approval needed · Claude Code · "Touch"',
+    ); // the second child's
     ui.mockInput.pressEnter();
-    for (let i = 0; i < 100 && (await ui.frame()).includes("Approval needed"); i++) await Bun.sleep(30), await ui.renderOnce();
-    expect((await ui.frame())).not.toContain("Approval needed");
+    for (
+      let i = 0;
+      i < 100 && (await ui.frame()).includes("Approval needed");
+      i++
+    )
+      (await Bun.sleep(30), await ui.renderOnce());
+    expect(await ui.frame()).not.toContain("Approval needed");
     await ui.done();
   });
 
   test("Esc in the parent rejects a child's shown approval; it does not cancel the child", async () => {
     const ui = await delegating({ permission: "supervised" });
-    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"}');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"}',
+    );
     ui.mockInput.pressEnter();
     await ui.until('Approval needed · fake · "Edit"');
     ui.mockInput.pressEscape();
-    expect(await ui.until('read: Task "Edit"')).toContain('read: Task "Edit" on fake/default model finished: OK, I left the file as it was.');
+    expect(await ui.until('read: Task "Edit"')).toContain(
+      'read: Task "Edit" on fake/default model finished: OK, I left the file as it was.',
+    );
     await ui.done();
   });
 
   test("Esc in a running parent with a child's approval shown rejects the approval and keeps the parent's turn", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"claude","title":"Touch","prompt":"touch probe.txt","mode":"review"};hold');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"claude","title":"Touch","prompt":"touch probe.txt","mode":"review"};hold',
+    );
     ui.mockInput.pressEnter();
     await ui.until('Approval needed · Claude Code · "Touch"');
     ui.mockInput.pressEscape();
     // The child's report is steered into the parent's turn, which still runs.
-    expect(await ui.until('steered: Task "Touch"')).toContain('steered: Task "Touch" on Claude Code/fake-a finished: I did not run it.');
+    expect(await ui.until('steered: Task "Touch"')).toContain(
+      'steered: Task "Touch" on Claude Code/fake-a finished: I did not run it.',
+    );
     await ui.done();
   });
 
   test("Esc in an idle parent cancels its running children; a cancelled child wakes no thread", async () => {
     const ui = await delegating();
-    await ui.mockInput.typeText('delegate:{"agent":"claude","title":"Hold","prompt":"wait","mode":"review"}');
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"claude","title":"Hold","prompt":"wait","mode":"review"}',
+    );
     ui.mockInput.pressEnter();
     await ui.until('"status":"running"');
-    const taskId = /"taskId":"([0-9a-f-]+)"/.exec((await ui.frame()))![1]!;
+    const taskId = /"taskId":"([0-9a-f-]+)"/.exec(await ui.frame())![1]!;
     expect(await ui.until("◐ running 0:0")).toContain("  ◐ running 0:0"); // the card's live state (step 9)
     ui.mockInput.pressEscape();
     await Bun.sleep(300);
     await ui.mockInput.typeText(`tool:task_status:{"taskId":"${taskId}"}`);
     ui.mockInput.pressEnter();
-    expect(await ui.until('"status":"cancelled"')).toContain(`{"taskId":"${taskId}","status":"cancelled","result":""}`);
-    expect((await ui.frame())).not.toContain('read: Task "Hold"');
-    expect((await ui.frame())).toContain("  ⊘ cancelled");
+    expect(await ui.until('"status":"cancelled"')).toContain(
+      `{"taskId":"${taskId}","status":"cancelled","result":""}`,
+    );
+    expect(await ui.frame()).not.toContain('read: Task "Hold"');
+    expect(await ui.frame()).toContain("  ⊘ cancelled");
     await ui.done();
   });
 });
@@ -2373,19 +3100,25 @@ describe("provider dialog", () => {
   test("F4 opens the thread's agent; o turns it off and the setting is saved; Esc closes", async () => {
     const dir = mkdtempSync(join(tmpdir(), "habi-providers-"));
     const settingsPath = join(dir, "settings.json");
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[withAuth()]} settingsPath={settingsPath} />, { width: 120, height: 32 });
+    const { mockInput, renderOnce, captureCharFrame, renderer } =
+      await testRender(
+        <App agents={[withAuth()]} settingsPath={settingsPath} />,
+        { width: 120, height: 32 },
+      );
     await renderOnce();
     mockInput.pressKey("F4");
-    await Bun.sleep(30), await renderOnce();
+    (await Bun.sleep(30), await renderOnce());
     let frame = captureCharFrame();
     expect(frame).toContain("Fake  9.9.9");
     expect(frame).toContain("on ●");
     mockInput.pressKey("o");
-    await Bun.sleep(30), await renderOnce();
+    (await Bun.sleep(30), await renderOnce());
     expect(captureCharFrame()).toContain("off ○");
-    expect((await Bun.file(settingsPath).json()).providers).toEqual([{ id: "fake", enabled: false }]);
+    expect((await Bun.file(settingsPath).json()).providers).toEqual([
+      { id: "fake", enabled: false },
+    ]);
     mockInput.pressEscape();
-    await Bun.sleep(60), await renderOnce();
+    (await Bun.sleep(60), await renderOnce());
     frame = captureCharFrame();
     expect(frame).not.toContain("Fake  9.9.9");
     expect(frame).toContain("agent off (/connect)"); // its open thread says so
@@ -2394,29 +3127,62 @@ describe("provider dialog", () => {
   });
 
   test("d on an instance that has threads says so and keeps it", async () => {
-    const settings = { ...defaultSettings, providers: [{ id: "claude_dad", agent: "claude" as const, name: "Claude Dad", enabled: true }] };
+    const settings = {
+      ...defaultSettings,
+      providers: [
+        {
+          id: "claude_dad",
+          agent: "claude" as const,
+          name: "Claude Dad",
+          enabled: true,
+        },
+      ],
+    };
     const s0 = sampleState(settings);
-    const initialState = { ...s0, threads: s0.threads.map((t, i) => (i < 2 ? { ...t, agentId: "claude_dad" } : t)) };
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp agents={[withAuth()]} initialState={initialState} skillNames={noSkills} />, { width: 120, height: 32 });
-    const frame = async () => (await Bun.sleep(30), await renderOnce(), captureCharFrame());
+    const initialState = {
+      ...s0,
+      threads: s0.threads.map((t, i) =>
+        i < 2 ? { ...t, agentId: "claude_dad" } : t,
+      ),
+    };
+    const { mockInput, renderOnce, captureCharFrame, renderer } =
+      await testRender(
+        <RealApp
+          agents={[withAuth()]}
+          initialState={initialState}
+          skillNames={noSkills}
+        />,
+        { width: 120, height: 32 },
+      );
+    const frame = async () => (
+      await Bun.sleep(30),
+      await renderOnce(),
+      captureCharFrame()
+    );
     await renderOnce();
-    mockInput.pressKey("F2"), await frame();
-    mockInput.pressArrow("down"), await frame();
-    mockInput.pressEnter(), await frame();
-    for (const _ of agentCatalog) mockInput.pressArrow("down"), await frame(); // one render per key: the cursor moves from the drawn row
+    (mockInput.pressKey("F2"), await frame());
+    (mockInput.pressArrow("down"), await frame());
+    (mockInput.pressEnter(), await frame());
+    for (const _ of agentCatalog) (mockInput.pressArrow("down"), await frame()); // one render per key: the cursor moves from the drawn row
     mockInput.pressKey("d");
-    expect(await frame()).toContain("claude_dad has 2 threads; delete them first, or turn it off.");
+    expect(await frame()).toContain(
+      "claude_dad has 2 threads; delete them first, or turn it off.",
+    );
     renderer.destroy();
   });
 
   test("while the dialog is open, typed keys do not reach the prompt below it", async () => {
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[withAuth()]} />, { width: 120, height: 32 });
+    const { mockInput, renderOnce, captureCharFrame, renderer } =
+      await testRender(<App agents={[withAuth()]} />, {
+        width: 120,
+        height: 32,
+      });
     await renderOnce();
     mockInput.pressKey("F4");
-    await Bun.sleep(30), await renderOnce();
+    (await Bun.sleep(30), await renderOnce());
     await mockInput.typeText("rrr");
     mockInput.pressEscape();
-    await Bun.sleep(60), await renderOnce();
+    (await Bun.sleep(60), await renderOnce());
     expect(captureCharFrame()).not.toContain("rrr");
     await mockInput.typeText("xyz"); // the prompt has the keys again
     await renderOnce();
@@ -2431,19 +3197,36 @@ describe("provider dialog", () => {
     const agents: Agent[] = [withAuth()];
     const makeAgent = (i: { id: string; name: string }) => {
       made.push(i.id);
-      const agent = Object.assign(createFakeAgent({ id: i.id, label: i.name, tickMs: 1 }), { auth: withAuth().auth });
-      return Object.assign(agent, { dispose: () => void made.push(`disposed ${i.id}`) });
+      const agent = Object.assign(
+        createFakeAgent({ id: i.id, label: i.name, tickMs: 1 }),
+        { auth: withAuth().auth },
+      );
+      return Object.assign(agent, {
+        dispose: () => void made.push(`disposed ${i.id}`),
+      });
     };
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} makeAgent={makeAgent} settingsPath={settingsPath} />, { width: 120, height: 32, kittyKeyboard: true });
-    const frame = async () => (await Bun.sleep(30), await renderOnce(), captureCharFrame());
+    const { mockInput, renderOnce, captureCharFrame, renderer } =
+      await testRender(
+        <App
+          agents={agents}
+          makeAgent={makeAgent}
+          settingsPath={settingsPath}
+        />,
+        { width: 120, height: 32, kittyKeyboard: true },
+      );
+    const frame = async () => (
+      await Bun.sleep(30),
+      await renderOnce(),
+      captureCharFrame()
+    );
     await renderOnce();
-    mockInput.pressKey("F2"), await frame();
-    mockInput.pressArrow("down"), await frame(); // General → Providers
+    (mockInput.pressKey("F2"), await frame());
+    (mockInput.pressArrow("down"), await frame()); // General → Providers
     mockInput.pressKey("a");
     expect(await frame()).toContain("Add provider");
-    mockInput.pressEnter(), await frame(); // Claude
+    (mockInput.pressEnter(), await frame()); // Claude
     await mockInput.typeText("Claude Dad"); // a "d" that must not delete a row behind the dialog
-    mockInput.pressTab(), await frame();
+    (mockInput.pressTab(), await frame());
     await mockInput.typeText(join(dir, "claude_dad"));
     await frame(); // React has the typed text before the key that reads it
     mockInput.pressEnter({ ctrl: true });
@@ -2452,15 +3235,23 @@ describe("provider dialog", () => {
     expect(made).toEqual(["claude_dad"]);
     expect(agents.map((a) => a.id)).toEqual(["fake", "claude_dad"]);
     expect(existsSync(join(dir, "claude_dad"))).toBe(true); // the dialog made the folder
-    expect((await Bun.file(settingsPath).json()).providers).toEqual([{ id: "claude_dad", agent: "claude", name: "Claude Dad", configDir: join(dir, "claude_dad"), enabled: true }]);
+    expect((await Bun.file(settingsPath).json()).providers).toEqual([
+      {
+        id: "claude_dad",
+        agent: "claude",
+        name: "Claude Dad",
+        configDir: join(dir, "claude_dad"),
+        enabled: true,
+      },
+    ]);
     mockInput.pressEscape();
     await Bun.sleep(60);
     shown = await frame();
     expect(shown).toContain("Claude Dad"); // its row in Providers
-    mockInput.pressEnter(), await frame(); // into the rows; the cursor is on Claude Code
+    (mockInput.pressEnter(), await frame()); // into the rows; the cursor is on Claude Code
     mockInput.pressKey("d");
     expect(await frame()).toContain("A built-in agent cannot be deleted");
-    for (const _ of agentCatalog) mockInput.pressArrow("down"), await frame(); // past the built-in rows: Claude Dad
+    for (const _ of agentCatalog) (mockInput.pressArrow("down"), await frame()); // past the built-in rows: Claude Dad
     mockInput.pressKey("d");
     expect(await frame()).toContain("Deleted claude_dad.");
     expect((await Bun.file(settingsPath).json()).providers).toEqual([]);
@@ -2470,13 +3261,19 @@ describe("provider dialog", () => {
   });
 
   test("the dialog sits in the middle over a dimmed screen", async () => {
-    const { mockInput, renderOnce, captureCharFrame, captureSpans, renderer } = await testRender(<App agents={[withAuth()]} />, { width: 120, height: 32 });
+    const { mockInput, renderOnce, captureCharFrame, captureSpans, renderer } =
+      await testRender(<App agents={[withAuth()]} />, {
+        width: 120,
+        height: 32,
+      });
     await renderOnce();
     // The sidebar's title on the top row: its text colour, which the backdrop darkens.
-    const titleFg = () => captureSpans().lines[0]!.spans.find((s) => s.text.includes("Threads"))!.fg.buffer;
+    const titleFg = () =>
+      captureSpans().lines[0]!.spans.find((s) => s.text.includes("Threads"))!.fg
+        .buffer;
     const before = titleFg();
     mockInput.pressKey("F4");
-    await Bun.sleep(30), await renderOnce();
+    (await Bun.sleep(30), await renderOnce());
     const lines = captureCharFrame().split("\n");
     const top = lines.findIndex((l) => l.includes("Fake  9.9.9"));
     const col = lines[top]!.indexOf("╭");
@@ -2491,16 +3288,25 @@ describe("provider dialog", () => {
   });
 
   test("F2 › Providers rows show each agent's sign-in: signed in, then off", async () => {
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[withAuth(true, "claude", "Claude Code")]} />, { width: 120, height: 32 });
-    const frame = async () => (await Bun.sleep(30), await renderOnce(), captureCharFrame());
+    const { mockInput, renderOnce, captureCharFrame, renderer } =
+      await testRender(
+        <App agents={[withAuth(true, "claude", "Claude Code")]} />,
+        { width: 120, height: 32 },
+      );
+    const frame = async () => (
+      await Bun.sleep(30),
+      await renderOnce(),
+      captureCharFrame()
+    );
     await renderOnce();
-    mockInput.pressKey("F2"), await frame();
+    (mockInput.pressKey("F2"), await frame());
     mockInput.pressArrow("down");
-    const row = (f: string) => f.split("\n").find((l) => / Claude Code /.test(l)) ?? "";
+    const row = (f: string) =>
+      f.split("\n").find((l) => / Claude Code /.test(l)) ?? "";
     expect(row(await frame())).toContain("● signed in");
-    mockInput.pressEnter(), await frame(); // into the rows: Claude Code is first
-    mockInput.pressEnter(), await frame(); // its dialog
-    mockInput.pressKey("o"), await frame();
+    (mockInput.pressEnter(), await frame()); // into the rows: Claude Code is first
+    (mockInput.pressEnter(), await frame()); // its dialog
+    (mockInput.pressKey("o"), await frame());
     mockInput.pressEscape();
     await Bun.sleep(60);
     expect(row(await frame())).toContain("○ off");
@@ -2508,7 +3314,11 @@ describe("provider dialog", () => {
   });
 
   test("F2 › Providers: Enter on an agent's row opens its dialog; keys go to the dialog, not to settings", async () => {
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[withAuth(false, "claude", "Claude Code")]} />, { width: 120, height: 32 });
+    const { mockInput, renderOnce, captureCharFrame, renderer } =
+      await testRender(
+        <App agents={[withAuth(false, "claude", "Claude Code")]} />,
+        { width: 120, height: 32 },
+      );
     await renderOnce();
     mockInput.pressKey("F2");
     await renderOnce();
@@ -2517,7 +3327,7 @@ describe("provider dialog", () => {
     mockInput.pressEnter(); // into the options: Claude Code is first
     await renderOnce();
     mockInput.pressEnter();
-    await Bun.sleep(30), await renderOnce();
+    (await Bun.sleep(30), await renderOnce());
     expect(captureCharFrame()).toContain("Claude Code  9.9.9");
     mockInput.pressKey("F2"); // ignored while the dialog is open
     await renderOnce();
@@ -2528,15 +3338,30 @@ describe("provider dialog", () => {
 
 test("a Ctrl+click on a link in an agent reply opens it; a plain click and a non-web link do not (SPEC-phase2 step 24)", async () => {
   const s = sampleState();
-  const text = "Read [the docs](https://opentui.dev/docs) or [mail](mailto:a@b.c) now.";
-  const t1 = { ...s.threads[0]!, messages: [...s.threads[0]!.messages, { role: "agent" as const, text, streaming: false, at: 0 }] };
+  const text =
+    "Read [the docs](https://opentui.dev/docs) or [mail](mailto:a@b.c) now.";
+  const t1 = {
+    ...s.threads[0]!,
+    messages: [
+      ...s.threads[0]!.messages,
+      { role: "agent" as const, text, streaming: false, at: 0 },
+    ],
+  };
   const opened: string[] = [];
-  const { mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(
-    <RealApp initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} openUrl={(u) => opened.push(u)} skillNames={noSkills} />,
-    { width: 120, height: 40 },
-  );
+  const { mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(
+      <RealApp
+        initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }}
+        openUrl={(u) => opened.push(u)}
+        skillNames={noSkills}
+      />,
+      { width: 120, height: 40 },
+    );
   // A terminal with hyperlinks, whatever terminal runs the tests: without them the reply shows each link's URL.
-  renderer.emit("capabilities", setRendererCapabilities(renderer, { hyperlinks: true }));
+  renderer.emit(
+    "capabilities",
+    setRendererCapabilities(renderer, { hyperlinks: true }),
+  );
   await renderOnce();
   const lines = captureCharFrame().split("\n");
   const y = lines.findIndex((l) => l.includes("Read the docs or mail now."));
@@ -2558,16 +3383,38 @@ test("an agent's questionnaire shows in place of the composer; the picks reach t
   const got: unknown[][] = [];
   let finish!: () => void;
   const request = {
-    id: "approval-9", toolCallId: "q1", title: "Which stack?",
-    options: [{ id: "accept", label: "Send", kind: "allow" as const }, { id: "decline", label: "Skip", kind: "reject" as const }],
-    form: [{ key: "question_0", kind: "single" as const, title: "Stack", options: [{ value: "Bun", label: "Bun" }, { value: "Node", label: "Node" }] }],
+    id: "approval-9",
+    toolCallId: "q1",
+    title: "Which stack?",
+    options: [
+      { id: "accept", label: "Send", kind: "allow" as const },
+      { id: "decline", label: "Skip", kind: "reject" as const },
+    ],
+    form: [
+      {
+        key: "question_0",
+        kind: "single" as const,
+        title: "Stack",
+        options: [
+          { value: "Bun", label: "Bun" },
+          { value: "Node", label: "Node" },
+        ],
+      },
+    ],
   };
   const agent = {
     ...mock,
-    prompt: (_r: Parameters<typeof mock.prompt>[0], emit: Parameters<typeof mock.prompt>[1]) => (emit({ type: "approval-request", request }), new Promise<void>((done) => (finish = done))),
+    prompt: (
+      _r: Parameters<typeof mock.prompt>[0],
+      emit: Parameters<typeof mock.prompt>[1],
+    ) => (
+      emit({ type: "approval-request", request }),
+      new Promise<void>((done) => (finish = done))
+    ),
     respond: (...args: unknown[]) => (got.push(args), finish()),
   };
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[agent]} />, { width: 120, height: 40 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={[agent]} />, { width: 120, height: 40 });
   await renderOnce();
   await mockInput.typeText("pick one");
   await renderOnce();
@@ -2580,17 +3427,29 @@ test("an agent's questionnaire shows in place of the composer; the picks reach t
     await Bun.sleep(30);
     await renderOnce();
   }
-  expect(got).toEqual([[expect.any(String), "approval-9", "accept", { question_0: "Node" }]]);
+  expect(got).toEqual([
+    [expect.any(String), "approval-9", "accept", { question_0: "Node" }],
+  ]);
   renderer.destroy();
 });
 
 test("Ctrl+C with no agent at work quits at once (SPEC-phase2 step 20)", async () => {
   const s = sampleState();
-  const idle = { ...s, threads: s.threads.map((t) => ({ ...t, status: "idle" as const, approval: null })) };
+  const idle = {
+    ...s,
+    threads: s.threads.map((t) => ({
+      ...t,
+      status: "idle" as const,
+      approval: null,
+    })),
+  };
   const agent = createFakeAgent({ tickMs: 1 });
   let disposed = 0;
   agent.dispose = async () => void disposed++;
-  const { mockInput, renderOnce, renderer } = await testRender(<RealApp agents={[agent]} initialState={idle} skillNames={noSkills} />, { width: 120, height: 32, exitOnCtrlC: false });
+  const { mockInput, renderOnce, renderer } = await testRender(
+    <RealApp agents={[agent]} initialState={idle} skillNames={noSkills} />,
+    { width: 120, height: 32, exitOnCtrlC: false },
+  );
   await renderOnce();
   mockInput.pressKey("c", { ctrl: true });
   await Bun.sleep(20);
@@ -2600,20 +3459,42 @@ test("Ctrl+C with no agent at work quits at once (SPEC-phase2 step 20)", async (
 
 test("Ctrl+L lists every agent's models; a pick from another agent switches the thread, and its next prompt gets the handoff (SPEC-phase2 step 25)", async () => {
   const s = sampleState();
-  const idle = { ...s, threads: s.threads.map((t) => ({ ...t, status: "idle" as const, approval: null })) };
+  const idle = {
+    ...s,
+    threads: s.threads.map((t) => ({
+      ...t,
+      status: "idle" as const,
+      approval: null,
+    })),
+  };
   const codex = createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 });
   const got: { text: string; context?: string; sessionId?: string }[] = [];
   const agents = [
     createFakeAgent({ tickMs: 1 }),
-    { ...codex, models: [], prompt: (r: Parameters<typeof codex.prompt>[0], e: Parameters<typeof codex.prompt>[1]) => (got.push({ text: r.text, context: r.context, sessionId: r.sessionId }), codex.prompt(r, e)) },
+    {
+      ...codex,
+      models: [],
+      prompt: (
+        r: Parameters<typeof codex.prompt>[0],
+        e: Parameters<typeof codex.prompt>[1],
+      ) => (
+        got.push({ text: r.text, context: r.context, sessionId: r.sessionId }),
+        codex.prompt(r, e)
+      ),
+    },
   ];
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp agents={agents} initialState={idle} skillNames={noSkills} />, { width: 120, height: 32 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(
+      <RealApp agents={agents} initialState={idle} skillNames={noSkills} />,
+      { width: 120, height: 32 },
+    );
   await renderOnce();
   mockInput.pressKey("l", { ctrl: true });
   await renderOnce();
   expect(captureCharFrame()).toContain("Fake Deep");
   expect(captureCharFrame()).toContain("Codex · default model");
-  for (let i = 0; i < 2; i++) mockInput.pressArrow("down"), await renderOnce();
+  for (let i = 0; i < 2; i++)
+    (mockInput.pressArrow("down"), await renderOnce());
   mockInput.pressEnter();
   await Bun.sleep(30);
   await renderOnce();
@@ -2625,19 +3506,32 @@ test("Ctrl+L lists every agent's models; a pick from another agent switches the 
   expect(got).toHaveLength(1);
   expect(got[0]!.text).toBe("go on");
   expect(got[0]!.sessionId).toBeUndefined();
-  expect(got[0]!.context).toStartWith("<chat-history-summary>\nChat history from this habi conversation before switching from Fake to Codex.");
+  expect(got[0]!.context).toStartWith(
+    "<chat-history-summary>\nChat history from this habi conversation before switching from Fake to Codex.",
+  );
   expect(got[0]!.context).toContain("[Switched agent: Fake -> Codex]");
   renderer.destroy();
 });
 
 test("@ lists the project's files; typing filters; Tab puts @path in the prompt (SPEC-phase2 step 17)", async () => {
   let asked = "";
-  const files = async (cwd: string) => ((asked = cwd), ["src/app.tsx", "src/state/store.tsx", "README.md"]);
-  const ui = await testRender(<App files={files} />, { width: 120, height: 40 });
-  const show = async () => (await Bun.sleep(20), await ui.renderOnce(), ui.captureCharFrame());
+  const files = async (cwd: string) => (
+    (asked = cwd),
+    ["src/app.tsx", "src/state/store.tsx", "README.md"]
+  );
+  const ui = await testRender(<App files={files} />, {
+    width: 120,
+    height: 40,
+  });
+  const show = async () => (
+    await Bun.sleep(20),
+    await ui.renderOnce(),
+    ui.captureCharFrame()
+  );
   await ui.mockInput.typeText("look at @");
   let frame = await show();
-  for (const text of ["@src/app.tsx", "@README.md", "3 of 3"]) expect(frame).toContain(text);
+  for (const text of ["@src/app.tsx", "@README.md", "3 of 3"])
+    expect(frame).toContain(text);
   expect(asked).not.toBe("");
   await ui.mockInput.typeText("sto");
   frame = await show();
@@ -2652,8 +3546,17 @@ test("@ lists the project's files; typing filters; Tab puts @path in the prompt 
 test("a paste of 32 KiB or more becomes an attachment, not prompt text; it goes with the prompt (SPEC-phase2 step 19)", async () => {
   const mock = createFakeAgent({ tickMs: 1 });
   const sent: { text: string; images?: unknown[] }[] = [];
-  const agents = [{ ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push({ text: r.text, images: r.images }), mock.prompt(r, e)) }];
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 40 });
+  const agents = [
+    {
+      ...mock,
+      prompt: (
+        r: Parameters<typeof mock.prompt>[0],
+        e: Parameters<typeof mock.prompt>[1],
+      ) => (sent.push({ text: r.text, images: r.images }), mock.prompt(r, e)),
+    },
+  ];
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={agents} />, { width: 120, height: 40 });
   await renderOnce();
   const big = "line of log output\n".repeat(2000); // 38 KB
   await mockInput.pasteBracketedText(big);
@@ -2668,18 +3571,33 @@ test("a paste of 32 KiB or more becomes an attachment, not prompt text; it goes 
   mockInput.pressEnter();
   await Bun.sleep(50);
   await renderOnce();
-  expect(sent).toEqual([{ text: small, images: [{ name: "pasted text 1", text: big }] }]);
+  expect(sent).toEqual([
+    { text: small, images: [{ name: "pasted text 1", text: big }] },
+  ]);
   expect(captureCharFrame()).toContain("▤ pasted text 1 · 38 KB"); // in the transcript too
   renderer.destroy();
 });
 
 test("F5 opens the command palette: every action with its key; typing filters; Enter runs it (SPEC-phase2 step 23)", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 40 });
-  const show = async () => (await Bun.sleep(20), await renderOnce(), captureCharFrame());
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, { width: 120, height: 40 });
+  const show = async () => (
+    await Bun.sleep(20),
+    await renderOnce(),
+    captureCharFrame()
+  );
   await renderOnce();
   mockInput.pressKey("F5");
   let frame = await show();
-  for (const text of ["Command palette", "new thread", "Ctrl+N", "settings", "/config", "plan mode"]) expect(frame).toContain(text);
+  for (const text of [
+    "Command palette",
+    "new thread",
+    "Ctrl+N",
+    "settings",
+    "/config",
+    "plan mode",
+  ])
+    expect(frame).toContain(text);
   await mockInput.typeText("sett");
   frame = await show();
   expect(frame).not.toContain("new thread");
@@ -2692,10 +3610,32 @@ test("F5 opens the command palette: every action with its key; typing filters; E
 
 test("x on an empty thread deletes it at once; u brings it back within 5 s (SPEC-phase2 step 21)", async () => {
   const s = sampleState();
-  const empty = { ...s.threads[0]!, id: "e1", title: "scratch thread", messages: [], status: "idle" as const, approval: null, groupId: null };
-  const initial = { ...s, threads: [...s.threads, empty], activeThreadId: "e1", sidebarCursor: { kind: "thread" as const, threadId: "e1" }, focus: "sidebar" as const };
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={initial} skillNames={noSkills} />, { width: 120, height: 32 });
-  const show = async () => (await Bun.sleep(20), await renderOnce(), captureCharFrame());
+  const empty = {
+    ...s.threads[0]!,
+    id: "e1",
+    title: "scratch thread",
+    messages: [],
+    status: "idle" as const,
+    approval: null,
+    groupId: null,
+  };
+  const initial = {
+    ...s,
+    threads: [...s.threads, empty],
+    activeThreadId: "e1",
+    sidebarCursor: { kind: "thread" as const, threadId: "e1" },
+    focus: "sidebar" as const,
+  };
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<RealApp initialState={initial} skillNames={noSkills} />, {
+      width: 120,
+      height: 32,
+    });
+  const show = async () => (
+    await Bun.sleep(20),
+    await renderOnce(),
+    captureCharFrame()
+  );
   await renderOnce();
   expect(captureCharFrame()).toContain("scratch thread");
   mockInput.pressKey("x");
@@ -2713,9 +3653,21 @@ test("x on an empty thread deletes it at once; u brings it back within 5 s (SPEC
 test("x on a group deletes it with an undo; u puts the group and its threads back (SPEC-phase2 step 21)", async () => {
   const s = sampleState();
   const auth = s.groups.find((g) => g.name === "auth")!;
-  const initial = { ...s, sidebarCursor: { kind: "group" as const, groupId: auth.id }, focus: "sidebar" as const };
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={initial} skillNames={noSkills} />, { width: 120, height: 32 });
-  const show = async () => (await Bun.sleep(20), await renderOnce(), captureCharFrame());
+  const initial = {
+    ...s,
+    sidebarCursor: { kind: "group" as const, groupId: auth.id },
+    focus: "sidebar" as const,
+  };
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<RealApp initialState={initial} skillNames={noSkills} />, {
+      width: 120,
+      height: 32,
+    });
+  const show = async () => (
+    await Bun.sleep(20),
+    await renderOnce(),
+    captureCharFrame()
+  );
   await renderOnce();
   mockInput.pressKey("x");
   let frame = await show();
@@ -2730,11 +3682,29 @@ test("x on a group deletes it with an undo; u puts the group and its threads bac
 test("p pins a thread to the top of its group, with ▴; p again unpins (SPEC-phase2 step 22)", async () => {
   const s = sampleState();
   const second = s.threads.find((t) => t.title === "add dark mode")!;
-  const initial = { ...s, sidebarCursor: { kind: "thread" as const, threadId: second.id }, focus: "sidebar" as const };
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={initial} skillNames={noSkills} />, { width: 120, height: 32 });
-  const show = async () => (await Bun.sleep(20), await renderOnce(), captureCharFrame());
+  const initial = {
+    ...s,
+    sidebarCursor: { kind: "thread" as const, threadId: second.id },
+    focus: "sidebar" as const,
+  };
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<RealApp initialState={initial} skillNames={noSkills} />, {
+      width: 120,
+      height: 32,
+    });
+  const show = async () => (
+    await Bun.sleep(20),
+    await renderOnce(),
+    captureCharFrame()
+  );
   // The sidebar rows' lines (skip the header rows at the top).
-  const order = (frame: string) => { const lines = frame.split("\n").slice(2); return lines.findIndex((l) => l.includes(" add dark mode")) < lines.findIndex((l) => l.includes(" design demo ")); };
+  const order = (frame: string) => {
+    const lines = frame.split("\n").slice(2);
+    return (
+      lines.findIndex((l) => l.includes(" add dark mode")) <
+      lines.findIndex((l) => l.includes(" design demo "))
+    );
+  };
   let frame = await show();
   expect(order(frame)).toBe(false);
   mockInput.pressKey("p");
@@ -2749,9 +3719,28 @@ test("p pins a thread to the top of its group, with ▴; p again unpins (SPEC-ph
 
 test("the composer bottom border shows the context window; the status bar shows cost and the busiest limit (SPEC-phase2 steps 16 & 28)", async () => {
   const s = sampleState();
-  const t1 = { ...s.threads[0]!, usage: { used: 50_000, size: 200_000, cost: 0.42 } };
-  const agent = Object.assign(createFakeAgent({ tickMs: 1 }), { limits: [{ label: "Current session", usedPercent: 62, resetsAt: new Date(Date.now() + 90 * 60_000).toISOString() }, { label: "Week", usedPercent: 20 }] });
-  const { renderOnce, captureCharFrame, renderer } = await testRender(<RealApp agents={[agent]} initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} skillNames={noSkills} />, { width: 160, height: 32 });
+  const t1 = {
+    ...s.threads[0]!,
+    usage: { used: 50_000, size: 200_000, cost: 0.42 },
+  };
+  const agent = Object.assign(createFakeAgent({ tickMs: 1 }), {
+    limits: [
+      {
+        label: "Current session",
+        usedPercent: 62,
+        resetsAt: new Date(Date.now() + 90 * 60_000).toISOString(),
+      },
+      { label: "Week", usedPercent: 20 },
+    ],
+  });
+  const { renderOnce, captureCharFrame, renderer } = await testRender(
+    <RealApp
+      agents={[agent]}
+      initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }}
+      skillNames={noSkills}
+    />,
+    { width: 160, height: 32 },
+  );
   await renderOnce();
   const frame = captureCharFrame();
   const lines = frame.trimEnd().split("\n");
@@ -2767,7 +3756,8 @@ test("the composer bottom border shows the context window; the status bar shows 
 test("Ctrl+B collapses and restores the sidebar on wide terminals, skips it on Tab, moves focus to transcript when hidden, and saves to settings (SPEC-phase2 step 26)", async () => {
   const dir = mkdtempSync(join(tmpdir(), "habi-sidebar-"));
   const path = join(dir, "settings.json");
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App settingsPath={path} />, { width: 120, height: 28 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App settingsPath={path} />, { width: 120, height: 28 });
   await renderOnce();
   expect(captureCharFrame()).toContain("Threads");
 
@@ -2806,23 +3796,43 @@ test("Ctrl+B collapses and restores the sidebar on wide terminals, skips it on T
 });
 
 test("clicking the waiting fleet counter in the status bar jumps straight to the thread waiting for approval", async () => {
-  const { mockMouse, renderOnce, captureCharFrame, renderer } = await testRender(<App />, { width: 120, height: 28, useMouse: true, autoFocus: false });
+  const { mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App />, {
+      width: 120,
+      height: 28,
+      useMouse: true,
+      autoFocus: false,
+    });
   await renderOnce();
-  expect(captureCharFrame()).toContain(`design demo · fake · ${basename(process.cwd())}`);
+  expect(captureCharFrame()).toContain(
+    `design demo · fake · ${basename(process.cwd())}`,
+  );
   const lines = captureCharFrame().trimEnd().split("\n");
   const y = lines.length - 1;
   const x = lines[y]!.indexOf("◆ 1 waiting") + 2;
   await mockMouse.click(x, y);
   await renderOnce();
-  expect(captureCharFrame()).toContain(`add dark mode · fake · ${basename(process.cwd())}`);
+  expect(captureCharFrame()).toContain(
+    `add dark mode · fake · ${basename(process.cwd())}`,
+  );
   expect(captureCharFrame()).toContain("◆ Approval needed");
   renderer.destroy();
 });
 
 test("status bar hides running and waiting counters when their count is 0", async () => {
   const s = sampleState();
-  const idleThreads = s.threads.map((t) => ({ ...t, status: "idle" as const, approval: null }));
-  const { renderOnce, captureCharFrame, renderer } = await testRender(<RealApp initialState={{ ...s, threads: idleThreads }} skillNames={noSkills} />, { width: 120, height: 28 });
+  const idleThreads = s.threads.map((t) => ({
+    ...t,
+    status: "idle" as const,
+    approval: null,
+  }));
+  const { renderOnce, captureCharFrame, renderer } = await testRender(
+    <RealApp
+      initialState={{ ...s, threads: idleThreads }}
+      skillNames={noSkills}
+    />,
+    { width: 120, height: 28 },
+  );
   await renderOnce();
   const last = captureCharFrame().trimEnd().split("\n").at(-1)!;
   expect(last).not.toContain("running");
@@ -2839,25 +3849,50 @@ test("user prompts render as elevated surface cards and agent replies use the �
     id: "c-ui",
     parentId: "t1",
     title: "Audit auth",
-    task: { title: "Audit auth", mode: "review" as const, status: "done" as const, result: "ok" },
+    task: {
+      title: "Audit auth",
+      mode: "review" as const,
+      status: "done" as const,
+      result: "ok",
+    },
     messages: [
       { role: "user" as const, text: "Check auth edge cases", at: Date.now() },
-      { role: "agent" as const, text: "All edge cases look good.", streaming: false, at: Date.now() },
+      {
+        role: "agent" as const,
+        text: "All edge cases look good.",
+        streaming: false,
+        at: Date.now(),
+      },
     ],
   };
-  const { renderOnce, captureCharFrame, captureSpans, renderer } = await testRender(
-    <RealApp initialState={{ ...s, activeThreadId: "c-ui", threads: [...s.threads, child] }} skillNames={noSkills} />,
-    { width: 120, height: 28 },
-  );
+  const { renderOnce, captureCharFrame, captureSpans, renderer } =
+    await testRender(
+      <RealApp
+        initialState={{
+          ...s,
+          activeThreadId: "c-ui",
+          threads: [...s.threads, child],
+        }}
+        skillNames={noSkills}
+      />,
+      { width: 120, height: 28 },
+    );
   await renderOnce();
   const frame = captureCharFrame();
   expect(frame).toContain("┃ Task");
   expect(frame).toContain("┃ Check auth edge cases");
   expect(frame).toContain("● All edge cases look good.");
   const lines = captureSpans().lines;
-  const promptRow = frame.split("\n").findIndex((l) => l.includes("Check auth edge cases"));
-  const replyRow = frame.split("\n").findIndex((l) => l.includes("All edge cases look good."));
-  const hasRaisedBg = (row: number) => lines[row]!.spans.some((sp) => sp.bg.a > 0 && (sp.bg.r > 0 || sp.bg.g > 0 || sp.bg.b > 0));
+  const promptRow = frame
+    .split("\n")
+    .findIndex((l) => l.includes("Check auth edge cases"));
+  const replyRow = frame
+    .split("\n")
+    .findIndex((l) => l.includes("All edge cases look good."));
+  const hasRaisedBg = (row: number) =>
+    lines[row]!.spans.some(
+      (sp) => sp.bg.a > 0 && (sp.bg.r > 0 || sp.bg.g > 0 || sp.bg.b > 0),
+    );
   expect(hasRaisedBg(promptRow)).toBe(true);
   expect(hasRaisedBg(replyRow)).toBe(false);
   renderer.destroy();
@@ -2866,14 +3901,31 @@ test("user prompts render as elevated surface cards and agent replies use the �
 test("/theme opens the live theme picker with 10 presets; Enter saves to settings.json and Esc reverts", async () => {
   const dir = mkdtempSync(join(tmpdir(), "habi-theme-"));
   const path = join(dir, "settings.json");
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App settingsPath={path} />, { width: 120, height: 28 });
-  const show = async () => (await Bun.sleep(20), await renderOnce(), captureCharFrame());
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App settingsPath={path} />, { width: 120, height: 28 });
+  const show = async () => (
+    await Bun.sleep(20),
+    await renderOnce(),
+    captureCharFrame()
+  );
   await renderOnce();
 
   await mockInput.typeText("/theme");
   mockInput.pressEnter();
   let frame = await show();
-  for (const name of ["Auto (terminal)", "Catppuccin Mocha", "Tokyo Night", "Vesper", "Gruvbox Dark", "Dracula", "Nord", "Rosé Pine", "Kanagawa", "One Dark", "Catppuccin Latte"]) {
+  for (const name of [
+    "Auto (terminal)",
+    "Catppuccin Mocha",
+    "Tokyo Night",
+    "Vesper",
+    "Gruvbox Dark",
+    "Dracula",
+    "Nord",
+    "Rosé Pine",
+    "Kanagawa",
+    "One Dark",
+    "Catppuccin Latte",
+  ]) {
     expect(frame).toContain(name);
   }
 
@@ -2904,9 +3956,24 @@ test("/theme opens the live theme picker with 10 presets; Enter saves to setting
 test("/effort opens the effort picker; a pick sets the thread's effort, shown after the model, and goes with the next prompt (SPEC-phase2 step 18)", async () => {
   const mock = createFakeAgent({ tickMs: 1 });
   const sent: (string | undefined)[] = [];
-  const agent = { ...mock, efforts: [{ id: "low", name: "Low" }, { id: "high", name: "High" }], prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (sent.push(r.effort), mock.prompt(r, e)) };
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[agent]} />, { width: 140, height: 32 });
-  const show = async () => (await Bun.sleep(30), await renderOnce(), captureCharFrame());
+  const agent = {
+    ...mock,
+    efforts: [
+      { id: "low", name: "Low" },
+      { id: "high", name: "High" },
+    ],
+    prompt: (
+      r: Parameters<typeof mock.prompt>[0],
+      e: Parameters<typeof mock.prompt>[1],
+    ) => (sent.push(r.effort), mock.prompt(r, e)),
+  };
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={[agent]} />, { width: 140, height: 32 });
+  const show = async () => (
+    await Bun.sleep(30),
+    await renderOnce(),
+    captureCharFrame()
+  );
   await renderOnce();
   await mockInput.typeText("/effort");
   mockInput.pressEnter();
@@ -2931,15 +3998,27 @@ test("/resume lists the agent's earlier sessions of the folder; a pick opens one
   const loaded: (string | undefined)[] = [];
   const agent = {
     ...mock,
-    listSessions: async () => [{ sessionId: "old-1", title: "fix the build", updatedAt: "2026-12-19T10:00:00Z" }, { sessionId: "old-2" }],
+    listSessions: async () => [
+      {
+        sessionId: "old-1",
+        title: "fix the build",
+        updatedAt: "2026-12-19T10:00:00Z",
+      },
+      { sessionId: "old-2" },
+    ],
     load: async (r: { sessionId?: string }, emit: (e: AgentEvent) => void) => {
       loaded.push(r.sessionId);
       emit({ type: "user", text: "why does the build fail?" });
       emit({ type: "text", delta: "A missing import." });
     },
   };
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[agent]} />, { width: 140, height: 32 });
-  const show = async () => (await Bun.sleep(30), await renderOnce(), captureCharFrame());
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={[agent]} />, { width: 140, height: 32 });
+  const show = async () => (
+    await Bun.sleep(30),
+    await renderOnce(),
+    captureCharFrame()
+  );
   await renderOnce();
   await mockInput.typeText("/resume");
   mockInput.pressEnter();
@@ -2957,7 +4036,11 @@ test("/resume lists the agent's earlier sessions of the folder; a pick opens one
 });
 
 test("Ctrl+L opens the model picker as a dialog over the thread, as the provider dialog; typing does not reach the prompt", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={[createFakeAgent({ tickMs: 1 })]} />, { width: 120, height: 32 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App agents={[createFakeAgent({ tickMs: 1 })]} />, {
+      width: 120,
+      height: 32,
+    });
   await renderOnce();
   mockInput.pressKey("l", { ctrl: true });
   await renderOnce();
@@ -2976,8 +4059,25 @@ test("Ctrl+L opens the model picker as a dialog over the thread, as the provider
 
 test("a handoff stays pending until the agent sends it: a failed or cancelled try keeps it, and the retry gets the history (audit findings 2 and 7)", async () => {
   const s = sampleState();
-  const first = { ...s.threads[0]!, status: "idle" as const, approval: null, messages: [{ role: "user" as const, text: "REQ-1: keep the API stable", at: 1 }] };
-  const idle = { ...s, threads: [first, ...s.threads.slice(1).map((t) => ({ ...t, status: "idle" as const, approval: null }))], activeThreadId: first.id, focus: "prompt" as const };
+  const first = {
+    ...s.threads[0]!,
+    status: "idle" as const,
+    approval: null,
+    messages: [
+      { role: "user" as const, text: "REQ-1: keep the API stable", at: 1 },
+    ],
+  };
+  const idle = {
+    ...s,
+    threads: [
+      first,
+      ...s.threads
+        .slice(1)
+        .map((t) => ({ ...t, status: "idle" as const, approval: null })),
+    ],
+    activeThreadId: first.id,
+    focus: "prompt" as const,
+  };
   const got: (string | undefined)[] = [];
   let tries = 0;
   const codex = createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 });
@@ -2986,20 +4086,28 @@ test("a handoff stays pending until the agent sends it: a failed or cancelled tr
     {
       ...codex,
       models: [],
-      prompt: async (r: Parameters<typeof codex.prompt>[0], e: Parameters<typeof codex.prompt>[1]) => {
+      prompt: async (
+        r: Parameters<typeof codex.prompt>[0],
+        e: Parameters<typeof codex.prompt>[1],
+      ) => {
         got.push(r.context);
         tries++;
-        if (tries === 1) return e({ type: "error", kind: "auth", message: "Not signed in." }); // fails before the prompt is sent
+        if (tries === 1)
+          return e({ type: "error", kind: "auth", message: "Not signed in." }); // fails before the prompt is sent
         if (tries === 2) return e({ type: "done", reason: "cancelled" }); // cancelled during setup
         return codex.prompt(r, e); // sent: the mock says context-sent
       },
     },
   ];
-  const { mockInput, renderOnce, renderer } = await testRender(<RealApp agents={agents} initialState={idle} skillNames={noSkills} />, { width: 120, height: 32 });
+  const { mockInput, renderOnce, renderer } = await testRender(
+    <RealApp agents={agents} initialState={idle} skillNames={noSkills} />,
+    { width: 120, height: 32 },
+  );
   await renderOnce();
   mockInput.pressKey("l", { ctrl: true });
   await renderOnce();
-  for (let i = 0; i < 2; i++) mockInput.pressArrow("down"), await renderOnce();
+  for (let i = 0; i < 2; i++)
+    (mockInput.pressArrow("down"), await renderOnce());
   mockInput.pressEnter();
   await Bun.sleep(30);
   for (const text of ["one", "two", "three", "four"]) {
@@ -3010,28 +4118,60 @@ test("a handoff stays pending until the agent sends it: a failed or cancelled tr
     await renderOnce();
   }
   expect(got).toHaveLength(4);
-  for (const context of got.slice(0, 3)) expect(context).toContain("REQ-1: keep the API stable");
+  for (const context of got.slice(0, 3))
+    expect(context).toContain("REQ-1: keep the API stable");
   expect(got[3]).toBeUndefined(); // the third try sent it
   renderer.destroy();
 });
 
 test("switching back to an agent with a session sends what it missed, and the full history in case its resume fails (audit finding 3)", async () => {
   const s = sampleState();
-  const first = { ...s.threads[0]!, status: "idle" as const, approval: null, sessionId: "m-1", messages: [{ role: "user" as const, text: "REQ-1: keep the API stable", at: 1 }] };
-  const idle = { ...s, threads: [first, ...s.threads.slice(1).map((t) => ({ ...t, status: "idle" as const, approval: null }))], activeThreadId: first.id, focus: "prompt" as const };
+  const first = {
+    ...s.threads[0]!,
+    status: "idle" as const,
+    approval: null,
+    sessionId: "m-1",
+    messages: [
+      { role: "user" as const, text: "REQ-1: keep the API stable", at: 1 },
+    ],
+  };
+  const idle = {
+    ...s,
+    threads: [
+      first,
+      ...s.threads
+        .slice(1)
+        .map((t) => ({ ...t, status: "idle" as const, approval: null })),
+    ],
+    activeThreadId: first.id,
+    focus: "prompt" as const,
+  };
   const mock = createFakeAgent({ tickMs: 1 });
   const codex = createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 });
   const got: { context?: string; fullContext?: string }[] = [];
   const agents = [
-    { ...mock, prompt: (r: Parameters<typeof mock.prompt>[0], e: Parameters<typeof mock.prompt>[1]) => (got.push({ context: r.context, fullContext: r.fullContext }), mock.prompt(r, e)) },
+    {
+      ...mock,
+      prompt: (
+        r: Parameters<typeof mock.prompt>[0],
+        e: Parameters<typeof mock.prompt>[1],
+      ) => (
+        got.push({ context: r.context, fullContext: r.fullContext }),
+        mock.prompt(r, e)
+      ),
+    },
     { ...codex, models: [] },
   ];
-  const { mockInput, renderOnce, renderer } = await testRender(<RealApp agents={agents} initialState={idle} skillNames={noSkills} />, { width: 120, height: 32 });
+  const { mockInput, renderOnce, renderer } = await testRender(
+    <RealApp agents={agents} initialState={idle} skillNames={noSkills} />,
+    { width: 120, height: 32 },
+  );
   const step = async (ms = 30) => (await Bun.sleep(ms), await renderOnce());
   await renderOnce();
   mockInput.pressKey("l", { ctrl: true });
   await step();
-  for (let i = 0; i < 2; i++) mockInput.pressArrow("down"), await renderOnce();
+  for (let i = 0; i < 2; i++)
+    (mockInput.pressArrow("down"), await renderOnce());
   mockInput.pressEnter(); // to Codex
   await step();
   await mockInput.typeText("codex turn");
@@ -3052,11 +4192,19 @@ test("switching back to an agent with a session sends what it missed, and the fu
 });
 
 test("Ctrl+G opens the git diff pane at the right with each file whole; n jumps to a change, r reads git again, Ctrl+G closes it (SPEC-phase2 step 27)", async () => {
-  const body = Array.from({ length: 60 }, (_, i) => (i === 50 ? "-old fifty\n+new fifty" : ` line ${i}`)).join("\n");
-  const file = { path: "src/far.ts", diff: `--- a/src/far.ts\n+++ b/src/far.ts\n@@ -1,60 +1,60 @@\n${body}`, rows: 62, stat: "+1 −1" };
+  const body = Array.from({ length: 60 }, (_, i) =>
+    i === 50 ? "-old fifty\n+new fifty" : ` line ${i}`,
+  ).join("\n");
+  const file = {
+    path: "src/far.ts",
+    diff: `--- a/src/far.ts\n+++ b/src/far.ts\n@@ -1,60 +1,60 @@\n${body}`,
+    rows: 62,
+    stat: "+1 −1",
+  };
   let reads = 0;
   const gitDiff = async () => (reads++, [file, { ...file, path: "b.ts" }]);
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App gitDiff={gitDiff} />, { width: 120, height: 28 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App gitDiff={gitDiff} />, { width: 120, height: 28 });
   await renderOnce();
   expect(captureCharFrame()).not.toContain("Git diff");
 
@@ -3069,7 +4217,10 @@ test("Ctrl+G opens the git diff pane at the right with each file whole; n jumps 
   expect(frame).toContain("line 0"); // the file from its first line: full context
   expect(frame).not.toContain("new fifty");
   expect(frame).not.toContain("Threads"); // half of 120 columns leaves no room for the sidebar too
-  const paneLeft = frame.split("\n").find((l) => l.includes("Git diff"))!.indexOf("┏");
+  const paneLeft = frame
+    .split("\n")
+    .find((l) => l.includes("Git diff"))!
+    .indexOf("┏");
   expect(paneLeft).toBe(60); // half the terminal, at the right
 
   mockInput.pressKey("n");
@@ -3093,7 +4244,11 @@ test("Ctrl+G opens the git diff pane at the right with each file whole; n jumps 
 });
 
 test("the git diff pane says when the folder is not a git repository", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App gitDiff={async () => "not-repo"} />, { width: 120, height: 28 });
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<App gitDiff={async () => "not-repo"} />, {
+      width: 120,
+      height: 28,
+    });
   await renderOnce();
   mockInput.pressKey("g", { ctrl: true });
   await Bun.sleep(30);
@@ -3104,11 +4259,22 @@ test("the git diff pane says when the folder is not a git repository", async () 
 
 test("skill names are purple and plugin commands blue, in the composer as one block and in the sent message (SPEC-phase2 step 29)", async () => {
   const mock = createFakeAgent({ tickMs: 1 });
-  Object.assign(mock, { commands: [...(mock.commands ?? []), { name: "claude-mem:make-plan", description: "Plan" }] });
-  const { mockInput, renderOnce, captureCharFrame, captureSpans, renderer } = await testRender(<App agents={[mock]} skillNames={() => new Set(["deploy"])} />, { width: 100, height: 30 });
+  Object.assign(mock, {
+    commands: [
+      ...(mock.commands ?? []),
+      { name: "claude-mem:make-plan", description: "Plan" },
+    ],
+  });
+  const { mockInput, renderOnce, captureCharFrame, captureSpans, renderer } =
+    await testRender(
+      <App agents={[mock]} skillNames={() => new Set(["deploy"])} />,
+      { width: 100, height: 30 },
+    );
   const bgOf = (word: string) => {
     // The last span that is exactly the word: the composer is below the transcript.
-    const spans = captureSpans().lines.flatMap((line) => line.spans).filter((s) => s.text === word);
+    const spans = captureSpans()
+      .lines.flatMap((line) => line.spans)
+      .filter((s) => s.text === word);
     return spans.at(-1)?.bg.toString() ?? "missing";
   };
   const purple = "rgba(0.49, 0.23, 0.93, 1.00)";
@@ -3128,14 +4294,18 @@ test("skill names are purple and plugin commands blue, in the composer as one bl
   await renderOnce();
   expect(captureCharFrame()).toContain("Ask the agent…");
 
-  await mockInput.typeText("/claude-mem:make-plan and src/deploy/x then /deploy go");
+  await mockInput.typeText(
+    "/claude-mem:make-plan and src/deploy/x then /deploy go",
+  );
   await renderOnce();
   expect(bgOf("/claude-mem:make-plan")).toBe(blue);
   expect(bgOf("/deploy")).toBe(purple);
   mockInput.pressEnter();
   await Bun.sleep(300);
   await renderOnce();
-  expect(captureCharFrame()).toContain("┃ /claude-mem:make-plan and src/deploy/x then /deploy go");
+  expect(captureCharFrame()).toContain(
+    "┃ /claude-mem:make-plan and src/deploy/x then /deploy go",
+  );
   expect(captureCharFrame()).toContain("Ask the agent…"); // so the coloured words below are the card's
   expect(bgOf("/claude-mem:make-plan")).toBe(blue); // the sent message's card
   expect(bgOf("/deploy")).toBe(purple);
@@ -3143,10 +4313,18 @@ test("skill names are purple and plugin commands blue, in the composer as one bl
 });
 
 describe("in-app agent installation and hiding uninstalled agents", () => {
-  const makeCheckableAgent = (id: string, label: string, getInstalled: () => boolean): Agent => {
+  const makeCheckableAgent = (
+    id: string,
+    label: string,
+    getInstalled: () => boolean,
+  ): Agent => {
     const auth: ProviderAuth = {
       methods: [{ id: "link", label: "Browser", kind: "link" }],
-      status: async () => ({ installed: getInstalled(), version: getInstalled() ? "2.0.0" : undefined, signedIn: false }),
+      status: async () => ({
+        installed: getInstalled(),
+        version: getInstalled() ? "2.0.0" : undefined,
+        signedIn: false,
+      }),
       signIn: async () => {},
       signOut: async () => {},
     };
@@ -3158,8 +4336,13 @@ describe("in-app agent installation and hiding uninstalled agents", () => {
       makeCheckableAgent("claude", "Claude Code", () => false),
       makeCheckableAgent("codex", "Codex", () => true),
     ];
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(<App agents={agents} />, { width: 120, height: 36 });
-    const frame = async () => (await Bun.sleep(40), await renderOnce(), captureCharFrame());
+    const { mockInput, renderOnce, captureCharFrame, renderer } =
+      await testRender(<App agents={agents} />, { width: 120, height: 36 });
+    const frame = async () => (
+      await Bun.sleep(40),
+      await renderOnce(),
+      captureCharFrame()
+    );
     await frame(); // let startup detection resolve
 
     // Open New Thread: Claude Code is not installed, so it must not appear; Codex is picked automatically
@@ -3186,21 +4369,29 @@ describe("in-app agent installation and hiding uninstalled agents", () => {
       makeCheckableAgent("claude", "Claude Code", () => claudeInstalled),
       makeCheckableAgent("codex", "Codex", () => false),
     ];
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
-      <RealApp
-        agents={agents}
-        skillNames={noSkills}
-        installRunner={async (method, opts) => {
-          ran.push(method.id);
-          opts?.onOutput?.("Installing...");
-          claudeInstalled = true;
-          return { ok: true, code: 0, output: "Installing..." };
-        }}
-        checkBinary={() => ({ installed: true, path: "/usr/local/bin/claude" })}
-      />,
-      { width: 120, height: 36 },
+    const { mockInput, renderOnce, captureCharFrame, renderer } =
+      await testRender(
+        <RealApp
+          agents={agents}
+          skillNames={noSkills}
+          installRunner={async (method, opts) => {
+            ran.push(method.id);
+            opts?.onOutput?.("Installing...");
+            claudeInstalled = true;
+            return { ok: true, code: 0, output: "Installing..." };
+          }}
+          checkBinary={() => ({
+            installed: true,
+            path: "/usr/local/bin/claude",
+          })}
+        />,
+        { width: 120, height: 36 },
+      );
+    const frame = async () => (
+      await Bun.sleep(40),
+      await renderOnce(),
+      captureCharFrame()
     );
-    const frame = async () => (await Bun.sleep(40), await renderOnce(), captureCharFrame());
 
     // Welcome screen notices no agents are installed
     let shown = await frame();
@@ -3238,17 +4429,26 @@ describe("in-app agent installation and hiding uninstalled agents", () => {
 
   test("F2 › Providers: Enter on a planned agent (OpenCode) opens its install & docs dialog", async () => {
     const opened: string[] = [];
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
-      <App openUrl={(u) => opened.push(u)} />,
-      { width: 120, height: 36 },
+    const { mockInput, renderOnce, captureCharFrame, renderer } =
+      await testRender(<App openUrl={(u) => opened.push(u)} />, {
+        width: 120,
+        height: 36,
+      });
+    const frame = async () => (
+      await Bun.sleep(30),
+      await renderOnce(),
+      captureCharFrame()
     );
-    const frame = async () => (await Bun.sleep(30), await renderOnce(), captureCharFrame());
     await renderOnce();
-    mockInput.pressKey("F2"), await frame();
-    mockInput.pressArrow("down"), await frame(); // General → Providers
-    mockInput.pressEnter(), await frame(); // into rows: Claude Code (0)
-    for (let i = 0; i < agentCatalog.findIndex((a) => a.id === "opencode"); i++) {
-      mockInput.pressArrow("down"), await frame();
+    (mockInput.pressKey("F2"), await frame());
+    (mockInput.pressArrow("down"), await frame()); // General → Providers
+    (mockInput.pressEnter(), await frame()); // into rows: Claude Code (0)
+    for (
+      let i = 0;
+      i < agentCatalog.findIndex((a) => a.id === "opencode");
+      i++
+    ) {
+      (mockInput.pressArrow("down"), await frame());
     }
     mockInput.pressEnter();
     const shown = await frame();
@@ -3262,13 +4462,27 @@ describe("in-app agent installation and hiding uninstalled agents", () => {
   });
 
   test("SPEC-phase3 step 12a (D3): an agent with no permission modes hides the permission picker and ignores Ctrl+P", async () => {
-    const noModeAgent: Agent = { ...createFakeAgent({ id: "pi", label: "Pi", tickMs: 1 }), permissions: [], planMode: false };
+    const noModeAgent: Agent = {
+      ...createFakeAgent({ id: "pi", label: "Pi", tickMs: 1 }),
+      permissions: [],
+      planMode: false,
+    };
     const s0 = sampleState();
-    const initialState = { ...s0, threads: s0.threads.map((t, i) => (i === 0 ? { ...t, agentId: "pi", messages: [] } : t)) };
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
-      <RealApp agents={[noModeAgent]} initialState={initialState} skillNames={noSkills} />,
-      { width: 120, height: 32 },
-    );
+    const initialState = {
+      ...s0,
+      threads: s0.threads.map((t, i) =>
+        i === 0 ? { ...t, agentId: "pi", messages: [] } : t,
+      ),
+    };
+    const { mockInput, renderOnce, captureCharFrame, renderer } =
+      await testRender(
+        <RealApp
+          agents={[noModeAgent]}
+          initialState={initialState}
+          skillNames={noSkills}
+        />,
+        { width: 120, height: 32 },
+      );
     await renderOnce();
     let shown = captureCharFrame();
     expect(shown).toContain("Pi");

@@ -3,7 +3,16 @@
 import type { Database } from "bun:sqlite";
 import { bufferEvents } from "../agents/buffer";
 import type { TaskHost, TaskState } from "../agents/mcp/habi-server";
-import { sessionTitle, type Agent, type AgentEvent, type AgentId, type Attachment, type FormAnswer, type SavedSession, type TaskStatus } from "../agents/types";
+import {
+  sessionTitle,
+  type Agent,
+  type AgentEvent,
+  type AgentId,
+  type Attachment,
+  type FormAnswer,
+  type SavedSession,
+  type TaskStatus,
+} from "../agents/types";
 import { handoffText } from "../state/handoff";
 import { reducer } from "../state/reducer";
 import { taskReport } from "../state/tasks";
@@ -29,9 +38,18 @@ export type EngineActions = {
   /** Applies new settings and saves them to the settings file. */
   changeSettings: (settings: Settings) => void;
   /** agent.respond, then approval-resolved. Returns false if no matching approval is open. */
-  respond: (threadId: string, optionId: string, answer?: FormAnswer, expectedRequestId?: string) => boolean; // answer: a questionnaire's
+  respond: (
+    threadId: string,
+    optionId: string,
+    answer?: FormAnswer,
+    expectedRequestId?: string,
+  ) => boolean; // answer: a questionnaire's
   /** Opens an earlier agent session in a new thread with its history (SPEC-phase2 step 13); the thread is selected. */
-  openSession: (projectId: string, agentId: AgentId, session: SavedSession) => void;
+  openSession: (
+    projectId: string,
+    agentId: AgentId,
+    session: SavedSession,
+  ) => void;
   /** The single exit path: flushes the buffers, saves state, stops every agent, calls onQuit. */
   quit: () => Promise<void>;
 };
@@ -68,7 +86,17 @@ export type EngineOptions = {
 };
 
 export function createEngine(options: EngineOptions): Engine {
-  const { agents, tasks, settingsPath = null, db = null, onAction, onTurnChange, onNotify, onQuit, quitTimeoutMs = 2000 } = options;
+  const {
+    agents,
+    tasks,
+    settingsPath = null,
+    db = null,
+    onAction,
+    onTurnChange,
+    onNotify,
+    onQuit,
+    quitTimeoutMs = 2000,
+  } = options;
 
   let state = options.initialState;
   let savedState = state;
@@ -104,7 +132,9 @@ export function createEngine(options: EngineOptions): Engine {
     const thread = state.threads.find((t) => t.id === threadId);
     const agent = agents.find((a) => a.id === thread?.agentId);
     if (!thread || !agent || turns.has(thread.id)) return;
-    const cwd = state.projects.find((p) => p.id === thread.projectId)?.path ?? process.cwd();
+    const cwd =
+      state.projects.find((p) => p.id === thread.projectId)?.path ??
+      process.cwd();
     void agent.open?.({
       threadId: thread.id,
       cwd,
@@ -156,33 +186,56 @@ export function createEngine(options: EngineOptions): Engine {
     const title = threads.find((t) => t.id === threadId)?.title ?? "A thread";
     for (const e of events) {
       const message =
-        e.type === "approval-request" && settings.notifyApprovals ? `${title} needs approval`
-        : e.type === "done" && e.reason === "end" && settings.notifyTurnEnd ? `${title} finished`
-        : e.type === "error" && settings.notifyTurnEnd ? `${title} failed`
-        : null;
+        e.type === "approval-request" && settings.notifyApprovals
+          ? `${title} needs approval`
+          : e.type === "done" && e.reason === "end" && settings.notifyTurnEnd
+            ? `${title} finished`
+            : e.type === "error" && settings.notifyTurnEnd
+              ? `${title} failed`
+              : null;
       if (message) onNotify(message);
     }
   };
 
-  const folderOf = (thread: Thread) => state.projects.find((p) => p.id === thread.projectId)?.path ?? process.cwd();
-  const folderBusy = (thread: Thread) => [...editing.values()].includes(folderOf(thread));
+  const folderOf = (thread: Thread) =>
+    state.projects.find((p) => p.id === thread.projectId)?.path ??
+    process.cwd();
+  const folderBusy = (thread: Thread) =>
+    [...editing.values()].includes(folderOf(thread));
 
-  const start = (threadId: string, text: string, added?: Thread, images?: Attachment[]): boolean => {
+  const start = (
+    threadId: string,
+    text: string,
+    added?: Thread,
+    images?: Attachment[],
+  ): boolean => {
     const found = find(threadId);
     const thread = found.thread ?? added;
     const agent = found.agent ?? agents.find((a) => a.id === added?.agentId);
-    if (!thread || !agent || (!text.trim() && !images?.length) || turns.has(threadId)) return false;
+    if (
+      !thread ||
+      !agent ||
+      (!text.trim() && !images?.length) ||
+      turns.has(threadId)
+    )
+      return false;
     const cwd = folderOf(thread);
 
     // SPEC-phase2 step 25: after a switch, carry what the new agent missed.
     let context: string | undefined;
     let fullContext: string | undefined;
     if (thread.handoffFrom !== undefined) {
-      const last = Object.entries(thread.agentSessions ?? {}).sort((a, b) => b[1].seen - a[1].seen)[0]?.[0];
-      const label = (id?: string) => agents.find((a) => a.id === id)?.label ?? id ?? "another agent";
+      const last = Object.entries(thread.agentSessions ?? {}).sort(
+        (a, b) => b[1].seen - a[1].seen,
+      )[0]?.[0];
+      const label = (id?: string) =>
+        agents.find((a) => a.id === id)?.label ?? id ?? "another agent";
       const opts = { from: label(last), to: agent.label, cwd };
-      context = handoffText(thread.messages.slice(thread.handoffFrom), opts) ?? undefined;
-      if (thread.handoffFrom > 0) fullContext = handoffText(thread.messages, opts) ?? undefined;
+      context =
+        handoffText(thread.messages.slice(thread.handoffFrom), opts) ??
+        undefined;
+      if (thread.handoffFrom > 0)
+        fullContext = handoffText(thread.messages, opts) ?? undefined;
     }
 
     dispatch({ type: "user-message", threadId, text, at: Date.now(), images });
@@ -192,18 +245,27 @@ export function createEngine(options: EngineOptions): Engine {
     });
     turns.set(threadId, buffer);
     onTurnChange?.();
-    if (!thread.plan && thread.task?.mode !== "review") editing.set(threadId, cwd);
+    if (!thread.plan && thread.task?.mode !== "review")
+      editing.set(threadId, cwd);
 
     let ended: "end" | "cancelled" | "error" = "error";
     let reply = "";
     let failure = "";
     const emit = (event: AgentEvent) => {
       if (event.type === "done") ended = event.reason;
-      if (event.type === "error") (ended = "error"), (failure = event.message);
-      if (event.type === "session") sessionThreads.set(event.sessionId, threadId);
-      if (event.type === "context-sent") return dispatch({ type: "handoff-sent", threadId });
+      if (event.type === "error")
+        ((ended = "error"), (failure = event.message));
+      if (event.type === "session")
+        sessionThreads.set(event.sessionId, threadId);
+      if (event.type === "context-sent")
+        return dispatch({ type: "handoff-sent", threadId });
       if (event.type === "text") reply += event.delta;
-      if (event.type === "tool-call" && (event.call.status === "pending" || event.call.status === "running") && reply) reply = "";
+      if (
+        event.type === "tool-call" &&
+        (event.call.status === "pending" || event.call.status === "running") &&
+        reply
+      )
+        reply = "";
       buffer.push(event);
     };
 
@@ -229,11 +291,18 @@ export function createEngine(options: EngineOptions): Engine {
         buffer.stop();
         turns.delete(threadId);
         editing.delete(threadId);
-        for (const [taskId, take] of claims) if (find(taskId).thread?.parentId === threadId) take(null);
+        for (const [taskId, take] of claims)
+          if (find(taskId).thread?.parentId === threadId) take(null);
         startWaiting();
         if (thread.parentId && thread.task) {
-          const status: TaskStatus = ended === "end" ? "done" : ended === "cancelled" ? "cancelled" : "failed";
-          const result = ended === "error" ? failure || "The turn failed." : reply.trim();
+          const status: TaskStatus =
+            ended === "end"
+              ? "done"
+              : ended === "cancelled"
+                ? "cancelled"
+                : "failed";
+          const result =
+            ended === "error" ? failure || "The turn failed." : reply.trim();
           dispatch({ type: "task-end", threadId, status, result });
           const claimFn = claims.get(threadId);
           claims.delete(threadId);
@@ -241,13 +310,21 @@ export function createEngine(options: EngineOptions): Engine {
           const child = find(threadId).thread ?? thread;
           const cancelled = status === "cancelled";
           const readByToolCall = Boolean(claimFn);
-          if (!cancelled && !readByToolCall) wake(thread.parentId, taskReport({ ...child, task: { ...thread.task, status, result } }));
+          if (!cancelled && !readByToolCall)
+            wake(
+              thread.parentId,
+              taskReport({
+                ...child,
+                task: { ...thread.task, status, result },
+              }),
+            );
         }
         const next = afterCancel.get(threadId);
         afterCancel.delete(threadId);
         if (next !== undefined) return void start(threadId, next);
         const queued = state.queues[threadId]?.[0];
-        if (ended !== "end" || queued === undefined) return void onTurnChange?.();
+        if (ended !== "end" || queued === undefined)
+          return void onTurnChange?.();
         dispatch({ type: "queue-remove", threadId, index: 0 });
         start(threadId, queued);
         onTurnChange?.();
@@ -257,7 +334,8 @@ export function createEngine(options: EngineOptions): Engine {
 
   function startWaiting() {
     for (const waiting of [...forFolder]) {
-      if (!find(waiting.thread.id).thread) forFolder = forFolder.filter((w) => w !== waiting);
+      if (!find(waiting.thread.id).thread)
+        forFolder = forFolder.filter((w) => w !== waiting);
       else if (!folderBusy(waiting.thread)) {
         forFolder = forFolder.filter((w) => w !== waiting);
         start(waiting.thread.id, waiting.prompt, waiting.thread);
@@ -276,7 +354,8 @@ export function createEngine(options: EngineOptions): Engine {
   const steer = (threadId: string, text: string) => {
     const { agent } = find(threadId);
     if (!text.trim()) return;
-    if (!agent?.canSteer) return dispatch({ type: "queue-add", threadId, text });
+    if (!agent?.canSteer)
+      return dispatch({ type: "queue-add", threadId, text });
     void agent.steer(threadId, text).then((taken) => {
       if (taken) {
         turns.get(threadId)?.stop(); // flush events so far so the steer shows after them
@@ -287,33 +366,59 @@ export function createEngine(options: EngineOptions): Engine {
     });
   };
 
-  const wake = (parentId: string, text: string) => (turns.has(parentId) ? steer(parentId, text) : start(parentId, text));
+  const wake = (parentId: string, text: string) =>
+    turns.has(parentId) ? steer(parentId, text) : start(parentId, text);
 
   const parentOf = (sessionId: string) => {
     const known = sessionThreads.get(sessionId);
-    return state.threads.find((t) => (known ? t.id === known : t.sessionId === sessionId));
+    return state.threads.find((t) =>
+      known ? t.id === known : t.sessionId === sessionId,
+    );
   };
 
-  const taskOf = (sessionId: string, taskId: string): Thread | { error: string } => {
+  const taskOf = (
+    sessionId: string,
+    taskId: string,
+  ): Thread | { error: string } => {
     const parent = parentOf(sessionId);
-    const child = parent && state.threads.find((t) => t.id === taskId && t.parentId === parent.id);
-    return child ?? { error: `Unknown task "${taskId}": not a task of this thread.` };
+    const child =
+      parent &&
+      state.threads.find((t) => t.id === taskId && t.parentId === parent.id);
+    return (
+      child ?? { error: `Unknown task "${taskId}": not a task of this thread.` }
+    );
   };
 
   const stateOf = (child: Thread): TaskState => {
-    const status = child.task!.status === "running" && child.status === "waiting" ? "waiting-approval" : child.task!.status;
-    return { taskId: child.id, status, ...(child.task!.result !== undefined ? { result: child.task!.result } : {}) };
+    const status =
+      child.task!.status === "running" && child.status === "waiting"
+        ? "waiting-approval"
+        : child.task!.status;
+    return {
+      taskId: child.id,
+      status,
+      ...(child.task!.result !== undefined
+        ? { result: child.task!.result }
+        : {}),
+    };
   };
 
   const claim = (taskId: string, ms: number) =>
     new Promise<TaskState | null>((resolve) => {
-      const timer = setTimeout(() => (claims.delete(taskId), resolve(null)), ms);
-      claims.set(taskId, (s) => (clearTimeout(timer), claims.delete(taskId), resolve(s)));
+      const timer = setTimeout(
+        () => (claims.delete(taskId), resolve(null)),
+        ms,
+      );
+      claims.set(
+        taskId,
+        (s) => (clearTimeout(timer), claims.delete(taskId), resolve(s)),
+      );
     });
 
   if (tasks) {
     tasks.agents = () => agents.filter((a) => isEnabled(state.settings, a.id));
-    tasks.wait = (taskId, ms) => (turns.has(taskId) ? claim(taskId, ms) : Promise.resolve(null));
+    tasks.wait = (taskId, ms) =>
+      turns.has(taskId) ? claim(taskId, ms) : Promise.resolve(null);
     tasks.status = (sessionId, taskId) => {
       const child = taskOf(sessionId, taskId);
       return "error" in child ? child : stateOf(child);
@@ -321,7 +426,8 @@ export function createEngine(options: EngineOptions): Engine {
     tasks.cancel = async (sessionId, taskId) => {
       const child = taskOf(sessionId, taskId);
       if ("error" in child) return child;
-      if (dropWaiting(taskId)) return { taskId, status: "cancelled", result: "" };
+      if (dropWaiting(taskId))
+        return { taskId, status: "cancelled", result: "" };
       if (!turns.has(taskId)) return stateOf(child);
       const ended = claim(taskId, 10_000);
       find(taskId).agent?.cancel(taskId);
@@ -330,17 +436,37 @@ export function createEngine(options: EngineOptions): Engine {
     tasks.delegate = (sessionId, input) => {
       const parent = parentOf(sessionId);
       if (!parent) return { error: "This session is not a habi thread." };
-      if (parent.parentId) return { error: "A child thread cannot delegate (depth 1)." };
-      if (input.wait && input.mode === "edit") return { error: 'wait is only for mode "review": an edit task waits for the folder while this turn runs.' };
+      if (parent.parentId)
+        return { error: "A child thread cannot delegate (depth 1)." };
+      if (input.wait && input.mode === "edit")
+        return {
+          error:
+            'wait is only for mode "review": an edit task waits for the folder while this turn runs.',
+        };
       const agentId = input.agent ?? parent.agentId;
       const on = tasks.agents();
       const agent = on.find((a) => a.id === agentId);
-      if (!agent) return { error: `Unknown agent "${agentId}". Valid ids: ${on.map((a) => a.id).join(", ")}.` };
-      const model = input.model ?? (agentId === parent.agentId ? parent.model : undefined);
-      if (model && agent.models.length && !agent.models.some((m) => m.id === model))
-        return { error: `Unknown model "${model}" for ${agentId}. Valid ids: ${agent.models.map((m) => m.id).join(", ")}.` };
+      if (!agent)
+        return {
+          error: `Unknown agent "${agentId}". Valid ids: ${on.map((a) => a.id).join(", ")}.`,
+        };
+      const model =
+        input.model ?? (agentId === parent.agentId ? parent.model : undefined);
+      if (
+        model &&
+        agent.models.length &&
+        !agent.models.some((m) => m.id === model)
+      )
+        return {
+          error: `Unknown model "${model}" for ${agentId}. Valid ids: ${agent.models.map((m) => m.id).join(", ")}.`,
+        };
       const review = input.mode === "review" || parent.plan;
-      const permission = review && !agent.planMode ? "supervised" : agent.permissions.includes(parent.permission) ? parent.permission : "supervised";
+      const permission =
+        review && !agent.planMode
+          ? "supervised"
+          : agent.permissions.includes(parent.permission)
+            ? parent.permission
+            : "supervised";
       const title = input.title.slice(0, 60);
       const child: Thread = {
         id: crypto.randomUUID(),
@@ -361,7 +487,8 @@ export function createEngine(options: EngineOptions): Engine {
         task: { title, mode: review ? "review" : "edit", status: "running" },
       };
       dispatch({ type: "task-start", thread: child, at: Date.now() });
-      if (!review && folderBusy(child)) forFolder.push({ thread: child, prompt: input.prompt });
+      if (!review && folderBusy(child))
+        forFolder.push({ thread: child, prompt: input.prompt });
       else start(child.id, input.prompt, child);
       return { taskId: child.id, status: "running" };
     };
@@ -382,7 +509,8 @@ export function createEngine(options: EngineOptions): Engine {
     dispatch,
     send(threadId, text, images) {
       const { thread } = find(threadId);
-      if (thread?.status === "running" || thread?.status === "waiting") return false;
+      if (thread?.status === "running" || thread?.status === "waiting")
+        return false;
       return start(threadId, text, undefined, images);
     },
     queue(threadId, text) {
@@ -395,7 +523,8 @@ export function createEngine(options: EngineOptions): Engine {
       dispatch({ type: "queue-remove", threadId, index });
       if (!turns.has(threadId)) return void start(threadId, text);
       const earlier = afterCancel.get(threadId);
-      if (earlier !== undefined) dispatch({ type: "queue-add", threadId, text: earlier, front: true });
+      if (earlier !== undefined)
+        dispatch({ type: "queue-add", threadId, text: earlier, front: true });
       afterCancel.set(threadId, text);
       find(threadId).agent?.cancel(threadId);
     },
@@ -408,27 +537,57 @@ export function createEngine(options: EngineOptions): Engine {
       const threadId = crypto.randomUUID();
       dispatch({ type: "thread-create", id: threadId, projectId, agentId });
       dispatch({ type: "thread-rename", threadId, title: sessionTitle(saved) });
-      dispatch({ type: "agent-events", threadId, events: [{ type: "session", sessionId: saved.sessionId }], at: Date.now() });
+      dispatch({
+        type: "agent-events",
+        threadId,
+        events: [{ type: "session", sessionId: saved.sessionId }],
+        at: Date.now(),
+      });
       sessionThreads.set(saved.sessionId, threadId);
       const { settings, projects } = state;
-      const cwd = projects.find((p) => p.id === projectId)?.path ?? process.cwd();
+      const cwd =
+        projects.find((p) => p.id === projectId)?.path ?? process.cwd();
       turns.set(threadId, { push: () => {}, stop: () => {} });
       const events: AgentEvent[] = [];
       void agent
-        .load({ threadId, cwd, permission: settings.defaultPermission, plan: settings.defaultPlan && agent.planMode, sessionId: saved.sessionId, tools: true }, (e) => events.push(e))
+        .load(
+          {
+            threadId,
+            cwd,
+            permission: settings.defaultPermission,
+            plan: settings.defaultPlan && agent.planMode,
+            sessionId: saved.sessionId,
+            tools: true,
+          },
+          (e) => events.push(e),
+        )
         .then(() => {
           turns.delete(threadId);
           const failed = events.some((e) => e.type === "error");
-          if (!failed) events.push({ type: "notice", text: "The earlier session goes on here." });
+          if (!failed)
+            events.push({
+              type: "notice",
+              text: "The earlier session goes on here.",
+            });
           dispatch({ type: "agent-events", threadId, events, at: Date.now() });
         });
     },
     deleteThread(threadId) {
       if (!find(threadId).thread) return;
-      const ids = [threadId, ...state.threads.filter((t) => t.parentId === threadId).map((t) => t.id)];
+      const ids = [
+        threadId,
+        ...state.threads
+          .filter((t) => t.parentId === threadId)
+          .map((t) => t.id),
+      ];
       for (const id of ids) {
         const { thread, agent } = find(id);
-        if (turns.has(id) || thread?.status === "running" || thread?.status === "waiting") agent?.cancel(id);
+        if (
+          turns.has(id) ||
+          thread?.status === "running" ||
+          thread?.status === "waiting"
+        )
+          agent?.cancel(id);
         agent?.forget(id);
       }
       dispatch({ type: "thread-delete", threadId });
@@ -438,16 +597,20 @@ export function createEngine(options: EngineOptions): Engine {
       if (!settingsPath) return;
       saving = saving
         .then(() => saveSettings(settings, settingsPath))
-        .catch((error) => console.error("habi: could not save the settings", error));
+        .catch((error) =>
+          console.error("habi: could not save the settings", error),
+        );
     },
     togglePlan(threadId) {
-      if (find(threadId).agent?.planMode) dispatch({ type: "plan-toggle", threadId });
+      if (find(threadId).agent?.planMode)
+        dispatch({ type: "plan-toggle", threadId });
     },
     respond(threadId, optionId, answer, expectedRequestId) {
       const { thread, agent } = find(threadId);
       const request = thread?.approval;
       if (!thread || !request) return false;
-      if (expectedRequestId !== undefined && request.id !== expectedRequestId) return false;
+      if (expectedRequestId !== undefined && request.id !== expectedRequestId)
+        return false;
       agent?.respond(threadId, request.id, optionId, answer);
       dispatch({ type: "approval-resolved", threadId });
       return true;
@@ -460,7 +623,9 @@ export function createEngine(options: EngineOptions): Engine {
       } catch (error) {
         console.error("habi: could not save the threads", error);
       }
-      const stopped = Promise.allSettled(agents.map((agent) => agent.dispose()));
+      const stopped = Promise.allSettled(
+        agents.map((agent) => agent.dispose()),
+      );
       await Promise.race([stopped, Bun.sleep(quitTimeoutMs)]);
       db?.close();
       onQuit?.();

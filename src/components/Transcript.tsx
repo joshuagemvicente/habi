@@ -8,7 +8,16 @@ import { permissionModes, type AgentImage } from "../agents/types";
 import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { useKeymap } from "../hooks/useKeymap";
-import { blockImages, clock, diffCallId, foldedByDefault, isFoldable, shortenMiddle, toolCalls, transcriptBlocks } from "../state/transcript";
+import {
+  blockImages,
+  clock,
+  diffCallId,
+  foldedByDefault,
+  isFoldable,
+  shortenMiddle,
+  toolCalls,
+  transcriptBlocks,
+} from "../state/transcript";
 import type { Thread } from "../state/types";
 import { textStyle } from "../theme";
 import { Clickable } from "./Clickable";
@@ -49,23 +58,41 @@ export function Transcript(props: {
   const g = useGlyphs();
   const compact = props.density === "compact";
   const keymap = useKeymap();
-  const blocks = useMemo(() => transcriptBlocks(thread.messages), [thread.messages]);
-  const stops = blocks.filter((b) => isFoldable(b) || blockImages(b).length > 0); // where [ and ] stop
+  const blocks = useMemo(
+    () => transcriptBlocks(thread.messages),
+    [thread.messages],
+  );
+  const stops = blocks.filter(
+    (b) => isFoldable(b) || blockImages(b).length > 0,
+  ); // where [ and ] stop
   const [folds, setFolds] = useState<Record<number, boolean>>({}); // block index → folded, when changed by hand
   const [cursor, setCursor] = useState<number | null>(null); // block index of the block cursor
   const scroll = useRef<ScrollBoxRenderable>(null);
   const live = thread.status === "running" || thread.status === "waiting";
-  const now = useNow(live || Boolean(props.tasks?.some((t) => t.task?.status === "running"))); // a card's timer ticks too
+  const now = useNow(
+    live || Boolean(props.tasks?.some((t) => t.task?.status === "running")),
+  ); // a card's timer ticks too
 
   const isFolded = (index: number) => {
     const block = blocks.find((b) => b.index === index)!;
-    const shownThought = props.thinking === "show" && block.kind === "message" && block.message.role === "thought";
+    const shownThought =
+      props.thinking === "show" &&
+      block.kind === "message" &&
+      block.message.role === "thought";
     return folds[index] ?? (shownThought ? false : foldedByDefault(block));
   };
-  const toggle = (index: number) => setFolds((f) => ({ ...f, [index]: !isFolded(index) }));
+  const toggle = (index: number) =>
+    setFolds((f) => ({ ...f, [index]: !isFolded(index) }));
   const move = (dir: 1 | -1) => {
     const at = stops.findIndex((b) => b.index === cursor);
-    const next = stops[at === -1 ? (dir === 1 ? 0 : stops.length - 1) : Math.min(stops.length - 1, Math.max(0, at + dir))];
+    const next =
+      stops[
+        at === -1
+          ? dir === 1
+            ? 0
+            : stops.length - 1
+          : Math.min(stops.length - 1, Math.max(0, at + dir))
+      ];
     if (!next) return;
     setCursor(next.index);
     // NOTE: scrollChildIntoView keeps the row visible with stickyScroll on, up and down (app.test.tsx, "a short transcript").
@@ -73,8 +100,16 @@ export function Transcript(props: {
   };
 
   // F3 opens the edit under the cursor while the transcript is focused (DESIGN-transcript section 4).
-  const cursorBlock = props.focused ? blocks.find((b) => b.index === cursor) : undefined;
-  const cursorDiff = cursorBlock && diffCallId(cursorBlock.kind === "run" ? cursorBlock.calls : toolCalls([cursorBlock.message]));
+  const cursorBlock = props.focused
+    ? blocks.find((b) => b.index === cursor)
+    : undefined;
+  const cursorDiff =
+    cursorBlock &&
+    diffCallId(
+      cursorBlock.kind === "run"
+        ? cursorBlock.calls
+        : toolCalls([cursorBlock.message]),
+    );
   const { onCursorDiff } = props;
   useEffect(() => onCursorDiff?.(cursorDiff), [cursorDiff, onCursorDiff]);
 
@@ -83,16 +118,24 @@ export function Transcript(props: {
     if (keymap.matches(key, "transcript-next")) return move(1);
     if (keymap.matches(key, "transcript-prev")) return move(-1);
     const block = blocks.find((b) => b.index === cursor);
-    if (keymap.matches(key, "transcript-fold") && block && isFoldable(block)) toggle(block.index);
+    if (keymap.matches(key, "transcript-fold") && block && isFoldable(block))
+      toggle(block.index);
     const image = block && blockImages(block)[0];
-    if (keymap.matches(key, "transcript-open-image") && image) props.onOpenImage?.(image);
+    if (keymap.matches(key, "transcript-open-image") && image)
+      props.onOpenImage?.(image);
   });
 
   const statusBadge =
     thread.status === "running"
-      ? { text: `${g.running} running ${clock(now - (thread.turnStartedAt ?? now))}`, fg: theme.text.accent }
+      ? {
+          text: `${g.running} running ${clock(now - (thread.turnStartedAt ?? now))}`,
+          fg: theme.text.accent,
+        }
       : thread.status === "waiting"
-        ? { text: `${g.waiting} waiting ${clock(now - (thread.turnStartedAt ?? now))}`, fg: theme.status.warning }
+        ? {
+            text: `${g.waiting} waiting ${clock(now - (thread.turnStartedAt ?? now))}`,
+            fg: theme.status.warning,
+          }
         : thread.status === "error"
           ? { text: `${g.error} error`, fg: theme.status.error }
           : null;
@@ -108,13 +151,20 @@ export function Transcript(props: {
         border={["bottom"]}
         borderStyle={props.focused ? "heavy" : "single"}
         customBorderChars={g.borderChars}
-        borderColor={props.focused ? theme.border.focused : theme.border.default}
+        borderColor={
+          props.focused ? theme.border.focused : theme.border.default
+        }
       >
         <text flexGrow={1} wrapMode="none" truncate paddingRight={1}>
-          <span fg={props.focused ? theme.text.accent : theme.text.primary} attributes={textStyle.heading}>
+          <span
+            fg={props.focused ? theme.text.accent : theme.text.primary}
+            attributes={textStyle.heading}
+          >
             {props.focused ? `${g.focus} ${thread.title}` : thread.title}
           </span>
-          <span attributes={textStyle.muted}>{` ${g.sep} ${thread.agentId} ${g.sep} ${props.projectName}`}</span>
+          <span
+            attributes={textStyle.muted}
+          >{` ${g.sep} ${thread.agentId} ${g.sep} ${props.projectName}`}</span>
         </text>
         {statusBadge && (
           <text flexShrink={0} fg={statusBadge.fg}>
@@ -123,16 +173,26 @@ export function Transcript(props: {
         )}
         {props.sidebarHidden && props.onToggleSidebar && (
           <Clickable flexShrink={0} onClick={props.onToggleSidebar}>
-            <text attributes={textStyle.muted}>{statusBadge ? "  ^B sidebar" : "^B sidebar"}</text>
+            <text attributes={textStyle.muted}>
+              {statusBadge ? "  ^B sidebar" : "^B sidebar"}
+            </text>
           </Clickable>
         )}
       </box>
 
       {props.parent && (
-        <Clickable flexShrink={0} paddingLeft={1} paddingRight={1} marginBottom={1} onClick={props.onOpenParent}>
+        <Clickable
+          flexShrink={0}
+          paddingLeft={1}
+          paddingRight={1}
+          marginBottom={1}
+          onClick={props.onOpenParent}
+        >
           <text fg={theme.text.accent}>
             {`‹ back to ${props.parent.title}`}
-            <span attributes={textStyle.muted}>{"  Esc when nothing runs"}</span>
+            <span attributes={textStyle.muted}>
+              {"  Esc when nothing runs"}
+            </span>
           </text>
         </Clickable>
       )}
@@ -140,11 +200,23 @@ export function Transcript(props: {
       {blocks.length === 0 ? (
         <Welcome
           title={props.projectName}
-          subtitle={shortenMiddle(props.projectPath.replace(homedir(), "~"), Math.max(20, props.width - 6))}
+          subtitle={shortenMiddle(
+            props.projectPath.replace(homedir(), "~"),
+            Math.max(20, props.width - 6),
+          )}
           rows={[
-            ["agent", agentCatalog.find((a) => a.id === thread.agentId)?.label ?? thread.agentId],
+            [
+              "agent",
+              agentCatalog.find((a) => a.id === thread.agentId)?.label ??
+                thread.agentId,
+            ],
             ...(props.showPermission !== false
-              ? [["mode", `${permissionModes.find((m) => m.id === thread.permission)?.label ?? thread.permission}${thread.plan ? ` ${g.sep} plan` : ""}`] as [string, string]]
+              ? [
+                  [
+                    "mode",
+                    `${permissionModes.find((m) => m.id === thread.permission)?.label ?? thread.permission}${thread.plan ? ` ${g.sep} plan` : ""}`,
+                  ] as [string, string],
+                ]
               : []),
           ]}
           tips={[
@@ -155,17 +227,32 @@ export function Transcript(props: {
         />
       ) : (
         <box flexGrow={1} paddingLeft={1} paddingRight={1}>
-          <scrollbox ref={scroll} flexGrow={1} stickyScroll stickyStart="bottom" focused={props.focused}>
+          <scrollbox
+            ref={scroll}
+            flexGrow={1}
+            stickyScroll
+            stickyStart="bottom"
+            focused={props.focused}
+          >
             {blocks.map((block, i) => (
               // Blocks are one empty row apart; consecutive tool rows stack; a new user turn gets a 2-row break.
               <box
                 key={block.index}
                 id={`block-${block.index}`}
                 marginTop={
-                  i === 0 ? 0
-                  : stacks(blocks[i - 1]!, block) ? 0
-                  : block.kind === "message" && block.message.role === "user" && !block.message.steer ? (compact ? 1 : 2)
-                  : compact ? 0 : 1
+                  i === 0
+                    ? 0
+                    : stacks(blocks[i - 1]!, block)
+                      ? 0
+                      : block.kind === "message" &&
+                          block.message.role === "user" &&
+                          !block.message.steer
+                        ? compact
+                          ? 1
+                          : 2
+                        : compact
+                          ? 0
+                          : 1
                 }
               >
                 <MessageView
@@ -179,10 +266,27 @@ export function Transcript(props: {
                   reduceMotion={props.reduceMotion}
                   density={props.density}
                   syntaxStyle={syntaxStyle}
-                  onToggle={isFoldable(block) ? () => (setCursor(block.index), toggle(block.index)) : undefined}
-                  task={taskOf(block) ? props.tasks?.find((t) => t.id === taskOf(block)) : undefined}
-                  isTaskPrompt={Boolean(props.parent && i === 0 && block.kind === "message" && block.message.role === "user")}
-                  onOpenTask={taskOf(block) ? () => props.onOpenTask?.(taskOf(block)!) : undefined}
+                  onToggle={
+                    isFoldable(block)
+                      ? () => (setCursor(block.index), toggle(block.index))
+                      : undefined
+                  }
+                  task={
+                    taskOf(block)
+                      ? props.tasks?.find((t) => t.id === taskOf(block))
+                      : undefined
+                  }
+                  isTaskPrompt={Boolean(
+                    props.parent &&
+                    i === 0 &&
+                    block.kind === "message" &&
+                    block.message.role === "user",
+                  )}
+                  onOpenTask={
+                    taskOf(block)
+                      ? () => props.onOpenTask?.(taskOf(block)!)
+                      : undefined
+                  }
                   onOpenImage={props.onOpenImage}
                   inlineImages={props.inlineImages}
                   spansOf={props.spansOf}
@@ -196,7 +300,13 @@ export function Transcript(props: {
                     {`  ${g.waiting} ${thread.agentId} ${g.sep} waiting for approval ${g.sep} ${clock(now - (thread.turnStartedAt ?? now))}`}
                   </text>
                 ) : (
-                  <Working indent="  " label={thread.agentId} sep={` ${g.sep} `} since={thread.turnStartedAt ?? now} reduceMotion={Boolean(props.reduceMotion)} />
+                  <Working
+                    indent="  "
+                    label={thread.agentId}
+                    sep={` ${g.sep} `}
+                    since={thread.turnStartedAt ?? now}
+                    reduceMotion={Boolean(props.reduceMotion)}
+                  />
                 )}
               </box>
             )}
@@ -209,11 +319,17 @@ export function Transcript(props: {
 
 /** A task card's child thread id. */
 const taskOf = (block: ReturnType<typeof transcriptBlocks>[number]) =>
-  block.kind === "message" && block.message.role === "task" ? block.message.threadId : undefined;
+  block.kind === "message" && block.message.role === "task"
+    ? block.message.threadId
+    : undefined;
 
 /** A tool row right after another tool row, or a turn footer, sits without an empty row. */
-function stacks(prev: ReturnType<typeof transcriptBlocks>[number], block: ReturnType<typeof transcriptBlocks>[number]) {
-  const isTool = (b: typeof block) => b.kind === "run" || b.message.role === "tool";
+function stacks(
+  prev: ReturnType<typeof transcriptBlocks>[number],
+  block: ReturnType<typeof transcriptBlocks>[number],
+) {
+  const isTool = (b: typeof block) =>
+    b.kind === "run" || b.message.role === "tool";
   return isTool(prev) && isTool(block);
 }
 

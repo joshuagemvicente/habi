@@ -12,24 +12,41 @@ export const spinnerFrame = (frame: number) => FRAMES[frame % FRAMES.length]!;
 /** The index of the bright character of the shimmer over n characters; n or more: none, between sweeps. */
 export const shimmerAt = (frame: number, n: number) => frame % (n + PAUSE);
 
-export function Working(props: { label: string; since: number; sep?: string; indent?: string; reduceMotion: boolean }) {
+export function Working(props: {
+  label: string;
+  since: number;
+  sep?: string;
+  indent?: string;
+  reduceMotion: boolean;
+}) {
   const theme = useTheme();
   const g = useGlyphs();
   const [frame, setFrame] = useState(0);
   useEffect(() => {
-    const timer = setInterval(() => setFrame((f) => f + 1), props.reduceMotion ? 1000 : 100); // 1 s: only the clock moves
+    const timer = setInterval(
+      () => setFrame((f) => f + 1),
+      props.reduceMotion ? 1000 : 100,
+    ); // 1 s: only the clock moves
     return () => clearInterval(timer);
   }, [props.reduceMotion]);
   const bright = props.reduceMotion ? -1 : shimmerAt(frame, props.label.length);
-  const spin = g.borderChars ? g.spinner[frame % g.spinner.length]! : spinnerFrame(frame);
+  const spin = g.borderChars
+    ? g.spinner[frame % g.spinner.length]!
+    : spinnerFrame(frame);
   return (
     <text>
       {props.indent}
-      <span fg={theme.text.accent}>{props.reduceMotion ? g.running : spin}</span>{" "}
+      <span fg={theme.text.accent}>
+        {props.reduceMotion ? g.running : spin}
+      </span>{" "}
       {[...props.label].map((c, i) => (
-        <span key={i} fg={i === bright ? theme.text.primary : theme.text.muted}>{c}</span>
+        <span key={i} fg={i === bright ? theme.text.primary : theme.text.muted}>
+          {c}
+        </span>
       ))}
-      <span fg={theme.text.muted}>{`${props.sep ?? " "}${clock(Date.now() - props.since)}`}</span>
+      <span
+        fg={theme.text.muted}
+      >{`${props.sep ?? " "}${clock(Date.now() - props.since)}`}</span>
     </text>
   );
 }

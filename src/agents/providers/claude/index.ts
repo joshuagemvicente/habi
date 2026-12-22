@@ -18,5 +18,10 @@ export const claudeProvider: ProviderDefinition = {
   transports: ["acp"],
   defaultTransport: "acp",
   install: installSpecs.claude,
-  create: (options) => createClaudeAgent(options?.tasks ? [habiServer(options.tasks)] : [], undefined, options?.instance),
+  create: (options) =>
+    createClaudeAgent(
+      options?.tasks ? [habiServer(options.tasks)] : [],
+      undefined,
+      options?.instance,
+    ),
 };

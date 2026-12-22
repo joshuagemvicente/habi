@@ -13,10 +13,15 @@ const noSkills = () => new Set<string>();
 describe("slash commands popup and daemon agent-meta sync", () => {
   test("typing / on a fresh thread immediately shows habi built-in commands even before the agent sends its own", async () => {
     const emptyAgent: Agent = { ...createFakeAgent(), commands: [] };
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
-      <App agents={[emptyAgent]} initialState={sampleState(defaultSettings)} skillNames={noSkills} />,
-      { width: 100, height: 24 },
-    );
+    const { mockInput, renderOnce, captureCharFrame, renderer } =
+      await testRender(
+        <App
+          agents={[emptyAgent]}
+          initialState={sampleState(defaultSettings)}
+          skillNames={noSkills}
+        />,
+        { width: 100, height: 24 },
+      );
     await renderOnce();
 
     await mockInput.typeText("/");
@@ -51,7 +56,9 @@ describe("slash commands popup and daemon agent-meta sync", () => {
       },
       async open(req) {
         openedThreads.push(req.threadId);
-        liveCommands = [{ name: "compact", description: "Compact thread context" }];
+        liveCommands = [
+          { name: "compact", description: "Compact thread context" },
+        ];
         listeners.forEach((fn) => fn());
       },
     };
@@ -70,15 +77,16 @@ describe("slash commands popup and daemon agent-meta sync", () => {
     });
     const link = service.connectInMemory({ serialize: true });
 
-    const { mockInput, renderOnce, captureCharFrame, renderer } = await testRender(
-      <App
-        agents={[clientAgent]}
-        link={link}
-        initialState={sampleState(defaultSettings)}
-        skillNames={noSkills}
-      />,
-      { width: 100, height: 24 },
-    );
+    const { mockInput, renderOnce, captureCharFrame, renderer } =
+      await testRender(
+        <App
+          agents={[clientAgent]}
+          link={link}
+          initialState={sampleState(defaultSettings)}
+          skillNames={noSkills}
+        />,
+        { width: 100, height: 24 },
+      );
     await Bun.sleep(40);
     await renderOnce();
 

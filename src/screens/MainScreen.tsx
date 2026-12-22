@@ -5,7 +5,11 @@ import { useMemo, useRef, type RefObject } from "react";
 import { agentCatalog } from "../agents/catalog";
 import type { Attachment, FormAnswer, SlashCommand } from "../agents/types";
 import { ApprovalBar } from "../components/ApprovalBar";
-import { Composer, promptHistory, type PromptControl } from "../components/Composer";
+import {
+  Composer,
+  promptHistory,
+  type PromptControl,
+} from "../components/Composer";
 import { GitDiffPane, type GitDiffLoader } from "../components/GitDiffPane";
 import { QueueList } from "../components/QueueList";
 import { Sidebar } from "../components/Sidebar";
@@ -18,7 +22,13 @@ import type { SidebarRow } from "../state/sidebar";
 import { diffStat } from "../state/transcript";
 import { useKeymap } from "../hooks/useKeymap";
 import { commandSpans } from "../workspace/skills";
-import type { Action, FocusPane, Project, SidebarCursor, Thread } from "../state/types";
+import type {
+  Action,
+  FocusPane,
+  Project,
+  SidebarCursor,
+  Thread,
+} from "../state/types";
 
 // A screen only arranges components. It holds no state: it gets everything through props.
 //
@@ -35,9 +45,11 @@ import type { Action, FocusPane, Project, SidebarCursor, Thread } from "../state
 const SIDEBAR_WIDTH = 28;
 const MAIN_MIN = 40;
 /** The Ctrl+G pane takes half the terminal, at least 40 columns (SPEC-phase2 step 27, the user's choice). */
-export const gitPaneWidth = (width: number) => Math.max(40, Math.floor(width / 2));
+export const gitPaneWidth = (width: number) =>
+  Math.max(40, Math.floor(width / 2));
 /** Whether the sidebar still fits beside the main column and an open git pane; if not, the pane hides it first. */
-export const sidebarFits = (width: number) => width - gitPaneWidth(width) - SIDEBAR_WIDTH >= MAIN_MIN;
+export const sidebarFits = (width: number) =>
+  width - gitPaneWidth(width) - SIDEBAR_WIDTH >= MAIN_MIN;
 
 export function MainScreen(props: {
   width: number;
@@ -108,7 +120,9 @@ export function MainScreen(props: {
   // NOTE: under 90 columns the sidebar replaces the main column while it has focus (spec section 3).
   // On wide terminals, Ctrl+B collapses the sidebar (SPEC-phase2 step 26) and gives its width to main.
   const gitWidth = props.gitPane ? gitPaneWidth(props.width) : 0;
-  const showSidebar = wide ? props.sidebarOpen && (!props.gitPane || sidebarFits(props.width)) : props.focus === "sidebar";
+  const showSidebar = wide
+    ? props.sidebarOpen && (!props.gitPane || sidebarFits(props.width))
+    : props.focus === "sidebar";
   const showMain = wide || props.focus !== "sidebar";
   const sidebarWidth = wide && showSidebar ? SIDEBAR_WIDTH : 0;
   const mainWidth = props.width - sidebarWidth - gitWidth;
@@ -116,22 +130,52 @@ export function MainScreen(props: {
   const { pulls } = props;
   // PERF: the first thread of a project scans the skill folders (about 30 ms); later ones use the cache.
   const { skillNames } = props;
-  const skills = useMemo(() => (project && skillNames ? skillNames(project.path) : undefined), [skillNames, project?.path]);
-  const commandNames = useMemo(() => props.commands.map((c) => c.name), [props.commands]);
-  const spansOf = useMemo(() => (text: string) => commandSpans(text, skills, commandNames, true), [skills, commandNames]);
+  const skills = useMemo(
+    () => (project && skillNames ? skillNames(project.path) : undefined),
+    [skillNames, project?.path],
+  );
+  const commandNames = useMemo(
+    () => props.commands.map((c) => c.name),
+    [props.commands],
+  );
+  const spansOf = useMemo(
+    () => (text: string) => commandSpans(text, skills, commandNames, true),
+    [skills, commandNames],
+  );
   const { files } = props;
-  const loadFiles = useMemo(() => (files && project ? () => files(project.path) : undefined), [files, project?.path]);
-  const loadPulls = useMemo(() => (pulls && project ? () => pulls(project.path) : undefined), [pulls, project?.path]); // stable: Composer loads when it changes
+  const loadFiles = useMemo(
+    () => (files && project ? () => files(project.path) : undefined),
+    [files, project?.path],
+  );
+  const loadPulls = useMemo(
+    () => (pulls && project ? () => pulls(project.path) : undefined),
+    [pulls, project?.path],
+  ); // stable: Composer loads when it changes
   // Enter does the setting's follow-up, Cmd/Ctrl+Enter the other; an agent that cannot steer always queues.
-  const steers = (other: boolean) => props.canSteer && (props.followUp === "steer") !== other;
+  const steers = (other: boolean) =>
+    props.canSteer && (props.followUp === "steer") !== other;
   // This thread's approval first, then its children's, in a list; the bar shows the first (SPEC-v2 section 7).
-  const asking = [thread, ...props.threads.filter((t) => t.parentId === thread.id)].filter((t) => t.approval);
+  const asking = [
+    thread,
+    ...props.threads.filter((t) => t.parentId === thread.id),
+  ].filter((t) => t.approval);
   const asker = asking[0];
   const approval = asker?.approval ?? null;
-  const approvalCall = asker?.messages.find((m) => m.role === "tool" && m.call.id === approval?.toolCallId);
-  const from = asker && asker !== thread ? `${agentCatalog.find((a) => a.id === asker.agentId)?.label ?? asker.agentId} · "${asker.task?.title ?? asker.title}"` : "";
-  const pick = props.queuePick !== null && props.queuePick < props.queue.length ? props.queuePick : null;
-  const history = useMemo(() => promptHistory(thread.messages, Boolean(thread.parentId)), [thread.messages, thread.parentId]);
+  const approvalCall = asker?.messages.find(
+    (m) => m.role === "tool" && m.call.id === approval?.toolCallId,
+  );
+  const from =
+    asker && asker !== thread
+      ? `${agentCatalog.find((a) => a.id === asker.agentId)?.label ?? asker.agentId} · "${asker.task?.title ?? asker.title}"`
+      : "";
+  const pick =
+    props.queuePick !== null && props.queuePick < props.queue.length
+      ? props.queuePick
+      : null;
+  const history = useMemo(
+    () => promptHistory(thread.messages, Boolean(thread.parentId)),
+    [thread.messages, thread.parentId],
+  );
   const canSteerQueued = props.canSteer && thread.status === "running";
   const editQueued = (i: number) => {
     input.current?.insertText(props.queue[i]!);
@@ -142,19 +186,34 @@ export function MainScreen(props: {
   // The queue rows from the keyboard: ↑ from an empty prompt picks the last; the picked row takes these keys.
   useKeyboard((key) => {
     if (props.focus !== "prompt" || approval || !props.queue.length) return;
-    const to = (index: number | null) => (key.preventDefault(), props.onSidebarAction({ type: "queue-pick", index }));
-    if (pick === null) return key.name === "up" && !input.current?.plainText ? to(props.queue.length - 1) : undefined;
+    const to = (index: number | null) => (
+      key.preventDefault(),
+      props.onSidebarAction({ type: "queue-pick", index })
+    );
+    if (pick === null)
+      return key.name === "up" && !input.current?.plainText
+        ? to(props.queue.length - 1)
+        : undefined;
     if (key.name === "up" || key.name === "k") return to(Math.max(0, pick - 1));
-    if (key.name === "down" || key.name === "j") return to(pick + 1 < props.queue.length ? pick + 1 : null);
-    if (key.name === "return") return (key.preventDefault(), props.onSendNow(pick));
-    if (key.name === "s" && canSteerQueued) return (key.preventDefault(), props.onSteerQueued(pick));
+    if (key.name === "down" || key.name === "j")
+      return to(pick + 1 < props.queue.length ? pick + 1 : null);
+    if (key.name === "return")
+      return (key.preventDefault(), props.onSendNow(pick));
+    if (key.name === "s" && canSteerQueued)
+      return (key.preventDefault(), props.onSteerQueued(pick));
     if (key.name === "e") return (key.preventDefault(), editQueued(pick));
-    if (key.name === "x" || key.name === "delete" || key.name === "backspace") return (key.preventDefault(), props.onDeleteQueued(pick));
-    if (key.name !== "escape") props.onSidebarAction({ type: "queue-pick", index: null }); // any other key goes back to the prompt (Esc: app.tsx)
+    if (key.name === "x" || key.name === "delete" || key.name === "backspace")
+      return (key.preventDefault(), props.onDeleteQueued(pick));
+    if (key.name !== "escape")
+      props.onSidebarAction({ type: "queue-pick", index: null }); // any other key goes back to the prompt (Esc: app.tsx)
   });
 
   const keymap = useKeymap();
-  const compactKey = (label: string) => label.replace(/^Ctrl\+/, "^").split(",")[0]!.trim();
+  const compactKey = (label: string) =>
+    label
+      .replace(/^Ctrl\+/, "^")
+      .split(",")[0]!
+      .trim();
   const kSidebar = compactKey(keymap.displayKeys("threads"));
   const kNew = compactKey(keymap.displayKeys("new-thread"));
   const kPalette = compactKey(keymap.displayKeys("palette"));
@@ -166,21 +225,54 @@ export function MainScreen(props: {
     props.focus === "diff"
       ? ["[ ] file", "n p change", "r reload", `${kGit} close`, "? help"]
       : props.focus === "tasks"
-      ? ["↑↓ choose", "Enter open", "x stop", "X stop all", "Esc back"]
-      : props.focus === "sidebar"
-      ? ["↑↓ move", "/ filter", "a group", "r rename", "m move", "x del", "? help"]
-      : props.focus === "transcript"
-        ? ["[ ] block", "Enter fold", `${kDiff} diff`, `${kSidebar} sidebar`, "? help"]
-        : pick !== null
-          ? ["↑↓ move", "Enter send now", ...(canSteerQueued ? ["s steer"] : []), "e edit", "x del", "Esc back"]
-          : approval
-            ? ["↑↓ choose", "Enter confirm", "Esc reject", "? help"]
-            : wide
-              ? [`${kSidebar} sidebar`, `${kNew} new`, `${kPalette} palette`, "/help"]
-              : [`${kSidebar} threads`, `${kNew} new`, kPalette, "/help"];
+        ? ["↑↓ choose", "Enter open", "x stop", "X stop all", "Esc back"]
+        : props.focus === "sidebar"
+          ? [
+              "↑↓ move",
+              "/ filter",
+              "a group",
+              "r rename",
+              "m move",
+              "x del",
+              "? help",
+            ]
+          : props.focus === "transcript"
+            ? [
+                "[ ] block",
+                "Enter fold",
+                `${kDiff} diff`,
+                `${kSidebar} sidebar`,
+                "? help",
+              ]
+            : pick !== null
+              ? [
+                  "↑↓ move",
+                  "Enter send now",
+                  ...(canSteerQueued ? ["s steer"] : []),
+                  "e edit",
+                  "x del",
+                  "Esc back",
+                ]
+              : approval
+                ? ["↑↓ choose", "Enter confirm", "Esc reject", "? help"]
+                : wide
+                  ? [
+                      `${kSidebar} sidebar`,
+                      `${kNew} new`,
+                      `${kPalette} palette`,
+                      "/help",
+                    ]
+                  : [`${kSidebar} threads`, `${kNew} new`, kPalette, "/help"];
 
   const jumpTo = (status: "running" | "waiting") => {
-    const matches = props.threads.filter((t) => !t.parentId && (t.status === status || props.threads.some((c) => c.parentId === t.id && c.status === status)));
+    const matches = props.threads.filter(
+      (t) =>
+        !t.parentId &&
+        (t.status === status ||
+          props.threads.some(
+            (c) => c.parentId === t.id && c.status === status,
+          )),
+    );
     if (!matches.length) return;
     const at = matches.findIndex((t) => t.id === thread.id);
     const next = matches[(at + 1) % matches.length]!;
@@ -225,11 +317,24 @@ export function MainScreen(props: {
               sidebarHidden={wide && !props.sidebarOpen}
               onToggleSidebar={props.onToggleSidebar}
               tasks={props.threads.filter((t) => t.parentId === thread.id)}
-              onOpenTask={(threadId) => props.onSidebarAction({ type: "thread-select", threadId })}
-              onOpenImage={(image) => props.onSidebarAction({ type: "route", route: { name: "image", image } })}
+              onOpenTask={(threadId) =>
+                props.onSidebarAction({ type: "thread-select", threadId })
+              }
+              onOpenImage={(image) =>
+                props.onSidebarAction({
+                  type: "route",
+                  route: { name: "image", image },
+                })
+              }
               onCursorDiff={props.onCursorDiff}
               parent={props.threads.find((t) => t.id === thread.parentId)}
-              onOpenParent={() => thread.parentId && props.onSidebarAction({ type: "thread-select", threadId: thread.parentId })}
+              onOpenParent={() =>
+                thread.parentId &&
+                props.onSidebarAction({
+                  type: "thread-select",
+                  threadId: thread.parentId,
+                })
+              }
               spansOf={spansOf}
               thinking={props.thinking}
               reduceMotion={props.reduceMotion}
@@ -243,10 +348,16 @@ export function MainScreen(props: {
                 request={approval}
                 from={from}
                 more={asking.length - 1}
-                summary={approvalCall?.role === "tool" && approvalCall.call.diff ? diffStat(approvalCall.call.diff) : ""}
+                summary={
+                  approvalCall?.role === "tool" && approvalCall.call.diff
+                    ? diffStat(approvalCall.call.diff)
+                    : ""
+                }
                 focused={props.focus === "prompt"}
                 onFocus={() => props.onFocus("prompt")}
-                onRespond={(optionId, answer) => props.onRespond(asker.id, optionId, answer)}
+                onRespond={(optionId, answer) =>
+                  props.onRespond(asker.id, optionId, answer)
+                }
               />
             ) : (
               <>
@@ -264,11 +375,17 @@ export function MainScreen(props: {
                   key={`composer-${thread.id}`} // not thread.id: the Transcript sibling uses that key
                   initialDraft={props.drafts[thread.id] ?? ""}
                   busy={
-                    thread.status !== "running" ? null
-                    : !props.canSteer ? "Enter queues"
-                    : props.kittyKeyboard === false
-                      ? steers(false) ? "Enter steers · ^X queues" : "Enter queues · ^X steers"
-                    : steers(false) ? "Enter steers" : "Enter queues"
+                    thread.status !== "running"
+                      ? null
+                      : !props.canSteer
+                        ? "Enter queues"
+                        : props.kittyKeyboard === false
+                          ? steers(false)
+                            ? "Enter steers · ^X queues"
+                            : "Enter queues · ^X steers"
+                          : steers(false)
+                            ? "Enter steers"
+                            : "Enter queues"
                   }
                   focused={props.focus === "prompt"}
                   onFocus={() => props.onFocus("prompt")}
@@ -277,23 +394,57 @@ export function MainScreen(props: {
                   // As T3 Code, habi runs commands itself: a bare /model opens its picker (with no argument the SDK shows
                   // nothing), and /clear starts a fresh thread (the adapter refuses /clear: it would change the session id).
                   onSubmit={(text, other, images) =>
-                    !images.length && text.trim() === "/model" ? (props.onPickModel(), true)
-                    : !images.length && text.trim() === "/effort" ? (props.onPickEffort(), true)
-                    : !images.length && text.trim() === "/resume" ? (props.onResume(), true)
-                    : !images.length && text.trim() === "/theme" ? (props.onPickTheme(), true)
-                    : !images.length && text.trim() === "/help" && props.onOpenHelp ? (props.onOpenHelp(), true)
-                    : !images.length && (text.trim() === "/settings" || text.trim() === "/config") && props.onOpenSettings ? (props.onOpenSettings(), true)
-                    : !images.length && (text.trim() === "/connect" || text.trim() === "/login") && props.onConnect ? (props.onConnect(), true)
-                    : !images.length && text.trim() === "/diff" && props.onOpenDiff ? (props.onOpenDiff(), true)
-                    : !images.length && text.trim() === "/tasks" && props.onOpenTasks ? (props.onOpenTasks(), true)
-                    : !images.length && text.trim() === "/logs" && props.onToggleLogs ? (props.onToggleLogs(), true)
-                    : !images.length && text.trim() === "/clear" ? (props.onClear(), true)
-                    // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
-                    : thread.status === "running" ? !images.length && ((steers(other) ? props.onSteer : props.onQueue)(text), true)
-                    : props.onSend(text, images)}
+                    !images.length && text.trim() === "/model"
+                      ? (props.onPickModel(), true)
+                      : !images.length && text.trim() === "/effort"
+                        ? (props.onPickEffort(), true)
+                        : !images.length && text.trim() === "/resume"
+                          ? (props.onResume(), true)
+                          : !images.length && text.trim() === "/theme"
+                            ? (props.onPickTheme(), true)
+                            : !images.length &&
+                                text.trim() === "/help" &&
+                                props.onOpenHelp
+                              ? (props.onOpenHelp(), true)
+                              : !images.length &&
+                                  (text.trim() === "/settings" ||
+                                    text.trim() === "/config") &&
+                                  props.onOpenSettings
+                                ? (props.onOpenSettings(), true)
+                                : !images.length &&
+                                    (text.trim() === "/connect" ||
+                                      text.trim() === "/login") &&
+                                    props.onConnect
+                                  ? (props.onConnect(), true)
+                                  : !images.length &&
+                                      text.trim() === "/diff" &&
+                                      props.onOpenDiff
+                                    ? (props.onOpenDiff(), true)
+                                    : !images.length &&
+                                        text.trim() === "/tasks" &&
+                                        props.onOpenTasks
+                                      ? (props.onOpenTasks(), true)
+                                      : !images.length &&
+                                          text.trim() === "/logs" &&
+                                          props.onToggleLogs
+                                        ? (props.onToggleLogs(), true)
+                                        : !images.length &&
+                                            text.trim() === "/clear"
+                                          ? (props.onClear(), true)
+                                          : // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
+                                            thread.status === "running"
+                                            ? !images.length &&
+                                              ((steers(other)
+                                                ? props.onSteer
+                                                : props.onQueue)(text),
+                                              true)
+                                            : props.onSend(text, images)
+                  }
                   commands={props.commands}
                   agentCommandsPending={props.agentCommandsPending}
-                  agentLabel={agentCatalog.find((a) => a.id === thread.agentId)?.label}
+                  agentLabel={
+                    agentCatalog.find((a) => a.id === thread.agentId)?.label
+                  }
                   onSlashOpen={props.onSlashOpen}
                   loadPulls={loadPulls}
                   loadFiles={loadFiles}
@@ -307,10 +458,14 @@ export function MainScreen(props: {
               </>
             )}
             <TaskStrip
-              tasks={props.threads.filter((t) => t.parentId === (thread.parentId ?? thread.id))}
+              tasks={props.threads.filter(
+                (t) => t.parentId === (thread.parentId ?? thread.id),
+              )}
               activeId={thread.id}
               focused={props.focus === "tasks"}
-              onOpen={(threadId) => props.onSidebarAction({ type: "thread-select", threadId })}
+              onOpen={(threadId) =>
+                props.onSidebarAction({ type: "thread-select", threadId })
+              }
               onStop={props.onStopTask}
               onLeave={() => props.onFocus("prompt")}
             />

@@ -28,19 +28,32 @@ export function TaskStrip(props: {
   const running = props.tasks.filter((t) => t.task?.status === "running");
   const now = useNow(running.length > 0);
   const [picked, setPicked] = useState(""); // a thread id, not an index: a row that ends above must not shift the choice
-  const at = Math.max(0, running.findIndex((t) => t.id === picked));
+  const at = Math.max(
+    0,
+    running.findIndex((t) => t.id === picked),
+  );
   const { focused, onLeave } = props;
   const stranded = focused && !running.length;
   useEffect(() => {
     if (stranded) onLeave();
   }, [stranded]);
   useKeyboard((key) => {
-    if (!focused || !running.length || key.ctrl || key.meta || key.super) return;
+    if (!focused || !running.length || key.ctrl || key.meta || key.super)
+      return;
     const take = (run: () => void) => (key.preventDefault(), run());
-    if (key.name === "up" || key.name === "k") return take(() => setPicked(running[Math.max(0, at - 1)]!.id));
-    if (key.name === "down" || key.name === "j") return take(() => setPicked(running[Math.min(running.length - 1, at + 1)]!.id));
+    if (key.name === "up" || key.name === "k")
+      return take(() => setPicked(running[Math.max(0, at - 1)]!.id));
+    if (key.name === "down" || key.name === "j")
+      return take(() =>
+        setPicked(running[Math.min(running.length - 1, at + 1)]!.id),
+      );
     if (key.name === "return") return take(() => props.onOpen(running[at]!.id));
-    if (key.name === "x") return take(() => (key.shift ? running : [running[at]!]).forEach((t) => props.onStop(t.id)));
+    if (key.name === "x")
+      return take(() =>
+        (key.shift ? running : [running[at]!]).forEach((t) =>
+          props.onStop(t.id),
+        ),
+      );
   });
   if (!running.length) return null;
   const start = focused ? Math.max(0, at - MAX_ROWS + 1) : 0; // the chosen row stays in view
@@ -49,22 +62,46 @@ export function TaskStrip(props: {
     <box flexDirection="column" flexShrink={0} paddingLeft={2} paddingRight={2}>
       {shown.map((t) => {
         const [state, fg] =
-          t.status === "waiting" ? [`${g.waiting} needs approval`, theme.status.warning]
-          : t.status === "idle" ? [`${g.idle} waiting for the folder`, theme.text.muted]
-          : [`${g.running} ${clock(now - (t.turnStartedAt ?? now))}`, theme.text.accent];
-        const agent = agentCatalog.find((a) => a.id === t.agentId)?.label ?? t.agentId;
+          t.status === "waiting"
+            ? [`${g.waiting} needs approval`, theme.status.warning]
+            : t.status === "idle"
+              ? [`${g.idle} waiting for the folder`, theme.text.muted]
+              : [
+                  `${g.running} ${clock(now - (t.turnStartedAt ?? now))}`,
+                  theme.text.accent,
+                ];
+        const agent =
+          agentCatalog.find((a) => a.id === t.agentId)?.label ?? t.agentId;
         const on = t.id === props.activeId;
         return (
-          <Clickable key={t.id} flexShrink={0} backgroundColor={focused && t === running[at] ? theme.bg.overlay : undefined} onClick={() => props.onOpen(t.id)}>
+          <Clickable
+            key={t.id}
+            flexShrink={0}
+            backgroundColor={
+              focused && t === running[at] ? theme.bg.overlay : undefined
+            }
+            onClick={() => props.onOpen(t.id)}
+          >
             <text wrapMode="none" truncate>
               <span fg={fg}>{state}</span>
-              <span fg={theme.text.muted}>{`  ${agent} ${g.sep} ${t.task!.mode}  `}</span>
-              <span fg={on ? theme.text.accent : theme.text.primary} attributes={on ? textStyle.heading : 0}>{t.task!.title}</span>
+              <span
+                fg={theme.text.muted}
+              >{`  ${agent} ${g.sep} ${t.task!.mode}  `}</span>
+              <span
+                fg={on ? theme.text.accent : theme.text.primary}
+                attributes={on ? textStyle.heading : 0}
+              >
+                {t.task!.title}
+              </span>
             </text>
           </Clickable>
         );
       })}
-      {running.length > MAX_ROWS && <text fg={theme.text.muted}>{`+${running.length - MAX_ROWS} more subagents running`}</text>}
+      {running.length > MAX_ROWS && (
+        <text
+          fg={theme.text.muted}
+        >{`+${running.length - MAX_ROWS} more subagents running`}</text>
+      )}
     </box>
   );
 }

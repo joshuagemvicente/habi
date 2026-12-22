@@ -3,7 +3,14 @@ import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
 import { Clickable } from "../components/Clickable";
 import { useTheme } from "../hooks/useTheme";
-import { changed, defaultSettings, settingDefsFor, settingsSections, type SettingDef, type Settings } from "../core/settings";
+import {
+  changed,
+  defaultSettings,
+  settingDefsFor,
+  settingsSections,
+  type SettingDef,
+  type Settings,
+} from "../core/settings";
 import { glyph, textStyle } from "../theme";
 
 // A screen only arranges components; the settings come in and go out through props.
@@ -19,11 +26,19 @@ const sections = settingsSections.flatMap((s) => s.sections);
 const DIM = textStyle.muted;
 
 /** The settings that match the search text, or the section's settings when there is none. */
-function visibleDefs(section: string, search: string, settings: Settings): SettingDef[] {
+function visibleDefs(
+  section: string,
+  search: string,
+  settings: Settings,
+): SettingDef[] {
   const q = search.trim().toLowerCase();
   const all = settingDefsFor(settings);
   if (!q) return all.filter((d) => d.section === section);
-  return all.filter((d) => `${d.section} ${d.group} ${d.title} ${d.description}`.toLowerCase().includes(q));
+  return all.filter((d) =>
+    `${d.section} ${d.group} ${d.title} ${d.description}`
+      .toLowerCase()
+      .includes(q),
+  );
 }
 
 export function SettingsScreen(props: {
@@ -37,7 +52,9 @@ export function SettingsScreen(props: {
 }) {
   const theme = useTheme();
   const { settings, onChange } = props;
-  const [pane, setPane] = useState<"sections" | "options" | "search">("sections");
+  const [pane, setPane] = useState<"sections" | "options" | "search">(
+    "sections",
+  );
   const [section, setSection] = useState(sections[0]!);
   const [cursor, setCursor] = useState(0);
   const [search, setSearch] = useState("");
@@ -63,16 +80,24 @@ export function SettingsScreen(props: {
     if (props.inactive) return;
     if (pane === "search") {
       // The input gets the letters; these keys leave it for the list.
-      if (key.name === "tab" || key.name === "down" || key.name === "return") setPane("options");
+      if (key.name === "tab" || key.name === "down" || key.name === "return")
+        setPane("options");
       return;
     }
     setNotice("");
     if (key.name === "r" && key.shift) return restore();
     setConfirmRestore(false);
-    if (key.name === "a" && section === "Providers" && !search) return props.onAddProvider?.();
+    if (key.name === "a" && section === "Providers" && !search)
+      return props.onAddProvider?.();
     if (key.name === "/") return setPane("search");
-    if (key.name === "tab") return setPane((p) => (p === "sections" ? "options" : "sections"));
-    const step = key.name === "down" || key.name === "j" ? 1 : key.name === "up" || key.name === "k" ? -1 : 0;
+    if (key.name === "tab")
+      return setPane((p) => (p === "sections" ? "options" : "sections"));
+    const step =
+      key.name === "down" || key.name === "j"
+        ? 1
+        : key.name === "up" || key.name === "k"
+          ? -1
+          : 0;
     if (pane === "sections") {
       const next = sections.indexOf(section) + step;
       if (step && next >= 0 && next < sections.length) {
@@ -83,19 +108,36 @@ export function SettingsScreen(props: {
       if (key.name === "return" || key.name === "right") setPane("options");
       return;
     }
-    if (step) return setCursor(Math.min(defs.length - 1, Math.max(0, row + step)));
+    if (step)
+      return setCursor(Math.min(defs.length - 1, Math.max(0, row + step)));
     const def = defs[row];
     if (!def) return;
-    if (key.name === "d" && def.key.startsWith("provider-")) return setNotice(props.onDeleteProvider?.(def.key.slice("provider-".length)) ?? "");
+    if (key.name === "d" && def.key.startsWith("provider-"))
+      return setNotice(
+        props.onDeleteProvider?.(def.key.slice("provider-".length)) ?? "",
+      );
     // Enter on an agent's row opens its sign-in dialog (SPEC-providers step 5).
-    if (key.name === "return" && def.kind === "info" && def.key.startsWith("provider-")) return props.onOpenProvider?.(def.key.slice("provider-".length));
-    if (key.name === "space" || key.name === "return") return apply(changed(settings, def));
-    if (def.kind === "choice" && (key.name === "left" || key.name === "right")) apply(changed(settings, def, key.name === "left" ? -1 : 1));
+    if (
+      key.name === "return" &&
+      def.kind === "info" &&
+      def.key.startsWith("provider-")
+    )
+      return props.onOpenProvider?.(def.key.slice("provider-".length));
+    if (key.name === "space" || key.name === "return")
+      return apply(changed(settings, def));
+    if (def.kind === "choice" && (key.name === "left" || key.name === "right"))
+      apply(changed(settings, def, key.name === "left" ? -1 : 1));
     else if (key.name === "left" || key.name === "h") setPane("sections");
   });
 
-  const title = search.trim() ? `Settings / Search "${search.trim()}"` : `Settings / ${section}`;
-  const groups = [...new Set(defs.map((d) => `${search.trim() ? `${d.section} › ` : ""}${d.group}`))];
+  const title = search.trim()
+    ? `Settings / Search "${search.trim()}"`
+    : `Settings / ${section}`;
+  const groups = [
+    ...new Set(
+      defs.map((d) => `${search.trim() ? `${d.section} › ` : ""}${d.group}`),
+    ),
+  ];
 
   return (
     <box flexDirection="column" flexGrow={1}>
@@ -106,7 +148,9 @@ export function SettingsScreen(props: {
           flexDirection="column"
           border={["right"]}
           borderStyle={pane !== "options" ? "heavy" : "single"}
-          borderColor={pane !== "options" ? theme.border.focused : theme.border.default}
+          borderColor={
+            pane !== "options" ? theme.border.focused : theme.border.default
+          }
           onMouseDown={() => setPane("sections")}
         >
           <box
@@ -116,13 +160,24 @@ export function SettingsScreen(props: {
             paddingRight={1}
             border={["bottom"]}
             borderStyle={pane !== "options" ? "heavy" : "single"}
-            borderColor={pane !== "options" ? theme.border.focused : theme.border.default}
+            borderColor={
+              pane !== "options" ? theme.border.focused : theme.border.default
+            }
           >
-            <text fg={pane !== "options" ? theme.text.accent : theme.text.primary} attributes={textStyle.heading}>
+            <text
+              fg={pane !== "options" ? theme.text.accent : theme.text.primary}
+              attributes={textStyle.heading}
+            >
               {pane !== "options" ? `${glyph.focus} Settings` : "Settings"}
             </text>
           </box>
-          <box flexDirection="column" flexGrow={1} paddingLeft={1} paddingRight={1} paddingTop={1}>
+          <box
+            flexDirection="column"
+            flexGrow={1}
+            paddingLeft={1}
+            paddingRight={1}
+            paddingTop={1}
+          >
             <box flexDirection="row" flexShrink={0} marginBottom={1}>
               <text attributes={DIM}>/ </text>
               <input
@@ -134,7 +189,12 @@ export function SettingsScreen(props: {
               />
             </box>
             {settingsSections.map((s) => (
-              <box key={s.header ?? "top"} flexDirection="column" flexShrink={0} marginTop={s.header ? 1 : 0}>
+              <box
+                key={s.header ?? "top"}
+                flexDirection="column"
+                flexShrink={0}
+                marginTop={s.header ? 1 : 0}
+              >
                 {s.header && <text attributes={DIM}>{s.header}</text>}
                 {s.sections.map((name) => {
                   const on = name === section && !search.trim();
@@ -142,10 +202,23 @@ export function SettingsScreen(props: {
                     <Clickable
                       key={name}
                       flexShrink={0}
-                      backgroundColor={on ? (pane === "sections" ? theme.bg.overlay : theme.bg.surface) : undefined}
-                      onClick={() => (setSection(name), setSearch(""), setCursor(0), setPane("options"))}
+                      backgroundColor={
+                        on
+                          ? pane === "sections"
+                            ? theme.bg.overlay
+                            : theme.bg.surface
+                          : undefined
+                      }
+                      onClick={() => (
+                        setSection(name),
+                        setSearch(""),
+                        setCursor(0),
+                        setPane("options")
+                      )}
                     >
-                      <text fg={on ? theme.text.accent : undefined}>{`${on ? glyph.cursor : " "} ${name}`}</text>
+                      <text
+                        fg={on ? theme.text.accent : undefined}
+                      >{`${on ? glyph.cursor : " "} ${name}`}</text>
                     </Clickable>
                   );
                 })}
@@ -153,7 +226,11 @@ export function SettingsScreen(props: {
             ))}
           </box>
         </box>
-        <box flexDirection="column" flexGrow={1} onMouseDown={() => setPane("options")}>
+        <box
+          flexDirection="column"
+          flexGrow={1}
+          onMouseDown={() => setPane("options")}
+        >
           <box
             flexDirection="row"
             flexShrink={0}
@@ -161,29 +238,64 @@ export function SettingsScreen(props: {
             paddingRight={1}
             border={["bottom"]}
             borderStyle={pane === "options" ? "heavy" : "single"}
-            borderColor={pane === "options" ? theme.border.focused : theme.border.default}
+            borderColor={
+              pane === "options" ? theme.border.focused : theme.border.default
+            }
           >
-            <text fg={pane === "options" ? theme.text.accent : theme.text.primary} attributes={textStyle.heading} flexGrow={1}>
+            <text
+              fg={pane === "options" ? theme.text.accent : theme.text.primary}
+              attributes={textStyle.heading}
+              flexGrow={1}
+            >
               {pane === "options" ? `${glyph.focus} ${title}` : title}
             </text>
             <Clickable flexShrink={0} onClick={restore}>
-              <text fg={confirmRestore ? theme.status.warning : undefined} attributes={confirmRestore ? 0 : DIM}>
-                {confirmRestore ? "Press R again to restore defaults" : "R restore defaults"}
+              <text
+                fg={confirmRestore ? theme.status.warning : undefined}
+                attributes={confirmRestore ? 0 : DIM}
+              >
+                {confirmRestore
+                  ? "Press R again to restore defaults"
+                  : "R restore defaults"}
               </text>
             </Clickable>
-            <text flexShrink={0} attributes={DIM}> · Esc close</text>
+            <text flexShrink={0} attributes={DIM}>
+              {" "}
+              · Esc close
+            </text>
           </box>
           <box flexGrow={1} paddingLeft={1} paddingRight={1}>
             <scrollbox ref={scroll} flexGrow={1}>
-              {defs.length === 0 && <text attributes={DIM}>No setting matches.</text>}
+              {defs.length === 0 && (
+                <text attributes={DIM}>No setting matches.</text>
+              )}
               {groups.map((group) => (
-                <box key={group} flexDirection="column" flexShrink={0} marginTop={1}>
-                  <text fg={theme.text.accent} attributes={textStyle.heading} paddingLeft={1}>
+                <box
+                  key={group}
+                  flexDirection="column"
+                  flexShrink={0}
+                  marginTop={1}
+                >
+                  <text
+                    fg={theme.text.accent}
+                    attributes={textStyle.heading}
+                    paddingLeft={1}
+                  >
                     {group}
                   </text>
-                  <box border borderStyle="rounded" borderColor={theme.border.default} flexDirection="column" flexShrink={0}>
+                  <box
+                    border
+                    borderStyle="rounded"
+                    borderColor={theme.border.default}
+                    flexDirection="column"
+                    flexShrink={0}
+                  >
                     {defs.map((def, i) => {
-                      if (`${search.trim() ? `${def.section} › ` : ""}${def.group}` !== group) return null;
+                      if (
+                        `${search.trim() ? `${def.section} › ` : ""}${def.group}` !==
+                        group
+                      )
+                        return null;
                       const on = i === row;
                       return (
                         <Clickable
@@ -193,14 +305,38 @@ export function SettingsScreen(props: {
                           flexShrink={0}
                           paddingLeft={1}
                           paddingRight={1}
-                          backgroundColor={on ? (pane === "options" ? theme.bg.overlay : theme.bg.surface) : undefined}
-                          onClick={() => (setCursor(i), setPane("options"), apply(changed(settings, def)))}
+                          backgroundColor={
+                            on
+                              ? pane === "options"
+                                ? theme.bg.overlay
+                                : theme.bg.surface
+                              : undefined
+                          }
+                          onClick={() => (
+                            setCursor(i),
+                            setPane("options"),
+                            apply(changed(settings, def))
+                          )}
                         >
-                          <box flexDirection="column" flexGrow={1} flexShrink={1}>
-                            <text fg={on ? theme.text.accent : undefined}>{def.title}</text>
+                          <box
+                            flexDirection="column"
+                            flexGrow={1}
+                            flexShrink={1}
+                          >
+                            <text fg={on ? theme.text.accent : undefined}>
+                              {def.title}
+                            </text>
                             <text attributes={DIM}>{def.description}</text>
                           </box>
-                          <Control def={def} settings={settings} value={props.providerValues?.[def.key.replace(/^provider-/, "")]} />
+                          <Control
+                            def={def}
+                            settings={settings}
+                            value={
+                              props.providerValues?.[
+                                def.key.replace(/^provider-/, "")
+                              ]
+                            }
+                          />
                         </Clickable>
                       );
                     })}
@@ -211,12 +347,20 @@ export function SettingsScreen(props: {
           </box>
         </box>
       </box>
-      <box height={1} flexShrink={0} backgroundColor={theme.bg.surface} paddingLeft={1} paddingRight={1}>
+      <box
+        height={1}
+        flexShrink={0}
+        backgroundColor={theme.bg.surface}
+        paddingLeft={1}
+        paddingRight={1}
+      >
         {notice ? (
           <text fg={theme.status.warning}>{notice}</text>
         ) : (
           <text wrapMode="none" truncate>
-            <span fg={theme.text.accent} attributes={textStyle.heading}>habi</span>
+            <span fg={theme.text.accent} attributes={textStyle.heading}>
+              habi
+            </span>
             <span attributes={DIM}>
               {section === "Providers"
                 ? " │ Tab pane · ↑↓ move · Enter sign in / install · a add provider · d delete · / search · Esc close"
@@ -230,18 +374,32 @@ export function SettingsScreen(props: {
 }
 
 /** The value on the right of a setting: a switch, or the chosen option between arrows. */
-function Control(props: { def: SettingDef; settings: Settings; value?: string }) {
+function Control(props: {
+  def: SettingDef;
+  settings: Settings;
+  value?: string;
+}) {
   const theme = useTheme();
   const { def, settings } = props;
-  if (def.kind === "info") return <text flexShrink={0} attributes={DIM}>{props.value ?? def.value}</text>;
+  if (def.kind === "info")
+    return (
+      <text flexShrink={0} attributes={DIM}>
+        {props.value ?? def.value}
+      </text>
+    );
   if (def.kind === "switch") {
     const value = settings[def.key];
     return value ? (
-      <text flexShrink={0} fg={theme.text.accent}>{"●━━ on "}</text>
+      <text flexShrink={0} fg={theme.text.accent}>
+        {"●━━ on "}
+      </text>
     ) : (
-      <text flexShrink={0} attributes={DIM}>{"━━○ off"}</text>
+      <text flexShrink={0} attributes={DIM}>
+        {"━━○ off"}
+      </text>
     );
   }
-  const label = def.options.find((o) => o.value === settings[def.key])?.label ?? "?";
+  const label =
+    def.options.find((o) => o.value === settings[def.key])?.label ?? "?";
   return <text flexShrink={0}>{`‹ ${label} ›`}</text>;
 }

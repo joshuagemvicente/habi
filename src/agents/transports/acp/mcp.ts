@@ -7,7 +7,12 @@ import { createHabiMcpServer, type TaskHost } from "../../mcp/habi-server";
 export type ToolServer = Pick<McpServerOptions, "name" | "handler">;
 
 /** Wraps habi's MCP tools for MCP-over-ACP (`mcpServers` of type "acp"). */
-export function habiServer(host: TaskHost, opts?: { waitMs?: number }): ToolServer {
-  const tools = fromMcpServer((_ctx, acp) => createHabiMcpServer(host, () => acp.sessionId!, opts));
+export function habiServer(
+  host: TaskHost,
+  opts?: { waitMs?: number },
+): ToolServer {
+  const tools = fromMcpServer((_ctx, acp) =>
+    createHabiMcpServer(host, () => acp.sessionId!, opts),
+  );
   return { name: "habi", handler: tools.handler };
 }

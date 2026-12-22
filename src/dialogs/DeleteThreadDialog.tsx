@@ -41,13 +41,28 @@ export function DeleteThreadDialog(props: {
         {choices.map((c, i) => {
           const on = i === cursor;
           return (
-            <Clickable key={c.name} flexShrink={0} backgroundColor={on ? theme.bg.surface : undefined} onClick={c.pick}>
-              <text fg={on ? (c.name === "Delete" ? theme.status.error : theme.text.accent) : undefined}>{`${on ? g.cursor : " "} ${c.name}`}</text>
+            <Clickable
+              key={c.name}
+              flexShrink={0}
+              backgroundColor={on ? theme.bg.surface : undefined}
+              onClick={c.pick}
+            >
+              <text
+                fg={
+                  on
+                    ? c.name === "Delete"
+                      ? theme.status.error
+                      : theme.text.accent
+                    : undefined
+                }
+              >{`${on ? g.cursor : " "} ${c.name}`}</text>
             </Clickable>
           );
         })}
       </box>
-      <text marginTop={1} attributes={textStyle.muted}>y yes · n/Esc no · ↑↓ Enter choose</text>
+      <text marginTop={1} attributes={textStyle.muted}>
+        y yes · n/Esc no · ↑↓ Enter choose
+      </text>
     </>
   );
 

@@ -27,27 +27,50 @@ export const providerRegistry: readonly ProviderDefinition[] = [
   geminiProvider,
 ];
 
-export const findProvider = (id: string): ProviderDefinition | undefined => providerRegistry.find((p) => p.id === id);
+export const findProvider = (id: string): ProviderDefinition | undefined =>
+  providerRegistry.find((p) => p.id === id);
 
 /** Providers that support adding extra accounts / instances in F2 › Providers. */
-export const instanceProviders = (): readonly ProviderDefinition[] => providerRegistry.filter((p) => p.supportsInstances);
+export const instanceProviders = (): readonly ProviderDefinition[] =>
+  providerRegistry.filter((p) => p.supportsInstances);
 
 /** Resolves the install spec for a built-in provider, catalog entry, or user-configured instance. */
-export function installSpecFor(id: string, instanceAgent?: string): InstallSpec | undefined {
-  const provider = findProvider(id) ?? (instanceAgent ? findProvider(instanceAgent) : undefined);
-  return provider?.install ?? findInstallSpec(id) ?? (instanceAgent ? findInstallSpec(instanceAgent) : undefined);
+export function installSpecFor(
+  id: string,
+  instanceAgent?: string,
+): InstallSpec | undefined {
+  const provider =
+    findProvider(id) ??
+    (instanceAgent ? findProvider(instanceAgent) : undefined);
+  return (
+    provider?.install ??
+    findInstallSpec(id) ??
+    (instanceAgent ? findInstallSpec(instanceAgent) : undefined)
+  );
 }
 
 /** Creates an Agent for a configured provider instance via the registry. */
-export function createAgentForInstance(instance: AgentInstance, tasks?: TaskHost): Agent {
+export function createAgentForInstance(
+  instance: AgentInstance,
+  tasks?: TaskHost,
+): Agent {
   const provider = findProvider(instance.agent);
-  if (!provider) throw new Error(`Unknown provider "${instance.agent}" for instance "${instance.id}".`);
+  if (!provider)
+    throw new Error(
+      `Unknown provider "${instance.agent}" for instance "${instance.id}".`,
+    );
   return provider.create({ tasks, instance });
 }
 
 /** Full catalog shown in Settings › Providers (real providers + planned harnesses). */
 export const agentCatalog: CatalogEntry[] = [
-  ...providerRegistry.map(({ id, label, how, phase, install }) => ({ id, label, how, phase, install })),
+  ...providerRegistry.map(({ id, label, how, phase, install }) => ({
+    id,
+    label,
+    how,
+    phase,
+    install,
+  })),
   {
     id: "opencode",
     label: "OpenCode",

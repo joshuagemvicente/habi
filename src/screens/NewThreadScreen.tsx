@@ -38,21 +38,40 @@ export function NewThreadScreen(props: {
 }) {
   const theme = useTheme();
   const [field, setField] = useState<"path" | "list" | "agent">("path");
-  const [agentIndex, setAgentIndex] = useState(() => Math.max(0, props.agents.findIndex((a) => a.id === props.defaultAgent)));
+  const [agentIndex, setAgentIndex] = useState(() =>
+    Math.max(
+      0,
+      props.agents.findIndex((a) => a.id === props.defaultAgent),
+    ),
+  );
   const [installIndex, setInstallIndex] = useState(0);
   // Keep agentIndex valid if installed agents arrive or change (e.g. after installing one in-app).
   useEffect(() => {
-    const preferred = props.agents.findIndex((a) => a.id === props.defaultAgent);
-    setAgentIndex((i) => (i >= 0 && i < props.agents.length ? i : preferred >= 0 ? preferred : 0));
+    const preferred = props.agents.findIndex(
+      (a) => a.id === props.defaultAgent,
+    );
+    setAgentIndex((i) =>
+      i >= 0 && i < props.agents.length ? i : preferred >= 0 ? preferred : 0,
+    );
   }, [props.agents, props.defaultAgent]);
-  const safeAgentIndex = Math.min(agentIndex, Math.max(0, props.agents.length - 1));
+  const safeAgentIndex = Math.min(
+    agentIndex,
+    Math.max(0, props.agents.length - 1),
+  );
   const agentId = props.agents[safeAgentIndex]?.id ?? props.defaultAgent;
   const installable = props.installable ?? [];
-  const noAgents = props.agents.length === 0 && (Boolean(props.allOff) || installable.length > 0);
-  const safeInstallIndex = Math.min(installIndex, Math.max(0, installable.length - 1));
+  const noAgents =
+    props.agents.length === 0 &&
+    (Boolean(props.allOff) || installable.length > 0);
+  const safeInstallIndex = Math.min(
+    installIndex,
+    Math.max(0, installable.length - 1),
+  );
   // Tab goes through the fields that are shown.
   const fields = (["path", "list", "agent"] as const).filter(
-    (f) => f === "path" || (f === "list" ? props.projects.length > 0 : props.agents.length > 1),
+    (f) =>
+      f === "path" ||
+      (f === "list" ? props.projects.length > 0 : props.agents.length > 1),
   );
   const [text, setText] = useState("~/");
   const [highlight, setHighlight] = useState(-1); // -1 = none: Enter opens the typed path itself
@@ -91,7 +110,9 @@ export function NewThreadScreen(props: {
       }
       if (key.name === "up" || key.name === "k") {
         key.preventDefault();
-        return setInstallIndex((i) => (i - 1 + installable.length) % installable.length);
+        return setInstallIndex(
+          (i) => (i - 1 + installable.length) % installable.length,
+        );
       }
       if (key.name === "return") {
         key.preventDefault();
@@ -131,11 +152,14 @@ export function NewThreadScreen(props: {
               All installed coding agents are turned off.
             </text>
             <text attributes={textStyle.muted}>
-              Enable an installed agent in Settings › Providers (F2) to start a thread.
+              Enable an installed agent in Settings › Providers (F2) to start a
+              thread.
             </text>
             {props.onOpenSettings && (
               <Clickable onClick={() => props.onOpenSettings?.()}>
-                <text fg={theme.text.accent}>{"▸ Open Settings › Providers"}</text>
+                <text fg={theme.text.accent}>
+                  {"▸ Open Settings › Providers"}
+                </text>
               </Clickable>
             )}
           </box>
@@ -145,7 +169,8 @@ export function NewThreadScreen(props: {
               No coding agent installed
             </text>
             <text attributes={textStyle.muted} marginTop={1}>
-              habi did not find Claude Code, Codex, or another supported agent CLI on your PATH.
+              habi did not find Claude Code, Codex, or another supported agent
+              CLI on your PATH.
             </text>
             {installable.length > 0 && (
               <box flexDirection="column" marginTop={1}>
@@ -166,13 +191,21 @@ export function NewThreadScreen(props: {
                         key={item.id}
                         flexShrink={0}
                         backgroundColor={on ? theme.bg.overlay : undefined}
-                        onClick={() => (setInstallIndex(i), props.onInstallAgent?.(item.id))}
+                        onClick={() => (
+                          setInstallIndex(i),
+                          props.onInstallAgent?.(item.id)
+                        )}
                       >
                         <text>
-                          <span fg={on ? theme.text.accent : undefined} attributes={on ? textStyle.heading : undefined}>
+                          <span
+                            fg={on ? theme.text.accent : undefined}
+                            attributes={on ? textStyle.heading : undefined}
+                          >
                             {`${on ? "▸ " : "  "}Install ${item.label}`}
                           </span>
-                          <span attributes={textStyle.muted}>{`  (${item.binary})`}</span>
+                          <span
+                            attributes={textStyle.muted}
+                          >{`  (${item.binary})`}</span>
                         </text>
                       </Clickable>
                     );
@@ -181,29 +214,47 @@ export function NewThreadScreen(props: {
               </box>
             )}
             <text attributes={textStyle.muted} marginTop={1}>
-              Once installed, the agent will appear in the picker automatically. Open F2 › Providers for upcoming agents (Antigravity, OpenCode, Pi, Gemini CLI).
+              Once installed, the agent will appear in the picker automatically.
+              Open F2 › Providers for upcoming agents (Antigravity, OpenCode,
+              Pi, Gemini CLI).
             </text>
           </box>
         )}
         <text attributes={textStyle.muted}>
-          {props.allOff ? "Enter settings · Esc back" : "↑↓ agent · Enter install · F2 providers · Esc back"}
+          {props.allOff
+            ? "Enter settings · Esc back"
+            : "↑↓ agent · Enter install · F2 providers · Esc back"}
         </text>
       </Pane>
     );
   }
 
-  const first = Math.max(0, Math.min(highlight - ROWS + 1, folders.length - ROWS));
+  const first = Math.max(
+    0,
+    Math.min(highlight - ROWS + 1, folders.length - ROWS),
+  );
   const muted = field === "path" ? undefined : textStyle.muted;
 
   return (
     <Pane title="New thread" flexGrow={1} focused={!props.inactive}>
-      <text attributes={textStyle.muted}>Choose the folder this thread works in.</text>
+      <text attributes={textStyle.muted}>
+        Choose the folder this thread works in.
+      </text>
       {props.agents.length > 1 && (
         <box flexDirection="row" flexShrink={0} gap={2} marginTop={1}>
-          <text fg={field === "agent" ? theme.text.accent : theme.text.muted}>Agent</text>
+          <text fg={field === "agent" ? theme.text.accent : theme.text.muted}>
+            Agent
+          </text>
           {props.agents.map((a, i) => (
-            <Clickable key={a.id} onClick={() => (setField("agent"), setAgentIndex(i))}>
-              <text attributes={i === safeAgentIndex ? textStyle.heading : textStyle.muted}>
+            <Clickable
+              key={a.id}
+              onClick={() => (setField("agent"), setAgentIndex(i))}
+            >
+              <text
+                attributes={
+                  i === safeAgentIndex ? textStyle.heading : textStyle.muted
+                }
+              >
                 {i === safeAgentIndex ? "● " : "○ "}
                 {a.label}
               </text>
@@ -211,11 +262,18 @@ export function NewThreadScreen(props: {
           ))}
         </box>
       )}
-      <text marginTop={1} fg={field === "path" ? theme.text.accent : theme.text.muted}>Open folder</text>
+      <text
+        marginTop={1}
+        fg={field === "path" ? theme.text.accent : theme.text.muted}
+      >
+        Open folder
+      </text>
       <box
         border
         borderStyle={field === "path" ? "heavy" : "rounded"}
-        borderColor={field === "path" ? theme.border.focused : theme.border.default}
+        borderColor={
+          field === "path" ? theme.border.focused : theme.border.default
+        }
         height={3}
         flexShrink={0}
         onMouseDown={() => setField("path")}
@@ -225,7 +283,9 @@ export function NewThreadScreen(props: {
           focused={field === "path" && !props.inactive}
           onInput={edit}
           // The input's own value, not `text`: a paste then Enter can arrive before the next render.
-          onSubmit={(value) => open(highlight >= 0 ? `${base}${folders[highlight]}` : value)}
+          onSubmit={(value) =>
+            open(highlight >= 0 ? `${base}${folders[highlight]}` : value)
+          }
         />
       </box>
       <box
@@ -234,18 +294,34 @@ export function NewThreadScreen(props: {
         overflow="hidden"
         // Not a scrollbox: the window follows the highlight, so the wheel moves the highlight like ↑↓.
         onMouseScroll={(e) => {
-          const step = e.scroll?.direction === "up" ? -1 : e.scroll?.direction === "down" ? 1 : 0; // a sideways wheel does nothing
-          if (step) setHighlight((h) => Math.min(folders.length - 1, Math.max(0, h + step)));
+          const step =
+            e.scroll?.direction === "up"
+              ? -1
+              : e.scroll?.direction === "down"
+                ? 1
+                : 0; // a sideways wheel does nothing
+          if (step)
+            setHighlight((h) =>
+              Math.min(folders.length - 1, Math.max(0, h + step)),
+            );
         }}
       >
-        {folders.length === 0 && <text attributes={textStyle.muted}>  no folders here</text>}
+        {folders.length === 0 && (
+          <text attributes={textStyle.muted}>{"  no folders here"}</text>
+        )}
         {folders.slice(first, first + ROWS).map((name, i) => {
           const index = first + i;
           const on = index === highlight;
           return (
-            <Clickable key={name} flexShrink={0} backgroundColor={on ? theme.bg.overlay : undefined}
+            <Clickable
+              key={name}
+              flexShrink={0}
+              backgroundColor={on ? theme.bg.overlay : undefined}
               // First click highlights a folder, a click on the highlighted one opens it.
-              onClick={() => (setField("path"), on ? open(`${base}${name}`) : setHighlight(index))}
+              onClick={() => (
+                setField("path"),
+                on ? open(`${base}${name}`) : setHighlight(index)
+              )}
             >
               <text attributes={muted}>
                 {on ? "▶ " : "  "}
@@ -255,16 +331,24 @@ export function NewThreadScreen(props: {
           );
         })}
         {folders.length > ROWS && (
-          <text attributes={textStyle.muted}>  {folders.length} folders, ↑↓ to see more</text>
+          <text attributes={textStyle.muted}>
+            {"  "}
+            {folders.length} folders, ↑↓ to see more
+          </text>
         )}
       </box>
       {props.projects.length > 0 && (
         <>
-          <text fg={field === "list" ? theme.text.accent : theme.text.muted}>Projects</text>
+          <text fg={field === "list" ? theme.text.accent : theme.text.muted}>
+            Projects
+          </text>
           <select
             height={Math.min(props.projects.length, 3) * 2}
             flexShrink={0}
-            options={props.projects.map((p) => ({ name: p.name, description: p.path }))}
+            options={props.projects.map((p) => ({
+              name: p.name,
+              description: p.path,
+            }))}
             focused={field === "list" && !props.inactive}
             onSelect={(index) => {
               const project = props.projects[index];
@@ -275,7 +359,11 @@ export function NewThreadScreen(props: {
         </>
       )}
       {error && <text fg={theme.status.error}>Error: {error}</text>}
-      <text attributes={textStyle.muted}>{field === "agent" ? "←→ agent · Tab next · Esc back" : "↑↓ folder · → go in · Enter open · Tab next · Esc back"}</text>
+      <text attributes={textStyle.muted}>
+        {field === "agent"
+          ? "←→ agent · Tab next · Esc back"
+          : "↑↓ folder · → go in · Enter open · Tab next · Esc back"}
+      </text>
     </Pane>
   );
 }

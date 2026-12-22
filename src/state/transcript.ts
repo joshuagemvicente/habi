@@ -18,17 +18,30 @@ export function transcriptBlocks(messages: Message[]): Block[] {
   const calls = toolCalls(messages);
   const ids = new Set(calls.map((c) => c.id));
   const nested = new Map<string, ToolCall[]>();
-  for (const c of calls) if (c.parentId && ids.has(c.parentId)) nested.set(c.parentId, [...(nested.get(c.parentId) ?? []), c]);
-  const hasNested = (block: Block | undefined) => block?.kind === "message" && Boolean(block.nested);
+  for (const c of calls)
+    if (c.parentId && ids.has(c.parentId))
+      nested.set(c.parentId, [...(nested.get(c.parentId) ?? []), c]);
+  const hasNested = (block: Block | undefined) =>
+    block?.kind === "message" && Boolean(block.nested);
   messages.forEach((message, index) => {
     const last = blocks.at(-1);
-    if (message.role !== "tool") return blocks.push({ kind: "message", index, message });
+    if (message.role !== "tool")
+      return blocks.push({ kind: "message", index, message });
     if (message.call.parentId && ids.has(message.call.parentId)) return; // under its subagent's call
     const own = nested.get(message.call.id);
-    if (own) return blocks.push({ kind: "message", index, message, nested: own });
+    if (own)
+      return blocks.push({ kind: "message", index, message, nested: own });
     if (last?.kind === "run") return last.calls.push(message.call);
-    if (last?.kind === "message" && last.message.role === "tool" && !hasNested(last)) {
-      blocks[blocks.length - 1] = { kind: "run", index: last.index, calls: [last.message.call, message.call] };
+    if (
+      last?.kind === "message" &&
+      last.message.role === "tool" &&
+      !hasNested(last)
+    ) {
+      blocks[blocks.length - 1] = {
+        kind: "run",
+        index: last.index,
+        calls: [last.message.call, message.call],
+      };
       return;
     }
     blocks.push({ kind: "message", index, message });
@@ -43,16 +56,23 @@ export const blockImages = (block: Block): AgentImage[] =>
     : block.message.role === "image"
       ? [block.message.image]
       : block.message.role === "tool"
-        ? [...(block.nested ?? []), block.message.call].flatMap((c) => c.images ?? [])
+        ? [...(block.nested ?? []), block.message.call].flatMap(
+            (c) => c.images ?? [],
+          )
         : block.message.role === "user"
-          ? (block.message.images ?? []).filter((a): a is AgentImage => !isPastedText(a))
+          ? (block.message.images ?? []).filter(
+              (a): a is AgentImage => !isPastedText(a),
+            )
           : [];
 
 /** Blocks that fold: thinking, runs, and a tool call with output or a diff. */
 export function isFoldable(block: Block): boolean {
   if (block.kind === "run") return true;
   const m = block.message;
-  return m.role === "thought" || (m.role === "tool" && Boolean(m.call.output || m.call.diff || block.nested));
+  return (
+    m.role === "thought" ||
+    (m.role === "tool" && Boolean(m.call.output || m.call.diff || block.nested))
+  );
 }
 
 /** Every foldable block starts folded: thinking as one line, runs as the newest call, output as its tail. */
@@ -72,7 +92,10 @@ export function timeOfDay(at: number): string {
 }
 
 /** The last n lines of a text and how many came before them. */
-export function tail(text: string, n: number): { lines: string[]; hidden: number } {
+export function tail(
+  text: string,
+  n: number,
+): { lines: string[]; hidden: number } {
   const all = text.replace(/\n$/, "").split("\n");
   return { lines: all.slice(-n), hidden: Math.max(0, all.length - n) };
 }
@@ -97,9 +120,14 @@ export function patchesOf(diff: string) {
 }
 
 /** One diff per file, as OpenTUI's `diff` draws only a patch's first file. rows, splitRows: its height in each view. */
-export function fileDiffs(diff: string): { path: string; diff: string; rows: number; splitRows: number }[] {
+export function fileDiffs(
+  diff: string,
+): { path: string; diff: string; rows: number; splitRows: number }[] {
   return patchesOf(diff).map((p) => ({
-    path: (p.newFileName && p.newFileName !== "/dev/null" ? p.newFileName : (p.oldFileName ?? "")).replace(/^[ab]\//, ""), // a deleted file: its old name
+    path: (p.newFileName && p.newFileName !== "/dev/null"
+      ? p.newFileName
+      : (p.oldFileName ?? "")
+    ).replace(/^[ab]\//, ""), // a deleted file: its old name
     diff: formatPatch(p, FILE_HEADERS_ONLY).replace(/\n$/, ""),
     rows: p.hunks.reduce((n, h) => n + 1 + h.lines.length, 0),
     // Split puts a change's removed and added lines side by side: a run of them takes the longer side's rows.
@@ -109,7 +137,8 @@ export function fileDiffs(diff: string): { path: string; diff: string; rows: num
       for (const line of [...h.lines, " "]) {
         if (line[0] === "-") del++;
         else if (line[0] === "+") add++;
-        else if (line[0] === " ") (rows += Math.max(del, add) + 1), ([del, add] = [0, 0]);
+        else if (line[0] === " ")
+          ((rows += Math.max(del, add) + 1), ([del, add] = [0, 0]));
       }
       return n + rows - 1; // the " " sentinel is no row
     }, 0),
@@ -117,13 +146,19 @@ export function fileDiffs(diff: string): { path: string; diff: string; rows: num
 }
 
 /** The tool calls of a thread, in order. */
-export const toolCalls = (messages: Message[]) => messages.flatMap((m) => (m.role === "tool" ? [m.call] : []));
+export const toolCalls = (messages: Message[]) =>
+  messages.flatMap((m) => (m.role === "tool" ? [m.call] : []));
 
 /** F3's edit: the one at the block cursor, else the one the approval bar shows (also a child's), else the thread's latest. */
-export function diffTarget(thread: Thread, children: Thread[], cursor: string | undefined): { threadId: string; toolCallId: string } | undefined {
+export function diffTarget(
+  thread: Thread,
+  children: Thread[],
+  cursor: string | undefined,
+): { threadId: string; toolCallId: string } | undefined {
   if (cursor) return { threadId: thread.id, toolCallId: cursor };
   for (const t of [thread, ...children]) {
-    const asked = t.approval && diffCallId(toolCalls(t.messages), t.approval.toolCallId);
+    const asked =
+      t.approval && diffCallId(toolCalls(t.messages), t.approval.toolCallId);
     if (asked) return { threadId: t.id, toolCallId: asked };
   }
   const latest = diffCallId(toolCalls(thread.messages));
@@ -133,7 +168,9 @@ export function diffTarget(thread: Thread, children: Thread[], cursor: string | 
 /** For F3: the id of the call named, if it has a diff; with no name, the latest call with a diff. */
 export function diffCallId(calls: ToolCall[], id?: string): string | undefined {
   const withDiff = calls.filter((c) => c.diff);
-  return (id === undefined ? withDiff.at(-1) : withDiff.find((c) => c.id === id))?.id;
+  return (
+    id === undefined ? withDiff.at(-1) : withDiff.find((c) => c.id === id)
+  )?.id;
 }
 
 export function diffStat(diff: string): string {
@@ -153,15 +190,33 @@ export function diffPreview(diff: string, max: number) {
   for (const hunk of file?.hunks ?? []) {
     [oldLine, newLine] = [hunk.oldStart, hunk.newStart];
     for (const line of hunk.lines) {
-      if (line[0] === "+") rows.push({ n: newLine++, sign: "+", text: line.slice(1) });
-      else if (line[0] === "-") rows.push({ n: oldLine++, sign: "-", text: line.slice(1) });
-      else if (line[0] === " ") rows.push({ n: (oldLine++, newLine++), sign: " ", text: line.slice(1) });
+      if (line[0] === "+")
+        rows.push({ n: newLine++, sign: "+", text: line.slice(1) });
+      else if (line[0] === "-")
+        rows.push({ n: oldLine++, sign: "-", text: line.slice(1) });
+      else if (line[0] === " ")
+        rows.push({
+          n: (oldLine++, newLine++),
+          sign: " ",
+          text: line.slice(1),
+        });
       // "\ No newline at end of file" is no row
     }
   }
-  const first = Math.max(0, rows.findIndex((r) => r.sign !== " "));
+  const first = Math.max(
+    0,
+    rows.findIndex((r) => r.sign !== " "),
+  );
   const start = max > 1 ? Math.max(0, first - 1) : first;
   const shown = rows.slice(start, start + max);
-  const otherRows = others.reduce((n, p) => n + p.hunks.reduce((m, h) => m + h.lines.filter((l) => l[0] !== "\\").length, 0), 0);
+  const otherRows = others.reduce(
+    (n, p) =>
+      n +
+      p.hunks.reduce(
+        (m, h) => m + h.lines.filter((l) => l[0] !== "\\").length,
+        0,
+      ),
+    0,
+  );
   return { rows: shown, hidden: rows.length - shown.length + otherRows };
 }

@@ -30,18 +30,27 @@ const sameKinds = new Set<string>([
   "fetch",
 ]);
 
-export type ParentIdExtractor = (update: { _meta?: { [key: string]: unknown } | null }) => string | undefined;
+export type ParentIdExtractor = (update: {
+  _meta?: { [key: string]: unknown } | null;
+}) => string | undefined;
 
 /** The Task call a subagent's update belongs to: claude-agent-acp's `_meta.claudeCode.parentToolUseId` (sdk-to-acp.js:9-16). */
-export function parentToolUseId(update: { _meta?: { [key: string]: unknown } | null }): string | undefined {
-  const id = (update._meta?.claudeCode as { parentToolUseId?: unknown } | undefined)?.parentToolUseId;
+export function parentToolUseId(update: {
+  _meta?: { [key: string]: unknown } | null;
+}): string | undefined {
+  const id = (
+    update._meta?.claudeCode as { parentToolUseId?: unknown } | undefined
+  )?.parentToolUseId;
   return typeof id === "string" ? id : undefined;
 }
 
 /** An ACP image block with its bytes (one with only a uri is skipped by the callers). */
 function toImage(block: { data: string; mimeType: string }): AgentImage {
   const ext = block.mimeType.split("/")[1]?.split("+")[0] || "png"; // image/svg+xml: svg
-  return { name: `image.${ext}`, source: Uint8Array.from(Buffer.from(block.data, "base64")) };
+  return {
+    name: `image.${ext}`,
+    source: Uint8Array.from(Buffer.from(block.data, "base64")),
+  };
 }
 
 /** Merges a tool_call or tool_call_update into the call kept for its id. Updates carry only changed fields. */
@@ -78,9 +87,15 @@ export function mergeToolCall(
       c.type === "content" && c.content.type === "text" ? [c.content.text] : [],
     );
     const diffs = acp.content.flatMap((c) =>
-      c.type === "diff" ? [unifiedDiff(c.path, c.oldText ?? "", c.newText)] : [],
+      c.type === "diff"
+        ? [unifiedDiff(c.path, c.oldText ?? "", c.newText)]
+        : [],
     );
-    const images = acp.content.flatMap((c) => (c.type === "content" && c.content.type === "image" && c.content.data ? [toImage(c.content)] : []));
+    const images = acp.content.flatMap((c) =>
+      c.type === "content" && c.content.type === "image" && c.content.data
+        ? [toImage(c.content)]
+        : [],
+    );
     call.output = text.length ? text.join("\n") : undefined;
     call.images = images.length ? images : undefined;
     call.diff = diffs.length ? diffs.join("\n") : undefined; // one patch per file
@@ -95,10 +110,18 @@ export function unifiedDiff(
   oldText: string,
   newText: string,
 ): string {
-  return createTwoFilesPatch(`a/${path}`, `b/${path}`, oldText, newText, undefined, undefined, {
-    headerOptions: FILE_HEADERS_ONLY,
-    stripTrailingCr: true,
-  }).replace(/\n$/, "");
+  return createTwoFilesPatch(
+    `a/${path}`,
+    `b/${path}`,
+    oldText,
+    newText,
+    undefined,
+    undefined,
+    {
+      headerOptions: FILE_HEADERS_ONLY,
+      stripTrailingCr: true,
+    },
+  ).replace(/\n$/, "");
 }
 
 /**
@@ -121,13 +144,21 @@ export function mapUpdate(
             update.sessionUpdate === "agent_message_chunk" ? "text" : "thought",
           delta: block.text,
         };
-      if (block.type === "image" && block.data && update.sessionUpdate === "agent_message_chunk")
+      if (
+        block.type === "image" &&
+        block.data &&
+        update.sessionUpdate === "agent_message_chunk"
+      )
         return { type: "image", image: toImage(block) };
       return undefined;
     }
     case "tool_call":
     case "tool_call_update": {
-      const call = mergeToolCall(calls.get(update.toolCallId), update, extractParentId);
+      const call = mergeToolCall(
+        calls.get(update.toolCallId),
+        update,
+        extractParentId,
+      );
       calls.set(call.id, call);
       return { type: "tool-call", call };
     }
@@ -147,7 +178,14 @@ export function mapUpdate(
     case "current_mode_update":
       return modeEvent(update.currentModeId, modes);
     case "usage_update":
-      return { type: "usage", used: update.used, size: update.size, ...(update.cost?.currency === "USD" ? { cost: update.cost.amount } : {}) };
+      return {
+        type: "usage",
+        used: update.used,
+        size: update.size,
+        ...(update.cost?.currency === "USD"
+          ? { cost: update.cost.amount }
+          : {}),
+      };
     default:
       return undefined;
   }
@@ -157,11 +195,22 @@ export function mapUpdate(
  * The session's model choice: ACP's select option of category "model" (both adapters use id "model"). Groups are flattened.
  * With category "thought_level": the reasoning effort of the session's model (claude-agent-acp's "effort", SPEC-phase2 step 18).
  */
-export function modelOption(options: SessionConfigOption[] | null | undefined, category = "model"): { configId: string; current: string; models: Model[] } | undefined {
-  const option = options?.find((o) => o.category === category && o.type === "select");
+export function modelOption(
+  options: SessionConfigOption[] | null | undefined,
+  category = "model",
+): { configId: string; current: string; models: Model[] } | undefined {
+  const option = options?.find(
+    (o) => o.category === category && o.type === "select",
+  );
   if (!option || option.type !== "select") return undefined;
-  const values = option.options.flatMap((o) => ("group" in o ? o.options : [o]));
-  return { configId: option.id, current: option.currentValue, models: values.map((v) => ({ id: v.value, name: v.name })) };
+  const values = option.options.flatMap((o) =>
+    "group" in o ? o.options : [o],
+  );
+  return {
+    configId: option.id,
+    current: option.currentValue,
+    models: values.map((v) => ({ id: v.value, name: v.name })),
+  };
 }
 
 export function toCommands(commands: AvailableCommand[]): SlashCommand[] {
@@ -190,15 +239,47 @@ export function toApprovalRequest(
 }
 
 /** A form elicitation as an approval in the queue. Only string fields (single, multi or free text) are shown. */
-export function toFormRequest(params: { message: string; toolCallId?: string | null; requestedSchema?: { properties?: Record<string, unknown> } }, requestId: string): ApprovalRequest {
+export function toFormRequest(
+  params: {
+    message: string;
+    toolCallId?: string | null;
+    requestedSchema?: { properties?: Record<string, unknown> };
+  },
+  requestId: string,
+): ApprovalRequest {
   type Opt = { const: string; title?: string; description?: string };
-  type Prop = { type?: string; title?: string; description?: string; oneOf?: Opt[]; enum?: string[]; items?: { anyOf?: Opt[]; enum?: string[] } };
+  type Prop = {
+    type?: string;
+    title?: string;
+    description?: string;
+    oneOf?: Opt[];
+    enum?: string[];
+    items?: { anyOf?: Opt[]; enum?: string[] };
+  };
   const options = (opts?: Opt[], values?: string[]) =>
-    opts?.map((o) => ({ value: o.const, label: o.title ?? o.const, ...(o.description ? { description: o.description } : {}) })) ??
-    values?.map((v) => ({ value: v, label: v })) ?? [];
-  const form = Object.entries((params.requestedSchema?.properties ?? {}) as Record<string, Prop>).flatMap(([key, p]): FormField[] => {
-    const head = { key, ...(p.title ? { title: p.title } : {}), ...(p.description ? { description: p.description } : {}) };
-    if (p.type === "array") return [{ ...head, kind: "multi", options: options(p.items?.anyOf, p.items?.enum) }];
+    opts?.map((o) => ({
+      value: o.const,
+      label: o.title ?? o.const,
+      ...(o.description ? { description: o.description } : {}),
+    })) ??
+    values?.map((v) => ({ value: v, label: v })) ??
+    [];
+  const form = Object.entries(
+    (params.requestedSchema?.properties ?? {}) as Record<string, Prop>,
+  ).flatMap(([key, p]): FormField[] => {
+    const head = {
+      key,
+      ...(p.title ? { title: p.title } : {}),
+      ...(p.description ? { description: p.description } : {}),
+    };
+    if (p.type === "array")
+      return [
+        {
+          ...head,
+          kind: "multi",
+          options: options(p.items?.anyOf, p.items?.enum),
+        },
+      ];
     if (p.type !== "string") return []; // shortcut: number and boolean fields are not shown; add them when an agent asks one
     const opts = options(p.oneOf, p.enum);
     return [{ ...head, kind: opts.length ? "single" : "text", options: opts }];
@@ -207,7 +288,10 @@ export function toFormRequest(params: { message: string; toolCallId?: string | n
     id: requestId,
     toolCallId: params.toolCallId ?? "",
     title: params.message,
-    options: [{ id: "accept", label: "Send", kind: "allow" }, { id: "decline", label: "Skip", kind: "reject" }],
+    options: [
+      { id: "accept", label: "Send", kind: "allow" },
+      { id: "decline", label: "Skip", kind: "reject" },
+    ],
     form,
   };
 }
@@ -228,15 +312,29 @@ export type LegacyModelsBlock = {
   availableModels?: Array<{ modelId: string; name?: string | null }> | null;
 };
 
-export function legacyModelOption(raw: unknown): { current?: string; models: Model[] } | undefined {
+export function legacyModelOption(
+  raw: unknown,
+): { current?: string; models: Model[] } | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const block = raw as LegacyModelsBlock;
-  if (!Array.isArray(block.availableModels) || block.availableModels.length === 0) return undefined;
+  if (
+    !Array.isArray(block.availableModels) ||
+    block.availableModels.length === 0
+  )
+    return undefined;
   const models = block.availableModels
-    .filter((m): m is { modelId: string; name?: string | null } => Boolean(m && typeof m.modelId === "string"))
+    .filter((m): m is { modelId: string; name?: string | null } =>
+      Boolean(m && typeof m.modelId === "string"),
+    )
     .map((m) => ({ id: m.modelId, name: m.name?.trim() || m.modelId }));
   if (models.length === 0) return undefined;
-  return { current: typeof block.currentModelId === "string" ? block.currentModelId : undefined, models };
+  return {
+    current:
+      typeof block.currentModelId === "string"
+        ? block.currentModelId
+        : undefined,
+    models,
+  };
 }
 
 /** Each adapter's session mode id for a habi permission mode. Partial when an agent supports a subset. */
@@ -268,21 +366,31 @@ export const geminiModes: ModeIds = {
 };
 
 /** The adapter's session mode for a habi permission mode; plan mode wins over the permission mode. Returns undefined when modes is null. */
-export function sessionMode(permission: PermissionMode, plan: boolean, modes: ModeIds | null = claudeModes): string | undefined {
+export function sessionMode(
+  permission: PermissionMode,
+  plan: boolean,
+  modes: ModeIds | null = claudeModes,
+): string | undefined {
   if (modes === null) return undefined;
   if (plan) return "plan";
   return modes[permission] ?? modes.supervised;
 }
 
 /** The reverse of sessionMode, for a mode the agent changed by itself (current_mode_update). An unknown mode or null modes gives no event. */
-export function modeEvent(modeId: string, modes: ModeIds | null = claudeModes): AgentEvent | undefined {
+export function modeEvent(
+  modeId: string,
+  modes: ModeIds | null = claudeModes,
+): AgentEvent | undefined {
   if (modes === null) return undefined;
   if (modeId === "plan") return { type: "mode", plan: true };
-  const permission = (Object.keys(modes) as PermissionMode[]).find((p) => modes[p] === modeId);
+  const permission = (Object.keys(modes) as PermissionMode[]).find(
+    (p) => modes[p] === modeId,
+  );
   return permission && { type: "mode", permission, plan: false };
 }
 
-export const claudeSignIn = "Press F4 to sign in (or run `claude`, then /login)";
+export const claudeSignIn =
+  "Press F4 to sign in (or run `claude`, then /login)";
 export const codexSignIn = "Press F4 to sign in (or run `codex login`)";
 export const antigravitySignIn = "Press F4 to sign in (or run `agy login`)";
 export const piSignIn = "Run `pi` and `/login` in your terminal";

@@ -5,7 +5,11 @@ import { createAcpAgent } from "../../transports/acp/client";
 import { piSignIn } from "../../transports/acp/map";
 import type { Agent } from "../../types";
 
-export function createPiAgent(options?: { command?: string[]; piCommand?: string[]; env?: Record<string, string> }): Agent {
+export function createPiAgent(options?: {
+  command?: string[];
+  piCommand?: string[];
+  env?: Record<string, string>;
+}): Agent {
   const acpBin = options?.command ? undefined : Bun.which("pi-acp");
   const piBin = options?.piCommand ? undefined : Bun.which("pi");
   const command = options?.command ?? [acpBin ?? "pi-acp"];
@@ -21,9 +25,13 @@ export function createPiAgent(options?: { command?: string[]; piCommand?: string
   });
   return Object.assign(agent, {
     auth: cliOnlyAuth({
-      cli: { command: options?.piCommand ?? [piBin ?? "pi"], env: options?.env },
+      cli: {
+        command: options?.piCommand ?? [piBin ?? "pi"],
+        env: options?.env,
+      },
       extraCheck: () => Boolean(options?.command || Bun.which("pi-acp")),
-      missingExtraError: "pi-acp not found on PATH (install with `npm install -g pi-acp`).",
+      missingExtraError:
+        "pi-acp not found on PATH (install with `npm install -g pi-acp`).",
       signInHint: piSignIn,
     }),
   });

@@ -1,7 +1,11 @@
 // Step 20 tests: `habi doctor` report formatting with fake capabilities, agents, and service state.
 import { describe, expect, test } from "bun:test";
 import { createTerminalCapabilities } from "@opentui/core/testing";
-import { formatDoctorReport, runDoctor, type DoctorAgentStatus } from "../../src/core/doctor";
+import {
+  formatDoctorReport,
+  runDoctor,
+  type DoctorAgentStatus,
+} from "../../src/core/doctor";
 
 describe("habi doctor (Step 20)", () => {
   test("prints full terminal, features, agents, and service state for a capable terminal", () => {
@@ -19,9 +23,29 @@ describe("habi doctor (Step 20)", () => {
       terminal: { name: "Ghostty", version: "1.1.0", from_xtversion: true },
     });
     const agents: DoctorAgentStatus[] = [
-      { id: "claude", label: "Claude Code", binary: "claude", installed: true, signedIn: true, detail: "signed in" },
-      { id: "codex", label: "Codex", binary: "codex", installed: true, signedIn: false, detail: "not signed in" },
-      { id: "gemini", label: "Gemini CLI", binary: "gemini", installed: false, detail: "not installed" },
+      {
+        id: "claude",
+        label: "Claude Code",
+        binary: "claude",
+        installed: true,
+        signedIn: true,
+        detail: "signed in",
+      },
+      {
+        id: "codex",
+        label: "Codex",
+        binary: "codex",
+        installed: true,
+        signedIn: false,
+        detail: "not signed in",
+      },
+      {
+        id: "gemini",
+        label: "Gemini CLI",
+        binary: "gemini",
+        installed: false,
+        detail: "not installed",
+      },
     ];
 
     const out = formatDoctorReport({
@@ -57,7 +81,11 @@ describe("habi doctor (Step 20)", () => {
       notifications: false,
       sync: false,
       multiplexer: "tmux",
-      terminal: { name: "macOS Terminal", version: "453", from_xtversion: false },
+      terminal: {
+        name: "macOS Terminal",
+        version: "453",
+        from_xtversion: false,
+      },
     });
 
     const out = formatDoctorReport({
@@ -80,9 +108,21 @@ describe("habi doctor (Step 20)", () => {
 
   test("runDoctor uses injected env and agent checker without touching real PATH", async () => {
     const out = await runDoctor({
-      env: { TERM: "xterm-ghostty", TERM_PROGRAM: "ghostty", TERM_PROGRAM_VERSION: "1.2.0", COLORTERM: "truecolor" },
+      env: {
+        TERM: "xterm-ghostty",
+        TERM_PROGRAM: "ghostty",
+        TERM_PROGRAM_VERSION: "1.2.0",
+        COLORTERM: "truecolor",
+      },
       checkAgents: async () => [
-        { id: "claude", label: "Claude Code", binary: "claude", installed: true, signedIn: true, detail: "signed in" },
+        {
+          id: "claude",
+          label: "Claude Code",
+          binary: "claude",
+          installed: true,
+          signedIn: true,
+          detail: "signed in",
+        },
       ],
     });
     expect(out).toContain("Ghostty 1.2.0");
