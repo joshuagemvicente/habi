@@ -56,6 +56,32 @@ afterEach(async () => {
   }
 });
 
+describe("servicePaths", () => {
+  // In a process of its own: settings.ts reads HABI_HOME once, when it loads.
+  const socketPath = (HABI_HOME?: string) =>
+    Bun.spawnSync(
+      [
+        process.execPath,
+        "-e",
+        `import { servicePaths } from "./src/core/service-paths"; console.log(servicePaths().socketPath);`,
+      ],
+      {
+        cwd: join(import.meta.dir, "../.."),
+        env: { ...process.env, HOME: "/tmp/habi-user", HABI_HOME },
+      },
+    )
+      .stdout.toString()
+      .trim();
+
+  test("HABI_HOME set to the default folder keeps the default service; another folder gets its own", () => {
+    const standard = socketPath();
+    expect(standard).toEndWith(".sock");
+    expect(socketPath("/tmp/habi-user/.habi")).toBe(standard);
+    expect(socketPath("/tmp/habi-user/.habi/")).toBe(standard);
+    expect(socketPath("/tmp/habi-other")).toStartWith("/tmp/habi-other/run/");
+  });
+});
+
 describe("Phase 3 Part A, Step 5: Unix socket server, 0700 check, and version check", () => {
   test("refuses a socket directory whose permissions allow group/other access", () => {
     const dir = tempDir();

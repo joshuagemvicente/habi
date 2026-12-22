@@ -10,7 +10,8 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { habiHome } from "./settings";
 
 export type ServicePaths = {
@@ -57,12 +58,11 @@ export function servicePaths(options?: {
   const defaultSocketDir = process.env.XDG_RUNTIME_DIR
     ? join(process.env.XDG_RUNTIME_DIR, "habi")
     : join("/tmp", `habi-${uid}`);
+  // A home other than the default gets its own service: else its uninstall or restart stops the user's one.
+  // By value, not by whether HABI_HOME is set: one home must never have two sockets, as its lock is shared.
+  const ownHome = resolve(home) !== join(homedir(), ".habi");
   const socketDir =
-    options?.socketDir ??
-    // A habi with its own HABI_HOME gets its own service: else its uninstall or restart stops the user's one.
-    (options?.home || process.env.HABI_HOME
-      ? join(home, "run")
-      : defaultSocketDir);
+    options?.socketDir ?? (ownHome ? join(home, "run") : defaultSocketDir);
   return {
     name,
     socketDir,
