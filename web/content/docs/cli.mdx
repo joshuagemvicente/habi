@@ -7,7 +7,7 @@ description: All commands, options, and environment variables of Habi.
 
 | Command                | Function                                                                             |
 | ---------------------- | ------------------------------------------------------------------------------------ |
-| `habi`                 | Starts Habi in the current folder.                                                   |
+| `habi`                 | Starts Habi in the current folder, and opens the latest thread of the folder.        |
 | `habi <path>`          | Starts Habi in a different folder.                                                   |
 | `habi doctor`          | Shows the status of the terminal, the agents, and the service.                       |
 | `habi update`          | Installs the latest version. Refer to [Update Habi](/docs/installation#update-habi). |
@@ -18,17 +18,11 @@ description: All commands, options, and environment variables of Habi.
 
 ## Options
 
-| Option                  | Function                                                              |
-| ----------------------- | --------------------------------------------------------------------- |
-| `--service-name <name>` | Selects a named service. Use it with `habi`, `update`, and `service`. |
-| `--version`, `-v`       | Shows the version.                                                    |
-| `--help`, `-h`          | Shows the commands.                                                   |
-
-`habi doctor` accepts `--service-name`, but this version ignores it. To check a named service, set `HABI_SERVICE`:
-
-```sh
-HABI_SERVICE=demo habi doctor
-```
+| Option                  | Function                                           |
+| ----------------------- | -------------------------------------------------- |
+| `--service-name <name>` | Selects a named service. Use it with each command. |
+| `--version`, `-v`       | Shows the version.                                 |
+| `--help`, `-h`          | Shows the commands.                                |
 
 ## Environment variables
 
@@ -42,10 +36,10 @@ For the variables of the installer, refer to [Installer options](/docs/installat
 
 ## Exit codes
 
-| Code | Meaning                                                    |
-| ---- | ---------------------------------------------------------- |
-| `0`  | The command is complete.                                   |
-| `1`  | The command is incorrect, or the update was not installed. |
+| Code | Meaning                                                                              |
+| ---- | ------------------------------------------------------------------------------------ |
+| `0`  | The command is complete.                                                             |
+| `1`  | The command is incorrect, the update was not installed, or the service did not stop. |
 
 `habi service status` gives code `0` also when the service is not active. In a script, read the text of the result.
 
