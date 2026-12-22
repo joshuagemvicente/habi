@@ -108,6 +108,7 @@ export function App(props: {
   settingsPath?: string;
   db?: Database;
   link?: ClientLink;
+  openPath?: string; // the folder habi was started in
   reconnect?: () => Promise<ClientLink>;
   pulls?: (cwd: string) => Promise<PullRequest[]>;
   files?: (cwd: string) => Promise<string[]>;
@@ -130,6 +131,7 @@ export function App(props: {
       settingsPath={props.settingsPath ?? null}
       db={props.db ?? null}
       link={props.link}
+      openPath={props.openPath}
       reconnect={props.reconnect}
       tasks={props.tasks}
       makeAgent={props.makeAgent}
@@ -139,6 +141,7 @@ export function App(props: {
           <OpenUrlContext.Provider value={props.openUrl ?? openInBrowser}>
             <Screens
               agents={agents}
+              openPath={props.openPath}
               pulls={props.pulls ?? openPullRequests}
               files={props.files ?? projectFiles}
               skillNames={props.skillNames ?? skillNames}
@@ -227,6 +230,7 @@ type AgentInfo = Pick<
 >;
 
 type ScreensProps = {
+  openPath?: string;
   agents: AgentInfo[];
   pulls: (cwd: string) => Promise<PullRequest[]>;
   files: (cwd: string) => Promise<string[]>;
@@ -608,11 +612,9 @@ function Routed(
     [],
   );
   const { route, threads, projects } = state;
-  const active = Math.max(
-    0,
-    threads.findIndex((t) => t.id === state.activeThreadId),
-  );
+  const active = threads.findIndex((t) => t.id === state.activeThreadId);
   const thread = threads[active];
+  const home = props.openPath ?? process.cwd();
 
   const newThread = () =>
     dispatch({ type: "route", route: { name: "new-thread" } });
@@ -690,6 +692,15 @@ function Routed(
       pane: state.focus === "tasks" ? "prompt" : "tasks",
     });
   const toggleSidebar = () => {
+    // The start page has no sidebar: open the latest thread with the list in focus.
+    if (!thread) {
+      const latest = threads.findLast((t) => !t.parentId);
+      if (!latest) return;
+      dispatch({ type: "thread-select", threadId: latest.id });
+      if (!state.settings.sidebarOpen)
+        changeSettings({ ...state.settings, sidebarOpen: true });
+      return dispatch({ type: "focus", pane: "sidebar" });
+    }
     // SPEC-phase2 step 26: Ctrl+B hides/shows the sidebar on wide terminals (saved in settings);
     // under 90 columns it toggles the sidebar view in place of the transcript.
     if (width < 90)
@@ -947,7 +958,14 @@ function Routed(
   if (route.name === "new-thread") {
     return (
       <NewThreadScreen
-        projects={projects}
+        // On the start page the folder habi was started in comes first.
+        projects={
+          thread
+            ? projects
+            : projects.toSorted(
+                (a, b) => Number(b.path === home) - Number(a.path === home),
+              )
+        }
         agents={availableAgents} // hidden when off in settings or not installed
         defaultAgent={state.settings.defaultAgent}
         installable={installableAgents}
@@ -1251,8 +1269,6 @@ function Routed(
   }
 
   if (!thread) {
-    const home =
-      projects.find((p) => p.path === process.cwd())?.path ?? process.cwd();
     return (
       <>
         <Welcome
@@ -1282,6 +1298,9 @@ function Routed(
             ...(noInstalledAgents
               ? [["i", "install an agent"] as [string, string]]
               : [["Ctrl+N", "start a thread"] as [string, string]]),
+            ...(threads.length
+              ? [["Ctrl+B", "other threads"] as [string, string]]
+              : []),
             ["Ctrl+K", "command palette"],
             ["Ctrl+,", "settings"],
             ["Ctrl+C", "quit"],

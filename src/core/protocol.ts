@@ -94,6 +94,8 @@ export type ServiceCommand =
       session: SavedSession;
     }
   | { type: "open-thread"; threadId: string }
+  /** Registers a folder as a project, once however it is written. The ack carries the project's id. */
+  | { type: "open-folder"; path: string }
   /** The ack carries the sessions. */
   | { type: "list-sessions"; agentId: AgentId; cwd: string }
   /** Refused with AGENT_BUSY while a turn of the agent runs, unless force. */
@@ -144,6 +146,7 @@ export type ServiceFrame =
       /** The answer to "receipts"; null: the service no longer knows. */
       receipts?: Record<string, Receipt | null>;
       sessions?: SavedSession[];
+      projectId?: string;
     };
 
 export type ProtocolFrame = ClientFrame | ServiceFrame;

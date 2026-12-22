@@ -41,6 +41,8 @@ export type ServiceClientOptions = {
   onQuit?: () => void;
   /** Optional teardown hook for an owned in-memory service (tests). Not set for external daemon links. */
   stopOwnedService?: () => Promise<void>;
+  /** The folder habi was started in: after the first sync, its latest thread opens, else none. */
+  openPath?: string;
   /** Reconnects (or restarts) the background service after the link drops. Not set: a dropped link stays dropped. */
   reconnect?: () => Promise<ClientLink>;
 };
@@ -53,6 +55,7 @@ export type AckResult = {
   lost?: boolean;
   receipts?: Record<string, Receipt | null>;
   sessions?: SavedSession[];
+  projectId?: string;
 };
 
 /** A prompt that left the composer and is not known to be accepted. It is never sent again by itself. */
@@ -139,9 +142,11 @@ function mergeSnapshot(prev: AppState, domain: DomainState): AppState {
   const activeStillExists =
     prev.activeThreadId !== null &&
     domain.threads.some((t) => t.id === prev.activeThreadId);
-  const activeThreadId = activeStillExists
-    ? prev.activeThreadId
-    : (domain.threads[0]?.id ?? null);
+  // No thread open is a choice too (the start page): another folder's thread must not take its place.
+  const activeThreadId =
+    activeStillExists || prev.activeThreadId === null
+      ? prev.activeThreadId
+      : (domain.threads[0]?.id ?? null);
   const merged: AppState = {
     ...prev,
     ...domain,
@@ -164,6 +169,7 @@ export function createServiceClient(
     stopOwnedService,
     reconnect,
   } = options;
+  let { openPath } = options;
   let link = options.link;
   let quitting = false;
   let down = false; // the link closed and no new one is attached yet: a command sent now would never be acked
@@ -205,6 +211,19 @@ export function createServiceClient(
       u.id,
       u.take && inQueue(u) ? null : { state: "unknown", note: UNKNOWN },
     );
+
+  const openLaunchFolder = async () => {
+    if (!openPath) return;
+    const ack = await sendCommand({ type: "open-folder", path: openPath });
+    if (ack.lost || !openPath) return; // the next sync asks again
+    openPath = undefined;
+    if (!ack.ok) return onNotify?.(ack.error ?? "The folder did not open.");
+    const latest = state.threads.findLast(
+      (t) => t.projectId === ack.projectId && !t.parentId,
+    );
+    if (latest && state.activeThreadId === null)
+      dispatch({ type: "thread-select", threadId: latest.id });
+  };
 
   /** Sends a command that carries the user's words, and keeps them until the service has answered. */
   const submit = (
@@ -310,7 +329,7 @@ export function createServiceClient(
     } else {
       // Preserve this terminal's local UI state when domain events arrive (especially from other terminals).
       const prevActiveStillExists =
-        prev.activeThreadId !== null &&
+        prev.activeThreadId === null ||
         next.threads.some((t) => t.id === prev.activeThreadId);
       const activeThreadId = prevActiveStillExists
         ? prev.activeThreadId
@@ -374,6 +393,7 @@ export function createServiceClient(
         openActive();
         emitChange();
         void reconcile();
+        void openLaunchFolder();
         return;
 
       case "agent-meta": {
@@ -394,6 +414,7 @@ export function createServiceClient(
             error: frame.error,
             receipts: frame.receipts,
             sessions: frame.sessions,
+            projectId: frame.projectId,
           });
         }
         return;

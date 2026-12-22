@@ -4,10 +4,13 @@
 // deduplicates commands by commandId, enforces single-answer approvals, drops slow consumers,
 // and exits cleanly after an idle grace period when no client is connected and no turn runs.
 import type { Database } from "bun:sqlite";
+import { realpathSync } from "node:fs";
+import { basename } from "node:path";
 import type { TaskHost } from "../agents/mcp/habi-server";
 import type { AgentInstance } from "../agents/instance";
 import type { Agent, SavedSession } from "../agents/types";
 import type { AppState } from "../state/types";
+import { resolveFolder } from "../workspace/projects";
 import { createEngine, type Engine } from "./engine";
 import { instanceIdOk, instances, keepInstances } from "./settings";
 import {
@@ -88,10 +91,19 @@ type PeerState = { clientId?: string; subscribed: boolean };
 type Answer = Receipt & {
   receipts?: Record<string, Receipt | null>;
   sessions?: SavedSession[];
+  projectId?: string;
 };
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
+/** Without symlinks; a folder that is gone keeps its name. */
+const realPath = (path: string) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
 const refuse = (error: string): Answer => ({ ok: false, error });
 
 const DEFAULT_MAX_RECEIPTS = 512;
@@ -254,6 +266,20 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     onAgentsChange: broadcastAgentMeta,
   });
 
+  const openFolder = (input: string): Answer => {
+    const found = resolveFolder(input);
+    if ("error" in found) return refuse(found.error);
+    const { path } = found;
+    const real = realPath(path);
+    const known = engine
+      .getState()
+      .projects.find((p) => p.path === path || realPath(p.path) === real);
+    if (known) return { ok: true, projectId: known.id };
+    const project = { id: crypto.randomUUID(), name: basename(path), path };
+    engine.dispatch({ type: "project-add", project });
+    return { ok: true, projectId: project.id };
+  };
+
   const listSessions = async (agentId: string, cwd: string) => {
     const agent = options.agents.find((a) => a.id === agentId);
     if (!agent) return refuse("This agent is not available.");
@@ -335,6 +361,8 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     switch (cmd.type) {
       case "list-sessions":
         return listSessions(cmd.agentId, cmd.cwd);
+      case "open-folder":
+        return openFolder(cmd.path);
       case "restart-agent":
         return restartAgent(cmd.agentId, cmd.force);
       case "provider-add":
@@ -510,9 +538,9 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
         if (running.has(frame.commandId)) return; // a copy: the first one answers
         const answer = (result: Answer) => {
           running.delete(frame.commandId);
-          const { receipts: _, sessions, ...receipt } = result;
+          const { sessions, ok, error } = result;
           if (frame.cmd.type !== "receipts" && !sessions)
-            recordReceipt(frame.commandId, receipt);
+            recordReceipt(frame.commandId, { ok, error });
           if (!stopped && peers.has(peer))
             sendToPeer(peer, {
               v: PROTOCOL_VERSION,

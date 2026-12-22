@@ -113,6 +113,7 @@ if (command.kind === "daemon") {
       settings={settings}
       settingsPath={settingsPath}
       link={link}
+      openPath={process.cwd()}
       reconnect={connect}
       version={`v${pkg.version}`}
       checkUpdate={

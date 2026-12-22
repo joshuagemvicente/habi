@@ -46,6 +46,7 @@ export function AppProvider(props: {
   settingsPath: string | null;
   db: Database | null;
   link?: ClientLink;
+  openPath?: string;
   reconnect?: () => Promise<ClientLink>;
   onBell?: () => void;
   children: ReactNode;
@@ -71,6 +72,7 @@ export function AppProvider(props: {
     const link = props.link ?? ownedService!.connectInMemory();
     clientRef.current = createServiceClient({
       link,
+      openPath: props.openPath,
       reconnect: props.reconnect,
       initialState,
       agents: props.agents,
