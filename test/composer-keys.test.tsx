@@ -180,3 +180,18 @@ test("Ctrl+C during a Ctrl+R search clears the draft the search replaced, not th
   expect(await prompt()).toContain("my real draft");
   renderer.destroy();
 });
+
+test("Ctrl+C during a Ctrl+R search started on an empty prompt ends the search; the next Ctrl+C quits", async () => {
+  const { mockInput, frame, renderer, disposed } = await setup();
+  mockInput.pressKey("r", { ctrl: true });
+  await mockInput.typeText("build");
+  expect(await frame()).toContain("Earlier prompts");
+  mockInput.pressKey("c", { ctrl: true });
+  await Bun.sleep(20);
+  expect(disposed()).toBe(0);
+  expect(await frame()).not.toContain("Earlier prompts");
+  mockInput.pressKey("c", { ctrl: true }); // nothing left in the prompt
+  await Bun.sleep(20);
+  expect(disposed()).toBe(1);
+  expect(renderer.isDestroyed).toBe(true);
+});

@@ -248,7 +248,7 @@ export function Composer(props: {
   const contents = () => (searchRef.current ? searchRef.current.text : ref.current?.plainText) ?? "";
   if (props.control)
     props.control.current = {
-      filled: () => Boolean(contents()) || images.length > 0,
+      filled: () => searchRef.current !== null || Boolean(contents()) || images.length > 0, // Ctrl+C ends a search first
       clear: () => {
         const text = contents();
         if (text.trim() || images.length) saved.current = { text, images };
