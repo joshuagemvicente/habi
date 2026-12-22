@@ -1,0 +1,62 @@
+---
+title: TUI reference
+description: Look up keyboard shortcuts, slash commands, and pane controls.
+---
+
+Press `?` outside a text field or enter `/help` to see the active keymap. Open the command palette with `Ctrl+K` or `⌘K` to search actions by name. Legacy aliases `F1` through `F5` and `F12` still work.
+
+![Habi’s command palette listing available actions and their keyboard shortcuts](/media/habi-command-palette.png)
+
+## Global shortcuts
+
+| Key | Action |
+| --- | --- |
+| `Ctrl+N` | Start a thread. |
+| `Ctrl+B` | Toggle the thread sidebar. |
+| `Tab`, `Shift+Tab` | Move between panes. |
+| `Ctrl+,` | Open settings. |
+| `Ctrl+D` | Open the selected, pending, or latest edit diff. |
+| `Ctrl+G` | Open the project diff. Use `[` and `]` to switch files, `n` and `p` to move between changes, and `r` to reload. |
+| `Ctrl+\` | Toggle the debug log console. |
+| `Ctrl+C` | Quit the client. |
+
+## Prompt and transcript
+
+| Key | Action |
+| --- | --- |
+| `Enter` | Send a prompt. During a turn, steer or queue according to your Follow-up setting. |
+| `Ctrl+Enter`, `⌘Enter`, `Ctrl+X` | Do the other follow-up action while a turn runs. |
+| `Shift+Enter`, `Ctrl+J` | Insert a newline. |
+| `Ctrl+P`, `Ctrl+O` | Change permission mode or plan mode. |
+| `Ctrl+L` | Choose a model or agent. |
+| `Ctrl+V` | Attach a clipboard image on macOS. You can also drop an image file. |
+| `↑` with an empty prompt | Manage queued prompts. Use arrows to select, `Enter` to send now, `s` to steer, `e` to edit, or `x` to delete. |
+| `Esc` | Cancel the current turn. From an idle subagent, return to its parent. |
+| `[`, `]` in the transcript | Move between transcript blocks. |
+| `Enter`, `Space` in the transcript | Fold or unfold the selected block. |
+| `o` in the transcript | Open the selected image at full size. |
+| `Ctrl+click` on a reply link | Open the link in your browser. |
+
+In the prompt, use `/` for commands, `#` for open pull requests, and `@` for project files. Start a new word to open the relevant picker.
+
+## Threads and approvals
+
+- **Thread sidebar:** Use arrows or `j` and `k` to navigate, `Home` or `End` to jump, and `Enter` or `Space` to open a thread or fold a group. Use `←` and `→` to fold and unfold, or `/` to filter.
+- **Thread management:** Press `a` to create a group, `m` to move, `r` to rename, `p` to pin, or `x` to delete. Press `u` within five seconds to undo a move or deletion.
+- **Approval prompt:** Use arrows or `j` and `k` to choose an answer. Press `Enter` to submit it or `Esc` to reject.
+
+## Built-in slash commands
+
+| Command | Action |
+| --- | --- |
+| `/help` | Show shortcuts and terminal multiplexer warnings. |
+| `/config`, `/settings` | Open settings. |
+| `/connect`, `/login` | Sign in or manage providers. |
+| `/model` | Switch the thread’s model or agent. |
+| `/effort` | Choose reasoning effort when supported by the agent. |
+| `/resume` | Open an earlier session for the current folder. |
+| `/theme` | Preview and choose a theme. |
+| `/diff` | Inspect a file edit. |
+| `/logs` | Toggle the debug log console. |
+
+The command picker also shows commands exposed by the active agent. See [configuration](/docs/configuration) to change rebindable shortcuts.

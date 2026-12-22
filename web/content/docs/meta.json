@@ -1,0 +1,3 @@
+{
+  "pages": ["index", "quickstart", "cli", "tui", "workflows", "agents", "configuration", "troubleshooting"]
+}

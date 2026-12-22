@@ -1,0 +1,2 @@
+# install.sh downloads the GitHub archive; the CLI does not need the website
+web export-ignore

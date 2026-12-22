@@ -1,0 +1,76 @@
+---
+title: Quickstart
+description: Install Habi and start your first supervised coding-agent thread.
+---
+
+## Before you begin
+
+- Use a terminal at least 80 columns by 24 rows.
+- Install a supported coding agent CLI, such as Claude Code or Codex.
+
+## Install Habi
+
+On macOS or Linux, run the shell installer:
+
+```sh
+curl -fsSL https://habicli.cc/install.sh | bash
+```
+
+Check the installation and launch Habi:
+
+```sh
+habi --version
+habi
+```
+
+If your shell cannot find `habi`, add the installer’s bin directory to your shell’s `PATH`:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+### Run from source
+
+With Bun 1.3.14 or newer, clone the repository and run Habi from the checkout:
+
+```sh
+git clone https://github.com/joshuagemvicente/habi.git
+cd habi
+bun install
+bun src/index.tsx
+```
+
+## Start a supervised thread
+
+1. If you need to sign in, run `/connect` in Habi or use the agent’s own CLI.
+2. Press `Ctrl+N` to choose an agent and a project folder. Agents work directly in that folder, so commit your existing changes before starting.
+3. Send a prompt such as “Explain what this project does.” New threads start in Supervised mode. Review any approval requests before accepting them.
+
+![Habi’s New Thread screen with agent choices and a project folder picker](/media/habi-terminal.png)
+
+The New Thread screen lets you choose the agent and the folder it works in.
+
+## Run the project checks
+
+From a source checkout, run the test suite and type check:
+
+```sh
+bun test
+bun check
+```
+
+Report problems in [Habi’s GitHub issues](https://github.com/joshuagemvicente/habi/issues).
+
+## Uninstall Habi
+
+To remove a shell-installed binary and keep your data, run:
+
+```sh
+curl -fsSL https://habicli.cc/uninstall.sh | bash
+```
+
+To also delete local threads, settings, and the database, pass `--purge` to the uninstaller:
+
+```sh
+curl -fsSL https://habicli.cc/uninstall.sh | bash -s -- --purge
+```

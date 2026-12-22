@@ -27,5 +27,7 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
-  }
+  },
+  // The website has its own dependencies and tsconfig
+  "exclude": ["node_modules", "web"]
 }
