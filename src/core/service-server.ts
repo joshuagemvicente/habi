@@ -1,7 +1,7 @@
 // Phase 3 Part A (Steps 5, 6, 7): Unix socket WebSocket server, client connector,
 // protocol version check, slow-consumer protection, singleton lock, and auto-start.
 import type { ServerWebSocket } from "bun";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import {
   decodeFrame,
   encodeFrame,
@@ -13,6 +13,7 @@ import type { ClientLink, ServiceCore, ServicePeer } from "./service";
 import {
   acquireServiceLock,
   ensureSocketDir,
+  readServiceInfo,
   removeServiceInfo,
   writeServiceInfo,
   type ServiceLock,
@@ -247,6 +248,61 @@ export function connectSocketClient(
   });
 }
 
+const isAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * True only if `pid` is a running habi daemon for this service name: its command line holds the exact
+ * `--service --service-name <name>` that spawnDetachedService passes, so a stale info file plus a reused pid
+ * never kills an unrelated process, even one run with its own `--service` flag.
+ */
+const isHabiService = (pid: number, name: string) => {
+  if (!Number.isInteger(pid) || pid <= 0 || !isAlive(pid)) return false;
+  const ps = Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)]);
+  if (ps.exitCode !== 0) return false;
+  const args = ps.stdout.toString().trim().split(/\s+/);
+  return args.some((arg, i) => arg === "--service" && args[i + 1] === "--service-name" && args[i + 2] === name);
+};
+
+const signal = (pid: number, sig: NodeJS.Signals) => {
+  try {
+    process.kill(pid, sig);
+  } catch {} // already exited
+};
+
+const waitForExit = async (pid: number, ms: number) => {
+  const deadline = Date.now() + ms;
+  while (isAlive(pid) && Date.now() < deadline) await Bun.sleep(25);
+};
+
+/**
+ * Kills a live service whose socket file is gone (e.g. /tmp was cleaned): it still holds the lock,
+ * so nothing could reach it and no new service could start. The info file is written only after the
+ * socket is bound, so a live habi daemon named there with no socket can't be one still starting.
+ * Returns true if an orphan was stopped.
+ */
+async function reclaimOrphanedService(paths: ServicePaths): Promise<boolean> {
+  const info = readServiceInfo(paths.infoPath);
+  if (!info || info.socket !== paths.socketPath || existsSync(paths.socketPath) || !isHabiService(info.pid, paths.name)) {
+    return false;
+  }
+  signal(info.pid, "SIGTERM");
+  await waitForExit(info.pid, 2000);
+  if (isAlive(info.pid)) {
+    signal(info.pid, "SIGKILL");
+    await waitForExit(info.pid, 1000); // bounded: a zombie still answers kill(0); fall through to polling
+  }
+  // Another client may already have started a new service and written a fresh info file.
+  if (readServiceInfo(paths.infoPath)?.pid === info.pid) removeServiceInfo(paths.infoPath);
+  return true;
+}
+
 /**
  * Step 6: Connects to the running service, or races safely under the SQLite lock so only one
  * detached background service is spawned when multiple terminals start simultaneously.
@@ -267,7 +323,8 @@ export async function ensureService(options: {
   ensureSocketDir(paths.socketDir);
 
   // Coordinate startup via the SQLite singleton lock: only the winner spawns the service.
-  const startLock = acquireServiceLock(paths.lockPath);
+  let startLock = acquireServiceLock(paths.lockPath);
+  if (!startLock && (await reclaimOrphanedService(paths))) startLock = acquireServiceLock(paths.lockPath);
   if (startLock) {
     // Re-check once after taking the lock in case another service finished starting right before.
     try {

@@ -71,7 +71,7 @@ export const emptyState = (settings: Settings, cwd: string = process.cwd()): App
  * index.tsx passes the loaded settings and the settings file. Tests pass fake agents or
  * their own state, and no settingsPath or db, so they never write the user's files.
  */
-export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; link?: ClientLink; pulls?: (cwd: string) => Promise<PullRequest[]>; files?: (cwd: string) => Promise<string[]>; skillNames?: (cwd: string) => Set<string>; gitDiff?: GitDiffLoader; openUrl?: (url: string) => void; makeAgent?: (instance: AgentInstance) => Agent; installRunner?: InstallRunner; checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck> }) {
+export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; link?: ClientLink; reconnect?: () => Promise<ClientLink>; pulls?: (cwd: string) => Promise<PullRequest[]>; files?: (cwd: string) => Promise<string[]>; skillNames?: (cwd: string) => Set<string>; gitDiff?: GitDiffLoader; openUrl?: (url: string) => void; makeAgent?: (instance: AgentInstance) => Agent; installRunner?: InstallRunner; checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck> }) {
   const agents = useRef(props.agents ?? []).current;
   return (
     <AppProvider
@@ -80,6 +80,7 @@ export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: 
       settingsPath={props.settingsPath ?? null}
       db={props.db ?? null}
       link={props.link}
+      reconnect={props.reconnect}
       tasks={props.tasks}
     >
       <Themed>
@@ -373,7 +374,12 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     // SPEC-phase2 step 26: Ctrl+B hides/shows the sidebar on wide terminals (saved in settings);
     // under 90 columns it toggles the sidebar view in place of the transcript.
     if (width < 90) return dispatch({ type: "focus", pane: state.focus === "sidebar" ? "prompt" : "sidebar" });
-    const next = !state.settings.sidebarOpen;
+    // The Ctrl+G pane hides the sidebar when both do not fit: Ctrl+B then closes that pane to show it.
+    if (sidebarCrowded) {
+      setGitPane(false);
+      if (state.focus === "diff") dispatch({ type: "focus", pane: "prompt" });
+    }
+    const next = sidebarCrowded || !state.settings.sidebarOpen;
     changeSettings({ ...state.settings, sidebarOpen: next });
     if (!next && state.focus === "sidebar") dispatch({ type: "focus", pane: "transcript" });
   };

@@ -1,6 +1,7 @@
 // A link in an agent reply is underlined under the mouse, and the pointer becomes a hand.
 import { expect, test } from "bun:test";
 import { TextAttributes } from "@opentui/core";
+import { setRendererCapabilities } from "@opentui/core/testing";
 import { testRender } from "@opentui/react/test-utils";
 import { App } from "../src/app";
 import { sampleState } from "./fixtures/sample";
@@ -19,6 +20,8 @@ test("hovering a link underlines it and shows the hand pointer; a non-web link a
   const pointers: string[] = [];
   const set = renderer.setMousePointer.bind(renderer);
   renderer.setMousePointer = (style) => (pointers.push(style), set(style));
+  // A terminal with hyperlinks, whatever terminal runs the tests: without them the reply shows each link's URL.
+  renderer.emit("capabilities", setRendererCapabilities(renderer, { hyperlinks: true }));
   await renderOnce();
   const lines = captureCharFrame().split("\n");
   const y = lines.findIndex((l) => l.includes("Read the docs or mail now."));
