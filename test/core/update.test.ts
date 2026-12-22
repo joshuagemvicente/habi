@@ -71,18 +71,17 @@ describe("runUpdate", () => {
   test("installs a newer release and stops the idle service without asking", async () => {
     expect(await run()).toEqual({ code: 0, log: ["install v0.2.0", "stop"] });
   });
-  test("asks before it stops working agents; a no keeps them", async () => {
+  test("asks before it installs over working agents; a no changes nothing", async () => {
     const busy = async () => 2;
-    expect((await run({ busy })).log).toEqual(["install v0.2.0", "asked"]);
-    expect((await run({ busy }, true)).log).toEqual([
-      "install v0.2.0",
-      "asked",
-      "stop",
-    ]);
+    expect(await run({ busy })).toEqual({ code: 1, log: ["asked"] });
+    expect(await run({ busy }, true)).toEqual({
+      code: 0,
+      log: ["asked", "install v0.2.0", "stop"],
+    });
   });
   test("asks when the service does not say whether agents work", async () => {
     const busy = () => Promise.reject(new Error("no answer"));
-    expect((await run({ busy })).log).toEqual(["install v0.2.0", "asked"]);
+    expect(await run({ busy })).toEqual({ code: 1, log: ["asked"] });
   });
   test("changes nothing when up to date, unreleased, or in a git checkout", async () => {
     for (const over of [

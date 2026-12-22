@@ -151,6 +151,18 @@ export async function runUpdate(options: {
     return 0;
   }
 
+  // Asked before installing: the running service uses the files the installer replaces, and stopping it cancels its turns.
+  const busy = await (options.busy ?? busyThreads)(paths).catch(() => null);
+  if (
+    busy !== 0 &&
+    !options.confirm(
+      `${busy === null ? "Agents may be working" : `${busy} thread${busy > 1 ? "s are" : " is"} working or waiting for you`}. Updating stops the background service and cancels their turns. Continue?`,
+    )
+  ) {
+    say("habi was not updated. When the agents are done, run:\n  habi update");
+    return 1;
+  }
+
   say(`Updating habi ${options.version} to ${tag.replace(/^v/, "")}...`);
   try {
     if (!(await (options.runInstaller ?? runInstaller)(tag, install)))
@@ -158,20 +170,6 @@ export async function runUpdate(options: {
   } catch (err) {
     say(`Update failed: ${(err as Error).message}`);
     return 1;
-  }
-
-  // The running service still has the old code. Stopping it cancels its turns, so that needs a yes.
-  const busy = await (options.busy ?? busyThreads)(paths).catch(() => null);
-  if (
-    busy !== 0 &&
-    !options.confirm(
-      `${busy === null ? "Agents may be working" : `${busy} thread${busy > 1 ? "s are" : " is"} working or waiting for you`}. Stop the background service now? This cancels their turns.`,
-    )
-  ) {
-    say(
-      "The background service still runs the old version. When the agents are done, run:\n  habi service restart",
-    );
-    return 0;
   }
   await (options.stop ?? stopRunningService)(paths);
   say("Done. Close and reopen any habi window to use the new version.");
