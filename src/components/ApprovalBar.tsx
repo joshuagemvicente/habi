@@ -1,10 +1,12 @@
-import { useKeyboard } from "@opentui/react";
-import { useState } from "react";
+import type { ScrollBoxRenderable } from "@opentui/core";
+import { useKeyboard, useTerminalDimensions } from "@opentui/react";
+import { useRef, useState } from "react";
 import type { ApprovalRequest, FormAnswer, FormField } from "../agents/types";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { useKeymap } from "../hooks/useKeymap";
 import { textStyle } from "../theme";
 import { Clickable } from "./Clickable";
+import { rows } from "./Composer";
 import { Pane } from "./Pane";
 
 /** Shown in place of the composer while the thread waits for an approval (spec section 3). */
@@ -13,6 +15,7 @@ export function ApprovalBar(props: {
   summary: string; // e.g. "+12 −3", from the tool call
   from?: string; // a child's request in its parent: 'Codex · "Run the tests"'
   more?: number; // approvals waiting after this one
+  width: number; // of the main column
   focused: boolean;
   onFocus: () => void;
   onRespond: (optionId: string, answer?: FormAnswer) => void;
@@ -28,8 +31,20 @@ function Approval(props: Parameters<typeof ApprovalBar>[0]) {
   const keymap = useKeymap();
   const { request, focused, onRespond } = props;
   const [cursor, setCursor] = useState(0);
+  const scroll = useRef<ScrollBoxRenderable>(null);
+  const hint = props.summary ? "Ctrl+D diff · Esc reject" : "Esc reject";
+  const title =
+    request.title.trimEnd() + (props.summary && `  ${props.summary}`);
+  // The whole command can be read before it is allowed; a long one scrolls, so the options always have their rows.
+  const textWidth = Math.max(1, props.width - hint.length - 7); // 7: paddings, border, gap
+  const lines = rows(title, textWidth - 1); // 1: the scrollbar
+  const room = Math.max(1, Math.floor(useTerminalDimensions().height / 3));
+  const shown = Math.min(lines, room);
+  const hidden = lines > shown;
   useKeyboard((key) => {
     if (!focused) return;
+    if (hidden && (key.name === "pageup" || key.name === "pagedown"))
+      return scroll.current?.scrollBy(key.name === "pageup" ? -shown : shown);
     const step = keymap.matches(key, "approval-down")
       ? 1
       : keymap.matches(key, "approval-up")
@@ -49,25 +64,25 @@ function Approval(props: Parameters<typeof ApprovalBar>[0]) {
       <Pane
         title={`${g.waiting} Approval needed${props.from ? ` ${g.sep} ${props.from}` : ""}${props.more ? ` ${g.sep} ${props.more} more waiting` : ""}`}
         borderColor={theme.status.warning}
-        height={request.options.length + 3}
+        height={request.options.length + shown + (hidden ? 1 : 0) + 2}
         focused={props.focused}
         onFocus={props.onFocus}
       >
-        <box flexDirection="row" flexShrink={0}>
-          <text
-            flexGrow={1}
-            fg={theme.status.warning}
-            wrapMode="none"
-            truncate
-            paddingRight={1}
-          >
-            {request.title}
-            {props.summary && `  ${props.summary}`}
-          </text>
+        <box flexDirection="row" justifyContent="space-between" flexShrink={0}>
+          <scrollbox ref={scroll} width={textWidth} height={shown}>
+            <text fg={theme.status.warning} wrapMode="char">
+              {title}
+            </text>
+          </scrollbox>
           <text flexShrink={0} attributes={textStyle.muted}>
-            {props.summary ? "Ctrl+D diff · Esc reject" : "Esc reject"}
+            {hint}
           </text>
         </box>
+        {hidden && (
+          <text flexShrink={0} attributes={textStyle.muted}>
+            {`${lines} lines · PgUp/PgDn or scroll to read all`}
+          </text>
+        )}
         {/* NOTE: own rows, not <select>: select ignores the mouse. A click chooses at once. */}
         {request.options.map((o, i) => {
           const on = i === cursor;

@@ -42,6 +42,7 @@ async function open() {
     <ApprovalBar
       request={request}
       summary=""
+      width={80}
       focused
       onFocus={() => {}}
       onRespond={(id, answer) => answers.push([id, answer])}
@@ -51,12 +52,10 @@ async function open() {
   await r.renderOnce();
   return { ...r, answers };
 }
-const press = async (r: Awaited<ReturnType<typeof open>>, key: () => void) => (
-  key(),
-  await r.renderOnce(),
-  await Bun.sleep(30),
-  await r.renderOnce()
-);
+const press = async (
+  r: Pick<Awaited<ReturnType<typeof open>>, "renderOnce">,
+  key: () => void,
+) => (key(), await r.renderOnce(), await Bun.sleep(30), await r.renderOnce());
 
 test("a questionnaire shows each question with its options; Enter picks, the Send row sends the answers", async () => {
   const r = await open();
@@ -104,4 +103,52 @@ test("Esc skips the questionnaire; a lone pick sends only that answer", async ()
   await press(r, () => r.mockInput.pressEnter());
   expect(r.answers.at(-1)).toEqual(["accept", { question_0: "Node" }]);
   r.renderer.destroy();
+});
+
+test("a command of many lines keeps the options on screen, and all of it can be read", async () => {
+  const command = Array.from({ length: 30 }, (_, i) => `line ${i + 1};`);
+  const show = async (title: string) => {
+    const r = await testRender(
+      <ApprovalBar
+        request={{
+          id: "a",
+          toolCallId: "c",
+          title,
+          options: [
+            { id: "yes", label: "Allow once", kind: "allow" },
+            { id: "no", label: "Reject", kind: "reject" },
+          ],
+        }}
+        summary=""
+        width={80}
+        focused
+        onFocus={() => {}}
+        onRespond={() => {}}
+      />,
+      { width: 80, height: 24 },
+    );
+    await r.renderOnce();
+    await r.renderOnce();
+    return r;
+  };
+  const long = await show(command.join("\n"));
+  const first = long.captureCharFrame();
+  expect(first).toContain("line 1;");
+  expect(first).not.toContain("line 30;");
+  expect(first).toContain("30 lines");
+  expect(first).toMatch(/Allow once[^]*Reject/);
+  for (let i = 0; i < 4; i++)
+    await press(long, () => long.mockInput.pressKey("\x1b[6~")); // PgDn
+  const last = long.captureCharFrame();
+  expect(last).toContain("line 30;");
+  expect(last).toMatch(/Allow once[^]*Reject/);
+  long.renderer.destroy();
+
+  // One long line wraps: its end is not cut off.
+  const wide = await show(`echo ${"x".repeat(150)} && rm -r build`);
+  const frame = wide.captureCharFrame().replace(/[^\w&-]/g, "");
+  expect(frame).toContain("rm-rbuild");
+  expect(frame).toMatch(/Allowonce.*Reject/);
+  expect(first).toContain("Esc reject");
+  wide.renderer.destroy();
 });

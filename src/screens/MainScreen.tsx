@@ -351,6 +351,7 @@ export function MainScreen(props: {
                 request={approval}
                 from={from}
                 more={asking.length - 1}
+                width={mainWidth}
                 summary={
                   approvalCall?.role === "tool" && approvalCall.call.diff
                     ? diffStat(approvalCall.call.diff)
