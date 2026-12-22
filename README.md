@@ -48,19 +48,29 @@ to lose the files.
 
 ## Quick start
 
-Install dependencies from source and register the global `habi` command:
+Install with the shell installer (macOS / Linux):
+
+```bash
+curl -fsSL https://habicli.cc/install.sh | bash
+```
+
+To uninstall later (pass `--purge` to also delete `~/.habi`):
+
+```bash
+curl -fsSL https://habicli.cc/uninstall.sh | bash
+```
+
+Or install directly from a local git clone:
 
 ```bash
 bun install
 bun add -g .
 ```
 
-*(Planned shell installer once published at [habicli.cc](https://habicli.cc): `curl -fsSL https://habicli.cc/install.sh | bash`.)*
-
-If your shell does not find `habi`, add Bun's global bin directory to your `PATH`:
+If your shell does not find `habi`, add the bin directory to your `PATH` (`~/.local/bin` for `install.sh`, or `~/.bun/bin` for `bun add -g .`):
 
 ```bash
-export PATH="$HOME/.bun/bin:$PATH"
+export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH"
 ```
 
 Now run `habi` from any project directory:
