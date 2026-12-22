@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServiceCore } from "../../src/core/service";
@@ -10,14 +10,19 @@ import {
   busyThreads,
   installOf,
   isNewer,
+  latestCommit,
   latestRelease,
   runUpdate,
+  versionName,
   type Install,
 } from "../../src/core/update";
 import { sampleState } from "../fixtures/sample";
 
 const tempDir = () => mkdtempSync(join(tmpdir(), "habi-update-"));
 const installer: Install = { kind: "installer", dir: "/app", binDir: "/bin" };
+const A = "a".repeat(40);
+const B = "b".repeat(40);
+const onMain: Install = { ...installer, commit: A };
 
 test("latestRelease reads the tag from GitHub's redirect; no release, or an odd tag, is null", async () => {
   const at = (location: string) =>
@@ -33,6 +38,24 @@ test("latestRelease reads the tag from GitHub's redirect; no release, or an odd 
   ).rejects.toThrow("500");
 });
 
+test("latestCommit takes only a commit id", async () => {
+  const say = (body: string, status = 200) =>
+    latestCommit(async () => new Response(body, { status }));
+  expect(
+    await say(`003f${B} refs/heads/main-old\n003d${A} refs/heads/main\n0000`),
+  ).toBe(A);
+  expect(say("$(rm) refs/heads/main\n")).rejects.toThrow("no commit id");
+  expect(say("rate limit", 403)).rejects.toThrow("403");
+});
+
+test("versionName tells main and a git checkout from a release", () => {
+  expect(versionName("0.1.0", installer)).toBe("0.1.0");
+  expect(versionName("0.1.0", onMain)).toBe("0.1.0 main@aaaaaaa");
+  expect(versionName("0.1.0", { kind: "checkout", dir: "/" })).toBe(
+    "0.1.0 dev",
+  );
+});
+
 test("isNewer orders alphas and releases", () => {
   expect(isNewer("v0.1.0-alpha.10", "0.1.0-alpha.9")).toBe(true);
   expect(isNewer("v0.1.0", "0.1.0-alpha.9")).toBe(true);
@@ -44,6 +67,8 @@ test("installOf tells a git checkout from install.sh", () => {
   const dir = tempDir();
   expect(installOf(dir, "/bin").kind).toBe("installer");
   expect(installOf(dir, "").kind).toBe("unknown");
+  writeFileSync(join(dir, ".commit"), `${A}\n`);
+  expect(installOf(dir, "/bin")).toMatchObject({ commit: A });
   mkdirSync(join(dir, ".git"));
   expect(installOf(dir, "/bin").kind).toBe("checkout");
 });
@@ -70,6 +95,11 @@ describe("runUpdate", () => {
 
   test("installs a newer release and stops the idle service without asking", async () => {
     expect(await run()).toEqual({ code: 0, log: ["install v0.2.0", "stop"] });
+  });
+  test("an install of main follows main's commits, not the version", async () => {
+    const at = (id: string) => run({ install: onMain, latest: async () => id });
+    expect(await at(A)).toEqual({ code: 0, log: [] });
+    expect(await at(B)).toEqual({ code: 0, log: [`install ${B}`, "stop"] });
   });
   test("asks before it installs over working agents; a no changes nothing", async () => {
     const busy = async () => 2;
@@ -120,7 +150,7 @@ test("busyThreads counts working and waiting threads of a live service; 0 withou
   await srv.stop();
 });
 
-test("availableUpdate asks once a day, also when offline, and only for install.sh installs", async () => {
+test("availableUpdate asks once an hour, also when offline, and only for install.sh installs", async () => {
   const cachePath = join(tempDir(), "check.json");
   let asked = 0;
   const check = (
@@ -139,13 +169,17 @@ test("availableUpdate asks once a day, also when offline, and only for install.s
         return tag;
       },
     });
-  const day = 24 * 60 * 60 * 1000;
-  expect(await check(day, null, { kind: "checkout", dir: "/" })).toBeNull();
+  const hour = 60 * 60 * 1000;
+  expect(await check(hour, null, { kind: "checkout", dir: "/" })).toBeNull();
   expect(asked).toBe(0);
-  expect(await check(day, new Error("offline"))).toBeNull();
-  expect(await check(day + 1, "v0.2.0")).toBeNull();
+  expect(await check(hour, new Error("offline"))).toBeNull();
+  expect(await check(hour + 1, "v0.2.0")).toBeNull();
   expect(asked).toBe(1);
-  expect(await check(2 * day, "v0.2.0")).toBe("0.2.0");
-  expect(await check(2 * day + 1, "v0.3.0")).toBe("0.2.0"); // from the file
+  expect(await check(2 * hour, "v0.2.0")).toBe("0.2.0");
+  expect(await check(2 * hour + 1, "v0.3.0")).toBe("0.2.0"); // from the file
   expect(asked).toBe(2);
+  // Another install asks again: the saved answer was not about it.
+  expect(await check(2 * hour + 2, B, onMain)).toBe("main@bbbbbbb");
+  expect(await check(2 * hour + 3, B, { ...installer, commit: B })).toBeNull();
+  expect(asked).toBe(4);
 });

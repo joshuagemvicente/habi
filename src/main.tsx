@@ -14,7 +14,7 @@ import {
 } from "./core/service-cli";
 import { servicePaths } from "./core/service-paths";
 import { ensureService } from "./core/service-server";
-import { availableUpdate, runUpdate } from "./core/update";
+import { availableUpdate, runUpdate, versionName } from "./core/update";
 import {
   instances,
   loadSettings,
@@ -30,7 +30,7 @@ if (command.kind === "help") {
 }
 
 if (command.kind === "version") {
-  console.log(formatVersion(pkg.version));
+  console.log(formatVersion(versionName(pkg.version)));
   process.exit(0);
 }
 
@@ -41,6 +41,9 @@ if (command.kind === "error") {
 
 if (command.kind === "doctor") {
   console.log(await runDoctor());
+  const { updateCheck } = await loadSettings(settingsPath);
+  const next = updateCheck && (await availableUpdate({ version: pkg.version }));
+  if (next) console.log(`\nhabi ${next} is out. Run: habi update`);
   process.exit(0);
 }
 
@@ -104,9 +107,10 @@ if (command.kind === "daemon") {
       settingsPath={settingsPath}
       link={link}
       reconnect={connect}
-      newVersion={
+      version={versionName(pkg.version)}
+      checkUpdate={
         settings.updateCheck
-          ? availableUpdate({ version: pkg.version })
+          ? () => availableUpdate({ version: pkg.version })
           : undefined
       }
       initialState={emptyState(settings, command.cwd)}

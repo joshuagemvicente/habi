@@ -63,6 +63,8 @@ export function MainScreen(props: {
   onToggleSidebar: () => void;
   agentOff?: boolean; // the open thread's agent is off
   alert?: string;
+  version?: string; // the running habi's, on a new thread
+  updateHint?: string; // a newer habi is out: the first hint
   onPickEffort: () => void; // a bare /effort (SPEC-phase2 step 18)
   onResume: () => void; // a bare /resume (SPEC-phase2 step 13)
   onPickTheme: () => void; // a bare /theme: live-preview theme picker
@@ -307,6 +309,7 @@ export function MainScreen(props: {
         {showMain && (
           <box flexDirection="column" flexGrow={1}>
             <Transcript
+              version={props.version}
               key={thread.id}
               thread={thread}
               projectName={project?.name ?? "?"}
@@ -483,7 +486,7 @@ export function MainScreen(props: {
         )}
       </box>
       <StatusBar
-        hints={hints}
+        hints={props.updateHint ? [props.updateHint, ...hints] : hints}
         running={props.threads.filter((t) => t.status === "running").length}
         waiting={props.threads.filter((t) => t.status === "waiting").length}
         width={props.width}

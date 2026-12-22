@@ -137,7 +137,7 @@ export function formatHelp(version: string): string {
     "Usage:",
     "  habi [path] [--service-name <name>]       Start habi in the current or given directory",
     "  habi doctor [--service-name <name>]       Print terminal, agent, and service checks",
-    "  habi update                               Install the latest release",
+    "  habi update                               Install the newest version",
     "  habi service status|stop|restart          Show, stop, or restart the background service",
     "  habi --service [--service-name <name>]    Run the detached background service",
     "  habi --version, -v                        Print the habi version and protocol version",

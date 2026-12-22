@@ -32,7 +32,7 @@ export type Settings = {
   reduceMotion: boolean; // no spinner or shimmer (SPEC-phase2 step 30d)
   sidebarOpen: boolean; // whether the thread sidebar is shown on wide terminals (SPEC-phase2 step 26)
   serviceGraceSeconds: number; // idle seconds (> 0) before the background service exits (SPEC-phase3 step 7 & 29)
-  updateCheck: boolean; // ask GitHub once a day for a newer habi
+  updateCheck: boolean; // ask GitHub once an hour for a newer habi
   keybindings: Record<string, string>; // action id → key chord overrides (SPEC-phase3 step 23)
   providers: ProviderSetting[]; // SPEC-providers: on/off per agent (more fields come with step 7's instances)
 };
@@ -291,7 +291,7 @@ export const settingDefs: SettingDef[] = [
     kind: "switch",
     title: "Check for updates",
     description:
-      "Ask GitHub once a day whether a newer habi is out. habi never updates by itself: run habi update.",
+      "Ask GitHub once an hour whether a newer habi is out. habi never updates by itself: run habi update.",
   },
   // Read-only: the built-in providers and planned harnesses.
   ...agentCatalog.map((a): SettingDef => ({

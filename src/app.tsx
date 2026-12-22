@@ -115,7 +115,8 @@ export function App(props: {
   makeAgent?: (instance: AgentInstance) => Agent;
   installRunner?: InstallRunner;
   checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck>;
-  newVersion?: Promise<string | null>; // a newer habi, if there is one
+  version?: string; // the running habi's
+  checkUpdate?: () => Promise<string | null>; // a newer habi, if there is one
 }) {
   const agents = useRef(props.agents ?? []).current;
   return (
@@ -143,7 +144,8 @@ export function App(props: {
               makeAgent={props.makeAgent}
               installRunner={props.installRunner}
               checkBinary={props.checkBinary}
-              newVersion={props.newVersion}
+              version={props.version}
+              checkUpdate={props.checkUpdate}
               onPreviewTheme={onPreviewTheme}
             />
           </OpenUrlContext.Provider>
@@ -213,7 +215,8 @@ type ScreensProps = {
   makeAgent?: (instance: AgentInstance) => Agent; // an added provider instance (SPEC-providers step 8)
   installRunner?: InstallRunner;
   checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck>;
-  newVersion?: Promise<string | null>;
+  version?: string;
+  checkUpdate?: () => Promise<string | null>;
   onPreviewTheme: (id: ThemeId | null) => void;
 };
 
@@ -472,18 +475,28 @@ function Routed(
   useEffect(() => () => clearTimeout(escTimer.current), []);
   // SPEC-phase2 step 20, as T3 Code's double press: while agents work, the first Ctrl+C warns for 3 s.
   const [quitWarning, setQuitWarning] = useState("");
-  // A newer habi shows for 20 s after the start, so the key hints come back.
+  // A newer habi is an alert for 20 s, then the first key hint, until it is installed. Asked again while habi is
+  // open; the check itself limits how often it reaches GitHub.
   const [newVersion, setNewVersion] = useState<string | null>(null);
+  const [announced, setAnnounced] = useState<string | null>(null);
+  const { checkUpdate } = props;
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (!checkUpdate) return;
     let live = true;
-    void props.newVersion?.then((version) => {
-      if (!live || !version) return;
-      setNewVersion(version);
-      timer = setTimeout(() => setNewVersion(null), 20_000);
-    });
-    return () => ((live = false), clearTimeout(timer));
-  }, [props.newVersion]);
+    const check = () =>
+      void checkUpdate().then((version) => live && setNewVersion(version));
+    check();
+    const timer = setInterval(check, 10 * 60_000);
+    return () => ((live = false), clearInterval(timer));
+  }, [checkUpdate]);
+  useEffect(() => {
+    if (!newVersion) return;
+    const timer = setTimeout(() => setAnnounced(newVersion), 20_000);
+    return () => clearTimeout(timer);
+  }, [newVersion]);
+  const updateNotice = newVersion
+    ? `habi ${newVersion} is out · run habi update`
+    : "";
   const [gitPane, setGitPane] = useState(false); // the Ctrl+G pane (SPEC-phase2 step 27); not saved
   const sidebarCrowded = gitPane && !sidebarFits(width);
   const quitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -1199,6 +1212,12 @@ function Routed(
           subtitle="Run coding agents in your terminal"
           rows={[
             ["folder", shortenMiddle(home.replace(homedir(), "~"), width - 16)],
+            ...(props.version
+              ? [["version", props.version] as [string, string]]
+              : []),
+            ...(updateNotice
+              ? [["update", updateNotice] as [string, string]]
+              : []),
             ...(noInstalledAgents
               ? [
                   ["agents", "none installed · press i to install"] as [
@@ -1246,8 +1265,11 @@ function Routed(
           (undo ? `${undo.label} · u undo` : "") ||
           keymap.errors[0] ||
           muxWarnings[0] ||
-          (newVersion && `habi ${newVersion} is out · run habi update`) ||
-          ""
+          (newVersion !== announced ? updateNotice : "")
+        }
+        version={props.version}
+        updateHint={
+          newVersion ? `${newVersion} is out: habi update` : undefined
         }
         drafts={drafts.current}
         queue={state.queues[thread.id] ?? []}
