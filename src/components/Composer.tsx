@@ -125,11 +125,14 @@ export function Composer(props: {
   // The key handler reads the ref: keys typed faster than a render must not see the state from before Ctrl+R.
   const searchRef = useRef<Entry | null>(null);
   const setSearching = (entry: Entry | null) => setSearch((searchRef.current = entry));
-  // Newest first, one per text: the newest copy wins, so a cleared prompt keeps its attachments.
-  const earlier = (query: string) =>
-    [...new Map(entries.map((e) => [e.text, e])).values()]
+  // Newest first, one per text, each at its newest use: the newest copy wins, so a cleared prompt keeps its attachments.
+  const earlier = (query: string) => {
+    const seen = new Set<string>();
+    return [...entries]
       .reverse()
+      .filter((e) => !seen.has(e.text) && (seen.add(e.text), true))
       .filter((e) => e.text.toLowerCase().includes(query.toLowerCase()));
+  };
   const query = /(?:^|\s)\/(\S*)$/.exec(text)?.[1]?.toLowerCase();
   // A skill shows as /skill:name, a plugin's command as /plugin:p:name, and typing "skill" or "plugin" finds them;
   // a pick still puts the command's own name in the prompt.

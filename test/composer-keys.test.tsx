@@ -195,3 +195,20 @@ test("Ctrl+C during a Ctrl+R search started on an empty prompt ends the search; 
   expect(disposed()).toBe(1);
   expect(renderer.isDestroyed).toBe(true);
 });
+
+test("Ctrl+R lists a repeated prompt at its newest use, so Enter picks the newest", async () => {
+  const { mockInput, frame, prompt, renderer } = await setup();
+  await mockInput.typeText(OLD); // history now reads OLD, NEW, OLD (cleared)
+  mockInput.pressKey("c", { ctrl: true });
+  await Bun.sleep(20);
+  mockInput.pressKey("r", { ctrl: true });
+  const lines = (await frame()).split("\n");
+  const hint = lines.findIndex((l) => l.includes("Earlier prompts"));
+  const rows = lines.slice(0, hint).filter((l) => l.includes(OLD) || l.includes(NEW)).slice(-2);
+  expect(rows[0]).toContain(OLD); // newest first
+  expect(rows[1]).toContain(NEW);
+  expect(lines[hint]).toContain("2 of 2");
+  mockInput.pressEnter();
+  expect(await prompt()).toContain(OLD);
+  renderer.destroy();
+});
