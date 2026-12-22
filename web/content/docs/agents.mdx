@@ -12,8 +12,21 @@ Habi starts the agent CLI on your machine. The agent handles your account, model
 | Antigravity CLI | Supported                                                                         | `agy acp`                         |
 | Gemini CLI      | Supported. Reasoning effort is unavailable.                                       | `gemini --acp`                    |
 | Pi              | Supported. Uses its own approvals and does not expose Habi’s delegated-task tool. | `pi-acp`                          |
-| OpenCode        | Planned                                                                           | `opencode acp`                    |
+| OpenCode        | Supported (v2). Uses `delegate_task` in place of OpenCode’s own subagents.        | `opencode acp`                    |
 
 Install an agent from the welcome screen, New Thread, `/connect`, or **Settings → Providers**. Habi shows the exact install command before you confirm. Press `Esc` to abort an installation in progress.
 
-Use `/connect` to sign in or use the provider’s own CLI, such as `claude auth login`, `codex login`, or `agy login`. Thread pickers show installed agents. Run `habi doctor` to check discovery if one is missing.
+Use `/connect` to sign in or use the provider’s own CLI, such as `claude auth login`, `codex login`, `agy login`, or `opencode auth login`. Thread pickers show installed agents. Run `habi doctor` to check discovery if one is missing.
+
+## OpenCode permission modes
+
+OpenCode allows edits and commands by default, so Habi adds its own OpenCode agents for the asking modes. They exist only in the process Habi starts; your OpenCode configuration files do not change.
+
+| Habi mode         | OpenCode agent    | Behavior                                                                   |
+| ----------------- | ----------------- | -------------------------------------------------------------------------- |
+| Supervised        | `habi-supervised` | Asks before edits, commands, web access, MCP tools, and external folders.  |
+| Auto-accept edits | `habi-auto-edits` | Follows your own OpenCode rules for edits. Asks before the other actions.  |
+| Full access       | `build`           | Follows your own OpenCode rules, which allow almost everything by default. |
+| Plan              | `plan`            | Blocks edits. Asks before commands.                                        |
+
+In the asking modes and plan mode, a command you `deny` in OpenCode’s `permissions` asks instead. Use OpenCode’s `policies` for a block that always holds. **Always allow** saves a rule for the project in OpenCode, so it also applies to later threads. When you reject a request, OpenCode ends the turn. OpenCode counts removing a Git worktree as an edit, so **Auto-accept edits** does not ask for it.

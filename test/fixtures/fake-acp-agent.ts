@@ -9,6 +9,7 @@
 // SPEC-v2 step 5: "tools?" lists the tools of the session's "habi" server and calls list_agents, as Claude Code does over
 // MCP-over-ACP; "delegate:<json>" calls delegate_task, and "delegate:<json>;status" or ";cancel" then calls task_status or
 // cancel_task on its taskId ("@<ms>" after it: wait first), ";again" delegates the same task a second time, and ";hold" keeps the turn open until a steer, as "wait" (";hold@<ms>": that long, then it ends); "tool:<name>:<json>" calls any habi tool; a 'Task "…' prompt (a child's report) gets "read: <prompt>"; "tools:nosession", "tools:other" and "tools:as:<id>" call list_agents naming no session, another one, or that one. No server: "no habi server".
+// FAKE_MODEL_EFFORTS=1: as OpenCode, a model has its own effort levels (fake-b: only "max"), and a new model resets the effort.
 // FAKE_STUBBORN=1: ignore stdin EOF and SIGTERM, so only SIGKILL stops it.
 // FAKE_NO_INIT=1: never answer initialize, and start a `sleep` in the process group (REVIEW-acp X1).
 // FAKE_PID_FILE=<path>: write "<own pid> <sleep pid>" there at start (the sleep only with FAKE_NO_INIT).
@@ -38,6 +39,7 @@ const cancels = new Map<string, () => void>();
 const steers = new Map<string, (text: string) => Promise<void>>(); // a "wait" turn that a steer can end
 const sessionModels = new Map<string, string>(); // as both adapters: a "model" select config option
 const sessionEfforts = new Map<string, string>();
+const modelEfforts = process.env.FAKE_MODEL_EFFORTS === "1";
 const modelConfig = (sessionId: string) => [
   {
     id: "effort",
@@ -47,8 +49,12 @@ const modelConfig = (sessionId: string) => [
     currentValue: sessionEfforts.get(sessionId) ?? "default",
     options: [
       { value: "default", name: "Default" },
-      { value: "low", name: "Low" },
-      { value: "high", name: "High" },
+      ...(modelEfforts && sessionModels.get(sessionId) === "fake-b"
+        ? [{ value: "max", name: "Max" }]
+        : [
+            { value: "low", name: "Low" },
+            { value: "high", name: "High" },
+          ]),
     ],
   },
   {
@@ -265,6 +271,8 @@ const app = agent()
         undefined,
         `no option ${params.configId}`,
       );
+    if (modelEfforts && params.configId === "model")
+      sessionEfforts.delete(params.sessionId);
     (params.configId === "model" ? sessionModels : sessionEfforts).set(
       params.sessionId,
       params.value,

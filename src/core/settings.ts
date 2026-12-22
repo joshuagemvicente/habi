@@ -4,7 +4,6 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   agentCatalog,
-  findProvider,
   instanceProviders,
   providerRegistry,
 } from "../agents/catalog";
@@ -293,7 +292,7 @@ export const settingDefs: SettingDef[] = [
     description:
       "Ask GitHub once an hour whether a newer habi is out. habi never updates by itself: run habi update.",
   },
-  // Read-only: the built-in providers and planned harnesses.
+  // Read-only: the built-in providers.
   ...agentCatalog.map((a): SettingDef => ({
     section: "Providers",
     group: "Agents",
@@ -301,7 +300,7 @@ export const settingDefs: SettingDef[] = [
     kind: "info",
     title: a.label,
     description: a.how,
-    value: findProvider(a.id) ? "Enter: sign in" : `Phase ${a.phase}`,
+    value: "Enter: sign in",
   })),
   {
     section: "Providers",

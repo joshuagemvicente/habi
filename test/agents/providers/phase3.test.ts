@@ -55,6 +55,7 @@ describe("Phase 3 provider registry entries", () => {
       "antigravity",
       "pi",
       "gemini",
+      "opencode",
     ]);
     expect(findProvider("antigravity")).toMatchObject({
       binary: "agy",

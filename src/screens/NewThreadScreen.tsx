@@ -215,8 +215,7 @@ export function NewThreadScreen(props: {
             )}
             <text attributes={textStyle.muted} marginTop={1}>
               Once installed, the agent will appear in the picker automatically.
-              Open F2 › Providers for upcoming agents (Antigravity, OpenCode,
-              Pi, Gemini CLI).
+              Open F2 › Providers to see every agent.
             </text>
           </box>
         )}
