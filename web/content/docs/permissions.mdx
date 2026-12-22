@@ -1,0 +1,79 @@
+---
+title: Permissions
+description: Control which actions an agent can do without your approval.
+---
+
+<Callout type="error" title="Protect your files">
+  Agents work directly in your project folder. Commit your work before you start
+  a thread. Use Full access only in a folder that you can afford to lose.
+</Callout>
+
+## Permission modes
+
+| Mode              | What the agent does                                                  |
+| ----------------- | -------------------------------------------------------------------- |
+| Supervised        | Asks before it runs commands and changes files. This is the default. |
+| Auto-accept edits | Changes files without approval. Asks before other actions.           |
+| Auto              | Approves routine actions itself. Asks before other actions.          |
+| Full access       | Runs commands and changes files without approval.                    |
+
+The agent enforces the mode, not Habi. The exact limits are different for each agent. Read the documentation of your agent before you use a mode other than Supervised.
+
+### Modes for each agent
+
+| Agent       | Supervised | Auto-accept edits | Auto | Full access | Plan mode |
+| ----------- | ---------- | ----------------- | ---- | ----------- | --------- |
+| Claude Code | Yes        | Yes               | Yes  | Yes         | Yes       |
+| Codex       | Yes        | Yes               | Yes  | Yes         | No        |
+| Antigravity | Yes        | Yes               | Yes  | No          | Yes       |
+| Gemini CLI  | Yes        | Yes               | No   | Yes         | Yes       |
+| OpenCode    | Yes        | Yes               | No   | Yes         | Yes       |
+| Pi          | No         | No                | No   | No          | No        |
+
+OpenCode has special rules for each mode. Refer to [Permission modes of OpenCode](/docs/opencode#permission-modes).
+
+Pi uses its own approval rules. Habi does not show a permission mode for Pi.
+
+If the default mode is not available for an agent, Habi starts the agent in its Supervised mode.
+
+## Change the mode of a thread
+
+Press `Ctrl+P` in the prompt. Each press selects the next mode that the agent supports. The status bar shows the mode. Full access shows in the error color.
+
+## Change the default mode
+
+1. Press `Ctrl+,` to open the settings.
+2. Select **Threads**.
+3. Set **Permission mode**.
+
+The new default applies to new threads. It does not change the threads that you have.
+
+## Use plan mode
+
+In plan mode, the agent examines the project and proposes a plan. It does not change files.
+
+1. Press `Ctrl+O` to start plan mode. The status bar shows **plan**.
+2. Send your prompt.
+3. Read the plan.
+4. Press `Ctrl+O` to stop plan mode.
+5. Tell the agent to do the work.
+
+Plan mode replaces the permission mode while it is on.
+
+## Answer an approval request
+
+When an agent needs approval, the request replaces the prompt.
+
+1. Read the full request. If a long command does not fit, press `PgUp` or `PgDn` to scroll. If the request changes a file, press `Ctrl+D` to see the full diff. Press `Esc` to close the diff.
+2. Press `↑` or `↓` to select an answer.
+3. Press `Enter` to confirm.
+
+To reject the request, press `Esc`.
+
+The agent supplies the list of answers. Some answers apply to more than one action, for example to all actions of the same type. Read the answer before you confirm it.
+
+### Find requests in other threads
+
+The status bar shows how many threads wait for you. Click this number to go to the thread. If more than one thread waits, Habi shows a list.
+
+Requests from a subagent also show in the thread that started it. Habi can send a notification when a different thread needs approval. Refer to [Notifications](/docs/configuration#notifications).

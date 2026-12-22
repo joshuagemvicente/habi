@@ -1,16 +1,51 @@
 ---
 title: What is Habi?
-description: Run coding agents in threads, with approvals and delegation in one terminal.
+description: Habi runs your coding agents in threads, in one terminal.
 ---
 
-Habi runs your coding agents in a terminal interface. It manages threads, command approvals, and delegated tasks while each agent handles its own model, tools, and sign-in.
+Habi is a terminal application that controls coding agents. It starts the agent programs that are installed on your computer, such as Claude Code and Codex. Each agent works in a thread.
 
-Habi is in early alpha. Threads still work directly in the project folder you select.
+Habi does not call a model API. The agent supplies the model, the tools, and the account. Habi supplies the threads, the approvals, the background service, and the screen.
 
-- [Quickstart](/docs/quickstart) for installation and your first supervised thread.
-- [CLI reference](/docs/cli) for shell commands and service management.
-- [TUI reference](/docs/tui) for keys, commands, and panes.
-- [Threads and permissions](/docs/workflows) for daily workflows.
-- [Supported agents](/docs/agents) for installation and sign-in.
-- [Configuration and local data](/docs/configuration) for settings, storage, and the shared service.
-- [Troubleshooting](/docs/troubleshooting) for common issues.
+<Callout type="warn" title="Habi is alpha software">
+  Some functions are not available, and a new version can change how Habi
+  operates. Agents work directly in the folder that you select. Commit your work
+  before you start a thread.
+</Callout>
+
+## What you can do
+
+- Run many threads at the same time, with different agents.
+- Approve or reject the commands and file changes of an agent.
+- Send a prompt while the agent works.
+- Move a thread to a different agent and keep the conversation.
+- Let an agent give a task to a second agent.
+- Close the terminal while the agent continues to work.
+
+## Start here
+
+<Cards>
+  <Card title="Quickstart" href="/docs/quickstart">
+    Install Habi and complete your first thread.
+  </Card>
+  <Card title="Concepts" href="/docs/concepts">
+    Learn the terms that this documentation uses.
+  </Card>
+  <Card title="Agents" href="/docs/agents">
+    Compare the agents, install them, and sign in.
+  </Card>
+  <Card title="Permissions" href="/docs/permissions">
+    Control what an agent can do without your approval.
+  </Card>
+  <Card title="Shortcuts and commands" href="/docs/tui">
+    Find a key or a slash command.
+  </Card>
+  <Card title="Troubleshooting" href="/docs/troubleshooting">
+    Find the cause of a problem and correct it.
+  </Card>
+</Cards>
+
+## Limits
+
+- Habi does not make a Git worktree for each thread. Two threads in one folder change the same files.
+- Habi is not tested on native Windows.

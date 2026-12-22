@@ -1,0 +1,60 @@
+---
+title: Review changes
+description: Examine the edits of an agent and the Git changes of the project.
+---
+
+Habi has two views for changes:
+
+| View     | Key      | Shows                                              |
+| -------- | -------- | -------------------------------------------------- |
+| Edit     | `Ctrl+D` | One edit that the agent made or wants to make.     |
+| Git diff | `Ctrl+G` | All changes in the project that are not committed. |
+
+## Examine one edit
+
+Press `Ctrl+D`, or type `/diff`. Habi selects the edit in this sequence:
+
+1. The edit that is selected in the transcript.
+2. The edit that waits for your approval.
+3. The latest edit in the thread.
+
+To examine a different edit, go to the transcript with `Tab`. Press `[` or `]` to select the edit, and press `Ctrl+D`.
+
+| Key             | Function                                        |
+| --------------- | ----------------------------------------------- |
+| `←`, `→`, `Tab` | Change between the unified view and split view. |
+| `↑`, `↓`        | Move through the diff.                          |
+| `Ctrl+D`, `Esc` | Close the view.                                 |
+
+## Examine all project changes
+
+Press `Ctrl+G` to open the Git diff pane. The pane compares your files with the last commit. It includes staged, unstaged, and new files. It does not include ignored files.
+
+| Key      | Function                           |
+| -------- | ---------------------------------- |
+| `[`, `]` | Go to the previous or next file.   |
+| `n`, `p` | Go to the next or previous change. |
+| `r`      | Read the changes again.            |
+| `↑`, `↓` | Move through the file.             |
+| `Ctrl+G` | Close the pane.                    |
+
+Habi reads the changes again when a turn ends or a tool call is complete. If you change a file in a different program, press `r`.
+
+The pane shows the changes of all threads in the folder, and also your own changes. It cannot show which thread made a change.
+
+If the project is not a Git repository, the pane shows **Not a git repository**. You can still use `Ctrl+D`.
+
+## Undo a change
+
+Habi does not undo file changes. Use Git, or tell the agent to undo its work.
+
+<Callout type="error" title="This command deletes your changes">
+  `git restore` deletes all unstaged changes in the file, not only the changes
+  of the agent. Examine the diff first.
+</Callout>
+
+To remove the unstaged changes from a file, run this command:
+
+```sh
+git restore path/to/file
+```

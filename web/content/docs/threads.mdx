@@ -1,0 +1,109 @@
+---
+title: Threads
+description: Start, organize, resume, and delete threads.
+---
+
+A thread is one conversation with an agent, in one project folder. Habi saves each thread on your computer.
+
+## Start a thread
+
+1. Press `Ctrl+N`.
+2. If more than one agent is available, press `Tab` until **Agent** is active. Press `←` or `→` to select the agent.
+3. Press `Tab` until **Open folder** or **Projects** is active.
+4. Select the folder:
+   - In **Open folder**, type a path and press `Enter`.
+   - In **Projects**, select a known project and press `Enter`.
+
+These keys operate in the **Open folder** field:
+
+| Key      | Function                                                 |
+| -------- | -------------------------------------------------------- |
+| `↓`, `↑` | Highlight a folder.                                      |
+| `→`      | Go into the highlighted folder.                          |
+| `Enter`  | Open the highlighted folder, or the path that you typed. |
+| `Tab`    | Go to the next field.                                    |
+| `Esc`    | Close the screen.                                        |
+
+The list does not show hidden folders. To see them, type `.` after the last `/`.
+
+To start a new thread with the same folder and agent, type `/clear`. The initial thread stays in the sidebar.
+
+## Use the sidebar
+
+Press `Ctrl+B` to show or hide the sidebar. If the terminal has fewer than 90 columns, the sidebar replaces the transcript while you use it.
+
+Press `Tab` until the sidebar is active. Then use these keys:
+
+| Key                  | Function                                  |
+| -------------------- | ----------------------------------------- |
+| `↑`, `↓` or `k`, `j` | Go to the previous or next row.           |
+| `Home`, `End`        | Go to the first or last row.              |
+| `Enter`, `Space`     | Open a thread. Fold or unfold a group.    |
+| `←`, `→`             | Fold or unfold a group.                   |
+| `/`                  | Filter by thread name or project name.    |
+| `a`                  | Make a group.                             |
+| `m`                  | Move the thread to a group.               |
+| `r`                  | Rename the thread or group.               |
+| `p`                  | Pin or unpin the thread.                  |
+| `x`                  | Delete the thread or group.               |
+| `u`                  | Undo a move or a deletion, for 5 seconds. |
+
+You can also right-click a row to open a menu.
+
+A pinned thread stays at the top of its group. A folded group shows how many of its threads are active and how many wait for you.
+
+## Delete a thread
+
+1. In the sidebar, select the thread.
+2. Press `x`.
+3. If Habi asks for confirmation, press `y` to delete the thread or `n` to keep it.
+
+Habi asks for confirmation if the thread has messages or subagents.
+
+<Callout type="warn" title="A confirmed deletion is permanent">
+  You can undo only a deletion for which Habi did not ask for confirmation. When
+  you delete a thread, Habi also stops and deletes its subagent threads. The
+  files that the agent changed stay as they are.
+</Callout>
+
+When you delete a group, its threads are not deleted. They move out of the group.
+
+## Resume an earlier session
+
+You can open a session that you started in a different Habi thread or in the agent's own program.
+
+1. Open a thread that uses the applicable agent and folder.
+2. Type `/resume` and press `Enter`.
+3. Select a session and press `Enter`.
+
+Habi opens the session in a new thread, with its history. The list does not show a session that is open in a thread. If the agent cannot list its sessions, the list is empty.
+
+## Change the agent or model
+
+1. Press `Ctrl+L`, or type `/model`.
+2. Select a model and press `Enter`.
+3. If Habi shows a list of effort levels, select one and press `Enter`.
+
+You can change the model during a turn. You can change the agent only when no turn is in progress.
+
+When you change the agent, Habi sends the conversation to the new agent with your next prompt. This text has these limits:
+
+- The maximum size is 64,000 characters. If the conversation is larger, Habi keeps the newest messages.
+- Images, plans, and thinking blocks are not included.
+- Tool calls show only the name and the result status, not the output.
+
+If the new agent must know a detail, write it in your next prompt.
+
+## Watch a thread in two terminals
+
+1. Open a second terminal.
+2. Run `habi`.
+3. Open the thread.
+
+The two terminals show the same thread. Make sure that the two terminals use the same [service](/docs/service).
+
+## Close Habi
+
+Press `Ctrl+C` to close the client. If the prompt contains text, the first press clears it. If an agent is at work, press the key again in 3 seconds to confirm.
+
+The service continues the active turns after you close the client. When you open Habi again, the thread shows the results.

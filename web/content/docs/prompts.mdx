@@ -1,0 +1,99 @@
+---
+title: Prompts
+description: Write prompts, attach files, and send follow-ups during a turn.
+---
+
+## Write a prompt
+
+Type your text in the prompt and press `Enter`. To add a new line, press `Shift+Enter` or `Ctrl+J`.
+
+| Key                     | Function                                                                      |
+| ----------------------- | ----------------------------------------------------------------------------- |
+| `Enter`                 | Send the prompt.                                                              |
+| `Shift+Enter`, `Ctrl+J` | Add a new line.                                                               |
+| `↑`, `↓`                | On the first or last line, show an older or newer prompt.                     |
+| `Ctrl+R`                | Search the earlier prompts of the thread.                                     |
+| `Esc`, then `Esc`       | Clear the prompt when no turn is in progress. Press `↑` to get the text back. |
+
+## Add a reference
+
+Type one of these characters at the start of a word. Habi opens a list. Press `↑` or `↓` to select an item, and press `Tab` or `Enter` to insert it.
+
+| Character | List                                                                     |
+| --------- | ------------------------------------------------------------------------ |
+| `@`       | The files of the project.                                                |
+| `#`       | The open pull requests of the repository.                                |
+| `/`       | The [slash commands](/docs/tui#slash-commands) of Habi and of the agent. |
+
+- In a Git repository, the `@` list does not include ignored files. The list has a maximum of 5,000 files.
+- The `#` list uses the [GitHub CLI](https://cli.github.com). Install `gh` and sign in before you use it.
+- Some agents send their commands only after the first reply. Until then, the `/` list shows only the Habi commands.
+
+## Attach an image
+
+Use one of these methods:
+
+- Drag an image file into the terminal.
+- On macOS, copy an image and press `Ctrl+V`.
+
+Habi accepts PNG, JPEG, GIF, and WebP files of 20 MB or less. The attachment shows above the prompt. To remove the last attachment, press `Backspace` in an empty prompt.
+
+You cannot send an image during a turn. The image stays in the prompt until you send it after the turn.
+
+## Paste a large text
+
+If you paste 32 KiB of text or more, Habi makes it an attachment. This keeps the prompt easy to read. The agent receives the full text.
+
+## Send a follow-up during a turn
+
+You can send a prompt while the agent works. There are two methods:
+
+- **Steer:** The agent reads the prompt at its next step, in the same turn.
+- **Queue:** The prompt waits. Habi sends it when the turn ends.
+
+By default, `Enter` steers. To send with the other method, press `Ctrl+X`, `Ctrl+Enter`, or `⌘Enter`. Some terminals do not send `Ctrl+Enter` or `⌘Enter` correctly. `Ctrl+X` operates in all terminals.
+
+If the agent cannot steer, Habi puts the prompt in the queue.
+
+To change the default:
+
+1. Press `Ctrl+,` to open the settings.
+2. Select **Threads**.
+3. Set **Follow-up** to **Steer** or **Queue**.
+
+## Manage the queue
+
+The queue shows above the prompt. When the prompt is empty, press `↑` to select a queued prompt. Then use these keys:
+
+| Key      | Function                                                        |
+| -------- | --------------------------------------------------------------- |
+| `↑`, `↓` | Select a different queued prompt.                               |
+| `Enter`  | Send the prompt now. This cancels the turn that is in progress. |
+| `s`      | Steer with the prompt, if the agent can steer.                  |
+| `e`      | Move the prompt back to the field, so that you can edit it.     |
+| `x`      | Delete the prompt from the queue.                               |
+| `Esc`    | Go back to the prompt.                                          |
+
+Habi sends the next queued prompt only if the turn ends normally. If you cancel the turn, or if the turn fails, the queue stays as it is. After the service starts again, Habi does not send queued prompts automatically.
+
+## Cancel a turn
+
+Press `Esc` in the prompt. Habi stops the turn and the subagents of the thread. Changes that the agent made before you pressed `Esc` stay in your files.
+
+If an approval request is open, `Esc` rejects the request instead.
+
+## Answer a question
+
+An agent can ask you a question with a form.
+
+1. Press `↑` or `↓` to go to an answer.
+2. Press `Enter` to select it. If the question accepts more than one answer, press `Enter` on each answer.
+3. Go to **Send** and press `Enter`.
+
+To skip the question, press `Esc`.
+
+## Read the context meter
+
+The lower border of the prompt shows how much of the model's context is full. The meter changes color at 80% and again at 95%. When the context is almost full, start a new thread with `/clear`.
+
+If the agent supplies the data, the status bar shows the cost of the thread and the account limit that is nearest to its maximum.

@@ -1,16 +1,144 @@
 ---
 title: Troubleshooting
-description: Diagnose installation, terminal, agent, and service problems.
+description: Find the cause of a problem with Habi and correct it.
 ---
 
-| Symptom                                     | What to check                                                                                                                                           |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The shell cannot find `habi`                | Add `~/.local/bin` to `PATH` for the shell installer, or `~/.bun/bin` for a global Bun install. See the [quickstart](/docs/quickstart).                 |
-| An agent is missing                         | Run `habi doctor` to check CLI discovery. Install the agent or open `/connect` to manage it.                                                            |
-| A shortcut does nothing                     | Open `/help` to see the active binding and multiplexer warnings. Try `Ctrl+X` if your terminal does not report modified Enter for follow-ups.           |
-| Symbols or images look wrong                | Use an 80×24 or larger terminal. Run `habi doctor` to inspect capabilities and select ASCII glyphs under **Settings → General → Appearance** if needed. |
-| A second terminal shows a different service | Check `HABI_HOME`, `HABI_SERVICE`, and `--service-name` in both sessions. Compare `habi service status` in each terminal.                               |
+## Start here
 
-Habi supports Ghostty, iTerm2, Kitty, WezTerm, Alacritty, macOS Terminal, Warp, VS Code, Windows Terminal, tmux, and Zellij. Features such as inline images and hyperlink handling depend on terminal capabilities. Native Windows is untested.
+Run this command first. It examines the terminal, the agents, and the service:
 
-When reporting a bug, include the Habi version, operating system, terminal, agent, and steps to reproduce. Review logs before sharing them and remove any private paths or prompt content. [Open a GitHub issue](https://github.com/joshuagemvicente/habi/issues).
+```sh
+habi doctor
+```
+
+If the result does not show the cause, find the symptom on this page.
+
+## Installation
+
+### The shell cannot find `habi`
+
+The folder of the `habi` command is not in your PATH. Refer to [Add Habi to your PATH](/docs/installation#add-habi-to-your-path).
+
+### The screen shows "habi needs 80x24"
+
+The terminal window is too small. Make the window larger, or make the font smaller.
+
+### `habi update` cannot tell how Habi was installed
+
+Run the installer again:
+
+```sh
+curl -fsSL https://habicli.cc/install.sh | bash
+```
+
+## Agents
+
+### An agent does not show on the New thread screen
+
+1. Run `habi doctor`. Make sure that the agent is installed.
+2. If the agent is not installed, [install it](/docs/agents#install-an-agent).
+3. Open **Settings → Providers**. Make sure that the agent is not off.
+4. If you use Pi, make sure that [`pi-acp`](/docs/pi#install) is installed.
+5. If you installed the agent while Habi was open, close Habi. Run `habi service restart` and start Habi again.
+
+### The agent says that you are not signed in
+
+1. Type `/connect` in the thread and sign in.
+2. For Gemini CLI, OpenCode, or Pi, sign in with the program of the agent in a terminal.
+3. If the problem continues, close Habi and run `habi service restart`. This command stops all active turns.
+
+### A new account does not reply
+
+The service does not know the account until it starts again. Close Habi, run `habi service restart`, and start Habi again.
+
+### The model list is empty or not complete
+
+The agent sends its models with the first turn. Send a prompt, and open the list again.
+
+### Habi does not show a permission mode
+
+The agent does not have permission modes. Pi is an example. Refer to [Modes for each agent](/docs/permissions#modes-for-each-agent).
+
+## Keys and screen
+
+### A key does nothing
+
+1. Type `/help`. The top of the screen shows key conflicts.
+2. If you use tmux or Zellij, refer to [Terminals](/docs/terminals#use-habi-in-tmux).
+3. Press `Ctrl+K` and run the action from the command palette.
+4. If necessary, [set a different key](/docs/keybindings).
+
+### `Ctrl+Enter` sends the prompt with the usual method
+
+Your terminal does not send `Ctrl+Enter` correctly. Press `Ctrl+X` instead.
+
+### Symbols or borders do not show correctly
+
+Set **Settings → General → Glyphs** to **ASCII**.
+
+### Images do not show
+
+Your terminal or multiplexer does not support images. Refer to [Supported functions](/docs/terminals#supported-functions).
+
+### Copy does not operate
+
+Your terminal does not let Habi write to the clipboard. Hold `Shift` and drag to select the text with the terminal.
+
+## Prompts
+
+### Habi does not send a prompt with an image
+
+You cannot send an image during a turn. Wait for the turn to end, and press `Enter` again.
+
+### The `#` list shows an error
+
+The list uses the GitHub CLI. Run `gh auth status` in the project folder and correct the problem that it shows.
+
+### A queued prompt does not go to the agent
+
+Habi keeps the queue after a cancelled turn, a failed turn, or a restart. Press `↑` in the empty prompt, select the prompt, and press `Enter`.
+
+## Service
+
+### Two terminals show different threads
+
+The terminals use different services.
+
+1. Run `habi service status` in each terminal.
+2. Compare the socket paths.
+3. Make sure that `HABI_HOME`, `HABI_SERVICE`, and `--service-name` are the same.
+
+### The service does not start or does not reply
+
+1. Read the last lines of the log:
+
+   ```sh
+   tail -n 50 ~/.habi/service.log
+   ```
+
+2. Restart the service. This command stops all active turns:
+
+   ```sh
+   habi service restart
+   ```
+
+If the log or the terminal shows **Refusing socket directory**, a different user owns the folder or has access to it. The message gives the path of the folder.
+
+### A setting goes back to its earlier value
+
+Habi was open while you edited the file. Refer to [Edit the settings file](/docs/configuration#edit-the-settings-file).
+
+## Report a problem
+
+[Open an issue on GitHub](https://github.com/joshuagemvicente/habi/issues). Include this information:
+
+- The result of `habi --version`.
+- The result of `habi doctor`.
+- Your operating system.
+- The steps that cause the problem.
+- The result that you expected, and the result that you saw.
+
+<Callout type="warn" title="Remove private data">
+  The result of `habi doctor` can include your email address. The log can
+  include folder names. Remove private data before you send a report.
+</Callout>

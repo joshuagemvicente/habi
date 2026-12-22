@@ -1,26 +1,70 @@
 ---
 title: CLI reference
-description: Launch Habi, diagnose your terminal, and manage the local background service.
+description: All commands, options, and environment variables of Habi.
 ---
 
-| Command                     | Behavior                                                                         |
-| --------------------------- | -------------------------------------------------------------------------------- |
-| `habi [path]`               | Opens the TUI in the current directory or the project directory you pass.        |
-| `habi --help`, `habi -h`    | Prints CLI usage.                                                                |
-| `habi --version`, `habi -v` | Prints the Habi version, such as `habi v0.1.0`.                                  |
-| `habi doctor`               | Reports terminal capabilities, fallbacks, agent availability, and service state. |
-| `habi update`               | Installs the newest version and stops the old background service.                |
-| `habi service status`       | Shows the local service status, process ID, protocol, and socket path.           |
-| `habi service stop`         | Stops the selected background service.                                           |
-| `habi service restart`      | Restarts the selected background service.                                        |
-| `habi --service`            | Runs the service process directly. The TUI normally starts it for you.           |
+## Commands
 
-Pass `--service-name <name>` or set `HABI_SERVICE` to select a named service. Use the same name when starting Habi, running diagnostics, and managing that service.
+| Command                | Function                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------ |
+| `habi`                 | Starts Habi in the current folder.                                                   |
+| `habi <path>`          | Starts Habi in a different folder.                                                   |
+| `habi doctor`          | Shows the status of the terminal, the agents, and the service.                       |
+| `habi update`          | Installs the latest version. Refer to [Update Habi](/docs/installation#update-habi). |
+| `habi service status`  | Shows the status of the [background service](/docs/service).                         |
+| `habi service stop`    | Stops the service and cancels active turns.                                          |
+| `habi service restart` | Restarts the service and cancels active turns.                                       |
+| `habi --service`       | Runs the service in the current terminal. Usually, Habi does this automatically.     |
+
+## Options
+
+| Option                  | Function                                                              |
+| ----------------------- | --------------------------------------------------------------------- |
+| `--service-name <name>` | Selects a named service. Use it with `habi`, `update`, and `service`. |
+| `--version`, `-v`       | Shows the version.                                                    |
+| `--help`, `-h`          | Shows the commands.                                                   |
+
+`habi doctor` accepts `--service-name`, but this version ignores it. To check a named service, set `HABI_SERVICE`:
 
 ```sh
-habi ~/projects/example --service-name demo
-habi doctor --service-name demo
-habi service status --service-name demo
+HABI_SERVICE=demo habi doctor
 ```
 
-Set `HABI_HOME` before launch if you need a separate data directory. See [configuration and local data](/docs/configuration).
+## Environment variables
+
+| Variable       | Default              | Function                                                                             |
+| -------------- | -------------------- | ------------------------------------------------------------------------------------ |
+| `HABI_HOME`    | `~/.habi`            | The [data folder](/docs/service#local-data). A different folder has its own service. |
+| `HABI_SERVICE` | `default`            | The name of the service. The `--service-name` option replaces it.                    |
+| `HABI_BUN_BIN` | Set by the installer | The Bun program that starts Habi. Applies only to the shell installation.            |
+
+For the variables of the installer, refer to [Installer options](/docs/installation#installer-options).
+
+## Exit codes
+
+| Code | Meaning                                                    |
+| ---- | ---------------------------------------------------------- |
+| `0`  | The command is complete.                                   |
+| `1`  | The command is incorrect, or the update was not installed. |
+
+`habi service status` gives code `0` also when the service is not active. In a script, read the text of the result.
+
+## Examples
+
+Start Habi in a different project:
+
+```sh
+habi ~/projects/example
+```
+
+Find the status of the service:
+
+```sh
+habi service status
+```
+
+If the service is not active, the result is similar to this:
+
+```text
+habi service (default): not running (socket /tmp/habi-501/default.sock, log /Users/you/.habi/service.log)
+```

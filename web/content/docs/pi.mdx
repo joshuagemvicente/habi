@@ -1,0 +1,52 @@
+---
+title: Pi
+description: Install, sign in to, and use Pi in Habi.
+---
+
+Habi connects to your installed `pi` program through the `pi-acp` adapter. You must install the adapter separately.
+
+<Callout type="warn" title="Habi permission modes do not apply to Pi">
+  Pi uses its own approval rules. Learn these rules before you let Pi work in
+  your project.
+</Callout>
+
+## Functions
+
+| Function         | Available                              |
+| ---------------- | -------------------------------------- |
+| Permission modes | No                                     |
+| Plan mode        | No                                     |
+| Delegation       | Can receive tasks. Cannot start tasks. |
+| More accounts    | No                                     |
+
+## Install
+
+To install Pi and the adapter together, run this command:
+
+```sh
+npm install -g @earendil-works/pi-coding-agent pi-acp
+```
+
+If you installed Pi with the official installer, also install the adapter:
+
+```sh
+npm install -g pi-acp
+```
+
+If the adapter is not installed, Habi shows Pi as **not installed**.
+
+## Sign in
+
+You cannot sign in to Pi from Habi.
+
+1. Open a terminal.
+2. Run `pi`.
+3. Type `/login` and follow the instructions.
+4. Close Pi. Then start a thread in Habi.
+
+Pi does not report the sign-in status. Thus Habi can show that you are not signed in, although the agent operates correctly.
+
+## Related information
+
+- [Pi documentation](https://github.com/earendil-works/pi)
+- [`pi-acp` repository](https://github.com/svkozak/pi-acp)
