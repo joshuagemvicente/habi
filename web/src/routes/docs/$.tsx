@@ -9,7 +9,7 @@ import {
   MarkdownCopyButton,
   ViewOptionsPopover,
 } from "fumadocs-ui/layouts/docs/page";
-import { getPageImageUrl } from "@/lib/shared";
+import { appName, getPageImageUrl, pageMeta } from "@/lib/shared";
 import { staticFunctionMiddleware } from "@tanstack/start-static-server-functions";
 import { Suspense, use } from "react";
 import { useMDXComponents } from "@/components/mdx";
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/docs/$")({
   },
   head: ({ loaderData }) => ({
     meta: loaderData
-      ? [{ property: "og:image", content: loaderData.imageUrl }]
+      ? pageMeta({ ...loaderData, title: `${loaderData.title} — ${appName}` })
       : [],
   }),
 });

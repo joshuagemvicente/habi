@@ -6,10 +6,10 @@ import { fumadocsMdx } from "fumadocs-mdx/vite";
 import { nitro } from "nitro/vite";
 import { glob } from "node:fs/promises";
 import { getSlugs } from "fumadocs-core/source";
-import { getPageImageUrl } from "./src/lib/shared";
+import { getPageImageUrl, homeImageUrl } from "./src/lib/shared";
 
 // TanStack Start prerenders responses as text, which breaks images, and requests files with a trailing slash
-const nitroRoutes: string[] = [];
+const nitroRoutes: string[] = [homeImageUrl];
 for await (const entry of glob("**/*.{md,mdx}", { cwd: "content/docs" })) {
   nitroRoutes.push(getPageImageUrl({ slugs: getSlugs(entry) }).url);
 }
