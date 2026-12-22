@@ -133,9 +133,15 @@ test("a newer draft is never overwritten: the refused prompt waits above it, ↑
   expect(f).toContain("❯ second idea"); // still there
 
   f = await t.click("↑ Put back");
-  expect(f).toContain("❯ second idea");
-  expect(f).toContain("first idea");
+  expect(f).toContain("❯ first idea");
+  expect(f).not.toContain("second idea"); // swapped, never joined
   expect(f).not.toContain("Put back");
+  expect(f).toContain("Your other draft is one ↑ away.");
+  await t.click("fix login bug"); // also after a look at another thread
+  await t.click("design demo");
+  await t.click("Prompt");
+  t.mockInput.pressArrow("up");
+  expect(await t.frame()).toContain("❯ second idea");
 });
 
 test("unknown delivery warns, is not put back by itself, and Dismiss removes it", async () => {

@@ -8,7 +8,7 @@ import { ApprovalBar } from "../components/ApprovalBar";
 import {
   Composer,
   promptHistory,
-  type Entry,
+  type Draft,
   type PromptControl,
 } from "../components/Composer";
 import { GitDiffPane, type GitDiffLoader } from "../components/GitDiffPane";
@@ -86,7 +86,7 @@ export function MainScreen(props: {
   sidebarMenu: { x: number; y: number } | null;
   queuePick: number | null; // the queued prompt picked with ↑ from an empty prompt
   focus: FocusPane | null; // null: a dialog over the screen has the keys
-  drafts: Record<string, Entry>; // thread id → the prompt left in its composer
+  drafts: Record<string, Draft>; // thread id → the prompt left in its composer
   unsent?: readonly Unsent[]; // prompts sent from this terminal and not known to be accepted
   onDismissUnsent?: (id: string) => void;
   queue: string[]; // the active thread's queued prompts
@@ -97,7 +97,7 @@ export function MainScreen(props: {
   agentCommandsPending?: boolean; // true while the agent itself has not reported its / commands yet
   onSlashOpen: (open: boolean) => void;
   onNewThread: () => void;
-  onDraftChange: (threadId: string, draft: Entry) => void;
+  onDraftChange: (threadId: string, draft: Draft) => void;
   onSend: (text: string, images?: Attachment[]) => boolean | string;
   onQueue: (text: string) => boolean;
   canSteer: boolean; // the thread's agent can steer a running turn (SPEC-v1 step 13)

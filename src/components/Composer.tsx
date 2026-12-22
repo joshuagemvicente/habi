@@ -40,6 +40,8 @@ import { UnsentList } from "./UnsentList";
 /** What app.tsx needs for Esc Esc and Ctrl+C (SPEC-composer-keys step 36). */
 export type PromptControl = { filled: () => boolean; clear: () => void };
 export type Entry = { text: string; images?: Attachment[] };
+/** What a composer leaves when its thread is not shown. earlier: cleared or replaced prompts, for ↑. */
+export type Draft = Entry & { earlier?: Entry[] };
 
 /**
  * The thread's earlier prompts, oldest first, for ↑↓ and Ctrl+R: no empty ones, no adjacent repeats.
@@ -72,7 +74,7 @@ const KEYS: KeyBinding[] = [
  * so each thread gets a fresh textarea that starts from its saved draft.
  */
 export function Composer(props: {
-  initialDraft: Entry;
+  initialDraft: Draft;
   busy: string | null; // while the thread runs: what Enter and Cmd/Ctrl+Enter do, for the title (the parent's onSubmit decides)
   inputRef?: RefObject<TextareaRenderable | null>; // lets the parent put text in, e.g. a queued prompt to edit
   focused: boolean;
@@ -82,7 +84,7 @@ export function Composer(props: {
     other: boolean,
     images: Attachment[],
   ) => boolean | string; // other: Cmd+Enter or Ctrl+Enter; false or why, when the prompt was not sent
-  onDraftChange: (draft: Entry) => void; // called on unmount, saves the draft
+  onDraftChange: (draft: Draft) => void; // called on unmount, saves the draft
   unsent?: readonly Unsent[]; // prompts that left the composer and are not known to be accepted
   onDismissUnsent?: (id: string) => void;
   commands?: SlashCommand[]; // the agent's / commands + habi's built-in / commands (SPEC-phase2 step 11)
@@ -110,9 +112,13 @@ export function Composer(props: {
   // NOTE: the renderable may be gone by cleanup time, so the latest text is kept in a ref.
   useEffect(
     () => () =>
-      save.current(
-        searchRef.current ?? { text: draft.current, images: imagesRef.current },
-      ),
+      save.current({
+        ...(searchRef.current ?? {
+          text: draft.current,
+          images: imagesRef.current,
+        }),
+        earlier: saved.current,
+      }),
     [],
   );
   // SPEC-phase2 step 29: skill names purple, plugin commands blue, each a virtual extmark (one block, as OpenCode).
@@ -166,8 +172,8 @@ export function Composer(props: {
   const [text, setText] = useState(props.initialDraft.text);
   const [sel, setSel] = useState(0);
   const [closed, setClosed] = useState(false); // Esc closed it; typing opens it again
-  // ↑↓ history: the cleared prompt (Esc Esc, Ctrl+C) is the newest entry until the thread is left.
-  const saved = useRef<Entry | null>(null);
+  // ↑↓ history: cleared prompts (Esc Esc, Ctrl+C) are the newest entries.
+  const saved = useRef<Entry[]>(props.initialDraft.earlier ?? []);
   const nav = useRef<{ at: number | null; draft: Entry; unsent?: string }>({
     at: null,
     draft: { text: "" },
@@ -180,7 +186,7 @@ export function Composer(props: {
   const [notice, setNotice] = useState(""); // why the prompt in the box was not sent
   const entries: (Entry & { id?: string })[] = [
     ...(props.history ?? []).map((text) => ({ text })),
-    ...(saved.current ? [saved.current] : []),
+    ...saved.current,
     ...back,
   ];
   // Ctrl+R: the composer's text is the query; search holds the draft it replaced (null: not searching).
@@ -332,15 +338,16 @@ export function Composer(props: {
     if (sent === true) return reset();
     if (sent) setNotice(sent);
   };
-  // Never over a newer draft: what is in the box stays, and the prompt goes after it.
+  // A newer draft in the box is not lost and not mixed in: it becomes the entry that ↑ brings back.
   const putBack = (u: Unsent) => {
-    const now = ref.current?.plainText ?? "";
-    if (now || imagesRef.current.length) {
-      ref.current?.gotoBufferEnd();
-      ref.current?.insertText(now && u.text ? `\n${u.text}` : u.text);
-      attach(u.images ?? []);
-    } else put(u, "end");
-    setNotice(u.note);
+    const kept = keep();
+    put(u, "end");
+    nav.current.at = null;
+    setNotice(
+      [u.note, kept && "Your other draft is one ↑ away."]
+        .filter(Boolean)
+        .join(" "),
+    );
     onDismissUnsent?.(u.id);
   };
   // A taken prompt was asked for; one that was not sent comes back by itself only into an empty box.
@@ -355,6 +362,13 @@ export function Composer(props: {
   // While a Ctrl+R search is active, the prompt's real contents are the draft the search replaced, not the query.
   const contents = () =>
     (searchRef.current ? searchRef.current.text : ref.current?.plainText) ?? "";
+  /** Saves what is in the box for ↑. False: it was empty. */
+  const keep = () => {
+    const entry = { text: contents(), images: imagesRef.current };
+    const filled = Boolean(entry.text.trim()) || entry.images.length > 0;
+    if (filled) saved.current.push(entry);
+    return filled;
+  };
   if (props.control)
     props.control.current = {
       filled: () =>
@@ -362,9 +376,7 @@ export function Composer(props: {
         Boolean(contents()) ||
         imagesRef.current.length > 0, // Ctrl+C ends a search first
       clear: () => {
-        const text = contents();
-        const images = imagesRef.current;
-        if (text.trim() || images.length) saved.current = { text, images };
+        keep();
         reset();
       },
     };
