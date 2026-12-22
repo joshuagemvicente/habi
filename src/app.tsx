@@ -64,7 +64,12 @@ import type { Action, AppState } from "./state/types";
 import { openPullRequests, type PullRequest } from "./workspace/pulls";
 import { projectFiles } from "./workspace/files";
 import { workingDiff } from "./workspace/gitdiff";
-import { copyFallbackMessage, hasClipboard, hasInlineImages, hasKittyKeyboard } from "./core/terminal";
+import {
+  copyFallbackMessage,
+  hasClipboard,
+  hasInlineImages,
+  hasKittyKeyboard,
+} from "./core/terminal";
 import type { GitDiffLoader } from "./components/GitDiffPane";
 import { skillNames } from "./workspace/skills";
 
@@ -110,6 +115,7 @@ export function App(props: {
   makeAgent?: (instance: AgentInstance) => Agent;
   installRunner?: InstallRunner;
   checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck>;
+  newVersion?: Promise<string | null>; // a newer habi, if there is one
 }) {
   const agents = useRef(props.agents ?? []).current;
   return (
@@ -137,6 +143,7 @@ export function App(props: {
               makeAgent={props.makeAgent}
               installRunner={props.installRunner}
               checkBinary={props.checkBinary}
+              newVersion={props.newVersion}
               onPreviewTheme={onPreviewTheme}
             />
           </OpenUrlContext.Provider>
@@ -206,6 +213,7 @@ type ScreensProps = {
   makeAgent?: (instance: AgentInstance) => Agent; // an added provider instance (SPEC-providers step 8)
   installRunner?: InstallRunner;
   checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck>;
+  newVersion?: Promise<string | null>;
   onPreviewTheme: (id: ThemeId | null) => void;
 };
 
@@ -464,6 +472,18 @@ function Routed(
   useEffect(() => () => clearTimeout(escTimer.current), []);
   // SPEC-phase2 step 20, as T3 Code's double press: while agents work, the first Ctrl+C warns for 3 s.
   const [quitWarning, setQuitWarning] = useState("");
+  // A newer habi shows for 20 s after the start, so the key hints come back.
+  const [newVersion, setNewVersion] = useState<string | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let live = true;
+    void props.newVersion?.then((version) => {
+      if (!live || !version) return;
+      setNewVersion(version);
+      timer = setTimeout(() => setNewVersion(null), 20_000);
+    });
+    return () => ((live = false), clearTimeout(timer));
+  }, [props.newVersion]);
   const [gitPane, setGitPane] = useState(false); // the Ctrl+G pane (SPEC-phase2 step 27); not saved
   const sidebarCrowded = gitPane && !sidebarFits(width);
   const quitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -475,11 +495,13 @@ function Routed(
   useEffect(() => () => clearTimeout(copyTimer.current), []);
   const copy = (text: string | undefined) => {
     if (!text?.trim()) return false;
-    const copied = hasClipboard(state.capabilities) && renderer.copyToClipboardOSC52(text);
+    const copied =
+      hasClipboard(state.capabilities) && renderer.copyToClipboardOSC52(text);
     setCopyNote(
       copied
         ? `Copied ${text.length} character${text.length === 1 ? "" : "s"}`
-        : (copyFallbackMessage(state.capabilities) ?? "This terminal did not accept the copy (OSC 52)."),
+        : (copyFallbackMessage(state.capabilities) ??
+            "This terminal did not accept the copy (OSC 52)."),
     );
     clearTimeout(copyTimer.current);
     copyTimer.current = setTimeout(() => setCopyNote(""), copied ? 2000 : 5000);
@@ -488,7 +510,8 @@ function Routed(
   const copyRef = useRef(copy);
   copyRef.current = copy;
   useEffect(() => {
-    const onSelection = (selection: { getSelectedText: () => string } | null) => void copyRef.current(selection?.getSelectedText());
+    const onSelection = (selection: { getSelectedText: () => string } | null) =>
+      void copyRef.current(selection?.getSelectedText());
     renderer.on("selection", onSelection);
     return () => void renderer.off("selection", onSelection);
   }, [renderer]);
@@ -701,7 +724,11 @@ function Routed(
   // NOTE: OpenTUI has no automatic Tab order: the app decides what is focused.
   useKeyboard((key) => {
     const handled = () => key.preventDefault();
-    if (keymap.matches(key, "copy") && copy(renderer.getSelection()?.getSelectedText())) return handled();
+    if (
+      keymap.matches(key, "copy") &&
+      copy(renderer.getSelection()?.getSelectedText())
+    )
+      return handled();
     if (
       undo &&
       keymap.matches(key, "undo") &&
@@ -1219,6 +1246,7 @@ function Routed(
           (undo ? `${undo.label} · u undo` : "") ||
           keymap.errors[0] ||
           muxWarnings[0] ||
+          (newVersion && `habi ${newVersion} is out · run habi update`) ||
           ""
         }
         drafts={drafts.current}

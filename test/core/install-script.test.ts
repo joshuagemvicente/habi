@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 
 const dirs: string[] = [];
@@ -58,6 +64,10 @@ describe("install.sh and uninstall.sh", () => {
     expect(installCode, installErr).toBe(0);
     expect(installOut).toContain("Installed habi ");
     expect(existsSync(join(binDir, "habi"))).toBe(true);
+    // habi update reinstalls to the same place.
+    expect(readFileSync(join(binDir, "habi"), "utf8")).toContain(
+      `export HABI_BIN_DIR="${binDir}"`,
+    );
 
     // Run installed shim from /tmp
     const verProc = Bun.spawn([join(binDir, "habi"), "--version"], {

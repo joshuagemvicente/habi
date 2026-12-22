@@ -4,7 +4,7 @@
 set -euo pipefail
 
 HABI_REPO="${HABI_REPO:-joshuagemvicente/habi}"
-HABI_REF="${HABI_REF:-main}"
+HABI_REF="${HABI_REF:-}" # a tag, branch or commit; empty = the latest release
 HABI_HOME_DIR="${HABI_HOME:-$HOME/.habi}"
 HABI_INSTALL_DIR="${HABI_INSTALL_DIR:-$HABI_HOME_DIR/app}"
 HABI_BIN_DIR="${HABI_BIN_DIR:-$HOME/.local/bin}"
@@ -62,6 +62,17 @@ ensure_bun() {
   err "Bun installed, but the bun binary was not found. Add \$HOME/.bun/bin to PATH and re-run."
 }
 
+# The tag of the latest release, or main while there is none.
+latest_ref() {
+  local url
+  url="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${HABI_REPO}/releases/latest")" \
+    || err "Could not reach GitHub to find the latest release."
+  case "$url" in
+    */releases/tag/*) printf '%s\n' "${url##*/}" ;;
+    *) printf 'main\n' ;;
+  esac
+}
+
 main() {
   detect_platform
   local bun_bin
@@ -89,6 +100,7 @@ main() {
   else
     command -v curl >/dev/null 2>&1 || err "curl is required."
     command -v tar >/dev/null 2>&1 || err "tar is required."
+    [[ -n "$HABI_REF" ]] || HABI_REF="$(latest_ref)"
     local archive_url="https://github.com/${HABI_REPO}/archive/${HABI_REF}.tar.gz"
     say "Downloading habi (${HABI_REPO}@${HABI_REF})..."
     curl -fsSL "$archive_url" -o "$tmp_dir/habi.tar.gz"
@@ -111,6 +123,7 @@ BUN_BIN="\${HABI_BUN_BIN:-$bun_bin}"
 if [[ ! -x "\$BUN_BIN" ]]; then
   BUN_BIN="\$(command -v bun || echo "\$HOME/.bun/bin/bun")"
 fi
+export HABI_BIN_DIR="$HABI_BIN_DIR" # tells "habi update" where this command lives
 exec "\$BUN_BIN" "$HABI_INSTALL_DIR/src/index.tsx" "\$@"
 EOF
   chmod +x "$shim"

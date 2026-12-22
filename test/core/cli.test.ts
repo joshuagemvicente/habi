@@ -33,6 +33,11 @@ describe("parseCliArgs (Phase 3 Part G, Step 32)", () => {
       kind: "doctor",
       serviceName: "work",
     });
+    expect(parseCliArgs(["update"])).toEqual({
+      kind: "update",
+      serviceName: undefined,
+    });
+    expect(parseCliArgs(["update", "now"])).toMatchObject({ kind: "error" });
     expect(parseCliArgs(["service", "status"])).toEqual({
       kind: "service",
       subcommand: "status",
