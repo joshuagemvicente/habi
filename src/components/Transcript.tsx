@@ -33,6 +33,7 @@ export function Transcript(props: {
   thread: Thread;
   projectName: string;
   projectPath: string;
+  version?: string; // the running habi's
   width: number; // inner width
   focused: boolean;
   onFocus: () => void;
@@ -217,6 +218,9 @@ export function Transcript(props: {
                     `${permissionModes.find((m) => m.id === thread.permission)?.label ?? thread.permission}${thread.plan ? ` ${g.sep} plan` : ""}`,
                   ] as [string, string],
                 ]
+              : []),
+            ...(props.version
+              ? [["habi", props.version] as [string, string]]
               : []),
           ]}
           tips={[

@@ -3880,12 +3880,12 @@ test("with several waiting, the fleet counter lists them by name; a pick opens i
   renderer.destroy();
 });
 
-test("a newer habi shows in the status bar", async () => {
+test("a newer habi shows in the status bar, and on a first start with the running version", async () => {
   const { renderOnce, captureCharFrame, renderer } = await testRender(
     <RealApp
       initialState={sampleState()}
       skillNames={noSkills}
-      newVersion={Promise.resolve("9.9.9")}
+      checkUpdate={async () => "9.9.9"}
     />,
     { width: 120, height: 28 },
   );
@@ -3896,6 +3896,21 @@ test("a newer habi shows in the status bar", async () => {
     "habi 9.9.9 is out · run habi update",
   );
   renderer.destroy();
+
+  const first = await testRender(
+    <RealApp
+      skillNames={noSkills}
+      version="1.0.0 main@abc1234"
+      checkUpdate={async () => "9.9.9"}
+    />,
+    { width: 120, height: 28 },
+  );
+  await first.renderOnce();
+  await Bun.sleep(20);
+  await first.renderOnce();
+  expect(first.captureCharFrame()).toContain("1.0.0 main@abc1234");
+  expect(first.captureCharFrame()).toContain("habi 9.9.9 is out");
+  first.renderer.destroy();
 });
 
 test("status bar hides running and waiting counters when their count is 0", async () => {
