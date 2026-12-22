@@ -130,6 +130,38 @@ describe("OpenCode provider", () => {
       });
   });
 
+  test("built-in agent config survives and habi rules follow user permissions", () => {
+    const ownRules = [{ action: "shell", resource: "*", effect: "deny" }];
+    const agents = {
+      build: {
+        model: "a/build",
+        prompt: "Custom build",
+        permissions: ownRules,
+      },
+      plan: { model: "a/plan", prompt: "Custom plan", permissions: ownRules },
+      "habi-supervised": { permissions: ownRules },
+      "habi-auto-edits": { permissions: "invalid" },
+    };
+    const config = JSON.parse(opencodeConfig(JSON.stringify({ agents })));
+    for (const name of ["build", "plan"] as const) {
+      expect(config.agents[name]).toMatchObject({
+        model: agents[name].model,
+        prompt: agents[name].prompt,
+      });
+      expect(config.agents[name].permissions).toEqual([
+        ...ownRules,
+        ...opencodeAgents[name]!.permissions,
+      ]);
+    }
+    expect(config.agents["habi-supervised"].permissions).toEqual([
+      ...ownRules,
+      ...opencodeAgents["habi-supervised"]!.permissions,
+    ]);
+    expect(config.agents["habi-auto-edits"].permissions).toEqual(
+      opencodeAgents["habi-auto-edits"]!.permissions,
+    );
+  });
+
   test("the effort levels follow the model, and one the model lacks is reported", async () => {
     const agent = spawn();
     const ids = () => agent.efforts?.map((e) => e.id);

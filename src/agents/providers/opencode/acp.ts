@@ -56,9 +56,34 @@ export function opencodeConfig(own = process.env.OPENCODE_CONFIG_CONTENT) {
   try {
     if (own) config = Bun.JSONC.parse(own) as typeof config;
   } catch {} // OpenCode could not read it either
+  const theirs = (config.agents ?? {}) as Record<
+    string,
+    { permissions?: unknown } | undefined
+  >;
   return JSON.stringify({
     ...config,
-    agents: { ...config.agents, ...opencodeAgents },
+    agents: {
+      ...config.agents,
+      ...Object.fromEntries(
+        Object.entries(opencodeAgents).map(([name, agent]) => {
+          const entry =
+            theirs[name] && typeof theirs[name] === "object"
+              ? theirs[name]
+              : undefined;
+          const ownRules = Array.isArray(entry?.permissions)
+            ? entry.permissions
+            : [];
+          return [
+            name,
+            {
+              ...entry,
+              ...agent,
+              permissions: [...ownRules, ...agent.permissions],
+            },
+          ];
+        }),
+      ),
+    },
   });
 }
 
