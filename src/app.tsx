@@ -42,7 +42,7 @@ import type { BinaryCheck, InstallRunner, InstallSpec } from "./agents/install";
 import { mkdirSync } from "node:fs";
 import { DiffScreen } from "./screens/DiffScreen";
 import { Welcome } from "./components/Welcome";
-import type { PromptControl } from "./components/Composer";
+import type { Entry, PromptControl } from "./components/Composer";
 import { diffTarget, shortenMiddle, toolCalls } from "./state/transcript";
 import {
   defaultSettings,
@@ -58,6 +58,7 @@ import {
   useActions,
   useAgentMeta,
   useAppState,
+  useDelivery,
 } from "./state/store";
 import type { ClientLink } from "./core/service";
 import type { Action, AppState } from "./state/types";
@@ -436,12 +437,16 @@ function Routed(
   const { width, height } = useTerminalDimensions();
   const state = useAppState();
   const agentMeta = useAgentMeta();
+  const { unsent, connection } = useDelivery();
   const {
     dispatch,
     send,
     queue,
     steer,
     sendNow,
+    steerQueued,
+    takeQueued,
+    dismiss,
     respond,
     cancel,
     deleteThread,
@@ -461,7 +466,7 @@ function Routed(
       canSteer: live ? live.canSteer : (local?.canSteer ?? false),
     };
   };
-  const drafts = useRef<Record<string, string>>({}); // thread id → unsent prompt; not state, so typing never re-renders
+  const drafts = useRef<Record<string, Entry>>({}); // thread id → the prompt left in its composer; not state, so typing never re-renders
   const cursorDiff = useRef<string | undefined>(undefined); // the edit under the transcript's block cursor
   const onCursorDiff = useCallback(
     (id: string | undefined) => void (cursorDiff.current = id),
@@ -1230,6 +1235,9 @@ function Routed(
           title="habi"
           subtitle="Run coding agents in your terminal"
           rows={[
+            ...(connection
+              ? [["service", connection] as [string, string]]
+              : []),
             ["folder", shortenMiddle(home.replace(homedir(), "~"), width - 16)],
             ...(props.version
               ? [["version", props.version] as [string, string]]
@@ -1279,6 +1287,7 @@ function Routed(
         agentOff={!isEnabled(state.settings, thread.agentId)}
         alert={
           quitWarning ||
+          connection ||
           copyNote ||
           (escArmed ? "Esc again to clear the prompt" : "") ||
           (undo ? `${undo.label} · u undo` : "") ||
@@ -1291,6 +1300,8 @@ function Routed(
           newVersion ? `${newVersion} is out: habi update` : undefined
         }
         drafts={drafts.current}
+        unsent={unsent}
+        onDismissUnsent={dismiss}
         queue={state.queues[thread.id] ?? []}
         sidebarRows={sidebarRows(state)}
         sidebarCursor={state.sidebarCursor}
@@ -1308,21 +1319,22 @@ function Routed(
         skillNames={props.skillNames}
         promptControl={promptControl}
         onNewThread={newThread}
-        onDraftChange={(id, text) => (drafts.current[id] = text)}
+        onDraftChange={(id, draft) => (drafts.current[id] = draft)}
         onSend={(text, images) => send(thread.id, text, images)}
         onQueue={(text) => queue(thread.id, text)}
         canSteer={metaOf(thread.agentId).canSteer}
         followUp={state.settings.followUp}
         onSteer={(text) => steer(thread.id, text)}
-        onSteerQueued={(index) => {
-          const text = state.queues[thread.id]?.[index];
-          if (text === undefined) return;
-          dispatch({ type: "queue-remove", threadId: thread.id, index });
-          steer(thread.id, text); // not taken: it goes back to the end of the queue
-        }}
+        onSteerQueued={(index) => steerQueued(thread.id, index)}
         onSendNow={(index) => sendNow(thread.id, index)}
+        onEditQueued={(index) => takeQueued(thread.id, index)}
         onDeleteQueued={(index) =>
-          dispatch({ type: "queue-remove", threadId: thread.id, index })
+          dispatch({
+            type: "queue-remove",
+            threadId: thread.id,
+            index,
+            text: state.queues[thread.id]?.[index],
+          })
         }
         onRespond={respond}
         onStopTask={cancel}

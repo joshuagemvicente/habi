@@ -1,4 +1,4 @@
-// Phase 3 Part A (Step 4): client-side store adapter speaking the v1 service protocol over a ClientLink.
+// Phase 3 Part A (Step 4): client-side store adapter speaking the v2 service protocol over a ClientLink.
 // UI actions stay local per terminal (focus, route, sidebarCursor, filters, capabilities);
 // domain actions and orchestrator commands go to the service as `command` frames;
 // incoming `snapshot` and `event` frames advance local state through the same pure reducer.
@@ -20,6 +20,7 @@ import {
   type Command,
   type DomainAction,
   type DomainState,
+  type Receipt,
   type ServiceFrame,
 } from "./protocol";
 import type { ClientLink } from "./service";
@@ -43,9 +44,47 @@ export type ServiceClientOptions = {
   reconnect?: () => Promise<ClientLink>;
 };
 
-export type AckResult = { commandId: string; ok: boolean; error?: string };
+/** lost: the link closed before the answer, so the service may or may not have run the command. */
+export type AckResult = {
+  commandId: string;
+  ok: boolean;
+  error?: string;
+  lost?: boolean;
+  receipts?: Record<string, Receipt | null>;
+};
 
-export type ServiceClient = EngineActions & {
+/** A prompt that left the composer and is not known to be accepted. It is never sent again by itself. */
+export type Unsent = {
+  id: string; // its command's id
+  threadId: string;
+  text: string;
+  images?: Attachment[];
+  /** taken: a queued prompt the user asked to edit, now out of the queue. */
+  state: "sending" | "checking" | "not-sent" | "unknown" | "taken";
+  note: string;
+};
+type Tracked = Unsent & { take: boolean; seq: number; serviceId?: string };
+
+const RECONNECTING = "Reconnecting… Your draft is safe.";
+const UNKNOWN =
+  "Connection lost before confirmation. Check the conversation before retrying.";
+
+export type ServiceClient = Omit<EngineActions, "send" | "queue" | "steer"> & {
+  /** true: it left the composer (getUnsent has it until the service answers). false or why not: keep it there. */
+  send: (
+    threadId: string,
+    text: string,
+    images?: Attachment[],
+  ) => boolean | string;
+  queue: (threadId: string, text: string) => boolean;
+  steer: (threadId: string, text: string) => boolean;
+  /** Takes a queued prompt out to edit it: it comes back through getUnsent once the service agrees. */
+  takeQueued: (threadId: string, index: number) => void;
+  getUnsent: () => readonly Unsent[];
+  /** The user has the prompt back, or does not want it. */
+  dismiss: (id: string) => void;
+  /** Why prompts cannot be sent now; empty while connected. */
+  getConnection: () => string;
   readonly clientId: string;
   getState: () => AppState;
   getAgentMeta: () => Readonly<Record<AgentId, AgentMeta>>;
@@ -123,8 +162,89 @@ export function createServiceClient(
   const listeners = new Set<() => void>();
   const ownCreatedThreads = new Set<string>();
   const pendingAcks = new Map<string, (ack: AckResult) => void>();
+  let serviceId: string | undefined;
+  let closed = ""; // the link will not come back: why
+  let unsent: readonly Tracked[] = [];
 
   const emitChange = () => listeners.forEach((l) => l());
+
+  const settle = (id: string, to: Partial<Unsent> | null) => {
+    unsent = to
+      ? unsent.map((u) => (u.id === id ? { ...u, ...to } : u))
+      : unsent.filter((u) => u.id !== id);
+    emitChange();
+  };
+  const settleReceipt = (u: Tracked, receipt: Receipt) => {
+    // A refused take leaves the prompt in the queue, or with whoever took it first.
+    if (u.take) return settle(u.id, receipt.ok ? { state: "taken" } : null);
+    if (receipt.ok) return settle(u.id, null);
+    settle(u.id, {
+      state: "not-sent",
+      note: `Message was not sent. ${receipt.error ?? ""}`.trim(),
+    });
+  };
+  const inQueue = (u: Unsent) => state.queues[u.threadId]?.includes(u.text);
+  const settleUnknown = (u: Tracked) =>
+    settle(
+      u.id,
+      u.take && inQueue(u) ? null : { state: "unknown", note: UNKNOWN },
+    );
+
+  /** Sends a command that carries the user's words, and keeps them until the service has answered. */
+  const submit = (
+    cmd: Extract<
+      Command,
+      { type: "send" | "queue-add" | "steer" | "queue-remove" }
+    >,
+    text: string,
+    images?: Attachment[],
+  ) => {
+    const u: Tracked = {
+      id: crypto.randomUUID(),
+      threadId: cmd.threadId,
+      text,
+      images,
+      state: "sending",
+      note: "",
+      take: cmd.type === "queue-remove",
+      seq: lastSeq ?? 0,
+      serviceId,
+    };
+    unsent = [...unsent, u];
+    void sendCommand(cmd, u.id).then((ack) => {
+      if (!ack.lost) return settleReceipt(u, ack);
+      if (closed || quitting) return settleUnknown(u);
+      settle(u.id, { state: "checking" });
+    });
+    return true;
+  };
+
+  /** After a reconnect: which prompts without an answer did a service accept? Nothing is sent again. */
+  const reconcile = async () => {
+    const checking = unsent.filter((u) => u.state === "checking");
+    if (!checking.length) return;
+    const inHistory = new Set(
+      state.threads.flatMap((t) =>
+        t.messages.flatMap((m) => (m.role === "user" && m.id ? [m.id] : [])),
+      ),
+    );
+    const ask: Tracked[] = [];
+    for (const u of checking)
+      if (inHistory.has(u.id)) settle(u.id, null);
+      else if (u.serviceId === serviceId) ask.push(u);
+      else settleUnknown(u); // another service process: it never saw this one's commands
+    if (!ask.length) return;
+    const ack = await sendCommand({
+      type: "receipts",
+      commands: ask.map(({ id, seq }) => ({ id, seq })),
+    });
+    if (ack.lost) return; // the next reconnect asks again
+    for (const u of ask) {
+      const receipt = ack.receipts?.[u.id];
+      if (receipt) settleReceipt(u, receipt);
+      else settleUnknown(u);
+    }
+  };
 
   const openActive = () => {
     const activeId = state.activeThreadId;
@@ -204,6 +324,7 @@ export function createServiceClient(
   const handleServiceFrame = (frame: ServiceFrame) => {
     switch (frame.type) {
       case "welcome":
+        serviceId = frame.serviceId;
         if (frame.agents) {
           const next: Record<AgentId, AgentMeta> = {};
           for (const a of frame.agents) next[a.id] = a;
@@ -237,6 +358,8 @@ export function createServiceClient(
       case "synced":
         synced = true;
         openActive();
+        emitChange();
+        void reconcile();
         return;
 
       case "agent-meta": {
@@ -255,6 +378,7 @@ export function createServiceClient(
             commandId: frame.commandId,
             ok: frame.ok,
             error: frame.error,
+            receipts: frame.receipts,
           });
         }
         return;
@@ -271,18 +395,19 @@ export function createServiceClient(
     if (quitting) return;
     synced = false;
     down = true;
+    // A version mismatch would close every new link too: say so once instead of looping.
+    if (!reconnect || reason?.includes("version mismatch"))
+      closed = `habi service disconnected: ${reason ?? "closed"}`;
     for (const [id, resolve] of pendingAcks)
       resolve({
         commandId: id,
         ok: false,
+        lost: true,
         error: `Service disconnected (${reason ?? "closed"}).`,
       });
     pendingAcks.clear();
-    // A version mismatch would close every new link too: say so once instead of looping.
-    if (!reconnect || reason?.includes("version mismatch"))
-      return void onNotify?.(
-        `habi service disconnected: ${reason ?? "closed"}`,
-      );
+    emitChange();
+    if (closed || !reconnect) return void onNotify?.(closed);
     onNotify?.("habi service disconnected; reconnecting");
     void (async () => {
       for (let wait = 250; !quitting; wait = Math.min(wait * 2, 5000)) {
@@ -328,7 +453,16 @@ export function createServiceClient(
     if (cmd.type === "open-session") expectingSessionThread = true;
     return new Promise<AckResult>((resolve) => {
       pendingAcks.set(commandId, resolve);
-      link.send({ v: PROTOCOL_VERSION, type: "command", commandId, cmd });
+      try {
+        link.send({ v: PROTOCOL_VERSION, type: "command", commandId, cmd });
+      } catch {
+        pendingAcks.delete(commandId);
+        resolve({
+          commandId,
+          ok: false,
+          error: "The habi service is not connected.",
+        });
+      }
     });
   };
 
@@ -349,8 +483,15 @@ export function createServiceClient(
     void sendCommand(action);
   };
 
+  const ready = () => synced && !down && !quitting;
+
   return {
     clientId,
+    getUnsent: () => unsent,
+    dismiss: (id) => settle(id, null),
+    getConnection: () =>
+      closed ||
+      (down ? RECONNECTING : synced ? "" : "Connecting to the habi service…"),
     getState: () => state,
     getAgentMeta: () => agentMeta,
     getLastSeq: () => lastSeq,
@@ -367,7 +508,12 @@ export function createServiceClient(
       unsubClose?.();
       agentUnsubs.forEach((off) => off?.());
       for (const [id, resolve] of pendingAcks)
-        resolve({ commandId: id, ok: false, error: "Client detached." });
+        resolve({
+          commandId: id,
+          ok: false,
+          lost: true,
+          error: "Client detached.",
+        });
       pendingAcks.clear();
     },
     dispatch,
@@ -375,19 +521,37 @@ export function createServiceClient(
       const thread = state.threads.find((t) => t.id === threadId);
       if (!thread || thread.status === "running" || thread.status === "waiting")
         return false;
-      if (!text.trim() && !images?.length) return false;
-      void sendCommand({ type: "send", threadId, text, images });
-      return true;
+      if (!ready() || (!text.trim() && !images?.length)) return false;
+      if (
+        unsent.some(
+          (u) =>
+            u.threadId === threadId &&
+            (u.state === "sending" || u.state === "checking"),
+        )
+      )
+        return "The last message is still being sent.";
+      return submit({ type: "send", threadId, text, images }, text, images);
     },
     queue(threadId, text) {
-      void sendCommand({ type: "queue-add", threadId, text });
+      if (!ready() || !text.trim()) return false;
+      return submit({ type: "queue-add", threadId, text }, text);
     },
     steer(threadId, text) {
-      if (!text.trim()) return;
-      void sendCommand({ type: "steer", threadId, text });
+      if (!ready() || !text.trim()) return false;
+      return submit({ type: "steer", threadId, text }, text);
+    },
+    takeQueued(threadId, index) {
+      const text = state.queues[threadId]?.[index];
+      if (!ready() || text === undefined) return;
+      submit({ type: "queue-remove", threadId, index, text }, text);
     },
     sendNow(threadId, index) {
-      void sendCommand({ type: "send-now", threadId, index });
+      const text = state.queues[threadId]?.[index];
+      void sendCommand({ type: "send-now", threadId, index, text });
+    },
+    steerQueued(threadId, index) {
+      const text = state.queues[threadId]?.[index];
+      void sendCommand({ type: "steer-queued", threadId, index, text });
     },
     cancel(threadId) {
       void sendCommand({ type: "cancel", threadId });

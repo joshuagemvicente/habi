@@ -34,10 +34,12 @@ import { Clickable } from "./Clickable";
 import { Pane } from "./Pane";
 import type { ContextPreview } from "../state/usage";
 import type { Message } from "../state/types";
+import type { Unsent } from "../core/service-client";
+import { UnsentList } from "./UnsentList";
 
 /** What app.tsx needs for Esc Esc and Ctrl+C (SPEC-composer-keys step 36). */
 export type PromptControl = { filled: () => boolean; clear: () => void };
-type Entry = { text: string; images?: Attachment[] };
+export type Entry = { text: string; images?: Attachment[] };
 
 /**
  * The thread's earlier prompts, oldest first, for ↑↓ and Ctrl+R: no empty ones, no adjacent repeats.
@@ -70,13 +72,19 @@ const KEYS: KeyBinding[] = [
  * so each thread gets a fresh textarea that starts from its saved draft.
  */
 export function Composer(props: {
-  initialDraft: string;
+  initialDraft: Entry;
   busy: string | null; // while the thread runs: what Enter and Cmd/Ctrl+Enter do, for the title (the parent's onSubmit decides)
   inputRef?: RefObject<TextareaRenderable | null>; // lets the parent put text in, e.g. a queued prompt to edit
   focused: boolean;
   onFocus: () => void;
-  onSubmit: (text: string, other: boolean, images: Attachment[]) => boolean; // other: Cmd+Enter or Ctrl+Enter; false when the prompt was not sent
-  onDraftChange: (text: string) => void; // called on unmount, saves the draft
+  onSubmit: (
+    text: string,
+    other: boolean,
+    images: Attachment[],
+  ) => boolean | string; // other: Cmd+Enter or Ctrl+Enter; false or why, when the prompt was not sent
+  onDraftChange: (draft: Entry) => void; // called on unmount, saves the draft
+  unsent?: readonly Unsent[]; // prompts that left the composer and are not known to be accepted
+  onDismissUnsent?: (id: string) => void;
   commands?: SlashCommand[]; // the agent's / commands + habi's built-in / commands (SPEC-phase2 step 11)
   agentCommandsPending?: boolean; // true while the agent itself has not sent its / commands yet
   agentLabel?: string;
@@ -95,12 +103,18 @@ export function Composer(props: {
   const keymap = useKeymap();
   const own = useRef<TextareaRenderable>(null);
   const ref = props.inputRef ?? own;
-  const draft = useRef(props.initialDraft);
-  const [lines, setLines] = useState(rows(props.initialDraft, 80)); // wrapped lines, so the box grows with the text
+  const draft = useRef(props.initialDraft.text);
+  const [lines, setLines] = useState(rows(props.initialDraft.text, 80)); // wrapped lines, so the box grows with the text
   const save = useRef(props.onDraftChange);
   save.current = props.onDraftChange;
   // NOTE: the renderable may be gone by cleanup time, so the latest text is kept in a ref.
-  useEffect(() => () => save.current(draft.current), []);
+  useEffect(
+    () => () =>
+      save.current(
+        searchRef.current ?? { text: draft.current, images: imagesRef.current },
+      ),
+    [],
+  );
   // SPEC-phase2 step 29: skill names purple, plugin commands blue, each a virtual extmark (one block, as OpenCode).
   const renderer = useRenderer();
   const colors = useMemo(
@@ -149,18 +163,25 @@ export function Composer(props: {
 
   // The / popup: while the last word is "/word" (so a prompt can name several commands or skills), the agent's
   // commands that hold the word, those that start with it first.
-  const [text, setText] = useState(props.initialDraft);
+  const [text, setText] = useState(props.initialDraft.text);
   const [sel, setSel] = useState(0);
   const [closed, setClosed] = useState(false); // Esc closed it; typing opens it again
   // ↑↓ history: the cleared prompt (Esc Esc, Ctrl+C) is the newest entry until the thread is left.
   const saved = useRef<Entry | null>(null);
-  const nav = useRef<{ at: number | null; draft: Entry }>({
+  const nav = useRef<{ at: number | null; draft: Entry; unsent?: string }>({
     at: null,
     draft: { text: "" },
-  }); // at: null = not browsing
-  const entries: Entry[] = [
+  }); // at: null = not browsing; unsent: the id of the unsent prompt now in the box
+  // Prompts the service did not accept, and queued ones taken out to edit: the newest entries for ↑.
+  const { onDismissUnsent } = props;
+  const back = (props.unsent ?? []).filter(
+    (u) => u.state !== "sending" && u.state !== "checking",
+  );
+  const [notice, setNotice] = useState(""); // why the prompt in the box was not sent
+  const entries: (Entry & { id?: string })[] = [
     ...(props.history ?? []).map((text) => ({ text })),
     ...(saved.current ? [saved.current] : []),
+    ...back,
   ];
   // Ctrl+R: the composer's text is the query; search holds the draft it replaced (null: not searching).
   const [search, setSearch] = useState<Entry | null>(null);
@@ -278,18 +299,25 @@ export function Composer(props: {
     const ta = ref.current;
     if (!ta) return;
     ta.replaceText(entry.text);
-    setImages(entry.images ?? []); // a recalled prompt does not take the draft's attachments along
+    setImages(() => entry.images ?? []); // a recalled prompt does not take the draft's attachments along
     if (cursor === "start") ta.cursorOffset = 0;
     else ta.gotoBufferEnd();
     setClosed(true);
   };
 
   // Pasted images (a dropped image file's path, or Ctrl+V on macOS) wait here and go with the next prompt.
-  const [images, setImages] = useState<Attachment[]>([]);
+  const [images, showImages] = useState(props.initialDraft.images ?? []);
+  // Enter can follow a paste before the next render, so what is attached is read from the ref.
+  const imagesRef = useRef(images);
+  const setImages = (next: (now: Attachment[]) => Attachment[]) =>
+    showImages((imagesRef.current = next(imagesRef.current)));
   const attach = (added: Attachment[]) =>
     added.length && setImages((now) => [...now, ...added]);
   const reset = () => {
-    setImages([]);
+    if (nav.current.unsent) onDismissUnsent?.(nav.current.unsent); // the user has dealt with it
+    nav.current.unsent = undefined;
+    setNotice("");
+    setImages(() => []);
     ref.current?.clear();
     draft.current = "";
     setText("");
@@ -299,22 +327,43 @@ export function Composer(props: {
   };
   const submit = (other: boolean) => {
     const text = ref.current?.plainText ?? "";
-    if (
-      (!text.trim() && !images.length) ||
-      !props.onSubmit(text, other, images)
-    )
-      return;
-    reset();
+    if (!text.trim() && !imagesRef.current.length) return;
+    const sent = props.onSubmit(text, other, imagesRef.current);
+    if (sent === true) return reset();
+    if (sent) setNotice(sent);
   };
+  // Never over a newer draft: what is in the box stays, and the prompt goes after it.
+  const putBack = (u: Unsent) => {
+    const now = ref.current?.plainText ?? "";
+    if (now || imagesRef.current.length) {
+      ref.current?.gotoBufferEnd();
+      ref.current?.insertText(now && u.text ? `\n${u.text}` : u.text);
+      attach(u.images ?? []);
+    } else put(u, "end");
+    setNotice(u.note);
+    onDismissUnsent?.(u.id);
+  };
+  // A taken prompt was asked for; one that was not sent comes back by itself only into an empty box.
+  useEffect(() => {
+    if (!ref.current || searchRef.current) return;
+    const empty = !ref.current.plainText && !imagesRef.current.length;
+    const own = back.find(
+      (u) => u.state === "taken" || (u.state === "not-sent" && empty),
+    );
+    if (own) putBack(own);
+  }, [props.unsent, search]);
   // While a Ctrl+R search is active, the prompt's real contents are the draft the search replaced, not the query.
   const contents = () =>
     (searchRef.current ? searchRef.current.text : ref.current?.plainText) ?? "";
   if (props.control)
     props.control.current = {
       filled: () =>
-        searchRef.current !== null || Boolean(contents()) || images.length > 0, // Ctrl+C ends a search first
+        searchRef.current !== null ||
+        Boolean(contents()) ||
+        imagesRef.current.length > 0, // Ctrl+C ends a search first
       clear: () => {
         const text = contents();
+        const images = imagesRef.current;
         if (text.trim() || images.length) saved.current = { text, images };
         reset();
       },
@@ -327,8 +376,13 @@ export function Composer(props: {
     if (h.at === null && dir === 1) return;
     const next = (h.at ?? entries.length) + dir;
     if (next < 0) return;
-    if (h.at === null) h.draft = { text: ref.current?.plainText ?? "", images };
+    if (h.at === null)
+      h.draft = {
+        text: ref.current?.plainText ?? "",
+        images: imagesRef.current,
+      };
     h.at = next < entries.length ? next : null;
+    h.unsent = h.at === null ? undefined : entries[next]!.id;
     put(h.at === null ? h.draft : entries[next]!, dir === -1 ? "start" : "end");
   };
   // Cmd+Enter (super) or Ctrl+Enter: only with the kitty keyboard protocol; other terminals send a plain Enter.
@@ -356,7 +410,10 @@ export function Composer(props: {
     }
     if (props.focused && keymap.matches(key, "prompt-history")) {
       key.preventDefault();
-      setSearching({ text: ref.current?.plainText ?? "", images });
+      setSearching({
+        text: ref.current?.plainText ?? "",
+        images: imagesRef.current,
+      });
       ref.current?.clear();
       return;
     }
@@ -382,7 +439,12 @@ export function Composer(props: {
       plain &&
       vertical &&
       !props.picking &&
-      !(key.name === "up" && !ref.current?.plainText && props.queued)
+      !(
+        key.name === "up" &&
+        !ref.current?.plainText &&
+        props.queued &&
+        !back.length
+      )
     ) {
       const ta = ref.current;
       if (!ta) return;
@@ -418,6 +480,12 @@ export function Composer(props: {
         : undefined;
   return (
     <>
+      <UnsentList
+        items={props.unsent ?? []}
+        notice={notice}
+        onPutBack={putBack}
+        onDismiss={(id) => onDismissUnsent?.(id)}
+      />
       {open && (
         <box
           flexDirection="column"
@@ -550,7 +618,7 @@ export function Composer(props: {
             <textarea
               ref={ref}
               flexGrow={1}
-              initialValue={props.initialDraft}
+              initialValue={props.initialDraft.text}
               placeholder={`Ask the agent${g.ellipsis}`}
               placeholderColor={theme.text.muted}
               wrapMode="word"

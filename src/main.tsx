@@ -8,6 +8,7 @@ import { App, emptyState } from "./app";
 import { formatHelp, formatVersion, parseCliArgs } from "./core/cli";
 import { runDoctor } from "./core/doctor";
 import {
+  probeServiceStatus,
   runServiceCli,
   runServiceDaemon,
   spawnDetachedService,
@@ -83,6 +84,12 @@ if (command.kind === "daemon") {
       spawnService: () => spawnDetachedService({ paths, cwd: command.cwd }),
     });
   const link = await connect();
+  // A service from before an update cannot serve this window: say so here, not on a screen that never fills.
+  const { mismatch } = await probeServiceStatus(paths);
+  if (mismatch) {
+    console.error(mismatch);
+    process.exit(1);
+  }
 
   const renderer = await createCliRenderer({
     exitOnCtrlC: false, // App owns quitting so it disconnects cleanly

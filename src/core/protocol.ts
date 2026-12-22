@@ -1,4 +1,4 @@
-// Phase 3 background service protocol (v1): shared JSON frame types, binary-safe encoding,
+// Phase 3 background service protocol (v2): shared JSON frame types, binary-safe encoding,
 // UI vs. domain action classification, and pure catch-up resume decision (SPEC-phase3 step 1).
 import type {
   AgentId,
@@ -11,7 +11,8 @@ import type {
 } from "../agents/types";
 import type { Action, AppState } from "../state/types";
 
-export const PROTOCOL_VERSION = 1 as const;
+// 2: receipts, guarded queue commands and service-owned agent control; a v1 service would misread them.
+export const PROTOCOL_VERSION = 2 as const;
 export type ProtocolVersion = typeof PROTOCOL_VERSION;
 
 export const DEFAULT_RING_MAX_EVENTS = 128;
@@ -79,7 +80,11 @@ export type AgentMeta = {
 export type ServiceCommand =
   | { type: "send"; threadId: string; text: string; images?: Attachment[] }
   | { type: "steer"; threadId: string; text: string }
-  | { type: "send-now"; threadId: string; index: number }
+  /** text: the queued prompt the user saw at index; another one there now is refused. */
+  | { type: "send-now"; threadId: string; index: number; text?: string }
+  | { type: "steer-queued"; threadId: string; index: number; text?: string }
+  /** After a lost link: what became of these commands? seq: the last event the client had when it sent them. */
+  | { type: "receipts"; commands: { id: string; seq: number }[] }
   | {
       type: "open-session";
       projectId: string;
@@ -98,13 +103,15 @@ export type ServiceCommand =
 
 export type Command = DomainAction | ServiceCommand;
 
-/** Client-to-service WebSocket frames (every frame carries v: 1). */
+export type Receipt = { ok: boolean; error?: string };
+
+/** Client-to-service WebSocket frames (every frame carries v: 2). */
 export type ClientFrame =
   | { v: ProtocolVersion; type: "hello"; clientId: string }
   | { v: ProtocolVersion; type: "subscribe"; afterSeq?: number }
   | { v: ProtocolVersion; type: "command"; commandId: string; cmd: Command };
 
-/** Service-to-client WebSocket frames (every frame carries v: 1). */
+/** Service-to-client WebSocket frames (every frame carries v: 2). */
 export type ServiceFrame =
   | {
       v: ProtocolVersion;
@@ -123,6 +130,8 @@ export type ServiceFrame =
       commandId: string;
       ok: boolean;
       error?: string;
+      /** The answer to "receipts"; null: the service no longer knows. */
+      receipts?: Record<string, Receipt | null>;
     };
 
 export type ProtocolFrame = ClientFrame | ServiceFrame;

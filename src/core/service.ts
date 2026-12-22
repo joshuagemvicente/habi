@@ -21,6 +21,7 @@ import {
   type ClientFrame,
   type Command,
   type DomainAction,
+  type Receipt,
   type SequencedEvent,
   type ServiceFrame,
 } from "./protocol";
@@ -67,14 +68,13 @@ export type ServiceCore = {
   attachPeer: (peer: ServicePeer) => void;
   detachPeer: (peer: ServicePeer) => void;
   handleFrame: (peer: ServicePeer, frame: ClientFrame) => void;
-  /** Creates a zero-socket in-memory client link speaking the exact v1 protocol frames. */
+  /** Creates a zero-socket in-memory client link speaking the exact protocol frames. */
   connectInMemory: (options?: { serialize?: boolean }) => ClientLink;
   /** Cleanly cancels active turns, saves DB, disposes agents, and closes all connected peers. */
   stop: () => Promise<void>;
 };
 
 type RingEntry = SequencedEvent & { bytes: number };
-type Receipt = { ok: boolean; error?: string };
 type PeerState = { clientId?: string; subscribed: boolean };
 
 const DEFAULT_MAX_RECEIPTS = 512;
@@ -89,7 +89,8 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
   let seq = 0;
   let ringBytes = 0;
   const ring: RingEntry[] = [];
-  const receipts = new Map<string, Receipt>();
+  const receipts = new Map<string, Receipt & { seq: number }>();
+  let evictedSeq = -1; // every receipt after this seq is still here
   const peers = new Map<ServicePeer, PeerState>();
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
@@ -165,12 +166,44 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
   );
 
   const recordReceipt = (commandId: string, receipt: Receipt) => {
-    receipts.set(commandId, receipt);
+    receipts.set(commandId, { ...receipt, seq });
     if (receipts.size > maxReceipts) {
-      const oldest = receipts.keys().next().value;
-      if (oldest !== undefined) receipts.delete(oldest);
+      const [id, oldest] = receipts.entries().next().value!;
+      evictedSeq = oldest.seq;
+      receipts.delete(id);
     }
   };
+
+  /** What became of a command. One that never came is refused from now on, so a late copy cannot run. */
+  const receiptOf = (id: string, sentAtSeq: number): Receipt | null => {
+    const known = receipts.get(id);
+    if (known) return { ok: known.ok, error: known.error };
+    if (sentAtSeq <= evictedSeq) return null;
+    const never = { ok: false, error: "The connection was lost first." };
+    recordReceipt(id, never);
+    return never;
+  };
+
+  const cannotPrompt = (threadId: string): Receipt | null => {
+    const { threads } = engine.getState();
+    const thread = threads.find((t) => t.id === threadId);
+    return !thread
+      ? { ok: false, error: "The thread no longer exists." }
+      : !options.agents.some((a) => a.id === thread.agentId)
+        ? { ok: false, error: "The thread's agent is not available." }
+        : null;
+  };
+
+  /** Another terminal may have changed the queue since the user chose this row. */
+  const queueChanged = (cmd: {
+    threadId: string;
+    index: number;
+    text?: string;
+  }): Receipt | null =>
+    cmd.text !== undefined &&
+    engine.getState().queues[cmd.threadId]?.[cmd.index] !== cmd.text
+      ? { ok: false, error: "The queue changed." }
+      : null;
 
   const clearIdleTimer = () => {
     if (idleTimer !== null) {
@@ -206,20 +239,50 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     onTurnChange: () => scheduleIdleCheck(),
   });
 
-  const executeCommand = (cmd: Command): Receipt => {
+  const executeCommand = (
+    cmd: Command,
+    commandId: string,
+  ): Receipt & { receipts?: Record<string, Receipt | null> } => {
     switch (cmd.type) {
-      case "send": {
-        const started = engine.send(cmd.threadId, cmd.text, cmd.images);
-        return started
+      case "receipts":
+        return {
+          ok: true,
+          receipts: Object.fromEntries(
+            cmd.commands.map(({ id, seq }) => [id, receiptOf(id, seq)]),
+          ),
+        };
+      case "send":
+        return engine.send(cmd.threadId, cmd.text, cmd.images, commandId)
           ? { ok: true }
-          : { ok: false, error: "Thread cannot accept a prompt right now." };
+          : (cannotPrompt(cmd.threadId) ?? {
+              ok: false,
+              error: "This thread is busy.",
+            });
+      case "steer": {
+        const refused = cannotPrompt(cmd.threadId);
+        if (!refused) engine.steer(cmd.threadId, cmd.text);
+        return refused ?? { ok: true };
       }
-      case "steer":
-        engine.steer(cmd.threadId, cmd.text);
-        return { ok: true };
-      case "send-now":
-        engine.sendNow(cmd.threadId, cmd.index);
-        return { ok: true };
+      case "queue-add": {
+        const refused = cannotPrompt(cmd.threadId);
+        if (!refused) engine.dispatch(cmd);
+        return refused ?? { ok: true };
+      }
+      case "queue-remove": {
+        const refused = queueChanged(cmd);
+        if (!refused) engine.dispatch(cmd);
+        return refused ?? { ok: true };
+      }
+      case "send-now": {
+        const refused = queueChanged(cmd);
+        if (!refused) engine.sendNow(cmd.threadId, cmd.index);
+        return refused ?? { ok: true };
+      }
+      case "steer-queued": {
+        const refused = queueChanged(cmd);
+        if (!refused) engine.steerQueued(cmd.threadId, cmd.index);
+        return refused ?? { ok: true };
+      }
       case "open-session":
         engine.openSession(cmd.projectId, cmd.agentId, cmd.session);
         return { ok: true };
@@ -333,12 +396,14 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
             v: PROTOCOL_VERSION,
             type: "ack",
             commandId: frame.commandId,
-            ...cached,
+            ok: cached.ok,
+            error: cached.error,
           });
           return;
         }
-        const receipt = executeCommand(frame.cmd);
-        recordReceipt(frame.commandId, receipt);
+        const receipt = executeCommand(frame.cmd, frame.commandId);
+        if (frame.cmd.type !== "receipts")
+          recordReceipt(frame.commandId, receipt);
         sendToPeer(peer, {
           v: PROTOCOL_VERSION,
           type: "ack",

@@ -359,6 +359,7 @@ function apply(state: AppState, action: Action): AppState {
             ...t.messages,
             {
               role: "user",
+              ...(action.id ? { id: action.id } : {}),
               text: action.text,
               at: action.at,
               ...(action.images?.length ? { images: action.images } : {}),

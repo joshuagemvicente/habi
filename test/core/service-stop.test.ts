@@ -69,7 +69,7 @@ const names = (paths: ServicePaths, pid: number, socket = paths.socketPath) =>
     startedAt: "",
   });
 const holdLock = (paths: ServicePaths) => `
-import { acquireServiceLock } from ${src("core/service-paths.ts")};
+import { acquireServiceLock, ensureSocketDir } from ${src("core/service-paths.ts")};
 acquireServiceLock(${JSON.stringify(paths.lockPath)});`;
 
 describe("habi service stop", () => {
@@ -131,6 +131,38 @@ describe("habi service stop", () => {
     expect(spawns).toBe(0);
     expect(isPidAlive(stuck.pid)).toBe(true);
     expect(existsSync(paths.socketPath)).toBe(true);
+  });
+
+  test("a service from before an update: habi names the version and the fix, and stop still works", async () => {
+    const paths = setup();
+    const reason =
+      'Protocol version mismatch: client v2, service v1. Run "habi service restart".';
+    const old = await child(
+      paths,
+      `${holdLock(paths)}
+ensureSocketDir(${JSON.stringify(paths.socketDir)});
+Bun.serve({
+  unix: ${JSON.stringify(paths.socketPath)},
+  fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("")),
+  websocket: { message: (ws) => ws.close(4000, ${JSON.stringify(reason)}) },
+});`,
+      flags(paths.name),
+    );
+    names(paths, old.pid);
+    const window = Bun.spawnSync(
+      [
+        process.execPath,
+        join(import.meta.dir, "../../src/index.tsx"),
+        "--service-name",
+        paths.name,
+      ],
+      { env: { ...process.env, HABI_HOME: dirs.at(-1) }, timeout: 10_000 },
+    );
+    expect(window.stderr.toString()).toContain(reason);
+    expect(window.exitCode).toBe(1);
+    const res = await runServiceCli("stop", { paths });
+    expect(res.code).toBe(0);
+    expect(isPidAlive(old.pid)).toBe(false);
   });
 
   test("already stopped is a success, twice", async () => {

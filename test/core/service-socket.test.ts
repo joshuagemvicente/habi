@@ -170,21 +170,24 @@ describe("Phase 3 Part A, Step 5: Unix socket server, 0700 check, and version ch
         .groups.some((g) => g.id === "g-ws" && g.name === "OverSocket"),
     ).toBe(true);
 
-    // Wrong protocol version receives close code 4000 and a clear restart hint
-    const closed = await new Promise<{ code: number; reason: string }>(
-      (resolve, reject) => {
-        const ws = new WebSocket(`ws+unix://${paths.socketPath}`);
-        ws.onopen = () =>
-          ws.send(
-            JSON.stringify({ v: 99, type: "hello", clientId: "stale-client" }),
-          );
-        ws.onclose = (ev) => resolve({ code: ev.code, reason: ev.reason });
-        ws.onerror = () => reject(new Error("unexpected ws error"));
-      },
-    );
-    expect(closed.code).toBe(VERSION_MISMATCH_CLOSE_CODE);
-    expect(closed.reason).toContain("Protocol version mismatch");
-    expect(closed.reason).toContain("habi service restart");
+    // Another protocol version receives close code 4000 and what to do about the older side
+    for (const [v, hint] of [
+      [99, "habi service restart"],
+      [1, "Close and reopen this habi window."],
+    ] as const) {
+      const closed = await new Promise<{ code: number; reason: string }>(
+        (resolve, reject) => {
+          const ws = new WebSocket(`ws+unix://${paths.socketPath}`);
+          ws.onopen = () =>
+            ws.send(JSON.stringify({ v, type: "hello", clientId: "other" }));
+          ws.onclose = (ev) => resolve({ code: ev.code, reason: ev.reason });
+          ws.onerror = () => reject(new Error("unexpected ws error"));
+        },
+      );
+      expect(closed.code).toBe(VERSION_MISMATCH_CLOSE_CODE);
+      expect(closed.reason).toContain("Protocol version mismatch");
+      expect(closed.reason).toContain(hint);
+    }
 
     clientA.detach();
     clientB.detach();

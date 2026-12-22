@@ -29,6 +29,7 @@ export type SidebarCursor =
 export type Message =
   | {
       role: "user";
+      id?: string; // the command that sent it: a terminal that lost the answer finds its prompt by this
       text: string;
       at: number;
       steer?: SteerStatus;
@@ -181,6 +182,7 @@ export type Action =
   | { type: "task-end"; threadId: string; status: TaskStatus; result: string }
   | {
       type: "user-message";
+      id?: string;
       threadId: string;
       text: string;
       at: number;
@@ -189,7 +191,7 @@ export type Action =
   | { type: "user-steer"; threadId: string; text: string; at: number } // a prompt the agent took into the running turn; the turn goes on
   | { type: "approval-resolved"; threadId: string }
   | { type: "queue-add"; threadId: string; text: string; front?: boolean } // front: an earlier Send now's prompt goes back first
-  | { type: "queue-remove"; threadId: string; index: number }
+  | { type: "queue-remove"; threadId: string; index: number; text?: string } // text: the prompt the user saw there; the service refuses another
   | { type: "settings"; settings: Settings } // the store also saves them to the file
   | {
       type: "agent-events";

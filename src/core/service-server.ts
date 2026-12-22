@@ -46,7 +46,7 @@ export type SocketServer = {
 /**
  * Starts the Bun Unix-socket WebSocket server around a ServiceCore.
  * Enforces 0700 socket directory permissions, optional SQLite singleton lock,
- * protocol v1 check on inbound frames, slow-consumer disconnect, and clean teardown.
+ * protocol version check on inbound frames, slow-consumer disconnect, and clean teardown.
  */
 export function startSocketServer(options: SocketServerOptions): SocketServer {
   const {
@@ -121,7 +121,12 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
           const decoded = decodeFrame(text);
           if (!decoded.ok) {
             if (decoded.reason === "version-mismatch") {
-              const reason = `Protocol version mismatch: client v${decoded.found}, service v${decoded.expected}. Run "habi service restart".`;
+              const reason = `Protocol version mismatch: client v${decoded.found}, service v${decoded.expected}. ${
+                // The side with the lower version is the one still running the old habi.
+                decoded.found > decoded.expected
+                  ? 'Run "habi service restart".'
+                  : "Close and reopen this habi window."
+              }`;
               onLog?.(reason);
               ws.close(VERSION_MISMATCH_CLOSE_CODE, reason);
             } else {
@@ -224,9 +229,9 @@ export function connectSocketClient(
       clearTimeout(timer);
       resolve({
         send(frame: ClientFrame) {
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(encodeFrame(frame));
-          }
+          if (ws.readyState !== WebSocket.OPEN)
+            throw new Error("The habi service is not connected.");
+          ws.send(encodeFrame(frame));
         },
         onFrame(listener) {
           frameListeners.add(listener);

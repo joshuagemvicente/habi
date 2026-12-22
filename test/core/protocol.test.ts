@@ -33,7 +33,7 @@ const makeRange = (from: number, to: number): SequencedEvent[] => {
 
 describe("protocol constants", () => {
   test("exports version 1 and confirmed ring/grace defaults", () => {
-    expect(PROTOCOL_VERSION).toBe(1);
+    expect(PROTOCOL_VERSION).toBe(2);
     expect(DEFAULT_RING_MAX_EVENTS).toBe(128);
     expect(DEFAULT_RING_MAX_BYTES).toBe(1024 * 1024);
     expect(DEFAULT_IDLE_GRACE_SECONDS).toBe(60);
@@ -288,17 +288,17 @@ describe("frame encoding and decoding", () => {
   test("round-trips client and service frames with version 1", () => {
     const domain = toDomainState(sampleState(defaultSettings));
     const clientFrames: ClientFrame[] = [
-      { v: 1, type: "hello", clientId: "c1" },
-      { v: 1, type: "subscribe" },
-      { v: 1, type: "subscribe", afterSeq: 42 },
+      { v: PROTOCOL_VERSION, type: "hello", clientId: "c1" },
+      { v: PROTOCOL_VERSION, type: "subscribe" },
+      { v: PROTOCOL_VERSION, type: "subscribe", afterSeq: 42 },
       {
-        v: 1,
+        v: PROTOCOL_VERSION,
         type: "command",
         commandId: "cmd-1",
         cmd: { type: "cancel", threadId: "t1" },
       },
       {
-        v: 1,
+        v: PROTOCOL_VERSION,
         type: "command",
         commandId: "cmd-2",
         cmd: {
@@ -310,25 +310,25 @@ describe("frame encoding and decoding", () => {
         },
       },
       {
-        v: 1,
+        v: PROTOCOL_VERSION,
         type: "command",
         commandId: "cmd-3",
         cmd: { type: "thread-rename", threadId: "t1", title: "Updated" },
       },
     ];
     const serviceFrames: ServiceFrame[] = [
-      { v: 1, type: "welcome", serviceId: "svc-1", pid: 1234 },
-      { v: 1, type: "snapshot", seq: 7, state: domain },
+      { v: PROTOCOL_VERSION, type: "welcome", serviceId: "svc-1", pid: 1234 },
+      { v: PROTOCOL_VERSION, type: "snapshot", seq: 7, state: domain },
       {
-        v: 1,
+        v: PROTOCOL_VERSION,
         type: "event",
         seq: 8,
         action: { type: "thread-pin", threadId: "t1" },
       },
-      { v: 1, type: "synced" },
-      { v: 1, type: "ack", commandId: "cmd-1", ok: true },
+      { v: PROTOCOL_VERSION, type: "synced" },
+      { v: PROTOCOL_VERSION, type: "ack", commandId: "cmd-1", ok: true },
       {
-        v: 1,
+        v: PROTOCOL_VERSION,
         type: "ack",
         commandId: "cmd-2",
         ok: false,
@@ -346,7 +346,7 @@ describe("frame encoding and decoding", () => {
   test("preserves Uint8Array binary payloads (image attachments and events) across JSON", () => {
     const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff]);
     const frame: ClientFrame = {
-      v: 1,
+      v: PROTOCOL_VERSION,
       type: "command",
       commandId: "cmd-img",
       cmd: {
@@ -380,23 +380,25 @@ describe("frame encoding and decoding", () => {
     });
     expect(decodeFrame("null")).toEqual({ ok: false, reason: "invalid-frame" });
     expect(decodeFrame("[]")).toEqual({ ok: false, reason: "invalid-frame" });
-    expect(decodeFrame(JSON.stringify({ v: 1 }))).toEqual({
+    expect(decodeFrame(JSON.stringify({ v: PROTOCOL_VERSION }))).toEqual({
       ok: false,
       reason: "invalid-frame",
     });
     expect(
-      decodeFrame(JSON.stringify({ v: 1, type: "unknown-frame" })),
+      decodeFrame(
+        JSON.stringify({ v: PROTOCOL_VERSION, type: "unknown-frame" }),
+      ),
     ).toEqual({
       ok: false,
       reason: "invalid-frame",
     });
     expect(
-      decodeFrame(JSON.stringify({ v: 2, type: "hello", clientId: "c1" })),
+      decodeFrame(JSON.stringify({ v: 1, type: "hello", clientId: "c1" })),
     ).toEqual({
       ok: false,
       reason: "version-mismatch",
-      found: 2,
-      expected: 1,
+      found: 1,
+      expected: 2,
     });
     expect(
       decodeFrame(JSON.stringify({ type: "hello", clientId: "c1" })),
@@ -406,21 +408,27 @@ describe("frame encoding and decoding", () => {
     });
     // Known frame types with missing or mistyped required fields.
     const malformed = [
-      { v: 1, type: "hello" },
-      { v: 1, type: "hello", clientId: "" },
-      { v: 1, type: "subscribe", afterSeq: "5" },
+      { v: PROTOCOL_VERSION, type: "hello" },
+      { v: PROTOCOL_VERSION, type: "hello", clientId: "" },
+      { v: PROTOCOL_VERSION, type: "subscribe", afterSeq: "5" },
       {
-        v: 1,
+        v: PROTOCOL_VERSION,
         type: "command",
         commandId: "",
         cmd: { type: "cancel", threadId: "t1" },
       },
-      { v: 1, type: "command", commandId: "c1", cmd: null },
-      { v: 1, type: "welcome", serviceId: "s1", pid: "123" },
-      { v: 1, type: "snapshot", seq: "1", state: {} },
-      { v: 1, type: "event", seq: 1, action: {} },
-      { v: 1, type: "ack", commandId: "c1", ok: "yes" },
-      { v: 1, type: "ack", commandId: "c1", ok: false, error: 123 },
+      { v: PROTOCOL_VERSION, type: "command", commandId: "c1", cmd: null },
+      { v: PROTOCOL_VERSION, type: "welcome", serviceId: "s1", pid: "123" },
+      { v: PROTOCOL_VERSION, type: "snapshot", seq: "1", state: {} },
+      { v: PROTOCOL_VERSION, type: "event", seq: 1, action: {} },
+      { v: PROTOCOL_VERSION, type: "ack", commandId: "c1", ok: "yes" },
+      {
+        v: PROTOCOL_VERSION,
+        type: "ack",
+        commandId: "c1",
+        ok: false,
+        error: 123,
+      },
     ];
     for (const bad of malformed) {
       expect(decodeFrame(JSON.stringify(bad))).toEqual({
@@ -430,7 +438,7 @@ describe("frame encoding and decoding", () => {
     }
     // Object with extra keys alongside $habi_u8 is not mistaken for a Uint8Array.
     const decoy = JSON.stringify({
-      v: 1,
+      v: PROTOCOL_VERSION,
       type: "event",
       seq: 1,
       action: {
