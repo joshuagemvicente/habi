@@ -54,6 +54,9 @@ Install with the shell installer (macOS / Linux):
 curl -fsSL https://habicli.cc/install.sh | bash
 ```
 
+To update to the latest release, run `habi update`. habi checks for one once a day and shows a notice; turn
+that off with "Check for updates" in Settings (`updateCheck`).
+
 To uninstall later (pass `--purge` to also delete `~/.habi`):
 
 ```bash
@@ -80,6 +83,7 @@ habi                         # start habi in the current directory
 habi /path/to/project        # start habi in a specific directory
 habi --version               # show habi version and service protocol version
 habi --help                  # show CLI usage
+habi update                  # install the latest release
 habi doctor                  # inspect terminal capabilities, fallbacks, agents and service state
 habi service status          # check the background service (pid, protocol version, socket path)
 habi service stop            # stop the background service cleanly

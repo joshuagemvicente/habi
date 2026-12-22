@@ -15,6 +15,7 @@ import {
 } from "./core/service-cli";
 import { servicePaths } from "./core/service-paths";
 import { ensureService } from "./core/service-server";
+import { availableUpdate, runUpdate } from "./core/update";
 import {
   instances,
   loadSettings,
@@ -42,6 +43,16 @@ if (command.kind === "error") {
 if (command.kind === "doctor") {
   console.log(await runDoctor());
   process.exit(0);
+}
+
+if (command.kind === "update") {
+  process.exit(
+    await runUpdate({
+      version: pkg.version,
+      paths: servicePaths({ name: command.serviceName }),
+      confirm: (question) => Boolean(process.stdin.isTTY) && confirm(question),
+    }),
+  );
 }
 
 if (command.kind === "service") {
@@ -94,6 +105,11 @@ if (command.kind === "daemon") {
       settingsPath={settingsPath}
       link={link}
       reconnect={connect}
+      newVersion={
+        settings.updateCheck
+          ? availableUpdate({ version: pkg.version })
+          : undefined
+      }
       initialState={emptyState(settings, command.cwd)}
     />,
   );

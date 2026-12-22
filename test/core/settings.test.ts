@@ -92,6 +92,7 @@ describe("parseSettings", () => {
       reduceMotion: true,
       sidebarOpen: false,
       serviceGraceSeconds: 300,
+      updateCheck: false,
       keybindings: { "git-diff": "ctrl+y" },
       providers: [{ id: "codex", enabled: false }],
     };

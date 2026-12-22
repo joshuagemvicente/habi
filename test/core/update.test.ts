@@ -1,0 +1,152 @@
+import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createServiceCore } from "../../src/core/service";
+import { servicePaths } from "../../src/core/service-paths";
+import { startSocketServer } from "../../src/core/service-server";
+import {
+  availableUpdate,
+  busyThreads,
+  installOf,
+  isNewer,
+  latestRelease,
+  runUpdate,
+  type Install,
+} from "../../src/core/update";
+import { sampleState } from "../fixtures/sample";
+
+const tempDir = () => mkdtempSync(join(tmpdir(), "habi-update-"));
+const installer: Install = { kind: "installer", dir: "/app", binDir: "/bin" };
+
+test("latestRelease reads the tag from GitHub's redirect; no release, or an odd tag, is null", async () => {
+  const at = (location: string) =>
+    latestRelease(
+      async () => new Response(null, { status: 302, headers: { location } }),
+    );
+  const page = "https://github.com/joshuagemvicente/habi/releases";
+  expect(await at(`${page}/tag/v0.2.0-alpha.1`)).toBe("v0.2.0-alpha.1");
+  expect(await at(page)).toBeNull();
+  expect(await at(`${page}/tag/$(rm)`)).toBeNull();
+  expect(
+    latestRelease(async () => new Response(null, { status: 500 })),
+  ).rejects.toThrow("500");
+});
+
+test("isNewer orders alphas and releases", () => {
+  expect(isNewer("v0.1.0-alpha.10", "0.1.0-alpha.9")).toBe(true);
+  expect(isNewer("v0.1.0", "0.1.0-alpha.9")).toBe(true);
+  expect(isNewer("v0.1.0", "0.1.0")).toBe(false);
+  expect(isNewer("v0.1.0", "0.2.0")).toBe(false);
+});
+
+test("installOf tells a git checkout from install.sh", () => {
+  const dir = tempDir();
+  expect(installOf(dir, "/bin").kind).toBe("installer");
+  expect(installOf(dir, "").kind).toBe("unknown");
+  mkdirSync(join(dir, ".git"));
+  expect(installOf(dir, "/bin").kind).toBe("checkout");
+});
+
+describe("runUpdate", () => {
+  const run = async (
+    over: Partial<Parameters<typeof runUpdate>[0]> = {},
+    yes = false,
+  ) => {
+    const log: string[] = [];
+    const code = await runUpdate({
+      version: "0.1.0",
+      install: installer,
+      latest: async () => "v0.2.0",
+      runInstaller: async (tag) => (log.push(`install ${tag}`), true),
+      busy: async () => 0,
+      stop: async () => log.push("stop"),
+      confirm: () => (log.push("asked"), yes),
+      say: () => {},
+      ...over,
+    });
+    return { code, log };
+  };
+
+  test("installs a newer release and stops the idle service without asking", async () => {
+    expect(await run()).toEqual({ code: 0, log: ["install v0.2.0", "stop"] });
+  });
+  test("asks before it stops working agents; a no keeps them", async () => {
+    const busy = async () => 2;
+    expect((await run({ busy })).log).toEqual(["install v0.2.0", "asked"]);
+    expect((await run({ busy }, true)).log).toEqual([
+      "install v0.2.0",
+      "asked",
+      "stop",
+    ]);
+  });
+  test("asks when the service does not say whether agents work", async () => {
+    const busy = () => Promise.reject(new Error("no answer"));
+    expect((await run({ busy })).log).toEqual(["install v0.2.0", "asked"]);
+  });
+  test("changes nothing when up to date, unreleased, or in a git checkout", async () => {
+    for (const over of [
+      { latest: async () => "v0.1.0" },
+      { latest: async () => null },
+      { install: { kind: "checkout", dir: "/repo" } as const },
+    ])
+      expect(await run(over)).toEqual({ code: 0, log: [] });
+  });
+  test("a failed check or install fails, and leaves the service alone", async () => {
+    const offline = () => Promise.reject(new Error("offline"));
+    expect(await run({ latest: offline })).toEqual({ code: 1, log: [] });
+    expect(await run({ runInstaller: async () => false })).toEqual({
+      code: 1,
+      log: [],
+    });
+  });
+});
+
+test("busyThreads counts working and waiting threads of a live service; 0 without one", async () => {
+  const paths = servicePaths({
+    name: "busy",
+    home: mkdtempSync("/tmp/habi-u-"),
+  });
+  expect(await busyThreads(paths)).toBe(0);
+  const state = sampleState();
+  const srv = startSocketServer({
+    core: createServiceCore({ agents: [], initialState: state }),
+    socketPath: paths.socketPath,
+    socketDir: paths.socketDir,
+    lockPath: paths.lockPath,
+    infoPath: paths.infoPath,
+    installSignals: false,
+  });
+  expect(await busyThreads(paths)).toBe(2); // one running, one waiting
+  await srv.stop();
+});
+
+test("availableUpdate asks once a day, also when offline, and only for install.sh installs", async () => {
+  const cachePath = join(tempDir(), "check.json");
+  let asked = 0;
+  const check = (
+    now: number,
+    tag: string | null | Error,
+    install: Install = installer,
+  ) =>
+    availableUpdate({
+      version: "0.1.0",
+      install,
+      cachePath,
+      now,
+      latest: async () => {
+        asked++;
+        if (tag instanceof Error) throw tag;
+        return tag;
+      },
+    });
+  const day = 24 * 60 * 60 * 1000;
+  expect(await check(day, null, { kind: "checkout", dir: "/" })).toBeNull();
+  expect(asked).toBe(0);
+  expect(await check(day, new Error("offline"))).toBeNull();
+  expect(await check(day + 1, "v0.2.0")).toBeNull();
+  expect(asked).toBe(1);
+  expect(await check(2 * day, "v0.2.0")).toBe("0.2.0");
+  expect(await check(2 * day + 1, "v0.3.0")).toBe("0.2.0"); // from the file
+  expect(asked).toBe(2);
+});

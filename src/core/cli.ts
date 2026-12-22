@@ -9,6 +9,7 @@ export type CliCommand =
   | { kind: "help" }
   | { kind: "version" }
   | { kind: "doctor"; serviceName?: string }
+  | { kind: "update"; serviceName?: string }
   | { kind: "service"; subcommand?: string; serviceName?: string }
   | { kind: "daemon"; serviceName?: string }
   | { kind: "tui"; cwd: string; serviceName?: string }
@@ -83,14 +84,14 @@ export function parseCliArgs(
 
   const [first, second, ...rest] = positional;
 
-  if (first === "doctor") {
+  if (first === "doctor" || first === "update") {
     if (second !== undefined) {
       return {
         kind: "error",
-        message: `Unexpected argument "${second}" for "habi doctor".`,
+        message: `Unexpected argument "${second}" for "habi ${first}".`,
       };
     }
-    return { kind: "doctor", serviceName };
+    return { kind: first, serviceName };
   }
 
   if (first === "service") {
@@ -136,6 +137,7 @@ export function formatHelp(version: string): string {
     "Usage:",
     "  habi [path] [--service-name <name>]       Start habi in the current or given directory",
     "  habi doctor [--service-name <name>]       Print terminal, agent, and service checks",
+    "  habi update                               Install the latest release",
     "  habi service status|stop|restart          Show, stop, or restart the background service",
     "  habi --service [--service-name <name>]    Run the detached background service",
     "  habi --version, -v                        Print the habi version and protocol version",
