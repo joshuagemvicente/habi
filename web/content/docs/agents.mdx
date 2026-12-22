@@ -1,0 +1,19 @@
+---
+title: Supported agents
+description: Find supported coding agents and manage installation and sign-in.
+---
+
+Habi starts the agent CLI on your machine. The agent handles your account, model, and tools.
+
+| Agent           | Status                                                                            | Adapter or launch command         |
+| --------------- | --------------------------------------------------------------------------------- | --------------------------------- |
+| Claude Code     | Supported                                                                         | Pinned `claude-agent-acp` adapter |
+| Codex           | Supported                                                                         | Pinned `codex-acp` adapter        |
+| Antigravity CLI | Supported                                                                         | `agy acp`                         |
+| Gemini CLI      | Supported. Reasoning effort is unavailable.                                       | `gemini --acp`                    |
+| Pi              | Supported. Uses its own approvals and does not expose Habi’s delegated-task tool. | `pi-acp`                          |
+| OpenCode        | Planned                                                                           | `opencode acp`                    |
+
+Install an agent from the welcome screen, New Thread, `/connect`, or **Settings → Providers**. Habi shows the exact install command before you confirm. Press `Esc` to abort an installation in progress.
+
+Use `/connect` to sign in or use the provider’s own CLI, such as `claude auth login`, `codex login`, or `agy login`. Thread pickers show installed agents. Run `habi doctor` to check discovery if one is missing.

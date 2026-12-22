@@ -226,6 +226,7 @@ src/
   components/   UI pieces: props in, JSX out
   hooks/        theme/glyphs, keymap, syntax colours, and URL opening
 test/           unit & integration tests mirroring src/, plus test/fixtures/
+web/            habicli.cc homepage and docs, with its own dependencies (see web/README.md)
 ```
 
 Rules of thumb:

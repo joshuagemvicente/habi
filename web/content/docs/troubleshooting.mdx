@@ -1,0 +1,16 @@
+---
+title: Troubleshooting
+description: Diagnose installation, terminal, agent, and service problems.
+---
+
+| Symptom                                     | What to check                                                                                                                                           |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The shell cannot find `habi`                | Add `~/.local/bin` to `PATH` for the shell installer, or `~/.bun/bin` for a global Bun install. See the [quickstart](/docs/quickstart).                 |
+| An agent is missing                         | Run `habi doctor` to check CLI discovery. Install the agent or open `/connect` to manage it.                                                            |
+| A shortcut does nothing                     | Open `/help` to see the active binding and multiplexer warnings. Try `Ctrl+X` if your terminal does not report modified Enter for follow-ups.           |
+| Symbols or images look wrong                | Use an 80×24 or larger terminal. Run `habi doctor` to inspect capabilities and select ASCII glyphs under **Settings → General → Appearance** if needed. |
+| A second terminal shows a different service | Check `HABI_HOME`, `HABI_SERVICE`, and `--service-name` in both sessions. Compare `habi service status` in each terminal.                               |
+
+Habi supports Ghostty, iTerm2, Kitty, WezTerm, Alacritty, macOS Terminal, Warp, VS Code, Windows Terminal, tmux, and Zellij. Features such as inline images and hyperlink handling depend on terminal capabilities. Native Windows is untested.
+
+When reporting a bug, include the Habi version, operating system, terminal, agent, and steps to reproduce. Review logs before sharing them and remove any private paths or prompt content. [Open a GitHub issue](https://github.com/joshuagemvicente/habi/issues).
