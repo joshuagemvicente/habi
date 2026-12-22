@@ -164,6 +164,14 @@ async function probeAgents(): Promise<DoctorAgentStatus[]> {
             installed: true,
             detail: bin.path,
           };
+        if (!auth.installed && auth.error)
+          return {
+            id: p.id,
+            label: p.label,
+            binary: p.binary,
+            installed: false, // its CLI is there, a part habi needs is not (pi-acp)
+            detail: auth.error,
+          };
         return {
           id: p.id,
           label: p.label,

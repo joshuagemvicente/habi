@@ -1,7 +1,7 @@
 // Step 20 tests: `habi doctor` report formatting with fake capabilities, agents, and service state.
 import { describe, expect, test } from "bun:test";
 import { createTerminalCapabilities } from "@opentui/core/testing";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   formatDoctorReport,
@@ -139,6 +139,10 @@ describe("habi doctor (Step 20)", () => {
   test("habi doctor --service-name reports that service, not the default one", async () => {
     const home = mkdtempSync("/tmp/habi-d-");
     const paths = servicePaths({ name: "work", home });
+    mkdirSync(join(home, "bin"));
+    writeFileSync(join(home, "bin/pi"), "#!/bin/sh\necho 1.11.0\n", {
+      mode: 0o755,
+    });
     const server = startSocketServer({
       core: createServiceCore({ agents: [], initialState: sampleState() }),
       ...paths,
@@ -154,7 +158,11 @@ describe("habi doctor (Step 20)", () => {
           ],
           {
             // No agent CLIs on PATH: only the service line matters.
-            env: { PATH: "/usr/bin:/bin", HOME: home, HABI_HOME: home },
+            env: {
+              PATH: `${home}/bin:/usr/bin:/bin`,
+              HOME: home,
+              HABI_HOME: home,
+            },
             stdout: "pipe",
             stderr: "pipe",
           },
@@ -171,6 +179,8 @@ describe("habi doctor (Step 20)", () => {
         `✓ running (pid ${process.pid}, ${paths.socketPath})`,
       );
       expect(standard).toContain("○ not running");
+      // pi without its adapter cannot run in habi.
+      expect(work).toMatch(/✗ Pi \(pi\) +pi-acp not found on PATH/);
     } finally {
       await server.stop();
       rmSync(home, { recursive: true, force: true });

@@ -105,6 +105,50 @@ describe("InstallAgentDialog", () => {
     ui.renderer.destroy();
   });
 
+  test("Pi without its adapter is not done: Enter goes to the adapter's own command, which also asks first", async () => {
+    let checks = 0;
+    const adapter: InstallMethod = {
+      id: "adapter",
+      label: "npm: pi-acp adapter",
+      command: "npm install -g pi-acp",
+      args: ["true"],
+    };
+    const ui = await open({
+      spec: installSpecs.pi!,
+      methods: undefined,
+      availableMethods: () => (checks ? [adapter] : [testMethods[0]!]),
+      checkBinary: () =>
+        checks++
+          ? { installed: true, path: "/bin/pi" }
+          : { installed: false, path: "/bin/pi", missing: "pi-acp" },
+    });
+    await ui.frame();
+    ui.mockInput.pressEnter();
+    let frame = await ui.frame();
+    expect(frame).toContain("Pi is installed, but it also needs pi-acp.");
+    expect(frame).toContain("Enter next step");
+    expect(ui.log).toEqual(["run m1"]); // not reported as installed
+
+    ui.mockInput.pressEnter();
+    frame = await ui.frame();
+    expect(frame).toContain("npm install -g pi-acp");
+    expect(ui.log).toEqual(["run m1"]);
+
+    ui.mockInput.pressEnter();
+    frame = await ui.frame();
+    expect(frame).toContain("Pi installed (/bin/pi)");
+    expect(ui.log).toEqual(["run m1", "run adapter", "installed"]);
+    ui.renderer.destroy();
+  });
+
+  test("a method whose package manager is missing says so before it runs", async () => {
+    const ui = await open({
+      methods: [{ ...testMethods[1]!, requires: "no-such-npm" }],
+    });
+    expect(await ui.frame()).toContain("no-such-npm was not found on PATH");
+    ui.renderer.destroy();
+  });
+
   test("Esc during install cancels it and keeps dialog open", async () => {
     const runner: InstallRunner = async (_m, opts) =>
       new Promise((resolve) => {

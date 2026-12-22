@@ -16,6 +16,8 @@ export type InstallMethod = {
   readonly platforms?: readonly NodeJS.Platform[];
   /** Prerequisite binary that should exist on PATH to run this method (e.g. "curl", "npm", "brew", "uv"). */
   readonly requires?: string;
+  /** Installs only the spec's adapter: the one step left when its CLI is already there. */
+  readonly adapterOnly?: boolean;
 };
 
 export type InstallSpec = {
@@ -23,6 +25,8 @@ export type InstallSpec = {
   readonly label: string;
   /** Primary CLI binary name checked on PATH (e.g. "claude", "codex", "agy", "opencode", "pi", "gemini"). */
   readonly binary: string;
+  /** A second binary habi needs, when an ACP adapter is not part of the CLI (e.g. "pi-acp"). */
+  readonly adapter?: string;
   /** How habi / ACP launches this agent (for documentation and upcoming provider setup). */
   readonly acpCommand: string;
   /** Official documentation URL. */
@@ -60,6 +64,8 @@ export type BinaryCheck = {
   path?: string;
   /** Set when the binary was found outside the current PATH and its directory was added for this session. */
   addedToPath?: string;
+  /** The CLI is there, but this adapter it needs is not. */
+  missing?: string;
 };
 
 const UNIX: readonly NodeJS.Platform[] = ["darwin", "linux"];
@@ -246,6 +252,7 @@ export const installSpecs: Record<string, InstallSpec> = {
     id: "pi",
     label: "Pi",
     binary: "pi",
+    adapter: "pi-acp", // runs `pi` from PATH; https://github.com/svkozak/pi-acp#prerequisites
     acpCommand: "pi-acp",
     docsUrl: "https://github.com/earendil-works/pi",
     installUrl: "https://pi.dev/install.sh",
@@ -253,16 +260,8 @@ export const installSpecs: Record<string, InstallSpec> = {
     pathHints: DEFAULT_PATH_HINTS,
     methods: [
       {
-        id: "pi-script",
-        label: "Official installer (Recommended)",
-        command: "curl -fsSL https://pi.dev/install.sh | sh",
-        args: sh("curl -fsSL https://pi.dev/install.sh | sh"),
-        platforms: UNIX,
-        requires: "curl",
-      },
-      {
         id: "pi-npm",
-        label: "npm (pi + pi-acp adapter)",
+        label: "npm: pi + pi-acp adapter (Recommended)",
         command: "npm install -g @earendil-works/pi-coding-agent pi-acp",
         args: [
           "npm",
@@ -274,8 +273,25 @@ export const installSpecs: Record<string, InstallSpec> = {
         requires: "npm",
       },
       {
+        id: "pi-script",
+        label: "Official installer (pi only; pi-acp is the next step)",
+        command: "curl -fsSL https://pi.dev/install.sh | sh",
+        args: sh("curl -fsSL https://pi.dev/install.sh | sh"),
+        platforms: UNIX,
+        requires: "curl",
+      },
+      {
+        id: "pi-adapter-npm",
+        label: "npm: pi-acp adapter (Pi is already installed)",
+        command: "npm install -g pi-acp",
+        args: ["npm", "install", "-g", "pi-acp"],
+        requires: "npm",
+        adapterOnly: true,
+      },
+      {
         id: "pi-win-ps",
-        label: "Official PowerShell installer (Recommended)",
+        label:
+          "Official PowerShell installer (pi only; pi-acp is the next step)",
         command: "irm https://pi.dev/install.ps1 | iex",
         args: ps("irm https://pi.dev/install.ps1 | iex"),
         platforms: WINDOWS,
@@ -487,6 +503,10 @@ export const allInstallSpecs: readonly InstallSpec[] =
 export const findInstallSpec = (id: string): InstallSpec | undefined =>
   installSpecs[id];
 
+/** Bun.which with the PATH of now: by itself it keeps the PATH the process started with, so an install stays unseen. */
+export const which = (binary: string) =>
+  Bun.which(binary, { PATH: process.env.PATH });
+
 const expandHomeDir = (p: string) =>
   p === "~" ? homedir() : p.startsWith("~/") ? join(homedir(), p.slice(2)) : p;
 
@@ -498,13 +518,19 @@ const expandHomeDir = (p: string) =>
 export function availableInstallMethods(
   spec: InstallSpec,
   platform: NodeJS.Platform = process.platform,
-  which: (bin: string) => string | null = (bin) => Bun.which(bin),
+  find: (bin: string) => string | null = which,
+  exists: (path: string) => boolean = existsSync,
 ): readonly InstallMethod[] {
+  const adapterOnly = Boolean(
+    checkInstall(spec, { which: find, exists, mutatePath: false }).missing,
+  );
   const forPlatform = spec.methods.filter(
-    (m) => !m.platforms || m.platforms.includes(platform),
+    (m) =>
+      Boolean(m.adapterOnly) === adapterOnly &&
+      (!m.platforms || m.platforms.includes(platform)),
   );
   const runnable = forPlatform.filter(
-    (m) => !m.requires || Boolean(which(m.requires)),
+    (m) => !m.requires || Boolean(find(m.requires)),
   );
   return runnable.length > 0 ? runnable : forPlatform;
 }
@@ -523,9 +549,8 @@ export function findInstalledBinary(
     mutatePath?: boolean;
   } = {},
 ): BinaryCheck {
-  const which = options.which ?? ((bin: string) => Bun.which(bin));
   const exists = options.exists ?? existsSync;
-  const direct = which(binary);
+  const direct = (options.which ?? which)(binary);
   if (direct) return { installed: true, path: direct };
 
   const seen = new Set<string>();
@@ -544,6 +569,21 @@ export function findInstalledBinary(
     return { installed: true, path: full, addedToPath: dirname(full) };
   }
   return { installed: false };
+}
+
+/** Whether habi can run the agent: its CLI and, when it needs one, its adapter are both installed. */
+export function checkInstall(
+  spec: InstallSpec,
+  options?: Parameters<typeof findInstalledBinary>[2],
+): BinaryCheck {
+  const cli = findInstalledBinary(spec.binary, spec.pathHints, options);
+  if (!cli.installed || !spec.adapter) return cli;
+  const adapter = findInstalledBinary(spec.adapter, spec.pathHints, options);
+  if (!adapter.installed)
+    return { installed: false, path: cli.path, missing: spec.adapter };
+  return adapter.addedToPath
+    ? { ...cli, addedToPath: cli.addedToPath ?? adapter.addedToPath }
+    : cli;
 }
 
 /** Runs an install method as a child process, streaming stdout and stderr lines to `onOutput`. */

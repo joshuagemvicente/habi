@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -170,6 +170,36 @@ describe("Pi provider (SPEC-phase3 step 15, decisions D2 & D3)", () => {
     expect(said(await runTurn(agent, "http-tools?", { tools: true }))).toBe(
       "no http habi server",
     );
+  });
+
+  test("is ready only with both pi and pi-acp, and sees them arrive on PATH later", async () => {
+    const path = process.env.PATH;
+    const dir = mkdtempSync(join(tmpdir(), "habi-pi-path-"));
+    const add = (name: string) =>
+      writeFileSync(join(dir, name), "#!/bin/sh\necho 1.11.0\n", {
+        mode: 0o755,
+      });
+    try {
+      process.env.PATH = `${dir}:/usr/bin:/bin`;
+      const agent = createPiAgent(); // made before either exists, as in a running service
+      agents.push(agent);
+      expect(await agent.auth!.status()).toMatchObject({ installed: false });
+      add("pi-acp"); // the adapter alone
+      expect(await agent.auth!.status()).toMatchObject({ installed: false });
+      rmSync(join(dir, "pi-acp"));
+      add("pi"); // pi alone
+      expect(await agent.auth!.status()).toMatchObject({
+        installed: false,
+        error: expect.stringContaining("npm install -g pi-acp"),
+      });
+      add("pi-acp");
+      expect(await agent.auth!.status()).toMatchObject({
+        installed: true,
+        version: "1.11.0",
+      });
+    } finally {
+      process.env.PATH = path;
+    }
   });
 
   test("cliOnlyAuth checks binary and optional extra check", async () => {

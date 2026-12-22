@@ -202,7 +202,7 @@ export function ProviderDialog(props: ProviderDialogProps) {
   const userText = !status
     ? "Checking…"
     : !status.installed
-      ? `Not installed: ${props.label}'s CLI is not on your PATH.`
+      ? `Not installed: ${status.error ?? `${props.label}'s CLI is not on your PATH.`}`
       : status.signedIn
         ? (status.user ?? "Signed in")
         : keySaved
