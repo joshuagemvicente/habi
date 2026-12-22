@@ -475,14 +475,18 @@ test("the status bar shows the thread's permission mode; Ctrl+P and a click cycl
 
 test("SPEC-v2 step 3: Ctrl+L lists the agent's models; the pick shows in the status bar and goes with the next prompt", async () => {
   const mock = createFakeAgent({ tickMs: 1 });
-  const sent: (string | undefined)[] = [];
+  const sent: { model?: string; effort?: string }[] = [];
   const agents = [
     {
       ...mock,
+      efforts: [
+        { id: "low", name: "Low" },
+        { id: "high", name: "High" },
+      ],
       prompt: (
         r: Parameters<typeof mock.prompt>[0],
         e: Parameters<typeof mock.prompt>[1],
-      ) => (sent.push(r.model), mock.prompt(r, e)),
+      ) => (sent.push({ model: r.model, effort: r.effort }), mock.prompt(r, e)),
     },
   ];
   const { mockInput, renderOnce, captureCharFrame, renderer } =
@@ -493,18 +497,26 @@ test("SPEC-v2 step 3: Ctrl+L lists the agent's models; the pick shows in the sta
 
   mockInput.pressKey("l", { ctrl: true });
   await renderOnce();
-  expect(captureCharFrame()).toContain("↑↓ choose · Enter pick · Esc back");
+  expect(captureCharFrame()).toContain("↑↓ choose · Enter select · Esc back");
   expect(captureCharFrame()).toContain("Fake Deep");
+  mockInput.pressArrow("down");
+  await renderOnce();
   mockInput.pressArrow("down");
   await renderOnce();
   mockInput.pressEnter();
   await renderOnce();
-  expect(last()).toContain("Fake Deep · ◈ Supervised");
+  expect(captureCharFrame()).toContain("Effort for");
+  expect(captureCharFrame()).toContain("High");
+  mockInput.pressArrow("down");
+  await renderOnce();
+  mockInput.pressEnter();
+  await renderOnce();
+  expect(last()).toContain("Fake Deep · High · ◈ Supervised");
 
   await mockInput.typeText("hello");
   mockInput.pressEnter();
   await Bun.sleep(100);
-  expect(sent).toEqual(["fake-deep"]);
+  expect(sent).toEqual([{ model: "fake-deep", effort: "high" }]);
   renderer.destroy();
 });
 
@@ -733,14 +745,14 @@ test("a bare /clear starts a fresh thread on the same folder and agent and is no
   renderer.destroy();
 });
 
-test("SPEC-v2 step 3: Ctrl+L before the agent lists models says so; Esc goes back", async () => {
+test("SPEC-v2 step 3: Ctrl+L before the agent lists models preserves the default selection; Esc goes back", async () => {
   const agents = [{ ...createFakeAgent({ tickMs: 1 }), models: [] }];
   const { mockInput, renderOnce, captureCharFrame, renderer } =
     await testRender(<App agents={agents} />, { width: 120, height: 32 });
   await renderOnce();
   mockInput.pressKey("l", { ctrl: true });
   await renderOnce();
-  expect(captureCharFrame()).toContain("has not listed its models yet");
+  expect(captureCharFrame()).toContain("Fake  default model  (now)");
   mockInput.pressEscape();
   await Bun.sleep(50);
   await renderOnce();
@@ -1030,12 +1042,7 @@ test("groups: the sidebar shows groups; Enter folds one; a adds, m moves, r rena
   await renderOnce();
   await step(() => mockInput.pressTab()); // prompt → threads
   let frame = captureCharFrame();
-  for (const text of [
-    "▾ ui (2)",
-    "▾ auth (1)",
-    "▾ Ungrouped (1)",
-    "◆ add dark mode",
-  ])
+  for (const text of ["▾ ui (2)", "▾ auth (1)", "bump deps", "◆ add dark mode"])
     expect(frame).toContain(text);
 
   await step(() => mockInput.pressArrow("up")); // design demo → the ui header
@@ -1073,7 +1080,7 @@ test("groups: the sidebar shows groups; Enter folds one; a adds, m moves, r rena
   await step(() => mockInput.pressKey("x"));
   frame = captureCharFrame();
   expect(frame).not.toContain("▾ notes"); // the status bar's undo notice still names it
-  expect(frame).toContain("▾ Ungrouped (2)"); // design demo is kept, now ungrouped
+  expect(frame).not.toContain("Ungrouped"); // design demo is kept, now ungrouped
   expect(frame).toContain("design demo");
   renderer.destroy();
 });
@@ -1335,7 +1342,8 @@ test("groups: a click on a header folds it; an empty group name is not saved", a
   mockInput.pressEscape();
   await Bun.sleep(50);
   await renderOnce();
-  expect(captureCharFrame()).toContain("▾ Ungrouped (1)");
+  expect(captureCharFrame()).not.toContain("Ungrouped");
+  expect(captureCharFrame()).toContain("bump deps");
   expect(captureCharFrame()).not.toContain("Group name, then Enter");
   renderer.destroy();
 });
@@ -3493,8 +3501,8 @@ test("Ctrl+L lists every agent's models; a pick from another agent switches the 
   mockInput.pressKey("l", { ctrl: true });
   await renderOnce();
   expect(captureCharFrame()).toContain("Fake Deep");
-  expect(captureCharFrame()).toContain("Codex · default model");
-  for (let i = 0; i < 2; i++)
+  expect(captureCharFrame()).toContain("Codex  default model");
+  for (let i = 0; i < 3; i++)
     (mockInput.pressArrow("down"), await renderOnce());
   mockInput.pressEnter();
   await Bun.sleep(30);
@@ -4200,7 +4208,7 @@ test("a handoff stays pending until the agent sends it: a failed or cancelled tr
   await renderOnce();
   mockInput.pressKey("l", { ctrl: true });
   await renderOnce();
-  for (let i = 0; i < 2; i++)
+  for (let i = 0; i < 3; i++)
     (mockInput.pressArrow("down"), await renderOnce());
   mockInput.pressEnter();
   await Bun.sleep(30);
@@ -4264,7 +4272,7 @@ test("switching back to an agent with a session sends what it missed, and the fu
   await renderOnce();
   mockInput.pressKey("l", { ctrl: true });
   await step();
-  for (let i = 0; i < 2; i++)
+  for (let i = 0; i < 3; i++)
     (mockInput.pressArrow("down"), await renderOnce());
   mockInput.pressEnter(); // to Codex
   await step();
@@ -4273,6 +4281,8 @@ test("switching back to an agent with a session sends what it missed, and the fu
   await step(300);
   mockInput.pressKey("l", { ctrl: true });
   await step();
+  mockInput.pressArrow("down");
+  await renderOnce();
   mockInput.pressEnter(); // back to Mock, its first model
   await step();
   await mockInput.typeText("back");

@@ -167,7 +167,7 @@ export function Sidebar(props: {
       const { thread } = row;
       if (keymap.matches(key, "sidebar-open"))
         return onAction({ type: "focus", pane: "prompt" });
-      if (keymap.matches(key, "sidebar-collapse"))
+      if (keymap.matches(key, "sidebar-collapse") && thread.groupId !== null)
         return onAction({
           type: "sidebar-cursor",
           cursor: { kind: "group", groupId: thread.groupId },
@@ -410,7 +410,7 @@ export function Sidebar(props: {
                 }
               >
                 <text wrapMode="none" truncate>
-                  {"  "}
+                  {t.groupId === null ? "" : "  "}
                   <span fg={statusColor(effectiveStatus, theme)}>
                     {STATUS[effectiveStatus]}
                   </span>{" "}
@@ -436,7 +436,7 @@ export function Sidebar(props: {
                 </text>
                 {!compact && (
                   <text wrapMode="none" truncate attributes={textStyle.muted}>
-                    {`    ${meta}`}
+                    {`${t.groupId === null ? "  " : "    "}${meta}`}
                     {children.length > 0 && (
                       <span
                         fg={
