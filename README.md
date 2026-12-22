@@ -1,5 +1,7 @@
 # habi
 
+Website: [habicli.cc](https://habicli.cc)
+
 habi is a terminal orchestrator that runs your coding agents in threads, with a shared background service,
 approvals, and cross-agent delegation in one place.
 
@@ -46,12 +48,14 @@ to lose the files.
 
 ## Quick start
 
-Install dependencies and register the global `habi` command:
+Install dependencies from source and register the global `habi` command:
 
 ```bash
 bun install
 bun add -g .
 ```
+
+*(Planned shell installer once published at [habicli.cc](https://habicli.cc): `curl -fsSL https://habicli.cc/install.sh | bash`.)*
 
 If your shell does not find `habi`, add Bun's global bin directory to your `PATH`:
 

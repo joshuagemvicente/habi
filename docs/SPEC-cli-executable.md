@@ -14,6 +14,7 @@ Rule for each step: write a failing test first, write the code, then run `bun ch
 
 | Topic | Decision | Reason |
 |---|---|---|
+| Official domain | `https://habicli.cc` | Hosts the landing page, docs, and the `https://habicli.cc/install.sh` installer script. |
 | Stage 1 distribution (Phase 3) | Add `"bin"` to `package.json`, add `#!/usr/bin/env bun` to `src/index.tsx`, and install globally with `bun add -g .`. | This setup works immediately with the native `@opentui/core` library and the ACP adapter scripts (`claude-agent-acp` and `codex-acp`) from any directory. It also prepares `bun install -g habi`. |
 | Stage 2 distribution (standalone binary) | Defer `bun build --compile` to the release phase. | `@opentui/core` uses native dynamic libraries, and ACP providers run separate adapter scripts. A standalone binary needs an asset bundle strategy first. |
 | Optional `[path]` argument | `habi [path]` opens the TUI in that directory. If you omit `[path]`, `habi` uses `process.cwd()`. | This matches `code .` and `opencode .`. If the path does not exist or is not a directory, `habi` prints an error and exits with code 1. |
@@ -45,8 +46,8 @@ Other terminal tools on the same stack (OpenCode with Bun and `@opentui/core`, C
 
 | Pattern Name | Example Projects | User Install Command |
 |---|---|---|
-| Source-linked `bin` (`bun link`) | Local alpha from source (Stage 1) | `bun link` (creates `~/.bun/bin/habi`) |
-| Single-File Executable (SEA) via `bun build --compile` | OpenCode, Claude Code, Antigravity | `curl -fsSL https://.../install.sh \| bash` |
+| Source-linked `bin` (`bun add -g .`) | Local alpha from source (Stage 1) | `bun add -g .` (creates `~/.bun/bin/habi`) |
+| Single-File Executable (SEA) via `bun build --compile` | OpenCode, Claude Code, Antigravity | `curl -fsSL https://habicli.cc/install.sh \| bash` |
 | Platform-Specific `optionalDependencies` npm Wrapper ("esbuild pattern") | OpenCode (`@opencode/cli`), Codex (`@openai/codex`), `@opentui/core`, esbuild, Biome | `npm i -g habi` or `bun i -g habi` |
 | Homebrew Tap (Formula or Cask) | OpenCode (`anomalyco/tap/opencode-v2`), Codex, Claude Code | `brew install <org>/tap/habi` |
 
@@ -58,11 +59,11 @@ Other terminal tools on the same stack (OpenCode with Bun and `@opentui/core`, C
    - Extract the bundled adapter files to `~/.habi/adapters/<version>/` at start time.
 3. **Publish platform npm packages:** Create one npm package per target (`habi-darwin-arm64`, `habi-darwin-x64`, `habi-linux-x64`, `habi-linux-arm64`, and `habi-win32-x64`). Set `"os"` and `"cpu"` in each `package.json`, and include only `bin/habi`.
 4. **Publish the wrapper npm package (`habi`):** List all platform packages in `optionalDependencies`. Add a small plain-JavaScript proxy at `bin/habi.js` that runs under Node or Bun. The proxy checks `process.platform` and `process.arch`, finds `habi-<os>-<arch>/bin/habi`, and runs it with `stdio: "inherit"`.
-5. **Publish GitHub Releases, Homebrew Tap, and `install.sh`:** Upload compressed archives and `SHA256SUMS` to GitHub Releases. Update the Homebrew formula with the release URLs and SHA-256 hashes. Provide an `install.sh` script that detects the OS and CPU, verifies the SHA-256 hash, and installs the binary to `~/.local/bin/habi`.
+5. **Publish GitHub Releases, Homebrew Tap, and `install.sh`:** Upload compressed archives and `SHA256SUMS` to GitHub Releases. Update the Homebrew formula with the release URLs and SHA-256 hashes. Serve `install.sh` at `https://habicli.cc/install.sh` (`curl -fsSL https://habicli.cc/install.sh | bash`) so it detects the OS and CPU, verifies the SHA-256 hash, and installs the binary to `~/.local/bin/habi`.
 
 ## 6. Checks and Constraints
 
-- **Symlink path:** `bun link` creates a symlink at `~/.bun/bin/habi`. `spawnDetachedService` must resolve the target with `realpathSync(process.argv[1])` so child launches do not depend on `process.cwd()`.
+- **Symlink path:** `bun add -g .` creates a symlink at `~/.bun/bin/habi`. `spawnDetachedService` must resolve the target with `realpathSync(process.argv[1])` so child launches do not depend on `process.cwd()`.
 - **ACP adapters from any directory:** `claude/acp.ts` and `codex/acp.ts` use `createRequire(import.meta.url)`. They already locate bundled adapters when `habi` runs from another directory.
-- **Shell `PATH`:** After `bun link`, run `which habi`. If the shell does not find `habi`, tell the user to add `export PATH="$HOME/.bun/bin:$PATH"` to their shell profile.
+- **Shell `PATH`:** After `bun add -g .`, run `which habi`. If the shell does not find `habi`, tell the user to add `export PATH="$HOME/.bun/bin:$PATH"` to their shell profile.
 - **Regression safety:** Keep `bun check` and `bun test` green with no changes to existing test behavior.
