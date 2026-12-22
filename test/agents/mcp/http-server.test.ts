@@ -121,4 +121,28 @@ describe("local HTTP MCP server (SPEC-phase3 step 12c, decision D5)", () => {
     const afterRevoke = await rpc(decl.url, authHeader, "tools/list");
     expect(afterRevoke.status).toBe(404);
   });
+
+  test("a call that names its OpenCode session counts as that session, whichever slot it came in on", async () => {
+    const delegated: string[] = [];
+    const server = startLocalHttpMcpServer({
+      ...startingHost(() => []),
+      delegate: (sessionId: string) => {
+        delegated.push(sessionId);
+        return { taskId: "task-1", status: "running" as const };
+      },
+    });
+    servers.push(server);
+    const slot = server.createSlot((id) => id === "ses_a" || id === "ses_b");
+    slot.bind("ses_b"); // the folder's latest session
+    const { url } = slot.declaration as { url: string };
+    const call = (sessionID: string) =>
+      rpc(url, { Authorization: `Bearer ${server.token}` }, "tools/call", {
+        name: "delegate_task",
+        arguments: { title: "t", prompt: "p", mode: "review" },
+        _meta: { "ai.opencode/sessionID": sessionID },
+      });
+    expect((await call("ses_a")).status).toBe(200);
+    expect((await call("ses_child")).status).toBe(403); // a thread without tools, in the same folder
+    expect(delegated).toEqual(["ses_a"]);
+  });
 });

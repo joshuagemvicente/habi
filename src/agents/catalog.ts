@@ -7,6 +7,7 @@ import { antigravityProvider } from "./providers/antigravity";
 import { claudeProvider } from "./providers/claude";
 import { codexProvider } from "./providers/codex";
 import { geminiProvider } from "./providers/gemini";
+import { opencodeProvider } from "./providers/opencode";
 import { piProvider } from "./providers/pi";
 import type { Agent, AgentId, ProviderDefinition } from "./types";
 
@@ -25,6 +26,7 @@ export const providerRegistry: readonly ProviderDefinition[] = [
   antigravityProvider,
   piProvider,
   geminiProvider,
+  opencodeProvider,
 ];
 
 export const findProvider = (id: string): ProviderDefinition | undefined =>
@@ -62,7 +64,7 @@ export function createAgentForInstance(
   return provider.create({ tasks, instance });
 }
 
-/** Full catalog shown in Settings › Providers (real providers + planned harnesses). */
+/** Full catalog shown in Settings › Providers (the registered providers). */
 export const agentCatalog: CatalogEntry[] = [
   ...providerRegistry.map(({ id, label, how, phase, install }) => ({
     id,
@@ -71,11 +73,4 @@ export const agentCatalog: CatalogEntry[] = [
     phase,
     install,
   })),
-  {
-    id: "opencode",
-    label: "OpenCode",
-    how: "Through ACP with `opencode acp`, which runs a private opencode server.",
-    phase: 4,
-    install: findInstallSpec("opencode"),
-  },
 ];

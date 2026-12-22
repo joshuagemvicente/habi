@@ -42,12 +42,19 @@ export function startLocalHttpMcpServer(
 ): LocalHttpMcpServer {
   const token = randomBytes(32).toString("hex");
   const slots = new Map<string, SlotState>();
+  // OpenCode keeps MCP servers per folder, not per session: a call can come in on another session's slot. It names its
+  // session in each call, and that name decides who calls (and whether it may).
+  const callers = new WeakMap<Request, string>();
 
   const handler = createMcpHandler((ctx) => {
     const req = ctx.requestInfo;
     const slotId = req ? new URL(req.url).pathname.replace(/^\/mcp\//, "") : "";
     const slot = slots.get(slotId);
-    return createHabiMcpServer(host, () => slot?.sessionId ?? "", opts);
+    return createHabiMcpServer(
+      host,
+      () => (req && callers.get(req)) ?? slot?.sessionId ?? "",
+      opts,
+    );
   });
 
   const server = Bun.serve({
@@ -88,10 +95,17 @@ export function startLocalHttpMcpServer(
             headers: { "content-type": "application/json" },
           });
         }
-        const rpc = parsedBody as { id?: unknown; method?: string } | null;
+        const rpc = parsedBody as {
+          id?: unknown;
+          method?: string;
+          params?: { _meta?: Record<string, unknown> };
+        } | null;
+        const named = rpc?.params?._meta?.["ai.opencode/sessionID"];
+        const sessionId = typeof named === "string" ? named : slot.sessionId;
+        if (sessionId) callers.set(request, sessionId);
         if (
           rpc?.method === "tools/call" &&
-          (!slot.sessionId || !slot.isAdmitted(slot.sessionId))
+          (!sessionId || !slot.isAdmitted(sessionId))
         ) {
           return new Response(
             JSON.stringify({

@@ -13,14 +13,14 @@ calls a model API itself.
 
 habi is in early alpha. Expect missing features and breaking changes.
 
-| Agent           | Status  | Launch / ACP                                                 |
-| --------------- | ------- | ------------------------------------------------------------ |
-| Claude Code     | Works   | `claude-agent-acp` (pinned) → your `claude`                  |
-| Codex           | Works   | `codex-acp` (pinned) → your `codex`                          |
-| Antigravity CLI | Works   | `agy acp`                                                    |
-| Pi              | Works   | `pi-acp` (`delegate_task` off; uses pi's own approval rules) |
-| Gemini CLI      | Works   | `gemini --acp` (session load fallback; no effort option)     |
-| OpenCode        | Planned | `opencode acp`                                               |
+| Agent           | Status | Launch / ACP                                                 |
+| --------------- | ------ | ------------------------------------------------------------ |
+| Claude Code     | Works  | `claude-agent-acp` (pinned) → your `claude`                  |
+| Codex           | Works  | `codex-acp` (pinned) → your `codex`                          |
+| Antigravity CLI | Works  | `agy acp`                                                    |
+| Pi              | Works  | `pi-acp` (`delegate_task` off; uses pi's own approval rules) |
+| Gemini CLI      | Works  | `gemini --acp` (session load fallback; no effort option)     |
+| OpenCode        | Works  | `opencode acp` (v2; subagents off, use `delegate_task`)      |
 
 Current limits:
 
@@ -253,7 +253,7 @@ Rules of thumb:
 - **Phase 5:** A git worktree and branch for each thread (parallel edits in one repo)
 - **Phase 6:** Per-thread diff review, commit, merge, push and pull request actions
 - **Phase 7:** Native SDK/RPC adapters where ACP has a proven gap
-- More agents, such as OpenCode
+- More agents
 
 ## Contributing
 

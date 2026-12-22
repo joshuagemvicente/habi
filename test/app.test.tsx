@@ -1015,7 +1015,6 @@ test("settings: Providers previews the agents; its rows do not change or save an
     "Gemini CLI",
     "OpenCode",
     "Enter: sign in",
-    "Phase 4",
     "Default agent",
     "‹ Claude Code ›",
   ])
@@ -4531,7 +4530,7 @@ describe("in-app agent installation and hiding uninstalled agents", () => {
     renderer.destroy();
   });
 
-  test("F2 › Providers: Enter on a planned agent (OpenCode) opens its install & docs dialog", async () => {
+  test("F2 › Providers: Enter on an agent that is not running (OpenCode) opens its install & docs dialog", async () => {
     const opened: string[] = [];
     const { mockInput, renderOnce, captureCharFrame, renderer } =
       await testRender(<App openUrl={(u) => opened.push(u)} />, {

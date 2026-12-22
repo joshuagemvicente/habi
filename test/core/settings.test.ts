@@ -164,7 +164,7 @@ describe("parseSettings", () => {
       notifyApprovals: "no",
       defaultPermission: "root",
       defaultPlan: 1,
-      defaultAgent: "opencode",
+      defaultAgent: "unknown",
       extra: 5,
     };
     expect(parseSettings(raw)).toEqual(defaultSettings);
@@ -223,7 +223,7 @@ describe("changed", () => {
     const agent = def("defaultAgent");
     expect(defaultSettings.defaultAgent).toBe("claude");
     expect(changed(defaultSettings, agent, 1).defaultAgent).toBe("codex");
-    expect(changed(defaultSettings, agent, -1).defaultAgent).toBe("gemini");
+    expect(changed(defaultSettings, agent, -1).defaultAgent).toBe("opencode");
   });
 });
 
