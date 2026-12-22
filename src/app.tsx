@@ -920,6 +920,36 @@ function Routed(
   let overlayDialog: ReactNode = null;
   if (route.name === "palette") {
     overlayDialog = <PaletteDialog dialogWidth={width} onRun={runAction} />;
+  } else if (route.name === "waiting") {
+    overlayDialog = (
+      <PickDialog
+        dialogWidth={width}
+        title="Waiting for you"
+        verb="open"
+        empty="Nothing is waiting any more."
+        choices={threads
+          .filter((t) => t.status === "waiting")
+          .map((t) => {
+            const from = t.parentId
+              ? `subagent of ${threads.find((p) => p.id === t.parentId)?.title ?? "?"}`
+              : (projects.find((p) => p.id === t.projectId)?.name ?? "?");
+            return {
+              id: t.id,
+              name: shortenMiddle(
+                `${t.title} · ${from}`,
+                Math.min(64, width - 4) - 16,
+              ), // borders, padding, cursor, "  (now)"
+            };
+          })}
+        current={thread?.id ?? null}
+        onPick={(threadId) => {
+          if (!threadId) return;
+          dispatch({ type: "thread-select", threadId });
+          dispatch({ type: "focus", pane: "prompt" }); // its approval bar has the keys
+          toMain();
+        }}
+      />
+    );
   } else if (route.name === "theme-pick") {
     overlayDialog = (
       <ThemeDialog
