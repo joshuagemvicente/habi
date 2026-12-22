@@ -153,4 +153,52 @@ describe("local HTTP MCP server (SPEC-phase3 step 12c, decision D5)", () => {
     expect((await call("ses_child")).status).toBe(403); // a thread without tools, in the same folder
     expect(delegated).toEqual(["ses_a"]);
   });
+
+  test("refuses JSON-RPC batches and other non-object bodies with 400 before any tool runs", async () => {
+    let calls = 0;
+    const server = startLocalHttpMcpServer({
+      ...startingHost(() => []),
+      delegate: () => (calls++, { taskId: "task-1", status: "running" }),
+    });
+    servers.push(server);
+    const slot = server.createSlot((id) => id === "s1");
+    slot.bind("s1");
+    const { url } = slot.declaration as { url: string };
+    const post = (body: string, token = server.token) =>
+      fetch(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          Authorization: `Bearer ${token}`,
+        },
+        body,
+      });
+    const call = {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "delegate_task",
+        arguments: { title: "t", prompt: "p", mode: "review" },
+      },
+    };
+    for (const body of [[call], [call, { ...call, id: 2 }], [], null, 1, "x"]) {
+      const res = await post(JSON.stringify(body));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32600 },
+      });
+    }
+    expect((await post(JSON.stringify([call]), "wrong")).status).toBe(401);
+    expect(calls).toBe(0);
+
+    // Single messages keep working: a notification and a call.
+    const note = { jsonrpc: "2.0", method: "notifications/initialized" };
+    expect((await post(JSON.stringify(note))).status).toBe(202);
+    expect((await post(JSON.stringify(call))).status).toBe(200);
+    expect(calls).toBe(1);
+  });
 });
