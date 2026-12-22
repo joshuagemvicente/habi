@@ -1,5 +1,6 @@
 import type { TextareaRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
+import { TaskStrip } from "../components/TaskStrip";
 import { useMemo, useRef } from "react";
 import { agentCatalog } from "../agents/catalog";
 import type { Attachment, FormAnswer, SlashCommand } from "../agents/types";
@@ -294,6 +295,12 @@ export function MainScreen(props: {
                 />
               </>
             )}
+            <TaskStrip
+              tasks={props.threads.filter((t) => t.parentId === (thread.parentId ?? thread.id))}
+              activeId={thread.id}
+              width={mainWidth}
+              onOpen={(threadId) => props.onSidebarAction({ type: "thread-select", threadId })}
+            />
           </box>
         )}
         {props.gitPane && project && (

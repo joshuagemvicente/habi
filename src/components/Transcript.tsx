@@ -218,7 +218,7 @@ function stacks(prev: ReturnType<typeof transcriptBlocks>[number], block: Return
 }
 
 /** Date.now(), refreshed every second while on; for the turn timer (E-02). */
-function useNow(on: boolean): number {
+export function useNow(on: boolean): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!on) return;
