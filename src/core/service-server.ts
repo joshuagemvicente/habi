@@ -257,11 +257,17 @@ const isAlive = (pid: number) => {
   }
 };
 
-/** True only if `pid` is a running habi daemon, so a stale info file plus a reused pid never kills an unrelated process. */
-const isHabiService = (pid: number) => {
+/**
+ * True only if `pid` is a running habi daemon for this service name: its command line holds the exact
+ * `--service --service-name <name>` that spawnDetachedService passes, so a stale info file plus a reused pid
+ * never kills an unrelated process, even one run with its own `--service` flag.
+ */
+const isHabiService = (pid: number, name: string) => {
   if (!Number.isInteger(pid) || pid <= 0 || !isAlive(pid)) return false;
   const ps = Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)]);
-  return ps.exitCode === 0 && ps.stdout.toString().includes("--service");
+  if (ps.exitCode !== 0) return false;
+  const args = ps.stdout.toString().trim().split(/\s+/);
+  return args.some((arg, i) => arg === "--service" && args[i + 1] === "--service-name" && args[i + 2] === name);
 };
 
 const signal = (pid: number, sig: NodeJS.Signals) => {
@@ -283,7 +289,7 @@ const waitForExit = async (pid: number, ms: number) => {
  */
 async function reclaimOrphanedService(paths: ServicePaths): Promise<boolean> {
   const info = readServiceInfo(paths.infoPath);
-  if (!info || info.socket !== paths.socketPath || existsSync(paths.socketPath) || !isHabiService(info.pid)) {
+  if (!info || info.socket !== paths.socketPath || existsSync(paths.socketPath) || !isHabiService(info.pid, paths.name)) {
     return false;
   }
   signal(info.pid, "SIGTERM");

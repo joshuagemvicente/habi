@@ -187,7 +187,8 @@ startSocketServer({
 });
 `,
     );
-    const proc = Bun.spawn([process.execPath, orphanScript, "--service"], { stdio: ["ignore", "ignore", "inherit"] });
+    // The arguments spawnDetachedService passes: the reclaim check matches them exactly.
+    const proc = Bun.spawn([process.execPath, orphanScript, "--service", "--service-name", paths.name], { stdio: ["ignore", "ignore", "inherit"] });
     childPids.push(proc.pid);
     const deadline = Date.now() + 5000;
     while (!existsSync(paths.infoPath) && Date.now() < deadline) await Bun.sleep(20);
@@ -215,10 +216,12 @@ startSocketServer({
     link.close();
   });
 
-  test("ensureService never kills a non-habi process named by a stale info file", async () => {
+  test("ensureService never kills a non-habi process named by a stale info file, even one run with --service", async () => {
     const home = tempDir();
     const paths = servicePaths({ name: "stale", home });
-    const bystander = Bun.spawn(["sleep", "30"]);
+    const script = join(home, "bystander.ts");
+    writeFileSync(script, "setInterval(() => {}, 1000);");
+    const bystander = Bun.spawn([process.execPath, script, "--service"]); // its own --service flag, not habi's
     childPids.push(bystander.pid);
     writeFileSync(
       paths.infoPath,
