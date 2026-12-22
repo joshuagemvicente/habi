@@ -5,10 +5,13 @@
 // and exits cleanly after an idle grace period when no client is connected and no turn runs.
 import type { Database } from "bun:sqlite";
 import type { TaskHost } from "../agents/mcp/habi-server";
-import type { Agent } from "../agents/types";
+import type { AgentInstance } from "../agents/instance";
+import type { Agent, SavedSession } from "../agents/types";
 import type { AppState } from "../state/types";
 import { createEngine, type Engine } from "./engine";
+import { instanceIdOk, instances, keepInstances } from "./settings";
 import {
+  AGENT_BUSY,
   decideResume,
   decodeFrame,
   DEFAULT_RING_MAX_BYTES,
@@ -45,6 +48,10 @@ export type ServiceCoreOptions = {
   agents: Agent[];
   initialState: AppState;
   tasks?: TaskHost;
+  /** Makes the agent of an account a terminal adds. Not set: it is only saved (tests). */
+  createAgent?: (instance: AgentInstance) => Agent;
+  /** How long an agent may take to list its earlier sessions. */
+  listTimeoutMs?: number;
   settingsPath?: string | null;
   db?: Database | null;
   serviceId?: string;
@@ -77,6 +84,16 @@ export type ServiceCore = {
 type RingEntry = SequencedEvent & { bytes: number };
 type PeerState = { clientId?: string; subscribed: boolean };
 
+/** What an ack says; the extras answer one question and are not kept as a receipt. */
+type Answer = Receipt & {
+  receipts?: Record<string, Receipt | null>;
+  sessions?: SavedSession[];
+};
+
+const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : String(error);
+const refuse = (error: string): Answer => ({ ok: false, error });
+
 const DEFAULT_MAX_RECEIPTS = 512;
 
 export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
@@ -90,6 +107,7 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
   let ringBytes = 0;
   const ring: RingEntry[] = [];
   const receipts = new Map<string, Receipt & { seq: number }>();
+  const running = new Set<string>(); // commands that are not answered yet
   let evictedSeq = -1; // every receipt after this seq is still here
   const peers = new Map<ServicePeer, PeerState>();
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -160,10 +178,6 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
       sendToPeer(peer, frame);
     }
   };
-
-  const agentMetaUnsubs = options.agents.map((agent) =>
-    agent.onChange?.(broadcastAgentMeta),
-  );
 
   const recordReceipt = (commandId: string, receipt: Receipt) => {
     receipts.set(commandId, { ...receipt, seq });
@@ -237,13 +251,96 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
       if (isDomainAction(action)) broadcastDomainAction(action);
     },
     onTurnChange: () => scheduleIdleCheck(),
+    onAgentsChange: broadcastAgentMeta,
   });
+
+  const listSessions = async (agentId: string, cwd: string) => {
+    const agent = options.agents.find((a) => a.id === agentId);
+    if (!agent) return refuse("This agent is not available.");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`${agent.label} did not answer.`)),
+        options.listTimeoutMs ?? 30_000,
+      );
+    });
+    try {
+      const list = agent.listSessions?.(cwd) ?? Promise.resolve([]);
+      return { ok: true, sessions: await Promise.race([list, late]) };
+    } catch (error) {
+      return refuse(messageOf(error));
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const restartAgent = async (agentId: string, force = false) => {
+    const agent = options.agents.find((a) => a.id === agentId);
+    if (!agent) return refuse("This agent is not available.");
+    if (!force && engine.agentBusy(agentId)) return refuse(AGENT_BUSY);
+    try {
+      await agent.restart?.();
+      return { ok: true };
+    } catch (error) {
+      return refuse(`Could not restart ${agent.label}: ${messageOf(error)}`);
+    }
+  };
+
+  const addProvider = (instance: AgentInstance): Answer => {
+    const { settings } = engine.getState();
+    if (!instanceIdOk(instance.id) || !instance.name)
+      return refuse(`"${instance.id}" is not a valid account id.`);
+    if (
+      options.agents.some((a) => a.id === instance.id) ||
+      settings.providers.some((p) => p.id === instance.id)
+    )
+      return refuse(`The id ${instance.id} is in use.`);
+    let agent: Agent | undefined;
+    try {
+      agent = options.createAgent?.(instance);
+    } catch (error) {
+      return refuse(messageOf(error));
+    }
+    if (agent) engine.addAgent(agent); // before the settings: a terminal that sees the account can use it
+    engine.changeSettings({
+      ...settings,
+      providers: [...settings.providers, { ...instance, enabled: true }],
+    });
+    return { ok: true };
+  };
+
+  const removeProvider = (id: string): Answer => {
+    const { settings, threads } = engine.getState();
+    if (!instances(settings).some((p) => p.id === id))
+      return refuse(
+        "A built-in agent cannot be deleted; turn it off with o in its dialog.",
+      );
+    const used = threads.filter((t) => t.agentId === id).length;
+    if (used)
+      return refuse(
+        `${id} has ${used} thread${used > 1 ? "s" : ""}; delete them first, or turn it off.`,
+      );
+    engine.changeSettings({
+      ...settings,
+      providers: settings.providers.filter((p) => p.id !== id),
+    });
+    engine.removeAgent(id);
+    return { ok: true };
+  };
 
   const executeCommand = (
     cmd: Command,
     commandId: string,
-  ): Receipt & { receipts?: Record<string, Receipt | null> } => {
+  ): Answer | Promise<Answer> => {
     switch (cmd.type) {
+      case "list-sessions":
+        return listSessions(cmd.agentId, cmd.cwd);
+      case "restart-agent":
+        return restartAgent(cmd.agentId, cmd.force);
+      case "provider-add":
+        return addProvider(cmd.instance);
+      case "provider-remove":
+        return removeProvider(cmd.id);
       case "receipts":
         return {
           ok: true,
@@ -284,7 +381,14 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
         return refused ?? { ok: true };
       }
       case "open-session":
-        engine.openSession(cmd.projectId, cmd.agentId, cmd.session);
+        if (!options.agents.find((a) => a.id === cmd.agentId)?.load)
+          return refuse("This agent cannot open earlier sessions.");
+        engine.openSession(
+          cmd.projectId,
+          cmd.agentId,
+          cmd.session,
+          cmd.threadId,
+        );
         return { ok: true };
       case "open-thread":
         engine.openThread(cmd.threadId);
@@ -310,7 +414,9 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
         engine.deleteThread(cmd.threadId);
         return { ok: true };
       case "settings":
-        engine.changeSettings(cmd.settings);
+        engine.changeSettings(
+          keepInstances(engine.getState().settings, cmd.settings),
+        );
         return { ok: true };
       case "plan-toggle":
         engine.togglePlan(cmd.threadId);
@@ -401,15 +507,24 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
           });
           return;
         }
-        const receipt = executeCommand(frame.cmd, frame.commandId);
-        if (frame.cmd.type !== "receipts")
-          recordReceipt(frame.commandId, receipt);
-        sendToPeer(peer, {
-          v: PROTOCOL_VERSION,
-          type: "ack",
-          commandId: frame.commandId,
-          ...receipt,
-        });
+        if (running.has(frame.commandId)) return; // a copy: the first one answers
+        const answer = (result: Answer) => {
+          running.delete(frame.commandId);
+          const { receipts: _, sessions, ...receipt } = result;
+          if (frame.cmd.type !== "receipts" && !sessions)
+            recordReceipt(frame.commandId, receipt);
+          if (!stopped && peers.has(peer))
+            sendToPeer(peer, {
+              v: PROTOCOL_VERSION,
+              type: "ack",
+              commandId: frame.commandId,
+              ...result,
+            });
+        };
+        const result = executeCommand(frame.cmd, frame.commandId);
+        if (!(result instanceof Promise)) return answer(result);
+        running.add(frame.commandId);
+        void result.then(answer);
         return;
       }
     }
@@ -480,7 +595,6 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
         peer.close(1001, "Service shutting down");
       } catch {}
     }
-    agentMetaUnsubs.forEach((off) => off?.());
     engine.detach();
     await engine.quit();
   };

@@ -1,5 +1,6 @@
 // Phase 3 background service protocol (v2): shared JSON frame types, binary-safe encoding,
 // UI vs. domain action classification, and pure catch-up resume decision (SPEC-phase3 step 1).
+import type { AgentInstance } from "../agents/instance";
 import type {
   AgentId,
   Attachment,
@@ -87,11 +88,18 @@ export type ServiceCommand =
   | { type: "receipts"; commands: { id: string; seq: number }[] }
   | {
       type: "open-session";
+      threadId: string; // made by the client, so it knows which new thread is its own
       projectId: string;
       agentId: AgentId;
       session: SavedSession;
     }
   | { type: "open-thread"; threadId: string }
+  /** The ack carries the sessions. */
+  | { type: "list-sessions"; agentId: AgentId; cwd: string }
+  /** Refused with AGENT_BUSY while a turn of the agent runs, unless force. */
+  | { type: "restart-agent"; agentId: AgentId; force?: boolean }
+  | { type: "provider-add"; instance: AgentInstance }
+  | { type: "provider-remove"; id: string }
   | {
       type: "respond";
       threadId: string;
@@ -102,6 +110,9 @@ export type ServiceCommand =
   | { type: "cancel"; threadId: string };
 
 export type Command = DomainAction | ServiceCommand;
+
+/** The error of a restart that would stop a running turn: the user has to say so. */
+export const AGENT_BUSY = "A turn of this agent is running.";
 
 export type Receipt = { ok: boolean; error?: string };
 
@@ -132,6 +143,7 @@ export type ServiceFrame =
       error?: string;
       /** The answer to "receipts"; null: the service no longer knows. */
       receipts?: Record<string, Receipt | null>;
+      sessions?: SavedSession[];
     };
 
 export type ProtocolFrame = ClientFrame | ServiceFrame;

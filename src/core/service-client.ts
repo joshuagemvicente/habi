@@ -24,6 +24,7 @@ import {
   type ServiceFrame,
 } from "./protocol";
 import type { ClientLink } from "./service";
+import type { AgentInstance } from "../agents/instance";
 import type { Settings } from "./settings";
 
 export type ServiceClientOptions = {
@@ -51,6 +52,7 @@ export type AckResult = {
   error?: string;
   lost?: boolean;
   receipts?: Record<string, Receipt | null>;
+  sessions?: SavedSession[];
 };
 
 /** A prompt that left the composer and is not known to be accepted. It is never sent again by itself. */
@@ -69,7 +71,10 @@ const RECONNECTING = "Reconnecting… Your draft is safe.";
 const UNKNOWN =
   "Connection lost before confirmation. Check the conversation before retrying.";
 
-export type ServiceClient = Omit<EngineActions, "send" | "queue" | "steer"> & {
+export type ServiceClient = Omit<
+  EngineActions,
+  "send" | "queue" | "steer" | "openSession"
+> & {
   /** true: it left the composer (getUnsent has it until the service answers). false or why not: keep it there. */
   send: (
     threadId: string,
@@ -81,6 +86,18 @@ export type ServiceClient = Omit<EngineActions, "send" | "queue" | "steer"> & {
   /** Takes a queued prompt out to edit it: it comes back through getUnsent once the service agrees. */
   takeQueued: (threadId: string, index: number) => void;
   getUnsent: () => readonly Unsent[];
+  // Agent control: the service does it, these resolve with why it did not (undefined: done).
+  openSession: (
+    projectId: string,
+    agentId: AgentId,
+    session: SavedSession,
+  ) => Promise<string | undefined>;
+  /** AGENT_BUSY: a turn runs; force stops it. */
+  restartAgent: (id: AgentId, force?: boolean) => Promise<string | undefined>;
+  addProvider: (instance: AgentInstance) => Promise<string | undefined>;
+  removeProvider: (id: string) => Promise<string | undefined>;
+  /** Rejects with why the agent could not list them. */
+  listSessions: (agentId: AgentId, cwd: string) => Promise<SavedSession[]>;
   /** The user has the prompt back, or does not want it. */
   dismiss: (id: string) => void;
   /** Why prompts cannot be sent now; empty while connected. */
@@ -157,7 +174,6 @@ export function createServiceClient(
   let lastSeq: number | undefined;
   let synced = false;
   let lastOpenedThreadId: string | null = null;
-  let expectingSessionThread = false;
 
   const listeners = new Set<() => void>();
   const ownCreatedThreads = new Set<string>();
@@ -287,9 +303,7 @@ export function createServiceClient(
     if (next === prev) return;
 
     const isOwnCreate =
-      action.type === "thread-create" &&
-      (ownCreatedThreads.delete(action.id) ||
-        (expectingSessionThread && ((expectingSessionThread = false), true)));
+      action.type === "thread-create" && ownCreatedThreads.delete(action.id);
 
     if (isOwnCreate) {
       state = next;
@@ -379,6 +393,7 @@ export function createServiceClient(
             ok: frame.ok,
             error: frame.error,
             receipts: frame.receipts,
+            sessions: frame.sessions,
           });
         }
         return;
@@ -450,7 +465,7 @@ export function createServiceClient(
         error: "Service disconnected.",
       });
     if (cmd.type === "thread-create") ownCreatedThreads.add(cmd.id);
-    if (cmd.type === "open-session") expectingSessionThread = true;
+    if (cmd.type === "open-session") ownCreatedThreads.add(cmd.threadId);
     return new Promise<AckResult>((resolve) => {
       pendingAcks.set(commandId, resolve);
       try {
@@ -481,6 +496,11 @@ export function createServiceClient(
       return;
     }
     void sendCommand(action);
+  };
+
+  const whyNot = async (cmd: Command) => {
+    const ack = await sendCommand(cmd);
+    return ack.ok ? undefined : (ack.error ?? "The habi service refused it.");
   };
 
   const ready = () => synced && !down && !quitting;
@@ -556,8 +576,22 @@ export function createServiceClient(
     cancel(threadId) {
       void sendCommand({ type: "cancel", threadId });
     },
-    openSession(projectId, agentId, session) {
-      void sendCommand({ type: "open-session", projectId, agentId, session });
+    openSession: (projectId, agentId, session) =>
+      whyNot({
+        type: "open-session",
+        threadId: crypto.randomUUID(),
+        projectId,
+        agentId,
+        session,
+      }),
+    restartAgent: (agentId, force) =>
+      whyNot({ type: "restart-agent", agentId, force }),
+    addProvider: (instance) => whyNot({ type: "provider-add", instance }),
+    removeProvider: (id) => whyNot({ type: "provider-remove", id }),
+    async listSessions(agentId, cwd) {
+      const ack = await sendCommand({ type: "list-sessions", agentId, cwd });
+      if (!ack.ok) throw new Error(ack.error);
+      return ack.sessions ?? [];
     },
     deleteThread(threadId) {
       void sendCommand({ type: "thread-delete", threadId });

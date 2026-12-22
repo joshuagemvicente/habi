@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from "react";
 import type { TaskHost } from "../agents/mcp/habi-server";
+import type { AgentInstance } from "../agents/instance";
 import type { Agent, AgentId } from "../agents/types";
 import type { AgentMeta } from "../core/protocol";
 import { createServiceCore, type ClientLink } from "../core/service";
@@ -40,6 +41,7 @@ const DeliveryContext = createContext<Delivery>({ unsent: [], connection: "" });
 export function AppProvider(props: {
   agents: Agent[];
   tasks?: TaskHost;
+  makeAgent?: (instance: AgentInstance) => Agent;
   initialState: AppState;
   settingsPath: string | null;
   db: Database | null;
@@ -61,6 +63,7 @@ export function AppProvider(props: {
       : createServiceCore({
           agents: props.agents,
           tasks: props.tasks,
+          createAgent: props.makeAgent,
           initialState,
           settingsPath: props.settingsPath,
           db: props.db,

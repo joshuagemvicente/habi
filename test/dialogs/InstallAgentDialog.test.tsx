@@ -38,7 +38,7 @@ async function open(extra: Partial<InstallAgentDialogProps> = {}) {
     },
     checkBinary: () => ({ installed: true, path: "/usr/local/bin/claude" }),
     openUrl: (url) => log.push(`open ${url}`),
-    onInstalled: () => log.push("installed"),
+    onInstalled: async () => void log.push("installed"),
     onContinue: () => log.push("continue"),
     onClose: () => log.push("close"),
     width: 100,

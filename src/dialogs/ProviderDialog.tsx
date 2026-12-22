@@ -2,6 +2,7 @@ import { textStyle } from "../theme";
 import { useKeyboard, usePaste } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
 import type { AuthMethod, AuthStatus, ProviderAuth } from "../agents/auth";
+import { AGENT_BUSY } from "../core/protocol";
 import { useTheme } from "../hooks/useTheme";
 import { Backdrop } from "../components/Backdrop";
 import { Clickable } from "../components/Clickable";
@@ -19,8 +20,8 @@ export type ProviderDialogProps = {
     remove: () => Promise<unknown>;
     saved: () => Promise<boolean>;
   }; // Claude: the keychain key (step 3)
-  busy: boolean; // a turn of this agent runs: ask before the restart
-  onRestart: () => Promise<void>; // after a sign-in change, so the next turn uses the new account
+  /** After a sign-in change, so the next turn uses the new account. Resolves with why it did not restart. */
+  onRestart: (force?: boolean) => Promise<string | undefined>;
   /** Offered when the agent CLI is not installed on PATH. */
   onInstall?: () => void;
   /** Official docs URL shown when the CLI is not installed. */
@@ -74,9 +75,13 @@ export function ProviderDialog(props: ProviderDialogProps) {
   const changed = async (done: string) => {
     setMessage(done);
     check();
-    if (props.busy) return setPhase({ name: "restart" });
-    setPhase({ name: "idle" });
-    await props.onRestart();
+    await restart();
+  };
+  // A running turn may be another terminal's, so the service decides: refused, it asks here first.
+  const restart = async (force?: boolean) => {
+    const refused = await props.onRestart(force);
+    setPhase(refused === AGENT_BUSY ? { name: "restart" } : { name: "idle" });
+    if (refused && refused !== AGENT_BUSY) setMessage(refused);
   };
   const fail = (e: Error) => (
     setPhase({ name: "idle" }),
@@ -150,7 +155,7 @@ export function ProviderDialog(props: ProviderDialogProps) {
     }
     if (phase.name === "restart") {
       if (key.name === "y")
-        return void (setPhase({ name: "idle" }), props.onRestart());
+        return void (setPhase({ name: "idle" }), restart(true));
       if (key.name === "n" || key.name === "escape")
         return (
           setPhase({ name: "idle" }),

@@ -60,6 +60,7 @@ import {
   useAppState,
   useDelivery,
 } from "./state/store";
+import { AGENT_BUSY } from "./core/protocol";
 import type { ClientLink } from "./core/service";
 import type { Action, AppState } from "./state/types";
 import { openPullRequests, type PullRequest } from "./workspace/pulls";
@@ -131,6 +132,7 @@ export function App(props: {
       link={props.link}
       reconnect={props.reconnect}
       tasks={props.tasks}
+      makeAgent={props.makeAgent}
     >
       <Themed>
         {(onPreviewTheme) => (
@@ -206,14 +208,32 @@ const withHabiCommands = (commands: SlashCommand[]) => [
   ...habiCommands.filter((l) => !commands.some((c) => c.name === l.name)),
 ];
 
+/**
+ * What a terminal may use of an agent: its label, modes, sign-in and keychain key. Its process belongs to the
+ * service, so nothing that could start one here is in the type.
+ */
+type AgentInfo = Pick<
+  Agent,
+  | "id"
+  | "label"
+  | "permissions"
+  | "commands"
+  | "models"
+  | "efforts"
+  | "limits"
+  | "canSteer"
+  | "auth"
+  | "apiKey"
+>;
+
 type ScreensProps = {
-  agents: Agent[];
+  agents: AgentInfo[];
   pulls: (cwd: string) => Promise<PullRequest[]>;
   files: (cwd: string) => Promise<string[]>;
   skillNames: (cwd: string) => Set<string>;
   gitDiff: GitDiffLoader;
   openUrl?: (url: string) => void;
-  makeAgent?: (instance: AgentInstance) => Agent; // an added provider instance (SPEC-providers step 8)
+  makeAgent?: (instance: AgentInstance) => AgentInfo; // an added provider instance (SPEC-providers step 8)
   installRunner?: InstallRunner;
   checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck>;
   version?: string;
@@ -224,7 +244,8 @@ type ScreensProps = {
 // The provider and install dialogs sit over whatever screen is open; while one is open, it has the keys.
 function Screens(props: ScreensProps) {
   const state = useAppState();
-  const { changeSettings } = useActions();
+  const { changeSettings, restartAgent, addProvider, removeProvider } =
+    useActions();
   const { width } = useTerminalDimensions();
   const [provider, setProvider] = useState<AgentId | null>(null);
   const [adding, setAdding] = useState(false);
@@ -235,6 +256,20 @@ function Screens(props: ScreensProps) {
     reopenProvider?: boolean;
   } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  // Any terminal can add or delete an account: this one's list follows the shared settings.
+  const accounts = useRef(instances(state.settings).map((p) => p.id));
+  useEffect(() => {
+    const now = instances(state.settings);
+    for (const id of accounts.current) {
+      const at = props.agents.findIndex((a) => a.id === id);
+      if (at >= 0 && !now.some((p) => p.id === id)) props.agents.splice(at, 1);
+    }
+    for (const p of now)
+      if (props.makeAgent && !props.agents.some((a) => a.id === p.id))
+        props.agents.push(props.makeAgent(p));
+    accounts.current = now.map((p) => p.id);
+    setRefreshKey((k) => k + 1);
+  }, [state.settings.providers]);
   const agent = props.agents.find((a) => a.id === provider && a.auth);
   // Check installation and sign-in status on startup, when Settings › Providers opens, and after an install.
   const [statuses, setStatuses] = useState<Record<string, string>>({});
@@ -300,36 +335,28 @@ function Screens(props: ScreensProps) {
     openInstall(id, false);
   };
 
-  const add = (instance: AgentInstance, signIn: boolean) => {
-    if (instance.configDir)
-      mkdirSync(expandHome(instance.configDir), { recursive: true }); // the dialog makes a folder that is not there
-    changeSettings({
-      ...state.settings,
-      providers: [...state.settings.providers, { ...instance, enabled: true }],
-    });
-    // shortcut: pushed into the same array, so the store's agent onChange subscription misses it until restart.
-    if (props.makeAgent) props.agents.push(props.makeAgent(instance));
+  const add = async (instance: AgentInstance, signIn: boolean) => {
+    try {
+      if (instance.configDir)
+        mkdirSync(expandHome(instance.configDir), { recursive: true }); // the dialog makes a folder that is not there
+    } catch (error) {
+      return `The config folder could not be made: ${(error as Error).message}`;
+    }
+    const refused = await addProvider(instance);
+    if (refused) return refused;
     setAdding(false);
-    setRefreshKey((k) => k + 1);
     if (signIn) setProvider(instance.id);
   };
-  const remove = (id: string): string | undefined => {
-    if (!instances(state.settings).some((p) => p.id === id))
-      return "A built-in agent cannot be deleted; turn it off with o in its dialog.";
-    const used = state.threads.filter((t) => t.agentId === id).length;
-    if (used)
-      return `${id} has ${used} thread${used > 1 ? "s" : ""}; delete them first, or turn it off.`;
-    changeSettings({
-      ...state.settings,
-      providers: state.settings.providers.filter((p) => p.id !== id),
-    });
-    const at = props.agents.findIndex((a) => a.id === id);
-    if (at >= 0) {
-      const [gone] = props.agents.splice(at, 1);
-      void gone!.apiKey?.remove(); // its keychain key goes with it
-      void gone!.dispose();
-    }
-    return `Deleted ${id}.`;
+  const remove = async (id: string) => {
+    const key = props.agents.find((a) => a.id === id)?.apiKey;
+    const refused = await removeProvider(id);
+    if (refused) return refused;
+    return (
+      key?.remove().then(
+        () => `Deleted ${id}.`, // its keychain key goes with it
+        (e: Error) => `Deleted ${id}, but not its keychain key: ${e.message}`,
+      ) ?? `Deleted ${id}.`
+    );
   };
 
   const activeSpec = agent ? specForAgent(agent.id) : undefined;
@@ -378,12 +405,7 @@ function Screens(props: ScreensProps) {
               ),
             )
           }
-          busy={state.threads.some(
-            (t) =>
-              t.agentId === agent.id &&
-              (t.status === "running" || t.status === "waiting"),
-          )}
-          onRestart={async () => agent.restart?.()}
+          onRestart={(force) => restartAgent(agent.id, force)}
           onInstall={activeSpec ? () => openInstall(agent.id, true) : undefined}
           docsUrl={activeSpec?.docsUrl}
           openUrl={props.openUrl ?? openInBrowser}
@@ -399,12 +421,13 @@ function Screens(props: ScreensProps) {
           run={props.installRunner}
           checkBinary={props.checkBinary}
           openUrl={props.openUrl ?? openInBrowser}
-          onInstalled={() => {
+          onInstalled={async () => {
             setRefreshKey((k) => k + 1);
-            const installedAgent = props.agents.find(
-              (a) => a.id === installTarget.id,
-            );
-            void installedAgent?.restart?.();
+            if (installTarget.planned) return;
+            const refused = await restartAgent(installTarget.id);
+            return refused === AGENT_BUSY
+              ? `${installTarget.spec.label} uses the new install after its next start.`
+              : refused;
           }}
           onContinue={() => {
             const reopen = installTarget.reopenProvider
@@ -429,7 +452,7 @@ function Routed(
     openProvider: (id: AgentId) => void;
     openInstall: (id: AgentId) => void;
     onAddProvider: () => void;
-    onDeleteProvider: (id: string) => string | undefined;
+    onDeleteProvider: (id: string) => Promise<string>;
     dialogOpen: boolean;
   },
 ) {
@@ -454,6 +477,7 @@ function Routed(
     changeSettings,
     quit,
     openSession,
+    listSessions,
   } = useActions();
   const metaOf = (id: AgentId) => {
     const local = props.agents.find((a) => a.id === id);
@@ -1165,7 +1189,6 @@ function Routed(
         />
       );
     } else if (route.name === "session-pick") {
-      const agent = props.agents.find((a) => a.id === target.agentId);
       const cwd =
         target.task?.worktree ??
         projects.find((p) => p.id === target.projectId)?.path ??
@@ -1173,11 +1196,12 @@ function Routed(
       const open = new Set(threads.map((t) => t.sessionId));
       // Sessions open in a thread already are left out: a second thread on one session would fight over it.
       const load = async () =>
-        ((await agent?.listSessions?.(cwd)) ?? []).filter(
+        (await listSessions(target.agentId, cwd)).filter(
           (s) => !open.has(s.sessionId),
         );
       overlayDialog = (
         <SessionPickDialog
+          key={threadId}
           dialogWidth={width}
           load={load}
           onPick={(session) =>

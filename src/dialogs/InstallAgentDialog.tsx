@@ -34,8 +34,8 @@ export type InstallAgentDialogProps = {
   /** Injectable post-install binary check (defaults to checkInstall). */
   checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck>;
   openUrl: (url: string) => void;
-  /** Called after a successful install so the app refreshes agent detection. */
-  onInstalled?: () => void;
+  /** Called after a successful install so the app refreshes agent detection. Resolves with a note for the user. */
+  onInstalled?: () => Promise<string | undefined>;
   /** Called when the user presses Enter on the done screen (e.g. jump to sign-in or close). */
   onContinue?: () => void;
   onClose: () => void;
@@ -93,7 +93,7 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
         }
         const check = await verify(props.spec);
         setPhase({ name: "done", check });
-        if (!check.missing) props.onInstalled?.();
+        if (!check.missing) setNotice((await props.onInstalled?.()) ?? "");
       })
       .catch((e: Error) => {
         setLines((prev) => [...prev.slice(-(MAX_LOG_LINES - 1)), e.message]);

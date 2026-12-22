@@ -373,6 +373,7 @@ export async function runServiceDaemon(options?: {
   const core = createServiceCore({
     agents,
     tasks,
+    createAgent: (instance) => createAgentForInstance(instance, tasks),
     initialState,
     settingsPath,
     db,

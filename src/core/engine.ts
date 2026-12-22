@@ -57,6 +57,7 @@ export type EngineActions = {
     projectId: string,
     agentId: AgentId,
     session: SavedSession,
+    threadId?: string,
   ) => void;
   /** The single exit path: flushes the buffers, saves state, stops every agent, calls onQuit. */
   quit: () => Promise<void>;
@@ -72,6 +73,11 @@ export type Engine = EngineActions & {
   openThread: (threadId: string) => void;
   /** True while any turn is running/waiting or an edit child is queued for its folder. */
   hasActiveTurns: () => boolean;
+  /** True while a turn of this agent runs or waits, or it opens an earlier session. */
+  agentBusy: (id: AgentId) => boolean;
+  addAgent: (agent: Agent) => void;
+  /** Disposes the agent; the caller has checked that no thread uses it. */
+  removeAgent: (id: AgentId) => void;
   /** Detaches agent onChange listeners (called when a UI provider unmounts). */
   detach: () => void;
 };
@@ -86,6 +92,8 @@ export type EngineOptions = {
   onAction?: (action: Action) => void;
   /** Called whenever a turn starts or finishes (used by ServiceCore for idle grace shutdown). */
   onTurnChange?: () => void;
+  /** Called when the agents, or what they offer (commands, models, limits), change. */
+  onAgentsChange?: () => void;
   /** Called for background thread notifications (e.g. OSC 9/777 in the TUI). */
   onNotify?: (message: string) => void;
   /** Called at the end of quit() after buffers flush, db closes, and agents dispose. */
@@ -101,6 +109,7 @@ export function createEngine(options: EngineOptions): Engine {
     db = null,
     onAction,
     onTurnChange,
+    onAgentsChange,
     onNotify,
     onQuit,
     quitTimeoutMs = 2000,
@@ -176,12 +185,15 @@ export function createEngine(options: EngineOptions): Engine {
   };
 
   // Subscribe to agent command/model/limit updates; shallow-clone state so selectors re-read agent getters.
-  const agentUnsubs = agents.map((agent) =>
-    agent.onChange?.(() => {
-      state = { ...state };
-      emitChange();
-    }),
-  );
+  const agentUnsubs = new Map<AgentId, (() => void) | undefined>();
+  const agentChanged = () => {
+    state = { ...state };
+    onAgentsChange?.();
+    emitChange();
+  };
+  const watch = (agent: Agent) =>
+    agentUnsubs.set(agent.id, agent.onChange?.(agentChanged));
+  agents.forEach(watch);
 
   const find = (threadId: string) => {
     const thread = state.threads.find((t) => t.id === threadId);
@@ -562,6 +574,27 @@ export function createEngine(options: EngineOptions): Engine {
     openActive,
     openThread,
     hasActiveTurns: () => turns.size > 0 || forFolder.length > 0,
+    agentBusy: (id) =>
+      [...turns.keys()].some((t) => find(t).agent?.id === id) ||
+      state.threads.some(
+        (t) =>
+          t.agentId === id &&
+          (t.status === "running" || t.status === "waiting"),
+      ),
+    addAgent(agent) {
+      agents.push(agent);
+      watch(agent);
+      agentChanged();
+    },
+    removeAgent(id) {
+      const at = agents.findIndex((a) => a.id === id);
+      if (at < 0) return;
+      const [gone] = agents.splice(at, 1);
+      agentUnsubs.get(id)?.();
+      agentUnsubs.delete(id);
+      void gone!.dispose();
+      agentChanged();
+    },
     detach() {
       agentUnsubs.forEach((off) => off?.());
     },
@@ -595,10 +628,9 @@ export function createEngine(options: EngineOptions): Engine {
     cancel(threadId) {
       if (!dropWaiting(threadId)) find(threadId).agent?.cancel(threadId);
     },
-    openSession(projectId, agentId, saved) {
+    openSession(projectId, agentId, saved, threadId = crypto.randomUUID()) {
       const agent = agents.find((a) => a.id === agentId);
       if (!agent?.load) return;
-      const threadId = crypto.randomUUID();
       dispatch({ type: "thread-create", id: threadId, projectId, agentId });
       dispatch({ type: "thread-rename", threadId, title: sessionTitle(saved) });
       dispatch({
