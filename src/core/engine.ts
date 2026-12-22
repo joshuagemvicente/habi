@@ -570,6 +570,7 @@ export function createEngine(options: EngineOptions): Engine {
       const cwd =
         projects.find((p) => p.id === projectId)?.path ?? process.cwd();
       turns.set(threadId, { push: () => {}, stop: () => {} });
+      onTurnChange?.();
       const events: AgentEvent[] = [];
       void agent
         .load(
@@ -583,8 +584,17 @@ export function createEngine(options: EngineOptions): Engine {
           },
           (e) => events.push(e),
         )
+        .catch((error: unknown) =>
+          events.push({
+            type: "error",
+            message: `Could not open the earlier session: ${error instanceof Error ? error.message : String(error)}`,
+            kind: "other",
+          }),
+        )
         .then(() => {
           turns.delete(threadId);
+          onTurnChange?.();
+          if (!find(threadId).thread) return agent.forget(threadId); // deleted during the load
           const failed = events.some((e) => e.type === "error");
           if (!failed)
             events.push({
