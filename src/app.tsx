@@ -34,6 +34,7 @@ import type { BinaryCheck, InstallRunner, InstallSpec } from "./agents/install";
 import { mkdirSync } from "node:fs";
 import { DiffScreen } from "./screens/DiffScreen";
 import { Welcome } from "./components/Welcome";
+import type { PromptControl } from "./components/Composer";
 import { diffTarget, shortenMiddle, toolCalls } from "./state/transcript";
 import { defaultSettings, instances, isEnabled, withEnabled, type Settings } from "./core/settings";
 import { sidebarRows } from "./state/sidebar";
@@ -70,7 +71,7 @@ export const emptyState = (settings: Settings, cwd: string = process.cwd()): App
  * index.tsx passes the loaded settings and the settings file. Tests pass fake agents or
  * their own state, and no settingsPath or db, so they never write the user's files.
  */
-export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; link?: ClientLink; pulls?: (cwd: string) => Promise<PullRequest[]>; files?: (cwd: string) => Promise<string[]>; skillNames?: (cwd: string) => Set<string>; gitDiff?: GitDiffLoader; openUrl?: (url: string) => void; makeAgent?: (instance: AgentInstance) => Agent; installRunner?: InstallRunner; checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck> }) {
+export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: AppState; settings?: Settings; settingsPath?: string; db?: Database; link?: ClientLink; reconnect?: () => Promise<ClientLink>; pulls?: (cwd: string) => Promise<PullRequest[]>; files?: (cwd: string) => Promise<string[]>; skillNames?: (cwd: string) => Set<string>; gitDiff?: GitDiffLoader; openUrl?: (url: string) => void; makeAgent?: (instance: AgentInstance) => Agent; installRunner?: InstallRunner; checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck> }) {
   const agents = useRef(props.agents ?? []).current;
   return (
     <AppProvider
@@ -79,6 +80,7 @@ export function App(props: { agents?: Agent[]; tasks?: TaskHost; initialState?: 
       settingsPath={props.settingsPath ?? null}
       db={props.db ?? null}
       link={props.link}
+      reconnect={props.reconnect}
       tasks={props.tasks}
     >
       <Themed>
@@ -292,6 +294,11 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   const cursorDiff = useRef<string | undefined>(undefined); // the edit under the transcript's block cursor
   const onCursorDiff = useCallback((id: string | undefined) => void (cursorDiff.current = id), []);
   const slashOpen = useRef(false); // the / popup takes Tab and Esc
+  const promptControl = useRef<PromptControl | null>(null); // the shown composer: Esc Esc and Ctrl+C clear it
+  // SPEC-composer-keys step 36: a first Esc on a filled prompt arms the second for 800 ms.
+  const [escArmed, setEscArmed] = useState(false);
+  const escTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(escTimer.current), []);
   // SPEC-phase2 step 20, as T3 Code's double press: while agents work, the first Ctrl+C warns for 3 s.
   const [quitWarning, setQuitWarning] = useState("");
   const [gitPane, setGitPane] = useState(false); // the Ctrl+G pane (SPEC-phase2 step 27); not saved
@@ -367,7 +374,12 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     // SPEC-phase2 step 26: Ctrl+B hides/shows the sidebar on wide terminals (saved in settings);
     // under 90 columns it toggles the sidebar view in place of the transcript.
     if (width < 90) return dispatch({ type: "focus", pane: state.focus === "sidebar" ? "prompt" : "sidebar" });
-    const next = !state.settings.sidebarOpen;
+    // The Ctrl+G pane hides the sidebar when both do not fit: Ctrl+B then closes that pane to show it.
+    if (sidebarCrowded) {
+      setGitPane(false);
+      if (state.focus === "diff") dispatch({ type: "focus", pane: "prompt" });
+    }
+    const next = sidebarCrowded || !state.settings.sidebarOpen;
     changeSettings({ ...state.settings, sidebarOpen: next });
     if (!next && state.focus === "sidebar") dispatch({ type: "focus", pane: "transcript" });
   };
@@ -418,6 +430,8 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       return setUndo(null);
     }
     if (keymap.matches(key, "quit")) {
+      // A filled prompt is cleared first (as Claude Code and Pi); ↑ brings it back.
+      if (route.name === "main" && !props.dialogOpen && state.focus === "prompt" && promptControl.current?.filled()) return (handled(), promptControl.current.clear());
       const busy = state.threads.filter((t) => t.status === "running" || t.status === "waiting").length;
       if (!busy || quitWarning) return void quit();
       setQuitWarning(`Press ${keymap.displayKeys("quit")} again to quit · ${busy} agent${busy === 1 ? "" : "s"} running`);
@@ -460,6 +474,14 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       if (stop.length) return (handled(), stop.forEach((t) => cancel(t.id)));
       // Nothing to stop in a subagent's thread: Esc goes back to its parent (PLAN-inline-subagents phase 2).
       if (thread.parentId) return (handled(), dispatch({ type: "thread-select", threadId: thread.parentId }));
+      if (promptControl.current?.filled()) {
+        handled();
+        clearTimeout(escTimer.current);
+        if (escArmed) return (setEscArmed(false), promptControl.current.clear());
+        setEscArmed(true);
+        escTimer.current = setTimeout(() => setEscArmed(false), 800);
+        return;
+      }
     }
     if (keymap.matches(key, "focus-next")) return (handled(), dispatch({ type: "focus-cycle", dir: 1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false, diffPane: gitPane }));
     if (keymap.matches(key, "focus-prev")) return (handled(), dispatch({ type: "focus-cycle", dir: -1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false, diffPane: gitPane }));
@@ -674,7 +696,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       onToggleSidebar={toggleSidebar}
       focus={props.dialogOpen || overlayDialog ? null : state.focus} // a dialog over it has the keys
       agentOff={!isEnabled(state.settings, thread.agentId)}
-      alert={quitWarning || (undo ? `${undo.label} · u undo` : "") || keymap.errors[0] || muxWarnings[0] || ""}
+      alert={quitWarning || (escArmed ? "Esc again to clear the prompt" : "") || (undo ? `${undo.label} · u undo` : "") || keymap.errors[0] || muxWarnings[0] || ""}
       drafts={drafts.current}
       queue={state.queues[thread.id] ?? []}
       sidebarRows={sidebarRows(state)}
@@ -691,6 +713,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       pulls={props.pulls}
       files={props.files}
       skillNames={props.skillNames}
+      promptControl={promptControl}
       onNewThread={newThread}
       onDraftChange={(id, text) => (drafts.current[id] = text)}
       onSend={(text, images) => send(thread.id, text, images)}
