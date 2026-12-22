@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { generateOGImage } from "fumadocs-ui/og/takumi";
 import { source } from "@/lib/source";
-import { appName } from "@/lib/shared";
+import { ogImage } from "@/lib/og";
 
 export const Route = createFileRoute("/og/docs/$")({
   server: {
@@ -13,12 +12,7 @@ export const Route = createFileRoute("/og/docs/$")({
         const page = source.getPage(slugs);
         if (!page) return new Response(undefined, { status: 404 });
 
-        return generateOGImage({
-          title: page.data.title,
-          description: page.data.description,
-          site: appName,
-          format: "webp",
-        });
+        return ogImage(page.data.title, page.data.description);
       },
     },
   },
