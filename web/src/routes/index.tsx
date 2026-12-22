@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { AmbientVideo, TerminalBackdrop } from "@/components/landing-media";
+import { HabiMark } from "@/components/habi-mark";
 import { habiRepoUrl, homeImageUrl, pageMeta } from "@/lib/shared";
 import "@/styles/landing.css";
 
@@ -17,20 +18,7 @@ export const Route = createFileRoute("/")({
 function Brand() {
   return (
     <Link to="/" className="landing-brand" aria-label="Habi home">
-      <span className="landing-mark" aria-hidden="true">
-        <svg
-          viewBox="0 0 16 16"
-          width="16"
-          height="16"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <path d="m3 5 3 3-3 3m5 0h5" />
-        </svg>
-      </span>
+      <HabiMark size={30} />
       habi
     </Link>
   );

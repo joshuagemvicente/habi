@@ -76,16 +76,6 @@
   letter-spacing: -0.08em;
 }
 
-.landing-mark {
-  display: grid;
-  place-content: center;
-  width: 1.9rem;
-  height: 1.9rem;
-  background: var(--habi-ink);
-  color: var(--habi-paper);
-  border-radius: var(--habi-control-radius);
-}
-
 .landing-band,
 .landing-workflow {
   display: grid;
