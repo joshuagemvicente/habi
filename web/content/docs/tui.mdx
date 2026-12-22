@@ -1,62 +1,89 @@
 ---
-title: TUI reference
-description: Look up keyboard shortcuts, slash commands, and pane controls.
+title: Shortcuts and commands
+description: All default keys and slash commands of the Habi screen.
 ---
 
-Press `?` outside a text field or enter `/help` to see the active keymap. Open the command palette with `Ctrl+K` or `⌘K` to search actions by name. Legacy aliases `F1` through `F5` and `F12` still work.
+Press `?` outside a text field, or type `/help`, to see the active keys. Press `Ctrl+K` to open the command palette and find an action by name.
 
-![Habi’s command palette listing available actions and their keyboard shortcuts](/media/habi-command-palette.png)
+![The command palette, with a list of actions and their keys](/media/habi-command-palette.png)
 
-## Global shortcuts
+This page shows the default keys. To change them, refer to [Key bindings](/docs/keybindings).
 
-| Key                | Action                                                                                                          |
-| ------------------ | --------------------------------------------------------------------------------------------------------------- |
-| `Ctrl+N`           | Start a thread.                                                                                                 |
-| `Ctrl+B`           | Toggle the thread sidebar.                                                                                      |
-| `Tab`, `Shift+Tab` | Move between panes.                                                                                             |
-| `Ctrl+,`           | Open settings.                                                                                                  |
-| `Ctrl+D`           | Open the selected, pending, or latest edit diff.                                                                |
-| `Ctrl+G`           | Open the project diff. Use `[` and `]` to switch files, `n` and `p` to move between changes, and `r` to reload. |
-| `Ctrl+\`           | Toggle the debug log console.                                                                                   |
-| `Ctrl+C`           | Quit the client.                                                                                                |
+## All screens
 
-## Prompt and transcript
+| Key                  | Function                                                                |
+| -------------------- | ----------------------------------------------------------------------- |
+| `Ctrl+K`, `⌘K`, `F5` | Open the command palette.                                               |
+| `Ctrl+N`             | Start a thread.                                                         |
+| `Ctrl+B`             | Show or hide the sidebar.                                               |
+| `Tab`, `Shift+Tab`   | Go to the next or previous pane.                                        |
+| `Ctrl+,`, `⌘,`, `F2` | Open the settings.                                                      |
+| `F4`                 | Open the sign-in dialog for the agent of the thread.                    |
+| `Ctrl+D`, `F3`       | [Examine one edit](/docs/changes#examine-one-edit).                     |
+| `Ctrl+G`             | [Open the Git diff pane](/docs/changes#examine-all-project-changes).    |
+| `Ctrl+T`             | [Select the active subagents](/docs/delegation#watch-active-subagents). |
+| `Ctrl+\`, `F12`      | Show or hide the log console.                                           |
+| `?`, `F1`            | Open the help. `?` operates only outside a text field.                  |
+| `⌘C`, `Ctrl+Shift+C` | Copy the selected text.                                                 |
+| `Esc`                | Close a screen, or go back to the prompt.                               |
+| `Ctrl+C`             | Clear the prompt. If the prompt is empty, close Habi.                   |
 
-| Key                                | Action                                                                                                         |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `Enter`                            | Send a prompt. During a turn, steer or queue according to your Follow-up setting.                              |
-| `Ctrl+Enter`, `⌘Enter`, `Ctrl+X`   | Do the other follow-up action while a turn runs.                                                               |
-| `Shift+Enter`, `Ctrl+J`            | Insert a newline.                                                                                              |
-| `Ctrl+P`, `Ctrl+O`                 | Change permission mode or plan mode.                                                                           |
-| `Ctrl+L`                           | Choose a model or agent.                                                                                       |
-| `Ctrl+V`                           | Attach a clipboard image on macOS. You can also drop an image file.                                            |
-| `↑` with an empty prompt           | Manage queued prompts. Use arrows to select, `Enter` to send now, `s` to steer, `e` to edit, or `x` to delete. |
-| `Esc`                              | Cancel the current turn. From an idle subagent, return to its parent.                                          |
-| `[`, `]` in the transcript         | Move between transcript blocks.                                                                                |
-| `Enter`, `Space` in the transcript | Fold or unfold the selected block.                                                                             |
-| `o` in the transcript              | Open the selected image at full size.                                                                          |
-| `Ctrl+click` on a reply link       | Open the link in your browser.                                                                                 |
+## Prompt
 
-In the prompt, use `/` for commands, `#` for open pull requests, and `@` for project files. Start a new word to open the relevant picker.
+| Key                              | Function                                                                                        |
+| -------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `Enter`                          | Send the prompt. During a turn, steer or queue it.                                              |
+| `Ctrl+X`, `Ctrl+Enter`, `⌘Enter` | During a turn, use the other follow-up method.                                                  |
+| `Shift+Enter`, `Ctrl+J`          | Add a new line.                                                                                 |
+| `Ctrl+R`                         | Search the earlier prompts of the thread.                                                       |
+| `Ctrl+P`                         | Select the next permission mode.                                                                |
+| `Ctrl+O`                         | Start or stop plan mode.                                                                        |
+| `Ctrl+L`                         | Select a model or an agent.                                                                     |
+| `Ctrl+V`                         | Attach an image from the clipboard, on macOS.                                                   |
+| `↑`, `↓`                         | Show an older or newer prompt. If prompts are in the queue, `↑` in an empty prompt selects one. |
+| `Esc`                            | Cancel the turn.                                                                                |
+| `Esc`, then `Esc`                | Clear the prompt when no turn is in progress.                                                   |
 
-## Threads and approvals
+## Transcript
 
-- **Thread sidebar:** Use arrows or `j` and `k` to navigate, `Home` or `End` to jump, and `Enter` or `Space` to open a thread or fold a group. Use `←` and `→` to fold and unfold, or `/` to filter.
-- **Thread management:** Press `a` to create a group, `m` to move, `r` to rename, `p` to pin, or `x` to delete. Press `u` within five seconds to undo a move or deletion.
-- **Approval prompt:** Use arrows or `j` and `k` to choose an answer. Press `Enter` to submit it or `Esc` to reject.
+| Key              | Function                          |
+| ---------------- | --------------------------------- |
+| `[`, `]`         | Go to the previous or next block. |
+| `Enter`, `Space` | Fold or unfold the block.         |
+| `o`              | Open the image of the block.      |
+| `Ctrl+click`     | Open a link in the browser.       |
 
-## Built-in slash commands
+## Approval request
 
-| Command                | Action                                               |
-| ---------------------- | ---------------------------------------------------- |
-| `/help`                | Show shortcuts and terminal multiplexer warnings.    |
-| `/config`, `/settings` | Open settings.                                       |
-| `/connect`, `/login`   | Sign in or manage providers.                         |
-| `/model`               | Switch the thread’s model or agent.                  |
-| `/effort`              | Choose reasoning effort when supported by the agent. |
-| `/resume`              | Open an earlier session for the current folder.      |
-| `/theme`               | Preview and choose a theme.                          |
-| `/diff`                | Inspect a file edit.                                 |
-| `/logs`                | Toggle the debug log console.                        |
+| Key                  | Function            |
+| -------------------- | ------------------- |
+| `↑`, `↓` or `k`, `j` | Select an answer.   |
+| `Enter`              | Confirm the answer. |
+| `Esc`                | Reject the request. |
 
-The command picker also shows commands exposed by the active agent. See [configuration](/docs/configuration) to change rebindable shortcuts.
+## Other panes
+
+- [Sidebar keys](/docs/threads#use-the-sidebar)
+- [Queue keys](/docs/prompts#manage-the-queue)
+- [Git diff keys](/docs/changes#examine-all-project-changes)
+- [Subagent keys](/docs/delegation#watch-active-subagents)
+
+## Slash commands
+
+Type the command in the prompt and press `Enter`. Do not add other text.
+
+| Command                | Function                                               |
+| ---------------------- | ------------------------------------------------------ |
+| `/clear`               | Start a new thread with the same folder and agent.     |
+| `/config`, `/settings` | Open the settings.                                     |
+| `/connect`, `/login`   | Open the sign-in dialog for the agent of the thread.   |
+| `/diff`                | Examine one edit.                                      |
+| `/effort`              | Select the effort level, if the agent supplies levels. |
+| `/help`                | Show the active keys and the key conflicts.            |
+| `/logs`                | Show or hide the log console.                          |
+| `/model`               | Select a model or an agent.                            |
+| `/resume`              | Open an earlier session of the folder.                 |
+| `/tasks`               | Show the subagents of all threads.                     |
+| `/theme`               | Select a theme.                                        |
+
+The `/` list also shows the commands of the agent. Habi sends these commands to the agent.

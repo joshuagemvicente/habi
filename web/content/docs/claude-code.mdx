@@ -1,0 +1,58 @@
+---
+title: Claude Code
+description: Install, sign in to, and use Claude Code in Habi.
+---
+
+Habi connects to your installed `claude` program through the `claude-agent-acp` adapter. The adapter is part of Habi.
+
+## Functions
+
+| Function         | Available                                            |
+| ---------------- | ---------------------------------------------------- |
+| Permission modes | Supervised, Auto-accept edits, Auto, and Full access |
+| Plan mode        | Yes                                                  |
+| Delegation       | Can start and receive tasks                          |
+| More accounts    | Yes. Refer to [Multiple accounts](/docs/accounts).   |
+
+## Install
+
+You can [install Claude Code from Habi](/docs/agents#install-an-agent), or run one of these commands:
+
+| Method             | Command                                           |
+| ------------------ | ------------------------------------------------- |
+| Official installer | `curl -fsSL https://claude.ai/install.sh \| bash` |
+| Homebrew           | `brew install --cask claude-code`                 |
+| npm                | `npm install -g @anthropic-ai/claude-code`        |
+
+## Sign in with an account
+
+The sign-in methods are **Claude subscription (claude.ai)**, **Anthropic Console**, and **SSO**.
+
+1. Type `/connect` in a Claude Code thread and press `Enter`.
+2. Select a method and press `Enter`. Habi opens a page in your browser.
+3. Sign in on the page.
+4. Copy the code that the page shows.
+5. Paste the code in Habi and press `Enter`.
+
+You can also run `claude auth login` in a terminal.
+
+## Use an API key
+
+1. Type `/connect` and press `Enter`.
+2. Select **API key** and press `Enter`.
+3. Paste the key and press `Enter`.
+
+Habi keeps the key in the keychain of your operating system. It gives the key to Claude Code as `ANTHROPIC_API_KEY`. On Linux, this function needs `libsecret`.
+
+To delete the key, press `s` in the dialog. This also signs you out of Claude Code.
+
+## Skills and plugins
+
+The `/` list shows Claude Code commands, skills, and plugin commands. A skill shows as `/skill:name`. A plugin command shows as `/plugin:plugin-name:command`.
+
+Habi finds your skills in the `.claude/skills` and `.agents/skills` folders of the project and of your home folder.
+
+## Related information
+
+- [Claude Code documentation](https://code.claude.com/docs)
+- [Subagents of Claude Code](/docs/delegation#subagents-of-claude-code)

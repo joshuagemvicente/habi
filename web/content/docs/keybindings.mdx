@@ -1,0 +1,124 @@
+---
+title: Key bindings
+description: Change the keys of Habi, and find the ID of each action.
+---
+
+You can set a different key for most actions. The key bindings are in the `keybindings` object of the settings file.
+
+## Change a key
+
+1. Find the ID of the action in [Action IDs](#action-ids).
+2. Close all Habi windows.
+3. Stop the service. This stops all active turns:
+
+   ```sh
+   habi service stop
+   ```
+
+4. Add the action and the key to `~/.habi/settings.json`. Keep your other settings:
+
+   ```json title="~/.habi/settings.json"
+   {
+     "keybindings": {
+       "git-diff": "ctrl+y",
+       "threads": "f6"
+     }
+   }
+   ```
+
+5. Start Habi.
+6. Type `/help`. Make sure that the new key shows, and that there is no error at the top of the screen.
+
+Your key replaces all default keys of the action. You can set one key for each action. To use the default again, delete the entry.
+
+## Write a key
+
+Put `+` between the parts of the key, for example `ctrl+shift+c`. Uppercase and lowercase letters have the same function.
+
+| Part           | Values                                                             |
+| -------------- | ------------------------------------------------------------------ |
+| Modifier       | `ctrl`, `shift`, `alt`, `cmd`                                      |
+| Character      | One letter, number, or symbol, for example `y` or `]`              |
+| Named key      | `enter`, `esc`, `tab`, `space`, `backspace`, `delete`              |
+| Navigation key | `up`, `down`, `left`, `right`, `home`, `end`, `pageup`, `pagedown` |
+| Function key   | `f1` to `f12`                                                      |
+
+<Callout type="info" title="Your terminal can keep some keys">
+  A terminal, a multiplexer, or the operating system can use a key before Habi
+  receives it. Many terminals do not send `cmd` keys.
+</Callout>
+
+## Conflicts
+
+Two actions in the same table below cannot have the same key. If there is a conflict, or if a key is not correct, Habi keeps the default key and shows a message.
+
+Habi does not find conflicts between different tables. For example, do not use a letter without a modifier for an action in **All screens**. You could not type this letter in the prompt.
+
+## Action IDs
+
+Only the actions in these tables can have a different key.
+
+### All screens
+
+| Action ID    | Default keys         | Function                         |
+| ------------ | -------------------- | -------------------------------- |
+| `new-thread` | `Ctrl+N`             | Start a thread.                  |
+| `threads`    | `Ctrl+B`             | Show or hide the sidebar.        |
+| `focus-next` | `Tab`                | Go to the next pane.             |
+| `focus-prev` | `Shift+Tab`          | Go to the previous pane.         |
+| `palette`    | `Ctrl+K`, `⌘K`, `F5` | Open the command palette.        |
+| `help`       | `?`, `F1`            | Open the help.                   |
+| `settings`   | `Ctrl+,`, `⌘,`, `F2` | Open the settings.               |
+| `sign-in`    | `F4`                 | Open the sign-in dialog.         |
+| `diff`       | `Ctrl+D`, `F3`       | Examine one edit.                |
+| `git-diff`   | `Ctrl+G`             | Open or close the Git diff pane. |
+| `tasks`      | `Ctrl+T`             | Select the active subagents.     |
+| `logs`       | `Ctrl+\`, `F12`      | Show or hide the log console.    |
+| `quit`       | `Ctrl+C`             | Clear the prompt, or close Habi. |
+| `copy`       | `⌘C`, `Ctrl+Shift+C` | Copy the selected text.          |
+
+### Prompt
+
+| Action ID        | Default keys                     | Function                              |
+| ---------------- | -------------------------------- | ------------------------------------- |
+| `prompt-other`   | `⌘Enter`, `Ctrl+Enter`, `Ctrl+X` | Send with the other follow-up method. |
+| `prompt-history` | `Ctrl+R`                         | Search the earlier prompts.           |
+| `permission`     | `Ctrl+P`                         | Select the next permission mode.      |
+| `plan`           | `Ctrl+O`                         | Start or stop plan mode.              |
+| `attach-image`   | `Ctrl+V`                         | Attach an image from the clipboard.   |
+| `model`          | `Ctrl+L`                         | Select a model or an agent.           |
+
+### Sidebar
+
+| Action ID          | Default keys     | Function                        |
+| ------------------ | ---------------- | ------------------------------- |
+| `sidebar-down`     | `↓`, `j`         | Go to the next row.             |
+| `sidebar-up`       | `↑`, `k`         | Go to the previous row.         |
+| `sidebar-first`    | `Home`           | Go to the first row.            |
+| `sidebar-last`     | `End`            | Go to the last row.             |
+| `sidebar-open`     | `Enter`, `Space` | Open a thread, or fold a group. |
+| `sidebar-collapse` | `←`              | Fold a group.                   |
+| `sidebar-expand`   | `→`              | Unfold a group.                 |
+| `sidebar-filter`   | `/`              | Filter the threads.             |
+| `group-create`     | `a`              | Make a group.                   |
+| `rename`           | `r`              | Rename a thread or group.       |
+| `thread-move`      | `m`              | Move a thread to a group.       |
+| `thread-pin`       | `p`              | Pin or unpin a thread.          |
+| `delete`           | `x`              | Delete a thread or group.       |
+| `undo`             | `u`              | Undo a move or a deletion.      |
+
+### Transcript
+
+| Action ID               | Default keys     | Function                     |
+| ----------------------- | ---------------- | ---------------------------- |
+| `transcript-prev`       | `[`              | Go to the previous block.    |
+| `transcript-next`       | `]`              | Go to the next block.        |
+| `transcript-open-image` | `o`              | Open the image of the block. |
+| `transcript-fold`       | `Enter`, `Space` | Fold or unfold the block.    |
+
+### Approval request
+
+| Action ID       | Default keys | Function                   |
+| --------------- | ------------ | -------------------------- |
+| `approval-down` | `↓`, `j`     | Go to the next answer.     |
+| `approval-up`   | `↑`, `k`     | Go to the previous answer. |

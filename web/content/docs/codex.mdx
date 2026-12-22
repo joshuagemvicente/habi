@@ -1,0 +1,41 @@
+---
+title: Codex
+description: Install, sign in to, and use Codex in Habi.
+---
+
+Habi connects to your installed `codex` program through the `codex-acp` adapter. The adapter is part of Habi.
+
+## Functions
+
+| Function         | Available                                            |
+| ---------------- | ---------------------------------------------------- |
+| Permission modes | Supervised, Auto-accept edits, Auto, and Full access |
+| Plan mode        | No                                                   |
+| Delegation       | Can start and receive tasks                          |
+| More accounts    | Yes. Refer to [Multiple accounts](/docs/accounts).   |
+
+## Install
+
+You can [install Codex from Habi](/docs/agents#install-an-agent), or run one of these commands:
+
+| Method           | Command                                                 |
+| ---------------- | ------------------------------------------------------- |
+| npm              | `npm install -g @openai/codex`                          |
+| Homebrew (macOS) | `brew install --cask codex`                             |
+| Shell script     | `curl -fsSL https://chatgpt.com/codex/install.sh \| sh` |
+
+## Sign in
+
+Type `/connect` in a Codex thread and press `Enter`. Then select a method:
+
+| Method                    | Procedure                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------ |
+| **ChatGPT (browser)**     | Sign in on the page that opens in your browser.                                |
+| **ChatGPT (device code)** | Open the link that Habi shows, and type the code. Use this method through SSH. |
+| **API key**               | Paste the key and press `Enter`. Codex keeps the key, not Habi.                |
+
+You can also run `codex login` in a terminal.
+
+## Related information
+
+- [Codex documentation](https://github.com/openai/codex)

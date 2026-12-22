@@ -1,0 +1,65 @@
+---
+title: OpenCode
+description: Install, sign in to, and use OpenCode in Habi.
+---
+
+Habi starts your installed OpenCode program with the command `opencode acp`. Habi supports OpenCode version 2.
+
+## Functions
+
+| Function         | Available                                      |
+| ---------------- | ---------------------------------------------- |
+| Permission modes | Supervised, Auto-accept edits, and Full access |
+| Plan mode        | Yes                                            |
+| Delegation       | Can start and receive tasks                    |
+| More accounts    | No                                             |
+
+Habi sets the subagents of OpenCode to off. OpenCode uses [delegation](/docs/delegation) in Habi as an alternative.
+
+## Install
+
+You can [install OpenCode from Habi](/docs/agents#install-an-agent), or run one of these commands:
+
+| Method       | Command                                             |
+| ------------ | --------------------------------------------------- |
+| Shell script | `curl -fsSL https://opencode.ai/v2/install \| bash` |
+| npm          | `npm install -g @opencode/cli`                      |
+| Homebrew     | `brew install anomalyco/tap/opencode-v2`            |
+
+## Sign in
+
+You cannot sign in to OpenCode from Habi.
+
+1. Open a terminal.
+2. Run `opencode auth login`.
+3. Follow the sign-in instructions.
+4. Start a thread in Habi.
+
+OpenCode does not report the sign-in status to Habi. Thus Habi can show that you are not signed in, although the agent operates correctly.
+
+## Permission modes
+
+OpenCode permits file changes and commands by default. Thus Habi adds its own OpenCode agents for the modes that ask you. These agents exist only in the process that Habi starts. Habi does not change your OpenCode configuration files.
+
+| Habi mode         | OpenCode agent    | What the agent does                                                                                  |
+| ----------------- | ----------------- | ---------------------------------------------------------------------------------------------------- |
+| Supervised        | `habi-supervised` | Asks before file changes, commands, web access, MCP tools, and access to folders out of the project. |
+| Auto-accept edits | `habi-auto-edits` | Obeys your OpenCode rules for file changes. Asks before the other actions.                           |
+| Full access       | `build`           | Obeys your OpenCode rules. By default, these rules permit almost all actions.                        |
+| Plan mode         | `plan`            | Cannot change files with its edit tools. Asks before commands.                                       |
+
+<Callout type="warn" title="Habi can replace your deny rules">
+  In Supervised, Auto-accept edits, and plan mode, OpenCode asks you about a
+  command that your `permissions` set to `deny`. To always prevent a command,
+  use the `policies` of OpenCode.
+</Callout>
+
+Also know these effects:
+
+- **Always allow** saves a rule for the project in OpenCode. The rule also applies to later threads.
+- When you reject a request, OpenCode ends the turn.
+- OpenCode treats the removal of a Git worktree as a file change. Thus Auto-accept edits does not ask before it.
+
+## Related information
+
+- [OpenCode documentation](https://opencode.ai/docs)

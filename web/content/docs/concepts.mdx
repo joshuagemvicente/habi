@@ -1,0 +1,56 @@
+---
+title: Concepts
+description: Learn the parts of Habi and the terms that this documentation uses.
+---
+
+## How Habi operates
+
+Habi has three parts:
+
+1. **The client** is the screen in your terminal. It shows the threads and reads your keys.
+2. **The background service** keeps the threads and controls the agents. It continues after you close the client.
+3. **The agents** are separate programs on your computer. The service starts them and sends your prompts to them.
+
+You can open more than one client. All clients of one service show the same threads.
+
+Habi communicates with each agent through the [Agent Client Protocol](https://agentclientprotocol.com) (ACP).
+
+## Terms
+
+Each term has one meaning in this documentation.
+
+| Term            | Meaning                                                                     |
+| --------------- | --------------------------------------------------------------------------- |
+| Agent           | A coding program that Habi starts, for example Claude Code.                 |
+| Approval        | Your answer to a request from an agent to do an action.                     |
+| Client          | A Habi window in a terminal.                                                |
+| Follow-up       | A prompt that you send during a turn.                                       |
+| Group           | A named set of threads in the sidebar.                                      |
+| Permission mode | The setting that controls which actions need your approval.                 |
+| Plan mode       | A mode in which the agent proposes a plan and does not change files.        |
+| Project         | A folder in which one or more threads work.                                 |
+| Prompt          | The text that you send to an agent. It is also the field in which you type. |
+| Provider        | The Habi connection to an agent. You manage providers in the settings.      |
+| Queue           | The prompts that wait for the end of the turn.                              |
+| Service         | The background process that keeps the threads.                              |
+| Steer           | To send a prompt into the turn that is in progress.                         |
+| Subagent        | An agent that works on a task for a different agent.                        |
+| Thread          | One conversation with an agent, in one project.                             |
+| Transcript      | The messages, tool calls, and results of a thread.                          |
+| Turn            | The work that an agent does for one prompt, from the start to the end.      |
+
+## Who controls what
+
+| Item                               | Controlled by |
+| ---------------------------------- | ------------- |
+| Model, tools, and account          | The agent     |
+| Enforcement of the permission mode | The agent     |
+| Threads, groups, and queues        | Habi          |
+| Display of approval requests       | Habi          |
+| Tasks between agents               | Habi          |
+
+This difference is important. Habi sends your permission mode to the agent, but the agent enforces it. Refer to [Permissions](/docs/permissions).
+
+## Files and folders
+
+An agent works directly in the project folder. Habi does not make a copy of your files. If two threads use the same folder, each thread sees and can change the work of the other thread.

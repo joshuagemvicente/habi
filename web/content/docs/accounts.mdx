@@ -1,0 +1,72 @@
+---
+title: Multiple accounts
+description: Use more than one account for Claude Code or Codex.
+---
+
+You can add a second provider for Claude Code or Codex. For example, you can keep a work account and a personal account. Each provider has its own configuration folder and its own sign-in.
+
+## Add an account
+
+1. Press `Ctrl+,` to open the settings.
+2. Select **Providers**.
+3. Press `a`.
+4. Press `←` or `→` to select the agent. Then press `Enter`.
+5. Type a name, for example `Claude Personal`.
+6. Press `Tab` to go to **Config**. Type a folder that no other account uses, for example `~/.claude_personal`.
+7. Press `Ctrl+Enter` to add the account and sign in.
+8. Close Habi.
+9. Restart the service, so that it finds the new account. This command stops all active turns:
+
+   ```sh
+   habi service restart
+   ```
+
+10. Start Habi. The account shows as an agent on the **New thread** screen.
+
+<Callout type="warn" title="Use a different configuration folder">
+  If **Config** is empty, the account uses the default folder of the agent. Then
+  it has the same sign-in as the built-in provider.
+</Callout>
+
+If your terminal does not send `Ctrl+Enter`, press `Enter` in step 7. Then select the account in the list and press `Enter` to sign in.
+
+## Fields
+
+| Field      | Necessary | Function                                                                                   |
+| ---------- | --------- | ------------------------------------------------------------------------------------------ |
+| **Name**   | Yes       | The name in Habi. Habi makes the ID from it. The ID must start with a letter.              |
+| **Config** | No        | The configuration folder. Habi sends it as `CLAUDE_CONFIG_DIR` or `CODEX_HOME`.            |
+| **Binary** | No        | The path of the agent program. If it is empty, Habi uses the program in your PATH.         |
+| **Env**    | No        | Environment variables, for example `KEY=value KEY2=value`. A value cannot contain a space. |
+
+<Callout type="error" title="Do not put a secret in Env">
+  Habi writes the **Env** values to `settings.json` as plain text.
+</Callout>
+
+## Delete an account
+
+1. Delete the threads that use the account.
+2. Open **Settings → Providers**.
+3. Select the account and press `d`.
+
+Habi deletes the provider and its API key from the keychain. It does not delete the configuration folder. You cannot delete a built-in provider, but you can [set it to off](/docs/agents#set-an-agent-to-off).
+
+## Settings file
+
+Habi keeps the accounts in the `providers` list of `settings.json`:
+
+```json title="~/.habi/settings.json"
+{
+  "providers": [
+    {
+      "id": "claude_personal",
+      "enabled": true,
+      "agent": "claude",
+      "name": "Claude Personal",
+      "configDir": "~/.claude_personal"
+    }
+  ]
+}
+```
+
+If a field of an account is incorrect, Habi ignores the full entry.

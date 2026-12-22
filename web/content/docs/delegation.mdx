@@ -1,0 +1,107 @@
+---
+title: Delegation
+description: Let an agent give a task to a subagent in a separate thread.
+---
+
+An agent can give a task to a second agent. The second agent is a subagent. It works in its own thread. It uses the same project folder, unless you ask for a [Git worktree](#use-a-separate-git-worktree). For example, Claude Code can do the work while Codex does a review.
+
+## Agents that can delegate
+
+| Agent       | Can start a task | Can receive a task |
+| ----------- | ---------------- | ------------------ |
+| Claude Code | Yes              | Yes                |
+| Antigravity | Yes              | Yes                |
+| Gemini CLI  | Yes              | Yes                |
+| Codex       | Yes              | Yes                |
+| OpenCode    | Yes              | Yes                |
+| Pi          | No               | Yes                |
+
+An agent must be on in the settings to receive a task. A subagent cannot start a task.
+
+## Start a task
+
+Tell the agent which agent to use and what the task is. For example:
+
+```text
+Ask Codex to review the changes in src/auth. Do not change files.
+```
+
+The agent starts the task with the `delegate_task` tool. Habi tells each agent to use this tool before its own subagents or a shell command. Habi shows a card in the transcript. When the task ends, Habi sends the result to the agent that started it.
+
+The subagent does not see your conversation. It receives only the text that the first agent writes for it. If the subagent must know a detail, tell the first agent to include it.
+
+### Select a model and an effort level
+
+You can also name a model and an effort level. For example:
+
+```text
+Ask Claude to add tests for src/auth, with medium effort.
+```
+
+If you do not name an effort level, the subagent uses the level of the thread that started the task.
+
+### Use a separate Git worktree
+
+A subagent can work in a different Git worktree of the same project. Then its changes stay apart from the files in your project folder.
+
+Tell the agent to use a worktree. For example:
+
+```text
+Delegate this task to Claude, in a worktree on a new branch.
+```
+
+The first agent makes the worktree and gives its path to the subagent. Habi accepts only a worktree that belongs to the project. Habi does not merge the branch or remove the worktree.
+
+## Task types
+
+| Type   | Function                                                                    |
+| ------ | --------------------------------------------------------------------------- |
+| Review | The subagent examines the project. It is told to work without file changes. |
+| Edit   | The subagent can change files.                                              |
+
+A review task uses plan mode if the subagent has it. If not, the task uses Supervised mode.
+
+An edit task uses the permission mode of the thread that started it. If the subagent does not support that mode, the task uses Supervised mode. If the first thread is in plan mode, all its tasks are review tasks.
+
+<Callout type="warn" title="Pi uses its own approval rules">
+  Habi cannot apply plan mode or Supervised mode to Pi. A review task on Pi has
+  only the limits that Pi itself applies.
+</Callout>
+
+### Edit tasks in the same folder
+
+An edit task waits until no other turn edits files in the same folder. While it waits, it shows **waiting for the folder**.
+
+A task in a separate worktree does not wait for edits in the project folder.
+
+This rule applies only to delegated edit tasks. Two threads that you start yourself can change the same files at the same time.
+
+## Watch active subagents
+
+Active subagents show below the prompt. Press `Ctrl+T` to select this list. Then use these keys:
+
+| Key       | Function                         |
+| --------- | -------------------------------- |
+| `↑`, `↓`  | Select a subagent.               |
+| `Enter`   | Open the thread of the subagent. |
+| `x`       | Stop the selected subagent.      |
+| `Shift+X` | Stop all subagents in the list.  |
+| `Esc`     | Go back to the prompt.           |
+
+To go back from the thread of a subagent to its parent thread, press `Esc` when no turn is in progress.
+
+To see all subagents of all threads, type `/tasks`. This screen includes the subagents that ended.
+
+## Approve the actions of a subagent
+
+A request from a subagent shows in its own thread and in the parent thread. The title gives the agent and the task. Answer it in one of these threads.
+
+## Results
+
+The first agent receives a maximum of 4,000 characters of the result. The full result stays in the thread of the subagent.
+
+If the service stops during a task, the task fails with the result **stopped by quit**.
+
+## Subagents of Claude Code
+
+Claude Code also has its own subagents. Habi does not start them, and they do not have a separate Habi thread. Their work shows in the transcript of the parent thread.

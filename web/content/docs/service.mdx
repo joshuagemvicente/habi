@@ -1,0 +1,78 @@
+---
+title: Background service
+description: Control the service that keeps your threads, and find your local data.
+---
+
+The background service keeps the threads and controls the agents. The first Habi window starts the service automatically. All windows of the service show the same threads.
+
+## When the service stops
+
+The service stops when these two conditions are true for 60 seconds:
+
+- No client is open.
+- No turn is in progress. A turn that waits for your approval is in progress.
+
+To change this time, refer to [Idle shutdown](/docs/configuration#background-service).
+
+## Control the service
+
+| Command                | Function                                            |
+| ---------------------- | --------------------------------------------------- |
+| `habi service status`  | Shows if the service is active, and its process ID. |
+| `habi service stop`    | Stops the service.                                  |
+| `habi service restart` | Stops the service and starts it again.              |
+
+<Callout type="warn" title="Stop and restart cancel active turns">
+  Your threads and queued prompts are saved. Habi does not start a cancelled
+  turn again, and does not send queued prompts automatically.
+</Callout>
+
+Restart the service after you change your PATH or an environment variable. The service keeps the environment from the time when it started.
+
+## Use a second service
+
+A named service has a separate process. Use the same name in each command:
+
+```sh
+habi --service-name demo
+habi service status --service-name demo
+habi service stop --service-name demo
+```
+
+A name can contain letters, numbers, `_`, and `-`. The maximum length is 40 characters. As an alternative, set the `HABI_SERVICE` environment variable.
+
+<Callout type="warn" title="Named services use the same data">
+  All named services in one data folder use the same threads and settings file.
+  To keep the data separate, use a different `HABI_HOME`.
+</Callout>
+
+To make a fully separate Habi, set a different data folder:
+
+```sh
+HABI_HOME=~/.habi-test habi
+```
+
+This Habi has its own threads, settings, and service.
+
+## Local data
+
+Habi keeps its data in `~/.habi`, or in the folder that you set with `HABI_HOME`.
+
+| File                         | Contents                                                 |
+| ---------------------------- | -------------------------------------------------------- |
+| `habi.db`                    | Projects, threads, messages, groups, and queued prompts. |
+| `settings.json`              | Your [settings](/docs/configuration).                    |
+| `service.log`                | The log of the service.                                  |
+| `service-<name>.json`        | The process ID and socket of an active service.          |
+| `service-<name>.lock.sqlite` | The lock that prevents two services with the same name.  |
+| `update-check.json`          | The time and result of the last update check.            |
+| `app`                        | The application, if you used the shell installer.        |
+
+The default service name is `default`. The database is not encrypted. It contains your prompts and the replies of the agents.
+
+## Security
+
+- The service uses a Unix socket. It does not open a TCP port for clients.
+- Only your user account can open the socket folder. If other users have access to the folder, Habi does not start the service.
+- For delegation, Habi can open a local HTTP server on your computer. Each connection must have a token.
+- An agent sends your prompts and code to its provider. Refer to the privacy documentation of the agent.

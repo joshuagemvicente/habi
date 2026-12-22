@@ -1,47 +1,132 @@
 ---
-title: Configuration and local data
-description: Customize appearance, shortcuts, terminal fallbacks, and the local service.
+title: Settings
+description: Change the settings of Habi in the application or in the settings file.
 ---
 
-Open settings with `Ctrl+,` or `/config`. Use `/theme` to preview the automatic light/dark theme and the available presets.
+## Change a setting
 
-![Habi’s Settings screen showing the General, Agents, Providers, and Threads sections](/media/habi-settings.png)
+1. Press `Ctrl+,`, or type `/config`.
+2. Press `↑` or `↓` to select a section. Then press `Enter`.
+3. Press `↑` or `↓` to select a setting.
+4. Press `Space` to change a switch. Press `←` or `→` to change a list.
+5. Press `Esc` to close the settings.
 
-| Setting               | Purpose                                                                   |
-| --------------------- | ------------------------------------------------------------------------- |
-| `glyphs`              | Choose Unicode or ASCII symbols.                                          |
-| `density`             | Choose comfortable or compact spacing.                                    |
-| `thinking`            | Set the initial fold state of thinking blocks.                            |
-| `reduceMotion`        | Reduce TUI animation.                                                     |
-| `notifyFallback`      | Choose how Habi notifies you when terminal notifications are unavailable. |
-| `serviceGraceSeconds` | Set the idle time before the local service exits. Defaults to 60 seconds. |
-| `updateCheck`         | Check once an hour for a newer Habi. It never updates by itself.          |
-| `keybindings`         | Map rebindable action IDs to alternative key chords.                      |
+Habi saves each change immediately. To find a setting, press `/` and type a word.
 
-For example, edit `~/.habi/settings.json` and merge this entry into your existing settings:
+![The Settings screen, with the General, Providers, and Threads sections](/media/habi-settings.png)
 
-```json
-{
-  "keybindings": {
-    "git-diff": "ctrl+y"
-  }
-}
-```
+<Callout type="warn" title="Restore defaults changes all settings">
+  `Shift+R` sets all settings to their defaults after a second press. This also
+  removes your custom key bindings and your added accounts.
+</Callout>
 
-Press `?` or run `/help` to check the active shortcuts and multiplexer conflicts.
+## Notifications
+
+These settings apply to threads that are not on the screen.
+
+| Setting               | Key in the file   | Values          | Default |
+| --------------------- | ----------------- | --------------- | ------- |
+| Approval alerts       | `notifyApprovals` | `true`, `false` | `true`  |
+| Turn end alerts       | `notifyTurnEnd`   | `true`, `false` | `true`  |
+| Notification fallback | `notifyFallback`  | `bell`, `none`  | `bell`  |
+
+Habi uses the notification function of your terminal. If the terminal does not have this function, Habi uses the fallback. Refer to [Terminals](/docs/terminals).
+
+## Appearance
+
+| Setting       | Key in the file | Values                     | Default       |
+| ------------- | --------------- | -------------------------- | ------------- |
+| Theme         | `theme`         | Refer to [Themes](#themes) | `auto`        |
+| Glyphs        | `glyphs`        | `unicode`, `ascii`         | `unicode`     |
+| Density       | `density`       | `comfortable`, `compact`   | `comfortable` |
+| Thinking      | `thinking`      | `hide`, `show`             | `hide`        |
+| Reduce motion | `reduceMotion`  | `true`, `false`            | `false`       |
+
+- **Glyphs:** Select `ascii` if symbols or borders do not show correctly.
+- **Thinking:** This setting controls if the thinking blocks of an agent start folded or open.
+- **Reduce motion:** This setting removes the animations that show while an agent works.
+
+### Themes
+
+Type `/theme` to see each theme before you select it. The `auto` theme uses the light or dark mode of your terminal.
+
+| Theme            | Value              |
+| ---------------- | ------------------ |
+| Auto (terminal)  | `auto`             |
+| Catppuccin Mocha | `catppuccin`       |
+| Catppuccin Latte | `catppuccin-latte` |
+| Dracula          | `dracula`          |
+| Gruvbox Dark     | `gruvbox`          |
+| Kanagawa         | `kanagawa`         |
+| Nord             | `nord`             |
+| One Dark         | `onedark`          |
+| Rosé Pine        | `rosepine`         |
+| Tokyo Night      | `tokyonight`       |
+| Vesper           | `vesper`           |
+
+## Threads
+
+| Setting         | Key in the file     | Values                                     | Default      |
+| --------------- | ------------------- | ------------------------------------------ | ------------ |
+| Permission mode | `defaultPermission` | `supervised`, `auto-edits`, `auto`, `full` | `supervised` |
+| Plan mode       | `defaultPlan`       | `true`, `false`                            | `false`      |
+| Follow-up       | `followUp`          | `steer`, `queue`                           | `steer`      |
+
+The first two settings apply only to new threads. For their functions, refer to [Permissions](/docs/permissions). For **Follow-up**, refer to [Send a follow-up during a turn](/docs/prompts#send-a-follow-up-during-a-turn).
+
+## Providers
+
+| Setting       | Key in the file | Values                                                       | Default  |
+| ------------- | --------------- | ------------------------------------------------------------ | -------- |
+| Default agent | `defaultAgent`  | `claude`, `codex`, `antigravity`, `pi`, `gemini`, `opencode` | `claude` |
+| Agents        | `providers`     | Refer to [Multiple accounts](/docs/accounts#settings-file)   | Empty    |
 
 ## Background service
 
-The first TUI client starts the service automatically. Clients connect through a local Unix socket in a directory restricted to your user. The service has no TCP port. It keeps active work running between clients and exits after the configured idle grace period. See the [CLI reference](/docs/cli) for service commands.
+| Setting       | Key in the file       | Values                 | Default |
+| ------------- | --------------------- | ---------------------- | ------- |
+| Idle shutdown | `serviceGraceSeconds` | A number larger than 0 | `60`    |
 
-## Storage
+This is the time in seconds that the service continues when no client is open and no turn is in progress. A change applies when the service starts again. Refer to [Background service](/docs/service).
 
-The default data directory is `~/.habi`. Set `HABI_HOME` to use another directory, which also gets its own background service.
+## Updates
 
-| File                          | Contents                             |
-| ----------------------------- | ------------------------------------ |
-| `habi.db`                     | Threads, groups, and queued prompts. |
-| `settings.json`               | Preferences and keybindings.         |
-| `service.log`, `service.json` | Service logs and runtime metadata.   |
+| Setting           | Key in the file | Values          | Default |
+| ----------------- | --------------- | --------------- | ------- |
+| Check for updates | `updateCheck`   | `true`, `false` | `true`  |
 
-Agents manage their own sign-in. If you explicitly provide a Claude API key to Habi, Habi stores it in the system keychain.
+When this setting is on, Habi asks GitHub for the latest version a maximum of one time each hour. To install an update, refer to [Update Habi](/docs/installation#update-habi).
+
+## Other keys in the file
+
+| Key           | Function                                                   | Default |
+| ------------- | ---------------------------------------------------------- | ------- |
+| `keybindings` | Your [key bindings](/docs/keybindings).                    | Empty   |
+| `sidebarOpen` | Shows the sidebar on a wide terminal. `Ctrl+B` changes it. | `true`  |
+
+## Edit the settings file
+
+The settings are in `~/.habi/settings.json`. If you set `HABI_HOME`, the file is in that folder.
+
+Habi can replace your changes if it is open while you edit the file. Do these steps:
+
+1. Close all Habi windows.
+2. Stop the service. This stops all active turns:
+
+   ```sh
+   habi service stop
+   ```
+
+3. Edit the file. Include only the settings that you want to change.
+4. Start Habi.
+
+```json title="~/.habi/settings.json"
+{
+  "theme": "tokyonight",
+  "density": "compact",
+  "followUp": "queue",
+  "serviceGraceSeconds": 300
+}
+```
+
+If a value is incorrect, Habi uses the default for that setting. If the file is not correct JSON, Habi uses the defaults for all settings.

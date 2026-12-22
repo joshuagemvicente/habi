@@ -1,0 +1,78 @@
+---
+title: Terminals
+description: Find which functions your terminal supports, and use Habi in tmux or Zellij.
+---
+
+Habi finds the functions of your terminal when it starts. If a function is not available, Habi uses a different method.
+
+## Check your terminal
+
+Run this command in the terminal that you use for Habi:
+
+```sh
+habi doctor
+```
+
+The **Features** section shows each function and its fallback. The **Warnings** section shows key conflicts. This command finds the terminal from its environment variables, so the result can be different from the result in the application.
+
+## Supported functions
+
+| Terminal         | Modified Enter | Links | Notifications | 24-bit color | Images | Clipboard |
+| ---------------- | -------------- | ----- | ------------- | ------------ | ------ | --------- |
+| Ghostty          | Yes            | Yes   | Yes           | Yes          | Yes    | Yes       |
+| iTerm2           | Yes            | Yes   | Yes           | Yes          | Yes    | Yes       |
+| Kitty            | Yes            | Yes   | Yes           | Yes          | Yes    | Yes       |
+| WezTerm          | Yes            | Yes   | Yes           | Yes          | Yes    | Yes       |
+| Warp             | Yes            | Yes   | Yes           | Yes          | Yes    | Yes       |
+| Alacritty        | Yes            | Yes   | No            | Yes          | No     | Yes       |
+| VS Code          | No             | Yes   | No            | Yes          | Yes    | Yes       |
+| Windows Terminal | No             | Yes   | No            | Yes          | Yes    | Yes       |
+| macOS Terminal   | No             | No    | No            | No           | No     | No        |
+| tmux             | No             | Yes   | No            | Yes          | No     | Yes       |
+| Zellij           | Yes            | Yes   | No            | Yes          | Yes    | Yes       |
+
+**Modified Enter** is the function that lets Habi find `Ctrl+Enter` and `⌘Enter`.
+
+### Terminal settings
+
+- **iTerm2:** Set the terminal to report modified keys with CSI u.
+- **WezTerm:** Set `enable_kitty_keyboard = true`.
+- **VS Code:** Set `terminal.integrated.enableImages` to `true` to see images.
+
+## Fallbacks
+
+| Function not available | What Habi does                                                                                      |
+| ---------------------- | --------------------------------------------------------------------------------------------------- |
+| Modified Enter         | Use `Ctrl+X` instead of `Ctrl+Enter`.                                                               |
+| Links                  | Shows the full address as text.                                                                     |
+| Notifications          | Rings the terminal bell, or does nothing. You can [change this](/docs/configuration#notifications). |
+| Images                 | Shows a placeholder.                                                                                |
+| Clipboard              | Shows a message. Hold `Shift` and drag to select text with the terminal.                            |
+
+## Copy text
+
+Drag the mouse across the text. Habi copies the text when you release the button.
+
+To copy the selection again, press `⌘C` or `Ctrl+Shift+C`.
+
+## Use Habi in tmux
+
+tmux uses `Ctrl+B` for its own commands. To show or hide the Habi sidebar, use one of these methods:
+
+- Press `Ctrl+B` two times.
+- Press `Ctrl+K` and run **toggle sidebar**.
+- [Set a different key](/docs/keybindings) for the `threads` action.
+
+tmux does not show images from Habi.
+
+## Use Habi in Zellij
+
+In its normal mode, Zellij uses `Ctrl+G`, `Ctrl+N`, `Ctrl+O`, and `Ctrl+P`. Use one of these methods:
+
+- Put Zellij in locked mode.
+- Press `Ctrl+K` and run the action from the command palette.
+- [Set different keys](/docs/keybindings) for the `git-diff`, `new-thread`, `plan`, and `permission` actions.
+
+## Use Habi in GNU Screen
+
+Screen uses `Ctrl+A` for its own commands. The default Habi keys do not use `Ctrl+A`.
