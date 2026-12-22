@@ -183,14 +183,7 @@ export function MessageView(props: {
       // A child's card (SPEC-v2 step 9): what it is, and how it stands now.
       const c = props.task;
       if (!c?.task) return <Gutter {...row}><text attributes={DIM}>{g.task} task: its thread was deleted</text></Gutter>;
-      const s = c.task.status;
-      const [state, fg] =
-        s === "running" && c.status === "waiting" ? [`${g.waiting} waiting for approval`, theme.status.warning]
-        : s === "running" && c.status === "idle" ? [`${g.idle} waiting for the folder (another turn edits it)`, theme.text.muted]
-        : s === "running" ? [`${g.running} running ${clock(props.now - (c.turnStartedAt ?? props.now))}`, theme.text.accent]
-        : s === "done" ? [`${g.done} done`, theme.status.success]
-        : s === "failed" ? [`${g.error} failed`, theme.status.error]
-        : [`${g.rejected} cancelled`, undefined];
+      const [state, fg] = taskState(c, props.now, g, theme);
       const agent = agentCatalog.find((a) => a.id === c.agentId)?.label ?? c.agentId;
       const result = c.task.result?.split("\n").find((line) => line.trim()) ?? "";
       return (
@@ -408,4 +401,15 @@ function Reply(props: { text: string; streaming: boolean; syntaxStyle: SyntaxSty
       }}
     />
   );
+}
+
+/** How a subagent stands now, and its color: for its card and its row in /tasks. */
+export function taskState(t: Thread, now: number, g: GlyphSet, theme: AppTheme): [string, string | undefined] {
+  const s = t.task?.status;
+  return s === "running" && t.status === "waiting" ? [`${g.waiting} waiting for approval`, theme.status.warning]
+    : s === "running" && t.status === "idle" ? [`${g.idle} waiting for the folder (another turn edits it)`, theme.text.muted]
+    : s === "running" ? [`${g.running} running ${clock(now - (t.turnStartedAt ?? now))}`, theme.text.accent]
+    : s === "done" ? [`${g.done} done`, theme.status.success]
+    : s === "failed" ? [`${g.error} failed`, theme.status.error]
+    : [`${g.rejected} cancelled`, undefined];
 }

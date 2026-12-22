@@ -33,6 +33,7 @@ describe("Step 22: unified keymap and chord matching", () => {
       "diff",
       "git-diff",
       "tasks",
+      "task-list",
       "logs",
       "quit",
       "permission",
@@ -122,6 +123,9 @@ describe("Step 22: unified keymap and chord matching", () => {
     mockInput.pressKey("k", { ctrl: true });
     await renderOnce();
     expect(captureCharFrame()).toContain("Command palette");
+    expect(captureCharFrame()).toContain("Esc close"); // it fits the smallest terminal: the list scrolls
+    for (let i = 0; i < 30; i++) mockInput.pressArrow("down"), await renderOnce();
+    expect(captureCharFrame()).toMatch(/▶ switch theme/);
     mockInput.pressEscape();
     await Bun.sleep(50);
     await renderOnce();
