@@ -281,6 +281,7 @@ export function createServiceClient(options: ServiceClientOptions): ServiceClien
     openActive,
     sendCommand,
     detach() {
+      quitting = true; // a reconnect loop already running must not attach the next link to a torn-down client
       unsubFrame();
       unsubClose?.();
       agentUnsubs.forEach((off) => off?.());

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createServiceCore } from "../../src/core/service";
+import { createServiceCore, type ClientLink } from "../../src/core/service";
 import { createServiceClient } from "../../src/core/service-client";
 import { runServiceCli, spawnDetachedService } from "../../src/core/service-cli";
 import { acquireServiceLock, ensureSocketDir, servicePaths } from "../../src/core/service-paths";
@@ -128,6 +128,36 @@ describe("reconnect after the service goes away", () => {
     expect(client.getState().groups.some((g) => g.id === "g-new")).toBe(true);
     expect((await client.sendCommand({ type: "group-create", id: "g-after", name: "After" })).ok).toBe(true);
     await client.quit();
+  });
+
+  test("detach() during a reconnect: the next link is closed and never used", async () => {
+    // A fake link: records what is sent, and lets the test close it as a dying service would.
+    const fakeLink = () => {
+      const sent: unknown[] = [];
+      let closeListener: ((reason?: string) => void) | undefined;
+      let closed = false;
+      const link: ClientLink = {
+        send: (frame) => void sent.push(frame),
+        onFrame: () => () => {},
+        onClose: (listener) => ((closeListener = listener), () => (closeListener = undefined)),
+        close: () => void (closed = true),
+      };
+      return { link, sent, drop: () => closeListener?.("closed"), isClosed: () => closed };
+    };
+    const first = fakeLink();
+    const next = fakeLink();
+    let resolveReconnect!: (link: ClientLink) => void;
+    const client = createServiceClient({
+      link: first.link,
+      initialState: sampleState(),
+      reconnect: () => new Promise<ClientLink>((resolve) => (resolveReconnect = resolve)),
+    });
+    first.drop(); // the service went away: the reconnect loop starts and waits
+    client.detach(); // the app unmounts meanwhile
+    resolveReconnect(next.link);
+    await Bun.sleep(10);
+    expect(next.isClosed()).toBe(true);
+    expect(next.sent).toEqual([]); // no hello or subscribe for a torn-down client
   });
 });
 
