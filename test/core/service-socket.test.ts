@@ -91,6 +91,41 @@ describe("Phase 3 Part A, Step 5: Unix socket server, 0700 check, and version ch
     expect(() => ensureSocketDir(badDir)).toThrow(/0700/);
   });
 
+  // 3 MB is over the slow-client ceiling, 20 MB over Bun's own send limit.
+  test.each([3, 20])(
+    "a history of %d MB does not get the client dropped, and its commands work",
+    async (mb) => {
+      const paths = servicePaths({ name: "big", home: tempDir() });
+      const initialState = sampleState();
+      initialState.threads[0]!.messages = [
+        {
+          role: "agent",
+          text: "x".repeat(mb * 1024 * 1024),
+          streaming: false,
+          at: 0,
+        },
+      ];
+      const core = createServiceCore({ agents: [], initialState });
+      servers.push(startSocketServer({ core, ...paths }));
+      const link = await connectSocketClient(paths.socketPath);
+      let closed: string | undefined;
+      link.onClose?.((reason) => (closed = reason ?? "closed"));
+      const client = createServiceClient({ link, agents: [], initialState });
+      const deadline = Date.now() + 4000;
+      const until = async (ok: () => boolean) => {
+        while (!ok() && !closed && Date.now() < deadline) await Bun.sleep(5);
+        expect(closed).toBeUndefined();
+        expect(ok()).toBe(true);
+      };
+      await until(client.isSynced);
+      // What Ctrl+B sends.
+      client.changeSettings({ ...initialState.settings, sidebarOpen: false });
+      await until(() => !client.getState().settings.sidebarOpen);
+      client.detach();
+      link.close();
+    },
+  );
+
   test("two WebSocket clients over Unix socket sync live events, and wrong protocol version gets closed with clear message", async () => {
     const home = tempDir();
     const paths = servicePaths({ name: "test", home });
