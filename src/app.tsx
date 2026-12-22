@@ -95,7 +95,7 @@ export const emptyState = (
 });
 
 /**
- * index.tsx passes the loaded settings and the settings file. Tests pass fake agents or
+ * main.tsx passes the loaded settings and the settings file. Tests pass fake agents or
  * their own state, and no settingsPath or db, so they never write the user's files.
  */
 export function App(props: {

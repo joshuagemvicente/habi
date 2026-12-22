@@ -214,7 +214,8 @@ bun check      # type check
 
 ```
 src/
-  index.tsx     CLI entrypoint (`doctor`, `service`, `--service`, or TUI client)
+  index.tsx     entrypoint: loads production React, then main.tsx
+  main.tsx      CLI commands (`doctor`, `service`, `--service`) or TUI client
   app.tsx       global keymap dispatch, screen routing, size check
   keys.ts       unified keymap, chord parser/matcher, conflict checks, multiplexer warnings
   theme.ts      palettes, semantic textStyle scale, unicode/ascii glyph sets
