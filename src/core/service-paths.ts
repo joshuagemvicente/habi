@@ -59,7 +59,10 @@ export function servicePaths(options?: {
     : join("/tmp", `habi-${uid}`);
   const socketDir =
     options?.socketDir ??
-    (options?.home ? join(options.home, "run") : defaultSocketDir);
+    // A habi with its own HABI_HOME gets its own service: else its uninstall or restart stops the user's one.
+    (options?.home || process.env.HABI_HOME
+      ? join(home, "run")
+      : defaultSocketDir);
   return {
     name,
     socketDir,
