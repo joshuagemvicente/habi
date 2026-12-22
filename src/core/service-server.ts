@@ -20,7 +20,7 @@ import {
   type ServicePaths,
 } from "./service-paths";
 
-const SLOW_CLIENT_MAX_BUFFER = 2 * 1024 * 1024; // 2 MiB send buffer ceiling
+const SLOW_CLIENT_MAX_BUFFER = 2 * 1024 * 1024; // 2 MiB send buffer ceiling, on top of the largest frame sent
 export const VERSION_MISMATCH_CLOSE_CODE = 4000;
 
 type WsData = {
@@ -89,13 +89,19 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
         return new Response("habi background service\n", { status: 200 });
       },
       websocket: {
+        backpressureLimit: 1024 ** 3, // Bun drops a frame over its 16 MiB default; the ceiling below is habi's own
         open(ws: ServerWebSocket<WsData>) {
+          // The snapshot is the whole history. Still unsent, it must not make a client look slow: it would be dropped,
+          // connect again and get the same snapshot, for ever.
+          let largest = 0;
           const peer: ServicePeer = {
             send(frame) {
               try {
-                if (ws.getBufferedAmount() > SLOW_CLIENT_MAX_BUFFER)
+                if (ws.getBufferedAmount() > SLOW_CLIENT_MAX_BUFFER + largest)
                   return false;
-                const sent = ws.send(encodeFrame(frame));
+                const data = encodeFrame(frame);
+                largest = Math.max(largest, Buffer.byteLength(data));
+                const sent = ws.send(data);
                 return sent !== 0;
               } catch {
                 return false;
