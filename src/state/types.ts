@@ -65,13 +65,14 @@ export type Thread = {
 };
 
 /** Which pane of the main screen receives the keyboard. */
-export type FocusPane = "sidebar" | "transcript" | "prompt" | "diff"; // diff: the Ctrl+G pane (SPEC-phase2 step 27)
+export type FocusPane = "sidebar" | "transcript" | "prompt" | "diff" | "tasks"; // diff: the Ctrl+G pane (SPEC-phase2 step 27); tasks: the strip of running subagents
 
 export type Route =
   | { name: "main" }
   | { name: "new-thread" }
   | { name: "settings" }
   | { name: "help" } // F1: every key
+  | { name: "tasks" } // /tasks: every subagent, running and ended
   | { name: "palette" } // F5: run any action that has a key (SPEC-phase2 step 23)
   | { name: "diff"; threadId: string; toolCallId: string } // F3: one tool call's diff
   | { name: "image"; image: AgentImage } // an image at full size: a click on it, or o on its block
@@ -105,7 +106,7 @@ export type AppState = {
 export type Action =
   | { type: "route"; route: Route }
   | { type: "focus"; pane: FocusPane }
-  | { type: "focus-cycle"; dir: 1 | -1; skipSidebar?: boolean; diffPane?: boolean }
+  | { type: "focus-cycle"; dir: 1 | -1; skipSidebar?: boolean; diffPane?: boolean; tasks?: boolean }
   | { type: "thread-select"; threadId: string }
   | { type: "project-add"; project: Project }
   | { type: "thread-create"; id: string; projectId: string; agentId: AgentId } // id made by the caller, the reducer stays pure; joins the cursor's group

@@ -17,7 +17,9 @@ export type PaletteAction =
   | "model"
   | "effort"
   | "resume"
-  | "git-diff";
+  | "git-diff"
+  | "tasks"
+  | "task-list";
 
 export type KeyScope = "Global" | "Prompt" | "Threads" | "Transcript" | "Approval";
 
@@ -239,6 +241,8 @@ const DEFAULT_BINDINGS: readonly BindingSpec[] = [
   { id: "sign-in", scope: "Global", chords: ["f4"], display: "/connect, /login", label: "sign in to this thread's agent (provider dialog)", palette: "sign in / provider", action: "sign-in", rebindable: true },
   { id: "diff", scope: "Global", chords: ["ctrl+d", "f3"], display: "Ctrl+D, /diff", label: "diff of the edit at the cursor, waiting for approval, or the latest", palette: "view diff", action: "diff", rebindable: true },
   { id: "git-diff", scope: "Global", chords: ["ctrl+g"], label: "git diff pane: the project's changes, each file whole ([ ] file, n p change, r reload)", palette: "git diff pane", action: "git-diff", rebindable: true },
+  { id: "tasks", scope: "Global", chords: ["ctrl+t"], label: "running subagents, under the prompt: ↑↓ choose, Enter open, x stop, X stop all, Esc back", palette: "running subagents", action: "tasks", rebindable: true },
+  { id: "task-list", scope: "Global", chords: [], display: "/tasks", label: "every subagent of every thread, running and ended: open or stop one", palette: "all subagents", action: "task-list" },
   { id: "logs", scope: "Global", chords: ["ctrl+\\", "f12"], display: "Ctrl+\\, /logs", label: "logs", palette: "toggle logs", action: "logs", rebindable: true },
   { id: "quit", scope: "Global", chords: ["ctrl+c"], label: "clear the prompt; if it is empty, quit (press it twice while an agent works)", palette: "quit habi", action: "quit", rebindable: true },
 

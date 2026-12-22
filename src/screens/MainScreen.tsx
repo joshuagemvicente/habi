@@ -59,6 +59,7 @@ export function MainScreen(props: {
   onConnect?: () => void; // /connect or /login
   onOpenDiff?: () => void; // /diff
   onToggleLogs?: () => void; // /logs
+  onOpenTasks?: () => void; // /tasks
   usage?: string; // the status bar's cost and limit (SPEC-phase2 steps 16 & 28)
   projects: Project[];
   threads: Thread[];
@@ -89,6 +90,7 @@ export function MainScreen(props: {
   onDeleteQueued: (index: number) => void;
   /** threadId: the thread the shown approval belongs to, this thread or one of its children. */
   onRespond: (threadId: string, optionId: string, answer?: FormAnswer) => void;
+  onStopTask: (threadId: string) => void; // a running subagent, from the strip
   showPermission?: boolean; // false when the thread's agent has no permission modes (SPEC-phase3 D3)
   onCyclePermission: () => void;
   onTogglePlan: () => void;
@@ -163,6 +165,8 @@ export function MainScreen(props: {
   const hints: string[] =
     props.focus === "diff"
       ? ["[ ] file", "n p change", "r reload", `${kGit} close`, "? help"]
+      : props.focus === "tasks"
+      ? ["↑↓ choose", "Enter open", "x stop", "X stop all", "Esc back"]
       : props.focus === "sidebar"
       ? ["↑↓ move", "/ filter", "a group", "r rename", "m move", "x del", "? help"]
       : props.focus === "transcript"
@@ -281,6 +285,7 @@ export function MainScreen(props: {
                     : !images.length && (text.trim() === "/settings" || text.trim() === "/config") && props.onOpenSettings ? (props.onOpenSettings(), true)
                     : !images.length && (text.trim() === "/connect" || text.trim() === "/login") && props.onConnect ? (props.onConnect(), true)
                     : !images.length && text.trim() === "/diff" && props.onOpenDiff ? (props.onOpenDiff(), true)
+                    : !images.length && text.trim() === "/tasks" && props.onOpenTasks ? (props.onOpenTasks(), true)
                     : !images.length && text.trim() === "/logs" && props.onToggleLogs ? (props.onToggleLogs(), true)
                     : !images.length && text.trim() === "/clear" ? (props.onClear(), true)
                     // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
@@ -304,8 +309,10 @@ export function MainScreen(props: {
             <TaskStrip
               tasks={props.threads.filter((t) => t.parentId === (thread.parentId ?? thread.id))}
               activeId={thread.id}
-              width={mainWidth}
+              focused={props.focus === "tasks"}
               onOpen={(threadId) => props.onSidebarAction({ type: "thread-select", threadId })}
+              onStop={props.onStopTask}
+              onLeave={() => props.onFocus("prompt")}
             />
           </box>
         )}

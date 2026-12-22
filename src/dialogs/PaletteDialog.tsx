@@ -1,4 +1,4 @@
-import { useKeyboard } from "@opentui/react";
+import { useKeyboard, useTerminalDimensions } from "@opentui/react";
 import { useState } from "react";
 import { Backdrop } from "../components/Backdrop";
 import { Clickable } from "../components/Clickable";
@@ -18,6 +18,8 @@ export function PaletteDialog(props: { onRun: (action: PaletteAction) => void; d
   const [cursor, setCursor] = useState(0);
   const shown = actions.filter((a) => `${a.palette ?? a.label} ${a.label} ${a.keys}`.toLowerCase().includes(query.trim().toLowerCase()));
   const at = Math.min(cursor, Math.max(0, shown.length - 1));
+  const room = Math.max(1, useTerminalDimensions().height - 9); // the rows left by the border, padding, search and hint
+  const start = Math.max(0, at - room + 1); // the chosen action stays in view
   useKeyboard((key) => {
     if (key.name === "down" || key.name === "up") return setCursor(Math.min(shown.length - 1, Math.max(0, at + (key.name === "down" ? 1 : -1))));
     if (key.name === "return" && shown[at]) props.onRun(shown[at]!.action);
@@ -30,10 +32,10 @@ export function PaletteDialog(props: { onRun: (action: PaletteAction) => void; d
         <input flexGrow={1} focused placeholder="Search actions…" value={query} onInput={(v) => (setQuery(v), setCursor(0))} />
       </box>
       <box flexDirection="column" flexShrink={0} marginTop={1}>
-        {shown.map((a, i) => (
-          <Clickable key={a.action} flexDirection="row" flexShrink={0} backgroundColor={i === at ? theme.bg.surface : undefined} onClick={() => props.onRun(a.action)}>
-            <text flexGrow={1} fg={i === at ? theme.text.accent : theme.text.primary} wrapMode="none" truncate>
-              {`${i === at ? g.cursor : " "} ${a.palette ?? a.label}`}
+        {shown.slice(start, start + room).map((a) => (
+          <Clickable key={a.action} flexDirection="row" flexShrink={0} backgroundColor={a === shown[at] ? theme.bg.surface : undefined} onClick={() => props.onRun(a.action)}>
+            <text flexGrow={1} fg={a === shown[at] ? theme.text.accent : theme.text.primary} wrapMode="none" truncate>
+              {`${a === shown[at] ? g.cursor : " "} ${a.palette ?? a.label}`}
             </text>
             <text flexShrink={0} attributes={textStyle.muted}>{`  ${a.keys}`}</text>
           </Clickable>

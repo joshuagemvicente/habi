@@ -22,6 +22,7 @@ import { NewThreadScreen } from "./screens/NewThreadScreen";
 import { NameDialog } from "./dialogs/NameDialog";
 import { DeleteThreadDialog } from "./dialogs/DeleteThreadDialog";
 import { PickDialog } from "./dialogs/PickDialog";
+import { TasksScreen } from "./screens/TasksScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { HelpScreen } from "./screens/HelpScreen";
 import { ImageScreen } from "./screens/ImageScreen";
@@ -118,6 +119,7 @@ const habiCommands: SlashCommand[] = [
   { name: "config", description: "Open habi settings (habi)" },
   { name: "help", description: "Show keyboard shortcuts and help (habi)" },
   { name: "diff", description: "Open the latest edit diff (habi)" },
+  { name: "tasks", description: "List every subagent, running and ended (habi)" },
   { name: "logs", description: "Toggle the debug log console (habi)" },
 ];
 // Always include habi's own / commands even before the agent sends its own list, so /help, /config, /model, etc. are always discoverable.
@@ -370,6 +372,8 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     setGitPane(!gitPane);
     dispatch({ type: "focus", pane: gitPane ? "prompt" : "diff" });
   };
+  const tasksRunning = Boolean(thread) && threads.some((t) => t.parentId === (thread!.parentId ?? thread!.id) && t.task?.status === "running");
+  const toggleTasks = () => tasksRunning && dispatch({ type: "focus", pane: state.focus === "tasks" ? "prompt" : "tasks" });
   const toggleSidebar = () => {
     // SPEC-phase2 step 26: Ctrl+B hides/shows the sidebar on wide terminals (saved in settings);
     // under 90 columns it toggles the sidebar view in place of the transcript.
@@ -383,7 +387,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
     changeSettings({ ...state.settings, sidebarOpen: next });
     if (!next && state.focus === "sidebar") dispatch({ type: "focus", pane: "transcript" });
   };
-  const toRoute = (name: "main" | "help" | "settings") => dispatch({ type: "route", route: { name } });
+  const toRoute = (name: "main" | "help" | "settings" | "tasks") => dispatch({ type: "route", route: { name } });
   // The command palette's actions (SPEC-phase2 step 23): the same handlers as their keys.
   const runAction = (action: PaletteAction) => {
     toRoute("main");
@@ -403,6 +407,8 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       effort: pickEffort,
       resume,
       "git-diff": toggleGitPane,
+      tasks: toggleTasks,
+      "task-list": () => toRoute("tasks"),
     };
     run[action]();
   };
@@ -483,10 +489,11 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
         return;
       }
     }
-    if (keymap.matches(key, "focus-next")) return (handled(), dispatch({ type: "focus-cycle", dir: 1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false, diffPane: gitPane }));
-    if (keymap.matches(key, "focus-prev")) return (handled(), dispatch({ type: "focus-cycle", dir: -1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false, diffPane: gitPane }));
+    if (keymap.matches(key, "focus-next")) return (handled(), dispatch({ type: "focus-cycle", dir: 1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false, diffPane: gitPane, tasks: tasksRunning }));
+    if (keymap.matches(key, "focus-prev")) return (handled(), dispatch({ type: "focus-cycle", dir: -1, skipSidebar: width >= 90 ? !state.settings.sidebarOpen || sidebarCrowded : false, diffPane: gitPane, tasks: tasksRunning }));
     if (keymap.matches(key, "threads")) return (handled(), toggleSidebar());
     if (keymap.matches(key, "git-diff") && thread) return (handled(), toggleGitPane());
+    if (keymap.matches(key, "tasks")) return (handled(), toggleTasks());
     if (keymap.matches(key, "new-thread")) return (handled(), newThread());
     if (keymap.matches(key, "permission")) return (handled(), cyclePermission());
     if (keymap.matches(key, "plan") && thread) return (handled(), togglePlan(thread.id));
@@ -519,6 +526,14 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
   }
 
   if (route.name === "settings") return <SettingsScreen settings={state.settings} onChange={changeSettings} onOpenProvider={(id: string) => props.openProvider(id as AgentId)} inactive={props.dialogOpen} providerValues={props.providerValues} onAddProvider={props.onAddProvider} onDeleteProvider={props.onDeleteProvider} />;
+  if (route.name === "tasks") {
+    const open = (threadId: string) => {
+      dispatch({ type: "thread-select", threadId });
+      dispatch({ type: "focus", pane: "prompt" });
+      toRoute("main");
+    };
+    return <TasksScreen threads={threads} projects={projects} width={width} inactive={props.dialogOpen} onOpen={open} onStop={cancel} />;
+  }
   if (route.name === "help") return <HelpScreen width={width} warnings={muxWarnings} />;
   if (route.name === "image") return <ImageScreen image={route.image} width={width} height={height} inlineImages={hasInlineImages(state.capabilities)} />;
   if (route.name === "diff") {
@@ -730,6 +745,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       onSendNow={(index) => sendNow(thread.id, index)}
       onDeleteQueued={(index) => dispatch({ type: "queue-remove", threadId: thread.id, index })}
       onRespond={respond}
+      onStopTask={cancel}
       showPermission={showPermission}
       onCyclePermission={cyclePermission}
       onTogglePlan={() => togglePlan(thread.id)}
@@ -747,6 +763,7 @@ function Routed(props: ScreensProps & { providerValues: Record<string, string>; 
       onConnect={() => props.openProvider(thread.agentId)}
       onOpenDiff={openDiff}
       onToggleLogs={() => renderer.console.toggle()}
+      onOpenTasks={() => toRoute("tasks")}
       usage={usageText(thread.usage, metaOf(thread.agentId).limits)}
       onClear={() => createThread(thread.projectId, thread.agentId)}
     />

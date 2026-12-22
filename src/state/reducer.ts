@@ -41,7 +41,7 @@ function apply(state: AppState, action: Action): AppState {
       return { ...state, focus: action.pane };
     case "focus-cycle": {
       const skip = action.skipSidebar ?? !state.settings.sidebarOpen;
-      const order: FocusPane[] = [...(skip ? ["prompt", "transcript"] as FocusPane[] : focusOrder), ...(action.diffPane ? ["diff" as const] : [])];
+      const order: FocusPane[] = [...(skip ? ["prompt", "transcript"] as FocusPane[] : focusOrder), ...(action.diffPane ? ["diff" as const] : []), ...(action.tasks ? ["tasks" as const] : [])];
       const at = order.indexOf(state.focus);
       const next = at === -1 ? order[0]! : order[(at + action.dir + order.length) % order.length]!;
       return { ...state, focus: next };

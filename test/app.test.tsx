@@ -1433,11 +1433,11 @@ describe("/ commands", () => {
     const { mockInput, show, renderer } = await start();
     await mockInput.typeText("/");
     let frame = await show();
-    for (const text of ["/compact", "Summarise the conversation", "/review [branch]", "14 of 14"]) expect(frame).toContain(text);
+    for (const text of ["/compact", "Summarise the conversation", "/review [branch]", "15 of 15"]) expect(frame).toContain(text);
     await mockInput.typeText("rev");
     frame = await show();
     expect(frame).not.toContain("/compact");
-    expect(frame).toContain("1 of 14");
+    expect(frame).toContain("1 of 15");
     mockInput.pressEnter(); // picks: the prompt holds "/review "
     frame = await show();
     expect(frame).not.toContain("Tab or Enter pick");
@@ -1455,7 +1455,7 @@ describe("/ commands", () => {
     mockInput.pressEnter(); // picks "/review "
     await show();
     await mockInput.typeText("and /comp");
-    expect(await show()).toContain("1 of 14");
+    expect(await show()).toContain("1 of 15");
     mockInput.pressEnter(); // picks: "/review and /compact "
     await show();
     await mockInput.typeText("now");
@@ -1477,7 +1477,7 @@ describe("/ commands", () => {
     expect(frame).toContain("/plugin:tools:lint");
     await ui.mockInput.typeText("skill");
     frame = await show();
-    expect(frame).toContain("1 of 15");
+    expect(frame).toContain("1 of 16");
     ui.mockInput.pressEnter(); // picks
     await show();
     await ui.mockInput.typeText("main");
@@ -2205,6 +2205,48 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     ui.mockInput.pressEnter();
     expect(await ui.until('read: Task "Edit"')).toContain('read: Task "Edit" on fake/default model finished: The toggle is in.');
     expect((await ui.frame())).toContain("◐ running"); // Hold still runs
+    await ui.done();
+  });
+
+  test("/tasks lists running and ended subagents under their thread; x stops one, Enter opens it, Esc closes", async () => {
+    const ui = await delegating();
+    const press = async (run: () => void) => (run(), await Bun.sleep(30), await ui.frame());
+    const tasks = async () => (await ui.mockInput.typeText("/tasks"), ui.mockInput.pressEnter(), await ui.until("Subagents ·"));
+    expect(await tasks()).toContain("No subagents yet.");
+    await press(() => ui.mockInput.pressEscape());
+    await ui.mockInput.typeText('delegate:{"agent":"fake","title":"Quick","prompt":"edit the settings page","mode":"review"}');
+    ui.mockInput.pressEnter();
+    await ui.until('read: Task "Quick"');
+    await ui.mockInput.typeText('delegate:{"agent":"codex","title":"Hold","prompt":"wait","mode":"review"}');
+    ui.mockInput.pressEnter();
+    await ui.until("Codex · review  Hold");
+    const frame = await tasks();
+    expect(frame).toContain("1 running · 1 ended");
+    expect(frame).toMatch(/design demo · .*\n.*Hold {2}◐ running .*\n.*Quick {2}✓ done \d:\d\d .*\n.*This is the plan\./); // newest first
+    ui.mockInput.pressKey("x");
+    expect(await ui.until("0 running · 2 ended")).toMatch(/Hold {2}\S cancelled/);
+    await press(() => ui.mockInput.pressArrow("down"));
+    expect(await press(() => ui.mockInput.pressEnter())).toContain("Quick · fake · ");
+    await tasks();
+    expect(await press(() => ui.mockInput.pressEscape())).not.toContain("0 running · 2 ended");
+    await ui.done();
+  });
+
+  test("Ctrl+T focuses the strip of running subagents: Enter opens one, x stops it, and focus goes back to the prompt", async () => {
+    const ui = await delegating();
+    const press = async (run: () => void) => (run(), await Bun.sleep(30), await ui.frame());
+    expect(await press(() => ui.mockInput.pressKey("t", { ctrl: true }))).not.toContain("X stop all"); // nothing runs: no focus
+    await ui.mockInput.typeText('delegate:{"agent":"codex","title":"Hold","prompt":"wait","mode":"review"}');
+    ui.mockInput.pressEnter();
+    await ui.until("Codex · review  Hold"); // the strip's row
+    expect(await press(() => ui.mockInput.pressKey("t", { ctrl: true }))).toContain("X stop all");
+    expect(await press(() => ui.mockInput.pressKey("t", { ctrl: true }))).not.toContain("X stop all"); // again: the prompt
+    await press(() => ui.mockInput.pressTab({ shift: true })); // the strip comes last in the Tab order
+    expect(await press(() => ui.mockInput.pressEnter())).toContain("‹ back to design demo");
+    await press(() => ui.mockInput.pressKey("x"));
+    for (let i = 0; i < 100 && (await ui.frame()).includes("X stop all"); i++) await Bun.sleep(30);
+    await ui.mockInput.typeText("typed");
+    expect(await ui.until("typed")).toContain("typed"); // the prompt has focus again
     await ui.done();
   });
 
