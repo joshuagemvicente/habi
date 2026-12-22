@@ -304,9 +304,9 @@ const isAlive = (pid: number) => {
  * `--service --service-name <name>` that spawnDetachedService passes, so a stale info file plus a reused pid
  * never kills an unrelated process, even one run with its own `--service` flag.
  */
-const isHabiService = (pid: number, name: string) => {
+export const isHabiService = (pid: number, name: string) => {
   if (!Number.isInteger(pid) || pid <= 0 || !isAlive(pid)) return false;
-  const ps = Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)]);
+  const ps = Bun.spawnSync(["ps", "-ww", "-o", "command=", "-p", String(pid)]);
   if (ps.exitCode !== 0) return false;
   const args = ps.stdout.toString().trim().split(/\s+/);
   return args.some(
@@ -346,7 +346,7 @@ async function reclaimOrphanedService(paths: ServicePaths): Promise<boolean> {
   }
   signal(info.pid, "SIGTERM");
   await waitForExit(info.pid, 2000);
-  if (isAlive(info.pid)) {
+  if (isHabiService(info.pid, paths.name)) {
     signal(info.pid, "SIGKILL");
     await waitForExit(info.pid, 1000); // bounded: a zombie still answers kill(0); fall through to polling
   }

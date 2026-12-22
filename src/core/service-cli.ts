@@ -2,6 +2,7 @@
 // lifecycle CLI (`habi service status|stop|restart`), and `~/.habi/service.log`.
 import {
   appendFileSync,
+  existsSync,
   mkdirSync,
   openSync,
   realpathSync,
@@ -13,8 +14,9 @@ import { startingHost } from "../agents/mcp/habi-server";
 import type { Agent } from "../agents/types";
 import { loadState, openDb } from "./db";
 import { DEFAULT_IDLE_GRACE_SECONDS, PROTOCOL_VERSION } from "./protocol";
-import { createServiceCore } from "./service";
+import { createServiceCore, type ClientLink } from "./service";
 import {
+  acquireServiceLock,
   isPidAlive,
   readServiceInfo,
   removeServiceInfo,
@@ -24,6 +26,7 @@ import {
 import {
   connectSocketClient,
   ensureService,
+  isHabiService,
   startSocketServer,
 } from "./service-server";
 import {
@@ -40,6 +43,8 @@ export type ServiceStatusResult = {
   version?: number;
   socket: string;
   detail?: string;
+  /** Set when it runs with another protocol version than this habi. */
+  mismatch?: string;
 };
 
 export function appendServiceLog(logPath: string, message: string): void {
@@ -55,66 +60,99 @@ export function appendServiceLog(logPath: string, message: string): void {
   }
 }
 
-/** Probes whether the background service is alive via socket hello/welcome (falling back to PID check). */
-export async function probeServiceStatus(
-  paths: ServicePaths = servicePaths(),
-  options?: { timeoutMs?: number },
-): Promise<ServiceStatusResult> {
-  const info = readServiceInfo(paths.infoPath);
-  const timeoutMs = options?.timeoutMs ?? 400;
-  try {
-    const link = await connectSocketClient(paths.socketPath, { timeoutMs });
-    const welcome = await new Promise<{
-      pid: number;
-      serviceId: string;
-      version: number;
-    }>((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error("Timed out waiting for welcome")),
-        timeoutMs,
-      );
-      const off = link.onFrame((frame) => {
-        if (frame.type === "welcome") {
-          clearTimeout(timer);
-          off();
-          resolve({
+type Greeting = {
+  /** Still open: while it is, the pid it named is this service and no other process. */
+  link: ClientLink;
+  isOpen: () => boolean;
+  welcome?: { pid: number; serviceId: string; version: number };
+  /** The service speaks another protocol version: why it closed the link. */
+  mismatch?: string;
+};
+
+/** Says hello on the service's socket. Null when nothing there answers as a habi service. */
+async function greet(
+  paths: ServicePaths,
+  timeoutMs: number,
+): Promise<Greeting | null> {
+  const link = await connectSocketClient(paths.socketPath, {
+    timeoutMs,
+  }).catch(() => null);
+  if (!link) return null;
+  let open = true;
+  const answer = await new Promise<Partial<Greeting> | null>((resolve) => {
+    const timer = setTimeout(() => resolve(null), timeoutMs);
+    const done = (value: Partial<Greeting> | null) => (
+      clearTimeout(timer),
+      resolve(value)
+    );
+    link.onClose?.((reason) => {
+      open = false;
+      done(reason?.includes("version mismatch") ? { mismatch: reason } : null);
+    });
+    link.onFrame((frame) => {
+      if (frame.type === "welcome")
+        done({
+          welcome: {
             pid: frame.pid,
             serviceId: frame.serviceId,
             version: frame.v,
-          });
-        }
-      });
+          },
+        });
+    });
+    try {
       link.send({
         v: PROTOCOL_VERSION,
         type: "hello",
         clientId: `probe-${crypto.randomUUID()}`,
       });
-    });
+    } catch {
+      done(null);
+    }
+  });
+  if (!answer) {
     link.close();
+    return null;
+  }
+  return { link, isOpen: () => open, ...answer };
+}
+
+/** The info file's service, only if that process is proven (by its command line) to be this service. */
+function namedService(paths: ServicePaths) {
+  const info = readServiceInfo(paths.infoPath);
+  return info &&
+    info.socket === paths.socketPath &&
+    isHabiService(info.pid, paths.name)
+    ? info
+    : null;
+}
+
+/** Probes whether the background service is alive via socket hello/welcome (falling back to a verified PID). */
+export async function probeServiceStatus(
+  paths: ServicePaths = servicePaths(),
+  options?: { timeoutMs?: number },
+): Promise<ServiceStatusResult> {
+  const greeting = await greet(paths, options?.timeoutMs ?? 400);
+  greeting?.link.close();
+  const socket = paths.socketPath;
+  if (greeting?.welcome) return { running: true, ...greeting.welcome, socket };
+  const info = namedService(paths);
+  if (info || greeting?.mismatch)
     return {
       running: true,
-      pid: welcome.pid,
-      serviceId: welcome.serviceId,
-      version: welcome.version,
-      socket: paths.socketPath,
+      pid: info?.pid,
+      serviceId: info?.serviceId,
+      version: info?.version,
+      socket,
+      mismatch: greeting?.mismatch,
+      detail: greeting?.mismatch ?? "process alive, socket not answering",
     };
-  } catch {
-    if (info && isPidAlive(info.pid)) {
-      return {
-        running: true,
-        pid: info.pid,
-        serviceId: info.serviceId,
-        version: info.version,
-        socket: paths.socketPath,
-        detail: "process alive, socket not answering",
-      };
-    }
-    return {
-      running: false,
-      socket: paths.socketPath,
-      detail: info ? "stopped (stale info file)" : "not running",
-    };
-  }
+  return {
+    running: false,
+    socket,
+    detail: readServiceInfo(paths.infoPath)
+      ? "stopped (stale info file)"
+      : "not running",
+  };
 }
 
 /**
@@ -167,49 +205,81 @@ export function spawnDetachedService(options: {
   proc.unref();
 }
 
-/** Stops a running habi service gracefully with SIGTERM, waiting until exit and cleaning stale files. */
+/**
+ * Removes the files a stopped service left. Only under the service lock: a service holds it for as long as it owns
+ * the socket and info file, so those of a new service are never removed. False: a live process holds the lock.
+ */
+function removeStaleFiles(paths: ServicePaths): boolean {
+  if (
+    !existsSync(paths.infoPath) &&
+    !existsSync(paths.socketPath) &&
+    !existsSync(paths.lockPath)
+  )
+    return true;
+  const lock = acquireServiceLock(paths.lockPath);
+  if (!lock) return false;
+  removeServiceInfo(paths.infoPath);
+  try {
+    rmSync(paths.socketPath, { force: true });
+  } catch {}
+  lock.release();
+  return true;
+}
+
+/**
+ * Stops the running service with SIGTERM and waits until it exits. The signal goes only to a process proven to be
+ * this service: the one that answers on its socket, else one whose command line names it.
+ * ok: no such service runs any more (also when none did). stopped: this call stopped one.
+ */
 export async function stopRunningService(
   paths: ServicePaths = servicePaths(),
   options?: { timeoutMs?: number },
-): Promise<{ stopped: boolean; message: string }> {
+): Promise<{ ok: boolean; stopped: boolean; message: string }> {
   const timeoutMs = options?.timeoutMs ?? 4000;
-  const status = await probeServiceStatus(paths);
-  if (!status.running || !status.pid) {
-    removeServiceInfo(paths.infoPath);
-    try {
-      rmSync(paths.socketPath, { force: true });
-    } catch {}
-    return {
-      stopped: false,
-      message: `habi service (${paths.name}) is not running.`,
-    };
+  const failed = (message: string) => ({ ok: false, stopped: false, message });
+  const greeting = await greet(paths, 400);
+  const pid = greeting?.welcome
+    ? greeting.isOpen()
+      ? greeting.welcome.pid
+      : undefined
+    : namedService(paths)?.pid;
+  if (!pid) {
+    greeting?.link.close();
+    return !greeting && removeStaleFiles(paths)
+      ? {
+          ok: true,
+          stopped: false,
+          message: `habi service (${paths.name}) is not running.`,
+        }
+      : failed(
+          `habi service (${paths.name}) was not stopped: its process could not be verified. If a habi window is starting, try again; else end the process that holds ${paths.lockPath}.`,
+        );
   }
 
   try {
-    process.kill(status.pid, "SIGTERM");
+    process.kill(pid, "SIGTERM");
   } catch (err) {
-    if ((err as NodeJS.ErrnoException)?.code !== "ESRCH") {
-      throw err;
-    }
+    if ((err as NodeJS.ErrnoException)?.code !== "ESRCH")
+      return failed(
+        `Could not stop habi service (${paths.name}, pid ${pid}): ${(err as Error).message}`,
+      );
+  } finally {
+    greeting?.link.close();
   }
 
   const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (!isPidAlive(status.pid)) {
-      removeServiceInfo(paths.infoPath);
-      try {
-        rmSync(paths.socketPath, { force: true });
-      } catch {}
-      return {
-        stopped: true,
-        message: `Stopped habi service (${paths.name}, pid ${status.pid}).`,
-      };
-    }
+  while (isPidAlive(pid)) {
+    if (Date.now() >= deadline)
+      return failed(
+        `Timed out waiting for habi service (${paths.name}, pid ${pid}) to stop.`,
+      );
     await Bun.sleep(40);
   }
+  removeStaleFiles(paths); // false: a new service already runs, and the files are its own
   return {
-    stopped: false,
-    message: `Timed out waiting for habi service (pid ${status.pid}) to stop.`,
+    ok: true,
+    stopped: true,
+    message: `Stopped habi service (${paths.name}, pid ${pid}).`,
   };
 }
 
@@ -229,7 +299,7 @@ export async function runServiceCli(
     if (s.running) {
       return {
         code: 0,
-        output: `habi service (${paths.name}): running (pid ${s.pid}, v${s.version ?? PROTOCOL_VERSION}, socket ${s.socket})`,
+        output: `habi service (${paths.name}): running (pid ${s.pid ?? "unknown"}, v${s.version ?? "?"}, socket ${s.socket})${s.mismatch ? `\n${s.mismatch}` : ""}`,
       };
     }
     return {
@@ -242,11 +312,14 @@ export async function runServiceCli(
     const res = await stopRunningService(paths, {
       timeoutMs: options?.timeoutMs,
     });
-    return { code: 0, output: res.message };
+    return { code: res.ok ? 0 : 1, output: res.message };
   }
 
   if (subcommand === "restart") {
-    await stopRunningService(paths, { timeoutMs: options?.timeoutMs });
+    const res = await stopRunningService(paths, {
+      timeoutMs: options?.timeoutMs,
+    });
+    if (!res.ok) return { code: 1, output: res.message };
     const spawn =
       options?.spawnService ?? (() => spawnDetachedService({ paths }));
     const link = await ensureService({
