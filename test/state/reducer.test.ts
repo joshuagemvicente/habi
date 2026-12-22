@@ -527,6 +527,12 @@ describe("groups", () => {
     expect(sidebarRows(empty).some((r) => r.kind === "group" && !r.group)).toBe(
       false,
     );
+    // The cursor of a start, or after a group is deleted: on a row that exists.
+    const none = { kind: "group" as const, groupId: null };
+    const at = (state: typeof s) =>
+      cursorIndex(sidebarRows(state), none, state.threads);
+    expect(at(s)).toBe(labels(s).indexOf("d"));
+    expect(at(empty)).toBe(labels(empty).length - 1);
   });
 
   test("sidebar-move: a thread row becomes active and loses unread; a header row only moves the cursor", () => {

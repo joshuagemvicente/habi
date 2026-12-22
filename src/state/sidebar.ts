@@ -67,10 +67,12 @@ export function cursorIndex(
   cursor: SidebarCursor,
   threads: Thread[],
 ): number {
-  if (cursor.kind === "group" && cursor.groupId === null)
-    return rows.findIndex(
+  if (cursor.kind === "group" && cursor.groupId === null) {
+    const first = rows.findIndex(
       (r) => r.kind === "thread" && r.thread.groupId === null,
     );
+    return first !== -1 ? first : rows.length - 1; // no ungrouped thread: the last row, so the keys still work
+  }
   const own = cursor.kind === "thread" ? cursor.threadId : undefined;
   const parentId = own && threads.find((t) => t.id === own)?.parentId;
   if (parentId) cursor = { kind: "thread", threadId: parentId };
