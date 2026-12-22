@@ -40,7 +40,7 @@ if (command.kind === "error") {
 }
 
 if (command.kind === "doctor") {
-  console.log(await runDoctor());
+  console.log(await runDoctor({ serviceName: command.serviceName }));
   const { updateCheck } = await loadSettings(settingsPath);
   const next = updateCheck && (await availableUpdate({ version: pkg.version }));
   if (next) console.log(`\nhabi ${next} is out. Run: habi update`);

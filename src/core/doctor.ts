@@ -198,13 +198,15 @@ export async function runDoctor(options?: {
   env?: Record<string, string | undefined>;
   checkAgents?: () => Promise<DoctorAgentStatus[]>;
   service?: DoctorServiceStatus;
+  serviceName?: string;
   keybindings?: Record<string, string>;
 }): Promise<string> {
   const env = options?.env ?? process.env;
   const capabilities = detectCapabilitiesFromEnv(env);
   const agents = await (options?.checkAgents ?? probeAgents)();
   const service =
-    options?.service ?? (await probeServiceStatus(servicePaths()));
+    options?.service ??
+    (await probeServiceStatus(servicePaths({ name: options?.serviceName })));
   const keybindings =
     options?.keybindings ??
     (await loadSettings(settingsPath)

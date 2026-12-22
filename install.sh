@@ -52,7 +52,7 @@ ensure_bun() {
   fi
 
   command -v curl >/dev/null 2>&1 || err "curl is required to install Bun."
-  say "Bun not found. Installing Bun (https://bun.sh)..."
+  say "Bun not found. Installing Bun (https://bun.sh)..." >&2 # stdout is the bun path the caller captures
   curl -fsSL https://bun.sh/install | bash >&2
 
   if bun_bin="$(find_bun)"; then
