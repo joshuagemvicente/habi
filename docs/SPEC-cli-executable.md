@@ -1,6 +1,6 @@
 # habi Phase 3 (Part G) Specification: Global `habi` CLI Command
 
-Written: 2026-12-22. Status: plan only. This document adds Part G to Phase 3 (`SPEC-phase3`, Parts A to F).
+Written: 2026-12-22. Status: Stage 1 complete (Steps 31 to 34). This document adds Part G to Phase 3 (`SPEC-phase3`, Parts A to F).
 
 ## 1. Goals
 
@@ -14,7 +14,7 @@ Rule for each step: write a failing test first, write the code, then run `bun ch
 
 | Topic | Decision | Reason |
 |---|---|---|
-| Stage 1 distribution (Phase 3) | Add `"bin"` to `package.json`, add `#!/usr/bin/env bun` to `src/index.tsx`, and run `bun link`. | This setup works immediately with the native `@opentui/core` library and the ACP adapter scripts (`claude-agent-acp` and `codex-acp`) from any directory. It also prepares `bun install -g habi`. |
+| Stage 1 distribution (Phase 3) | Add `"bin"` to `package.json`, add `#!/usr/bin/env bun` to `src/index.tsx`, and install globally with `bun add -g .`. | This setup works immediately with the native `@opentui/core` library and the ACP adapter scripts (`claude-agent-acp` and `codex-acp`) from any directory. It also prepares `bun install -g habi`. |
 | Stage 2 distribution (standalone binary) | Defer `bun build --compile` to the release phase. | `@opentui/core` uses native dynamic libraries, and ACP providers run separate adapter scripts. A standalone binary needs an asset bundle strategy first. |
 | Optional `[path]` argument | `habi [path]` opens the TUI in that directory. If you omit `[path]`, `habi` uses `process.cwd()`. | This matches `code .` and `opencode .`. If the path does not exist or is not a directory, `habi` prints an error and exits with code 1. |
 | Argument parser | Put a pure `parseCliArgs(argv, cwd)` function in `src/core/cli.ts`. | Unit tests can check every command and flag offline without a terminal, socket, or `~/.habi` file. |
@@ -34,10 +34,10 @@ habi --help, -h                           Print command usage
 
 | Step | Task | Files | Verification | Status |
 |---|---|---|---|---|
-| **31** | **Entrypoint and package metadata:** Add `#!/usr/bin/env bun` to line 1 of `src/index.tsx` and set the executable mode (`chmod +x`). Add `"version"` and `"bin": { "habi": "./src/index.tsx" }` to `package.json`. | `src/index.tsx`, `package.json` | `bun link` creates `~/.bun/bin/habi` with no errors. | Pending |
-| **32** | **Pure CLI parser:** Add `parseCliArgs`, `formatHelp`, and `formatVersion` in `src/core/cli.ts`. Connect them in `src/index.tsx` for `[path]`, `--help`/`-h`, `--version`/`-v`, `--service-name`, `doctor`, `service`, `--service`, and unknown flags. | `src/core/cli.ts`, `src/index.tsx`, `test/core/cli.test.ts` | Unit tests pass for all commands, flags, relative paths, invalid paths, and unknown flags. | Pending |
-| **33** | **Symlink-safe service launch:** Resolve the real entrypoint path with `realpathSync` (or `import.meta.path`) in `spawnDetachedService`. Detect compiled `/$bunfs/` paths so compiled binaries invoke `process.execPath` directly. Pass `[path]` as the initial project directory. | `src/core/service-cli.ts`, `src/index.tsx`, `test/core/service-socket.test.ts` | A test launches the service through a symlink in `/tmp` outside the repository and verifies `service status`. | Pending |
-| **34** | **Global link and README update:** Run `bun link`. Test `habi --version`, `habi --help`, `habi doctor`, and `habi service status` from `/tmp`. Update the Quick Start section in `README.md`. | `README.md` | Every command succeeds from `/tmp`. `README.md` shows `bun install && bun link`, then `habi`. | Pending |
+| **31** | **Entrypoint and package metadata:** Add `#!/usr/bin/env bun` to line 1 of `src/index.tsx` and set the executable mode (`chmod +x`). Add `"version"` and `"bin": { "habi": "./src/index.tsx" }` to `package.json`. | `src/index.tsx`, `package.json` | `bun add -g .` creates `~/.bun/bin/habi` with no errors. | Done |
+| **32** | **Pure CLI parser:** Add `parseCliArgs`, `formatHelp`, and `formatVersion` in `src/core/cli.ts`. Connect them in `src/index.tsx` for `[path]`, `--help`/`-h`, `--version`/`-v`, `--service-name`, `doctor`, `service`, `--service`, and unknown flags. | `src/core/cli.ts`, `src/index.tsx`, `test/core/cli.test.ts` | Unit tests pass for all commands, flags, relative paths, invalid paths, and unknown flags. | Done |
+| **33** | **Symlink-safe service launch:** Resolve the real entrypoint path with `realpathSync` (or `import.meta.path`) in `spawnDetachedService`. Detect compiled `/$bunfs/` paths so compiled binaries invoke `process.execPath` directly. Pass `[path]` as the initial project directory. | `src/core/service-cli.ts`, `src/index.tsx`, `test/core/service-socket.test.ts` | A test launches the service through a symlink in `/tmp` outside the repository and verifies `service status`. | Done |
+| **34** | **Global install and README update:** Run `bun add -g .`. Test `habi --version`, `habi --help`, `habi doctor`, and `habi service status` from `/tmp`. Update the Quick Start section in `README.md`. | `README.md` | Every command succeeds from `/tmp`. `README.md` shows `bun install && bun add -g .`, then `habi`. | Done |
 
 ## 5. Packaging Patterns for Public Releases (Stage 2)
 

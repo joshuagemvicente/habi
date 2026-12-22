@@ -1,11 +1,16 @@
 {
   "name": "habi",
+  "version": "0.1.0-alpha.0",
   "module": "src/index.tsx",
+  "bin": {
+    "habi": "./src/index.tsx"
+  },
   "type": "module",
   "private": true,
   "license": "MIT",
   "scripts": {
     "dev": "bun run --watch src/index.tsx",
+    "start": "bun src/index.tsx",
     "typecheck": "bun check"
   },
   "devDependencies": {

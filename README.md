@@ -46,21 +46,33 @@ to lose the files.
 
 ## Quick start
 
-Run habi from source:
+Install dependencies and register the global `habi` command:
 
 ```bash
 bun install
-bun src/index.tsx
+bun add -g .
 ```
 
-Helpful CLI subcommands:
+If your shell does not find `habi`, add Bun's global bin directory to your `PATH`:
 
 ```bash
-bun src/index.tsx doctor            # inspect terminal capabilities, fallbacks, agents and service state
-bun src/index.tsx service status    # check the background service (pid, protocol version, socket path)
-bun src/index.tsx service stop      # stop the background service cleanly
-bun src/index.tsx service restart   # restart the background service
+export PATH="$HOME/.bun/bin:$PATH"
 ```
+
+Now run `habi` from any project directory:
+
+```bash
+habi                         # start habi in the current directory
+habi /path/to/project        # start habi in a specific directory
+habi --version               # show habi version and service protocol version
+habi --help                  # show CLI usage
+habi doctor                  # inspect terminal capabilities, fallbacks, agents and service state
+habi service status          # check the background service (pid, protocol version, socket path)
+habi service stop            # stop the background service cleanly
+habi service restart         # restart the background service
+```
+
+*(You can also run directly from the repo without linking via `bun src/index.tsx`.)*
 
 Start your first thread:
 

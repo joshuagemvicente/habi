@@ -49,8 +49,8 @@ import type { GitDiffLoader } from "./components/GitDiffPane";
 import { skillNames } from "./workspace/skills";
 
 /** A first start: no threads; the folder habi was started in is the first project (spec decision 2). */
-export const emptyState = (settings: Settings): AppState => ({
-  projects: [{ id: crypto.randomUUID(), name: basename(process.cwd()), path: process.cwd() }],
+export const emptyState = (settings: Settings, cwd: string = process.cwd()): AppState => ({
+  projects: [{ id: crypto.randomUUID(), name: basename(cwd), path: cwd }],
   threads: [],
   activeThreadId: null,
   route: { name: "main" },
