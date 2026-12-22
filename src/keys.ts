@@ -393,7 +393,8 @@ const DEFAULT_BINDINGS: readonly BindingSpec[] = [
     scope: "Global",
     chords: ["super+c", "ctrl+shift+c"],
     display: "⌘C, Ctrl+Shift+C",
-    label: "copy the highlighted text (releasing the mouse after a highlight copies it too)",
+    label:
+      "copy the highlighted text (releasing the mouse after a highlight copies it too)",
     rebindable: true,
   },
 

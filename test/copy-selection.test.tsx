@@ -11,14 +11,28 @@ const REPLY = "Copy this sentence please.";
 async function setup(osc52: boolean) {
   const s = sampleState();
   // Only this reply in the thread, so it is on screen whatever the transcript's scroll.
-  const t1 = { ...s.threads[0]!, messages: [{ role: "agent" as const, text: REPLY, streaming: false, at: 0 }] };
-  const r = await testRender(<App initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }} skillNames={noSkills} />, {
-    width: 120,
-    height: 40,
-    kittyKeyboard: true, // as habi asks of the terminal: without it ⌘C arrives as "c" and Ctrl+Shift+C as Ctrl+C
-  });
+  const t1 = {
+    ...s.threads[0]!,
+    messages: [
+      { role: "agent" as const, text: REPLY, streaming: false, at: 0 },
+    ],
+  };
+  const r = await testRender(
+    <App
+      initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }}
+      skillNames={noSkills}
+    />,
+    {
+      width: 120,
+      height: 40,
+      kittyKeyboard: true, // as habi asks of the terminal: without it ⌘C arrives as "c" and Ctrl+Shift+C as Ctrl+C
+    },
+  );
   // The clipboard support of a known terminal, whatever terminal runs the tests.
-  r.renderer.emit("capabilities", setRendererCapabilities(r.renderer, { osc52 }));
+  r.renderer.emit(
+    "capabilities",
+    setRendererCapabilities(r.renderer, { osc52 }),
+  );
   const copied: string[] = [];
   r.renderer.copyToClipboardOSC52 = (text: string) => (copied.push(text), true);
   await r.renderOnce();
@@ -26,7 +40,12 @@ async function setup(osc52: boolean) {
   const lines = (await frame()).split("\n");
   const y = lines.findIndex((l) => l.includes(REPLY));
   const from = lines[y]!.indexOf(REPLY);
-  return { ...r, frame, copied, highlight: () => r.mockMouse.drag(from, y, from + REPLY.length - 1, y) };
+  return {
+    ...r,
+    frame,
+    copied,
+    highlight: () => r.mockMouse.drag(from, y, from + REPLY.length - 1, y),
+  };
 }
 
 test("releasing the mouse after a highlight copies it; ⌘C and Ctrl+Shift+C copy it again", async () => {
