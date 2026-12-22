@@ -1,6 +1,6 @@
-import { createFileRoute, notFound } from '@tanstack/react-router';
-import { createServerFn } from '@tanstack/react-start';
-import { docsClient, source } from '@/lib/source';
+import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { docsClient, source } from "@/lib/source";
 import {
   DocsBody,
   DocsDescription,
@@ -8,27 +8,29 @@ import {
   DocsTitle,
   MarkdownCopyButton,
   ViewOptionsPopover,
-} from 'fumadocs-ui/layouts/docs/page';
-import { getPageImageUrl } from '@/lib/shared';
-import { staticFunctionMiddleware } from '@tanstack/start-static-server-functions';
-import { Suspense, use } from 'react';
-import { useMDXComponents } from '@/components/mdx';
+} from "fumadocs-ui/layouts/docs/page";
+import { getPageImageUrl } from "@/lib/shared";
+import { staticFunctionMiddleware } from "@tanstack/start-static-server-functions";
+import { Suspense, use } from "react";
+import { useMDXComponents } from "@/components/mdx";
 
-export const Route = createFileRoute('/docs/$')({
+export const Route = createFileRoute("/docs/$")({
   component: Page,
   loader: async ({ params }) => {
-    const slugs = params._splat?.split('/') ?? [];
+    const slugs = params._splat?.split("/") ?? [];
     const data = await loader({ data: slugs });
     await docsClient.getPage(data.path)?.preload();
     return data;
   },
   head: ({ loaderData }) => ({
-    meta: loaderData ? [{ property: 'og:image', content: loaderData.imageUrl }] : [],
+    meta: loaderData
+      ? [{ property: "og:image", content: loaderData.imageUrl }]
+      : [],
   }),
 });
 
 const loader = createServerFn({
-  method: 'GET',
+  method: "GET",
 })
   .validator((slugs: string[]) => slugs)
   .middleware([staticFunctionMiddleware])
@@ -68,9 +70,7 @@ function Content({
       <DocsDescription>{description}</DocsDescription>
       <div className="flex flex-row gap-2 items-center border-b -mt-4 pb-6">
         <MarkdownCopyButton markdownUrl={markdownUrl} />
-        <ViewOptionsPopover
-          markdownUrl={markdownUrl}
-        />
+        <ViewOptionsPopover markdownUrl={markdownUrl} />
       </div>
       <DocsBody>
         <MDX components={useMDXComponents()} />

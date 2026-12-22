@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 const GrainGradient = lazy(async () => ({
-  default: (await import('@paper-design/shaders-react')).GrainGradient,
+  default: (await import("@paper-design/shaders-react")).GrainGradient,
 }));
 
 export function TerminalBackdrop() {
@@ -13,7 +13,7 @@ export function TerminalBackdrop() {
     const target = backdropRef.current;
     if (!target) return;
 
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let inView = false;
     let supportsWebGL: boolean | undefined;
     const update = () => {
@@ -23,9 +23,9 @@ export function TerminalBackdrop() {
       }
 
       if (supportsWebGL === undefined) {
-        const context = document.createElement('canvas').getContext('webgl2');
+        const context = document.createElement("canvas").getContext("webgl2");
         supportsWebGL = Boolean(context);
-        context?.getExtension('WEBGL_lose_context')?.loseContext();
+        context?.getExtension("WEBGL_lose_context")?.loseContext();
       }
       setShowShader(supportsWebGL);
     };
@@ -35,10 +35,10 @@ export function TerminalBackdrop() {
     });
 
     observer.observe(target);
-    preference.addEventListener('change', update);
+    preference.addEventListener("change", update);
     return () => {
       observer.disconnect();
-      preference.removeEventListener('change', update);
+      preference.removeEventListener("change", update);
     };
   }, []);
 
@@ -47,14 +47,14 @@ export function TerminalBackdrop() {
       ref={backdropRef}
       className="landing-backdrop"
       aria-hidden="true"
-      onPointerEnter={(event) => setIsHovered(event.pointerType === 'mouse')}
+      onPointerEnter={(event) => setIsHovered(event.pointerType === "mouse")}
       onPointerLeave={() => setIsHovered(false)}
     >
       {showShader && (
         <Suspense fallback={null}>
           <GrainGradient
             className="landing-shader"
-            colors={['#151515', '#575757', '#aeaeae', '#e6e6e6']}
+            colors={["#151515", "#575757", "#aeaeae", "#e6e6e6"]}
             colorBack="#121212"
             shape="wave"
             softness={0.66}
@@ -68,14 +68,14 @@ export function TerminalBackdrop() {
   );
 }
 
-export function AmbientVideo({ variant }: { variant: 'coast' | 'ink' }) {
+export function AmbientVideo({ variant }: { variant: "coast" | "ink" }) {
   const ref = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     const video = ref.current;
-    if (!video || !('IntersectionObserver' in window)) return;
+    if (!video || !("IntersectionObserver" in window)) return;
 
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const preference = window.matchMedia("(prefers-reduced-motion: reduce)");
     let visible = false;
     const syncPlayback = () => {
       if (visible && !document.hidden && !preference.matches) {
@@ -84,18 +84,21 @@ export function AmbientVideo({ variant }: { variant: 'coast' | 'ink' }) {
         video.pause();
       }
     };
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting && entry.intersectionRatio >= 0.3;
-      syncPlayback();
-    }, { threshold: 0.3 });
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        visible = entry.isIntersecting && entry.intersectionRatio >= 0.3;
+        syncPlayback();
+      },
+      { threshold: 0.3 },
+    );
 
     observer.observe(video);
-    preference.addEventListener('change', syncPlayback);
-    document.addEventListener('visibilitychange', syncPlayback);
+    preference.addEventListener("change", syncPlayback);
+    document.addEventListener("visibilitychange", syncPlayback);
     return () => {
       observer.disconnect();
-      preference.removeEventListener('change', syncPlayback);
-      document.removeEventListener('visibilitychange', syncPlayback);
+      preference.removeEventListener("change", syncPlayback);
+      document.removeEventListener("visibilitychange", syncPlayback);
       video.pause();
     };
   }, []);
@@ -103,7 +106,7 @@ export function AmbientVideo({ variant }: { variant: 'coast' | 'ink' }) {
   return (
     <video
       ref={ref}
-      className={variant === 'coast' ? 'landing-coast' : 'landing-video'}
+      className={variant === "coast" ? "landing-coast" : "landing-video"}
       aria-hidden="true"
       muted
       loop

@@ -3,16 +3,16 @@ title: CLI reference
 description: Launch Habi, diagnose your terminal, and manage the local background service.
 ---
 
-| Command | Behavior |
-| --- | --- |
-| `habi [path]` | Opens the TUI in the current directory or the project directory you pass. |
-| `habi --help`, `habi -h` | Prints CLI usage. |
-| `habi --version`, `habi -v` | Prints the Habi and service protocol versions. |
-| `habi doctor` | Reports terminal capabilities, fallbacks, agent availability, and service state. |
-| `habi service status` | Shows the local service status, process ID, protocol, and socket path. |
-| `habi service stop` | Stops the selected background service. |
-| `habi service restart` | Restarts the selected background service. |
-| `habi --service` | Runs the service process directly. The TUI normally starts it for you. |
+| Command                     | Behavior                                                                         |
+| --------------------------- | -------------------------------------------------------------------------------- |
+| `habi [path]`               | Opens the TUI in the current directory or the project directory you pass.        |
+| `habi --help`, `habi -h`    | Prints CLI usage.                                                                |
+| `habi --version`, `habi -v` | Prints the Habi and service protocol versions.                                   |
+| `habi doctor`               | Reports terminal capabilities, fallbacks, agent availability, and service state. |
+| `habi service status`       | Shows the local service status, process ID, protocol, and socket path.           |
+| `habi service stop`         | Stops the selected background service.                                           |
+| `habi service restart`      | Restarts the selected background service.                                        |
+| `habi --service`            | Runs the service process directly. The TUI normally starts it for you.           |
 
 Pass `--service-name <name>` or set `HABI_SERVICE` to select a named service. Use the same name when starting Habi, running diagnostics, and managing that service.
 

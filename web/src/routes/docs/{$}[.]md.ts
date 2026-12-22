@@ -1,7 +1,7 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { docsLlms } from '@/lib/source';
+import { createFileRoute } from "@tanstack/react-router";
+import { docsLlms } from "@/lib/source";
 
-export const Route = createFileRoute('/docs/{$}.md')({
+export const Route = createFileRoute("/docs/{$}.md")({
   server: {
     handlers: {
       GET: async ({ request }) =>

@@ -7,15 +7,15 @@ Open settings with `Ctrl+,` or `/config`. Use `/theme` to preview the automatic 
 
 ![Habi’s Settings screen showing the General, Agents, Providers, and Threads sections](/media/habi-settings.png)
 
-| Setting | Purpose |
-| --- | --- |
-| `glyphs` | Choose Unicode or ASCII symbols. |
-| `density` | Choose comfortable or compact spacing. |
-| `thinking` | Set the initial fold state of thinking blocks. |
-| `reduceMotion` | Reduce TUI animation. |
-| `notifyFallback` | Choose how Habi notifies you when terminal notifications are unavailable. |
+| Setting               | Purpose                                                                   |
+| --------------------- | ------------------------------------------------------------------------- |
+| `glyphs`              | Choose Unicode or ASCII symbols.                                          |
+| `density`             | Choose comfortable or compact spacing.                                    |
+| `thinking`            | Set the initial fold state of thinking blocks.                            |
+| `reduceMotion`        | Reduce TUI animation.                                                     |
+| `notifyFallback`      | Choose how Habi notifies you when terminal notifications are unavailable. |
 | `serviceGraceSeconds` | Set the idle time before the local service exits. Defaults to 60 seconds. |
-| `keybindings` | Map rebindable action IDs to alternative key chords. |
+| `keybindings`         | Map rebindable action IDs to alternative key chords.                      |
 
 For example, edit `~/.habi/settings.json` and merge this entry into your existing settings:
 
@@ -37,10 +37,10 @@ The first TUI client starts the service automatically. Clients connect through a
 
 The default data directory is `~/.habi`. Set `HABI_HOME` to use another directory.
 
-| File | Contents |
-| --- | --- |
-| `habi.db` | Threads, groups, and queued prompts. |
-| `settings.json` | Preferences and keybindings. |
-| `service.log`, `service.json` | Service logs and runtime metadata. |
+| File                          | Contents                             |
+| ----------------------------- | ------------------------------------ |
+| `habi.db`                     | Threads, groups, and queued prompts. |
+| `settings.json`               | Preferences and keybindings.         |
+| `service.log`, `service.json` | Service logs and runtime metadata.   |
 
 Agents manage their own sign-in. If you explicitly provide a Claude API key to Habi, Habi stores it in the system keychain.

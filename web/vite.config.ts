@@ -1,21 +1,21 @@
-import react from '@vitejs/plugin-react';
-import { tanstackStart } from '@tanstack/react-start/plugin/vite';
-import { defineConfig, runnerImport } from 'vite';
-import tailwindcss from '@tailwindcss/vite';
-import { fumadocsMdx } from 'fumadocs-mdx/vite';
-import { nitro } from 'nitro/vite';
-import { glob } from 'node:fs/promises';
-import { getSlugs } from 'fumadocs-core/source';
-import { getPageImageUrl } from './src/lib/shared';
+import react from "@vitejs/plugin-react";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import { defineConfig, runnerImport } from "vite";
+import tailwindcss from "@tailwindcss/vite";
+import { fumadocsMdx } from "fumadocs-mdx/vite";
+import { nitro } from "nitro/vite";
+import { glob } from "node:fs/promises";
+import { getSlugs } from "fumadocs-core/source";
+import { getPageImageUrl } from "./src/lib/shared";
 
 // TanStack Start prerenders responses as text, which breaks images, and requests files with a trailing slash
 const nitroRoutes: string[] = [];
-for await (const entry of glob('**/*.{md,mdx}', { cwd: 'content/docs' })) {
+for await (const entry of glob("**/*.{md,mdx}", { cwd: "content/docs" })) {
   nitroRoutes.push(getPageImageUrl({ slugs: getSlugs(entry) }).url);
 }
 
 const { docsLlms } = (
-  await runnerImport<typeof import('./src/lib/source')>('./src/lib/source.ts', {
+  await runnerImport<typeof import("./src/lib/source")>("./src/lib/source.ts", {
     plugins: [fumadocsMdx()],
     resolve: { tsconfigPaths: true },
   })
@@ -36,12 +36,12 @@ export default defineConfig({
       },
 
       pages: [
-        { path: '/' },
+        { path: "/" },
         {
-          path: '/docs',
+          path: "/docs",
         },
         {
-          path: '/api/search',
+          path: "/api/search",
         },
       ],
     }),
@@ -54,7 +54,7 @@ export default defineConfig({
   resolve: {
     tsconfigPaths: true,
     alias: {
-      tslib: 'tslib/tslib.es6.js',
+      tslib: "tslib/tslib.es6.js",
     },
   },
 });
