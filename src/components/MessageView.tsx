@@ -8,6 +8,7 @@ import {
   type AgentImage,
   type ToolCall,
 } from "../agents/types";
+import { queueText } from "../state/tasks";
 import type { Thread } from "../state/types";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { openable, useOpenUrl } from "../hooks/useOpenUrl";
@@ -326,7 +327,7 @@ export function MessageView(props: {
               <span attributes={textStyle.heading}>{c.task.title}</span>
               <span
                 attributes={DIM}
-              >{`  ${agent}/${c.model ?? "default model"} ${g.sep} ${c.task.mode}`}</span>
+              >{`  ${agent}/${c.model ?? "default model"} ${g.sep} ${c.task.mode}${(c.task.run ?? 1) > 1 ? ` ${g.sep} run ${c.task.run}` : ""}`}</span>
             </text>
             <text fg={fg}>{`  ${state}`}</text>
             {result && (
@@ -654,9 +655,9 @@ export function taskState(
   const s = t.task?.status;
   return s === "running" && t.status === "waiting"
     ? [`${g.waiting} waiting for approval`, theme.status.warning]
-    : s === "running" && t.status === "idle"
+    : s === "queued"
       ? [
-          `${g.idle} waiting for the folder (another turn edits it)`,
+          `${g.idle} ${t.task!.waitingFor ? queueText[t.task!.waitingFor] : "queued"}`,
           theme.text.muted,
         ]
       : s === "running"
@@ -668,5 +669,10 @@ export function taskState(
           ? [`${g.done} done`, theme.status.success]
           : s === "failed"
             ? [`${g.error} failed`, theme.status.error]
-            : [`${g.rejected} cancelled`, undefined];
+            : s === "interrupted"
+              ? [
+                  `${g.rejected} interrupted: habi stopped`,
+                  theme.status.warning,
+                ]
+              : [`${g.rejected} cancelled`, undefined];
 }

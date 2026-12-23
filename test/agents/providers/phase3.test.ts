@@ -183,7 +183,7 @@ describe("Pi provider (SPEC-phase3 step 15, decisions D2 & D3)", () => {
         mode: 0o755,
       });
     try {
-      process.env.PATH = `${dir}:/usr/bin:/bin`;
+      process.env.PATH = dir; // only stand-ins: no installed program can be found
       const agent = createPiAgent(); // made before either exists, as in a running service
       agents.push(agent);
       expect(await agent.auth!.status()).toMatchObject({ installed: false });
@@ -233,7 +233,8 @@ describe("Pi provider (SPEC-phase3 step 15, decisions D2 & D3)", () => {
 });
 
 describe("the CLI is looked up when its process starts, not when the service made the agent", () => {
-  // WARN: a stub is always first on PATH before a prompt, so the user's real CLI can never run.
+  // WARN: PATH has only stand-ins, one for each program the agent looks up, so no install folder (path hint) is searched
+  // and the user's real CLI can never run. Checked before and after each turn.
   test.each([
     ["agy", () => createAntigravityAgent()],
     ["gemini", () => createGeminiAgent()],
@@ -244,6 +245,10 @@ describe("the CLI is looked up when its process starts, not when the service mad
     const home = mkdtempSync(join(tmpdir(), "habi-start-"));
     const install = (dir: string) => {
       mkdirSync(join(home, dir));
+      if (name === "pi-acp")
+        writeFileSync(join(home, dir, "pi"), "#!/bin/sh\nexit 1\n", {
+          mode: 0o755,
+        });
       writeFileSync(
         join(home, dir, name),
         `#!/bin/sh\n${name === "pi-acp" ? "export FAKE_NO_MODES=1" : `export FAKE_MODES=${Object.values(opencodeModes)},default,plan`}\nexec "${process.execPath}" "${fakeAcp}"\n`,
@@ -252,10 +257,13 @@ describe("the CLI is looked up when its process starts, not when the service mad
     };
     const turn = async (agent: Agent) => {
       expect(which(name)).toStartWith(home);
-      return said(await runTurn(agent, "ping"));
+      if (name === "pi-acp") expect(which("pi")).toStartWith(home);
+      const reply = said(await runTurn(agent, "ping"));
+      expect(process.env.PATH).toBe(`${home}/a:${home}/b`); // no hint was used
+      return reply;
     };
     try {
-      process.env.PATH = `${home}/a:${home}/b:/usr/bin:/bin`;
+      process.env.PATH = `${home}/a:${home}/b`;
       install("a");
       expect(which(name)).toBe(join(home, "a", name));
       const agent = create();

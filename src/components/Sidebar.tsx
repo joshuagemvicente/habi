@@ -9,6 +9,7 @@ import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { useKeymap } from "../hooks/useKeymap";
 import type { Density } from "../core/settings";
 import { cursorIndex, type SidebarRow } from "../state/sidebar";
+import { taskActive } from "../state/tasks";
 import type {
   Action,
   Project,
@@ -386,7 +387,7 @@ export function Sidebar(props: {
             const t = r.thread;
             const on = t.id === props.activeThreadId;
             const children = props.threads.filter(
-              (c) => c.parentId === t.id && c.task?.status === "running",
+              (c) => c.parentId === t.id && taskActive(c),
             );
             const childWaiting = children.some((c) => c.status === "waiting");
             const effectiveStatus: ThreadStatus =

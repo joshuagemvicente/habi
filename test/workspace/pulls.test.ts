@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import {
   matchPulls,
+  isPullUrl,
   openPullRequests,
+  pullContext,
   pullReference,
 } from "../../src/workspace/pulls";
 
@@ -33,4 +35,28 @@ test("pullReference: the number, then title, URL and branches", () => {
   expect(pullReference({ number: 7, title: "Add dark mode" })).toBe(
     "#7 (Add dark mode)",
   );
+});
+
+test("pullContext: state and checks in words; only a pull request's page is a link", () => {
+  const pr = {
+    number: 41,
+    title: "Fix login",
+    url: "https://github.com/o/r/pull/41",
+    state: "OPEN",
+    isDraft: true,
+    baseRefName: "main",
+    statusCheckRollup: [
+      { conclusion: "SUCCESS" },
+      { conclusion: "FAILURE" },
+      { state: "PENDING" },
+      { state: "SUCCESS" },
+    ],
+  };
+  expect(pullContext(pr)).toMatchObject({
+    state: "draft",
+    base: "main",
+    checks: "1 failed, 1 running, 2 passed",
+  });
+  expect(() => pullContext({ ...pr, url: "file:///etc/passwd" })).toThrow();
+  expect(isPullUrl("https://github.com/o/r/pull/41/../../x")).toBe(false);
 });

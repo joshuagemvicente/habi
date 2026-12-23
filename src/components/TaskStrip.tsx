@@ -2,6 +2,7 @@ import { useKeyboard } from "@opentui/react";
 import { useEffect, useState } from "react";
 import { agentCatalog } from "../agents/catalog";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
+import { taskActive } from "../state/tasks";
 import { clock } from "../state/transcript";
 import type { Thread } from "../state/types";
 import { textStyle } from "../theme";
@@ -25,7 +26,7 @@ export function TaskStrip(props: {
 }) {
   const theme = useTheme();
   const g = useGlyphs();
-  const running = props.tasks.filter((t) => t.task?.status === "running");
+  const running = props.tasks.filter(taskActive);
   const now = useNow(running.length > 0);
   const [picked, setPicked] = useState(""); // a thread id, not an index: a row that ends above must not shift the choice
   const at = Math.max(
@@ -64,8 +65,11 @@ export function TaskStrip(props: {
         const [state, fg] =
           t.status === "waiting"
             ? [`${g.waiting} needs approval`, theme.status.warning]
-            : t.status === "idle"
-              ? [`${g.idle} waiting for the folder`, theme.text.muted]
+            : t.task!.status === "queued"
+              ? [
+                  `${g.idle} ${t.task!.waitingFor === "folder-busy" ? "waiting for the folder" : "queued"}`,
+                  theme.text.muted,
+                ]
               : [
                   `${g.running} ${clock(now - (t.turnStartedAt ?? now))}`,
                   theme.text.accent,

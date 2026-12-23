@@ -6,9 +6,11 @@ import { join } from "node:path";
 import { startingHost } from "../../src/agents/mcp/habi-server";
 import { createFakeAgent } from "../fixtures/fake-agent";
 import type { Agent, AgentEvent } from "../../src/agents/types";
+import { makeRepo, sh } from "../fixtures/repo";
 import { sampleState } from "../fixtures/sample";
 import { loadState, openDb, saveState } from "../../src/core/db";
 import { createEngine } from "../../src/core/engine";
+import { attachmentOf } from "../../src/workspace/context";
 import { defaultSettings } from "../../src/core/settings";
 
 const waitFor = async (ok: () => boolean, ms = 1500) => {
@@ -32,7 +34,7 @@ describe("createEngine (headless orchestrator)", () => {
     });
 
     // Send on background thread t4 (active is t1): should notify when done.
-    expect(engine.send("t4", "hello background")).toBe(true);
+    expect(await engine.send("t4", "hello background")).toBe(true);
     await waitFor(
       () =>
         engine.getState().threads.find((t) => t.id === "t4")?.status === "idle",
@@ -92,11 +94,12 @@ describe("createEngine (headless orchestrator)", () => {
     };
     const engine = createEngine({ agents, tasks, initialState: initial });
 
-    engine.send("t1", "parent");
+    await engine.send("t1", "parent");
     await waitFor(() => started.includes("t1:parent"));
 
     // Delegate an edit child: waits because parent is editing in the same folder.
-    const edit = tasks.delegate("sess-parent", {
+    const edit = await tasks.delegate("sess-parent", {
+      requestId: "r-edit",
       title: "Edit child",
       prompt: "do edit",
       mode: "edit",
@@ -107,19 +110,90 @@ describe("createEngine (headless orchestrator)", () => {
     expect(started.some((s) => s.endsWith(":do edit"))).toBe(false);
 
     // Delegate a review child: runs immediately in parallel.
-    const review = tasks.delegate("sess-parent", {
+    const review = await tasks.delegate("sess-parent", {
+      requestId: "r-review",
       title: "Review child",
       prompt: "do review",
       mode: "review",
     });
     expect("taskId" in review).toBe(true);
-    await waitFor(() => started.some((s) => s.endsWith(":do review")));
+    await waitFor(() => started.some((s) => s.endsWith("do review")));
 
     // Finish parent: edit child now starts automatically.
     finishParent();
     await waitFor(() => started.some((s) => s.endsWith(":do edit")));
     finishChild();
     engine.detach();
+  });
+
+  test("top-level threads in one checkout take turns in order; another worktree works at the same time", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "habi-shared-")));
+    const repo = makeRepo(join(root, "repo"));
+    const tree = join(root, "tree");
+    sh(repo, "worktree", "add", "-q", "-b", "side", tree);
+    const started: string[] = [];
+    const finish: Record<string, () => void> = {};
+    const agent: Agent = {
+      ...createFakeAgent({ tickMs: 1 }),
+      prompt: ({ threadId, cwd }) => {
+        started.push(`${threadId} ${cwd}`);
+        return new Promise<void>((done) => (finish[threadId] = done));
+      },
+    };
+    const s = sampleState();
+    const threads = (
+      [
+        ["a", repo, false],
+        ["b", join(repo, "packages/api"), false],
+        ["c", repo, false],
+        ["plan", repo, true],
+        ["d", tree, false],
+      ] as const
+    ).map(([id, , plan]) => ({
+      ...s.threads[0]!,
+      id,
+      projectId: id,
+      status: "idle" as const,
+      approval: null,
+      messages: [],
+      plan,
+    }));
+    const paths = [repo, join(repo, "packages/api"), repo, repo, tree];
+    const engine = createEngine({
+      agents: [agent],
+      initialState: {
+        ...s,
+        projects: threads.map((t, i) => ({
+          ...s.projects[0]!,
+          id: t.id,
+          path: paths[i]!,
+        })),
+        threads,
+      },
+    });
+    const thread = (id: string) =>
+      engine.getState().threads.find((t) => t.id === id)!;
+    for (const t of threads)
+      expect(await engine.send(t.id, `for ${t.id}`)).toBe(true);
+    expect(started).toEqual([`a ${repo}`, `plan ${repo}`, `d ${tree}`]);
+    expect(thread("b").waitingCheckout).toBe(true);
+    expect(engine.getState().queues.b).toEqual(["for b"]);
+    expect(engine.hold(repo)).toBeNull(); // no switch or removal under a turn
+
+    finish.a!();
+    await waitFor(() => started.length === 4);
+    expect(started[3]).toBe(`b ${join(repo, "packages/api")}`);
+    expect(thread("b").waitingCheckout).toBeUndefined();
+    expect(thread("c").waitingCheckout).toBe(true);
+
+    engine.cancel("c"); // it gives up its place, and keeps its message
+    expect(thread("c").waitingCheckout).toBeUndefined();
+    expect(engine.getState().queues.c).toHaveLength(1);
+    finish.b!();
+    await Bun.sleep(30);
+    expect(started).toHaveLength(4);
+    engine.detach();
+    rmSync(root, { recursive: true });
   });
 
   test("delegate_task passes effort and a worktree; only a worktree of the project is accepted", async () => {
@@ -159,14 +233,15 @@ describe("createEngine (headless orchestrator)", () => {
     const delegate = (worktree: string) =>
       tasks.delegate("s", {
         ...{ title: "T", prompt: "p", mode: "edit", effort: "medium" },
+        requestId: worktree,
         worktree,
       } as const);
-    expect(delegate(other)).toMatchObject({
+    expect(await delegate(other)).toMatchObject({
       error: expect.stringContaining("not a git worktree"),
     });
-    expect(delegate(join(root, "missing"))).toHaveProperty("error");
+    expect(await delegate(join(root, "missing"))).toHaveProperty("error");
     expect(seen).toEqual([]);
-    const started = delegate(tree);
+    const started = await delegate(tree);
     if (!("taskId" in started)) throw new Error(started.error);
     await waitFor(() => seen.length > 0);
     expect(seen[0]).toEqual({ cwd: tree, effort: "medium" });
@@ -176,8 +251,63 @@ describe("createEngine (headless orchestrator)", () => {
         engine.getState().threads.find((t) => t.id === started.taskId)?.task
           ?.status === "done",
     );
-    expect(engine.send(started.taskId, "more")).toBe(true);
+    expect(await engine.send(started.taskId, "more")).toBe(true);
     await waitFor(() => seen.some((s, i) => i > 0 && s.cwd === tree));
+    engine.detach();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  test("a subagent of a thread in a worktree works there too, in the same subfolder; not when it is gone", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "habi-wt-")));
+    const repo = makeRepo(join(root, "repo"));
+    const tree = join(root, "tree");
+    sh(repo, "worktree", "add", "-q", "-b", "side", tree);
+    const seen: string[] = [];
+    const agent: Agent = {
+      ...createFakeAgent({ tickMs: 1 }),
+      async prompt({ cwd }, emit) {
+        seen.push(cwd);
+        emit({ type: "done", reason: "end" });
+      },
+    };
+    const sample = sampleState(defaultSettings);
+    const at = attachmentOf(sample, join(tree, "packages/api"));
+    const tasks = startingHost(() => [agent]);
+    const engine = createEngine({
+      agents: [agent],
+      tasks,
+      initialState: {
+        ...sample,
+        projects: sample.projects.map((p) => ({ ...p, path: repo })),
+        workspaces: [at.workspace],
+        repositories: [at.repository!],
+        threads: [
+          {
+            ...sample.threads[0]!,
+            sessionId: "s",
+            workspaceId: at.workspace.id,
+            subdir: at.subdir,
+          },
+        ],
+      },
+    });
+    const task = {
+      requestId: "cwd-1",
+      title: "T",
+      prompt: "p",
+      mode: "edit",
+    } as const;
+    expect(await tasks.delegate("s", task)).toHaveProperty("taskId");
+    await waitFor(() => seen.length > 0);
+    // The parent's own turn with the result runs there as well.
+    await waitFor(() =>
+      engine.getState().threads.every((t) => t.status === "idle"),
+    );
+    expect([...new Set(seen)]).toEqual([join(tree, "packages/api")]);
+    rmSync(tree, { recursive: true });
+    expect(
+      await tasks.delegate("s", { ...task, requestId: "cwd-2" }),
+    ).toHaveProperty("error");
     engine.detach();
     rmSync(root, { recursive: true, force: true });
   });
@@ -210,15 +340,17 @@ describe("createEngine (headless orchestrator)", () => {
     const delegate = (model: string, effort: string) =>
       tasks.delegate("s", {
         ...{ title: "T", prompt: "p", mode: "review" },
+        requestId: `${model} ${effort}`,
         model,
         effort,
       } as const);
-    expect(delegate("small", "high")).toEqual({
+    expect(await delegate("small", "high")).toEqual({
+      code: "unknown_effort",
       error: 'Unknown effort "high" for small. Valid ids: low.',
     });
     expect(prompts).toEqual([]);
-    expect(delegate("small", "low")).toHaveProperty("taskId");
-    expect(delegate("big", "high")).toHaveProperty("taskId");
+    expect(await delegate("small", "low")).toHaveProperty("taskId");
+    expect(await delegate("big", "high")).toHaveProperty("taskId");
     await waitFor(() => prompts.includes("big high"));
     expect(prompts).toContain("small low");
     engine.detach();
@@ -251,7 +383,7 @@ describe("createEngine (headless orchestrator)", () => {
       agents: [agent],
       initialState: sampleState(defaultSettings),
     });
-    engine.send("t1", "first");
+    await engine.send("t1", "first");
     engine.queue("t1", "alpha");
     engine.queue("t1", "bravo");
 

@@ -10,6 +10,7 @@ import {
   findInstalledBinary,
   findInstallSpec,
   installSpecs,
+  which,
   runInstall,
 } from "../../src/agents/install";
 import { agentCatalog, installSpecFor } from "../../src/agents/catalog";
@@ -163,6 +164,26 @@ describe("findInstalledBinary", () => {
       mutatePath: false,
     });
     expect(found).toEqual({ installed: true, path: binPath, addedToPath: dir });
+  });
+
+  test("a hint folder that joins PATH goes last, so nothing in it replaces a program PATH already has", () => {
+    const { PATH } = process.env;
+    const [first, hint] = ["a", "b"].map(() =>
+      mkdtempSync(join(tmpdir(), "habi-order-")),
+    ) as [string, string];
+    const add = (dir: string, name: string) =>
+      writeFileSync(join(dir, name), "#!/bin/sh\n", { mode: 0o755 });
+    add(first, "pi-acp");
+    add(hint, "pi-acp");
+    add(hint, "pi");
+    try {
+      process.env.PATH = first;
+      expect(findInstalledBinary("pi", [hint]).path).toBe(join(hint, "pi"));
+      expect(which("pi")).toBe(join(hint, "pi"));
+      expect(which("pi-acp")).toBe(join(first, "pi-acp"));
+    } finally {
+      process.env.PATH = PATH;
+    }
   });
 
   test("returns installed: false when binary is nowhere", () => {

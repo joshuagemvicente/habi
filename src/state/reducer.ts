@@ -1,6 +1,8 @@
 // Every state change of the app, as one pure function: no React, no timers, no agent (spec section 7).
 import { permissionModes, type AgentEvent } from "../agents/types";
+import { operationEnded } from "./types";
 import { cursorGroup, cursorIndex, rowCursor, sidebarRows } from "./sidebar";
+import { endRun, interruptTask } from "./tasks";
 import type {
   Action,
   AppState,
@@ -22,6 +24,20 @@ const closesMenu = new Set<Action["type"]>([
   "group-toggle",
   "filter",
 ]);
+
+const KEPT_OPERATIONS = 50; // ended ones a terminal still sees
+
+/** The list with these put in by id: in place when known, else at the end. */
+function put<T extends { id: string }>(list: T[], items: T[] = []): T[] {
+  if (!items.length) return list;
+  const next = [...list];
+  for (const item of items) {
+    const at = next.findIndex((x) => x.id === item.id);
+    if (at < 0) next.push(item);
+    else next[at] = item;
+  }
+  return next;
+}
 
 export function reducer(state: AppState, action: Action): AppState {
   const next = apply(state, action);
@@ -186,6 +202,52 @@ function apply(state: AppState, action: Action): AppState {
         };
       return next;
     }
+    case "workspace-put": {
+      const operations = put(state.operations, action.operations);
+      const ended = operations.filter(operationEnded);
+      const old = new Set(
+        ended.slice(0, Math.max(0, ended.length - KEPT_OPERATIONS)),
+      );
+      const attach = new Map(action.attach?.map((a) => [a.threadId, a]));
+      const known = state.threads.some((t) => t.id === action.thread?.id);
+      const threads = attach.size
+        ? state.threads.map((t) => {
+            const to = attach.get(t.id);
+            if (!to) return t;
+            const at = { ...t, workspaceId: to.workspaceId, subdir: to.subdir };
+            if (!to.move) return at;
+            // Another folder: the agent starts a new session and is told the conversation so far.
+            return {
+              ...at,
+              ...(t.task ? { task: { ...t.task, worktree: undefined } } : {}),
+              sessionId: undefined,
+              agentSessions: undefined,
+              handoffFrom: t.messages.length ? 0 : undefined,
+              pull: undefined,
+            };
+          })
+        : state.threads;
+      return {
+        ...state,
+        repositories: put(state.repositories, action.repositories),
+        workspaces: put(state.workspaces, action.workspaces),
+        operations: operations.filter((o) => !old.has(o)),
+        projects: put(state.projects, action.projects),
+        threads:
+          action.thread && !known ? [...threads, action.thread] : threads,
+      };
+    }
+    case "checkout-wait":
+      return update(state, action.threadId, (t) => ({
+        ...t,
+        waitingCheckout: action.on || undefined,
+      }));
+    case "thread-context":
+      return update(state, action.threadId, (t) => ({
+        ...t,
+        compareRef: action.compareRef ?? t.compareRef,
+        pull: action.pull ?? t.pull,
+      }));
     case "project-add":
       return { ...state, projects: [...state.projects, action.project] };
     case "thread-create": {
@@ -194,6 +256,9 @@ function apply(state: AppState, action: Action): AppState {
         title: "New thread",
         agentId: action.agentId,
         projectId: action.projectId,
+        ...(action.workspaceId
+          ? { workspaceId: action.workspaceId, subdir: action.subdir }
+          : {}),
         status: "idle",
         messages: [],
         approval: null,
@@ -230,6 +295,8 @@ function apply(state: AppState, action: Action): AppState {
       const card: Message = { role: "task", threadId: action.thread.id };
       return {
         ...state,
+        repositories: put(state.repositories, action.repositories),
+        workspaces: put(state.workspaces, action.workspaces),
         threads: [
           ...state.threads.map((t) =>
             t.id === action.thread.parentId ? add(t, action.at, card) : t,
@@ -241,12 +308,16 @@ function apply(state: AppState, action: Action): AppState {
     case "task-end":
       return update(state, action.threadId, (t) =>
         t.task
-          ? {
-              ...t,
-              task: { ...t.task, status: action.status, result: action.result },
-            }
+          ? { ...t, task: endRun(t.task, action.status, action.result) }
           : t,
       );
+    case "task-update":
+      return update(state, action.threadId, (t) => ({
+        ...t,
+        task: action.task,
+        permission: action.permission ?? t.permission,
+        plan: action.plan ?? t.plan,
+      }));
     case "thread-agent":
       return update(state, action.threadId, (t) => {
         if (
@@ -294,7 +365,9 @@ function apply(state: AppState, action: Action): AppState {
       for (const { thread, at, queue } of action.threads ?? []) {
         if (threads.some((t) => t.id === thread.id)) continue;
         const groupId = known(thread.groupId) ? thread.groupId : null;
-        threads.splice(at, 0, { ...thread, groupId });
+        // Its turn was stopped by the delete, and no scheduler knows it any more.
+        const task = thread.task && interruptTask(thread.task);
+        threads.splice(at, 0, { ...thread, groupId, ...(task && { task }) });
         if (queue) queues[thread.id] = queue;
       }
       return { ...state, groups, threads, queues };

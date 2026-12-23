@@ -12,7 +12,7 @@ import { dirname } from "node:path";
 import { createAgentForInstance, providerRegistry } from "../agents/catalog";
 import { startingHost } from "../agents/mcp/habi-server";
 import type { Agent } from "../agents/types";
-import { loadState, openDb } from "./db";
+import { attachThreads, loadState, openDb } from "./db";
 import { DEFAULT_IDLE_GRACE_SECONDS, PROTOCOL_VERSION } from "./protocol";
 import { createServiceCore, type ClientLink } from "./service";
 import {
@@ -355,7 +355,14 @@ export async function runServiceDaemon(options?: {
   await moveOldSettings();
   const settings = await loadSettings(settingsPath);
   const db = openDb();
-  const initialState = loadState(db, settings, process.cwd());
+  let initialState = loadState(db, settings, process.cwd());
+  try {
+    initialState = attachThreads(db, initialState);
+  } catch (error) {
+    log(
+      `Could not save the threads' workspaces; the next start tries again. ${(error as Error).message}`,
+    );
+  }
 
   const agents: Agent[] = [];
   const tasks = startingHost(() => agents);

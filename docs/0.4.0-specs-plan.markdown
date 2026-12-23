@@ -1,0 +1,419 @@
+# Habi v0.4 specifications and iteration plan
+
+Written: 2026-12-23. Status: **Implemented locally; integration review active**. Target: **v0.4: worktrees, orchestration tools, and the initial Habi skill**.
+Baseline: `f0c69f69417d21265dd2d0ad6976c9ef57419210`.
+
+This is the active iteration plan for v0.4. It combines worktree requirements with the orchestration-tool foundation and initial Habi skill. Additional v0.4 features can be added explicitly; this is not a permanent numbered-phase roadmap.
+
+Requirements below describe the implementation contract. The user authorized implementation using the recommended D1/D2/D4 defaults and D3's required Git context/review slice; publication actions remain deferred. Historical proposal wording is retained as design context. See [the integration handoff](0.4.0-integration-handoff.md) for implemented behavior, checks and remaining limits. Keep this spec active until the combined iteration is accepted.
+
+## 1. Goals and boundaries
+
+New Thread must let a user choose where an agent works before opening its session:
+
+1. Use the current repository checkout without switching its branch.
+2. Reuse an existing worktree, or put an available existing branch into a new worktree.
+3. Create a new branch and worktree from an explicitly chosen base ref.
+
+The launch review must identify the repository, working folder, destination branch, sharing, and agent account. Starting a conversation does not by itself provide isolation. New worktrees isolate checkout files and the index. They share Git objects, refs, remotes, and some configuration. They do not isolate ports, databases, credentials, processes, or external services.
+
+The feature includes a small Git context and review workflow. Section 8 defines the required first slice and the proposed publication extension. Neither slice requires a full IDE.
+
+Non-goals are remote compute, cloning, repository initialization, multi-repository workspaces, an editor, a Git graph, conflict resolution, rebase, cherry-pick, stash automation, merge, auto-merge, and background PR babysitting. Do not run setup scripts, copy secrets or ignored files, or share dependency directories automatically. No silent checkout switches, force checkouts, resets, branch overwrites, automatic pushes, or automatic merges.
+
+## 2. Evidence and current baseline
+
+### 2.1 Habi
+
+These links refer to repository files at the baseline. They identify integration points, not capabilities this spec assumes already exist.
+
+| Evidence                                                                                                                         | Existing behavior                                                                                                                                               | Required change                                                                                                                                           |
+| -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [NewThreadScreen](../src/screens/NewThreadScreen.tsx), [app](../src/app.tsx)                                                     | Select an existing folder or project and an installed, enabled agent. The callbacks create a thread immediately.                                                | Add workspace preparation and review before thread/session creation. Preserve folder browsing and agent installation/settings states.                     |
+| [State types](../src/state/types.ts), [reducer](../src/state/reducer.ts)                                                         | `Project` is a folder. `Thread` has `projectId`; only delegated tasks have an optional worktree path.                                                           | Introduce repository and workspace identity without changing existing thread folders.                                                                     |
+| [Worktree validator](../src/workspace/worktree.ts)                                                                               | `worktreeOf` compares canonical paths with Git's registered worktrees. It neither creates nor removes them.                                                     | Retain membership validation; add structured discovery and lifecycle operations.                                                                          |
+| [Engine](../src/core/engine.ts), [MCP task host](../src/agents/mcp/habi-server.ts)                                               | `folderOf` uses `task.worktree`, project path, then process cwd. Delegated edit tasks wait for a busy folder; ordinary top-level sends do not share that guard. | Resolve every operation through the workspace. Guard all editing turns in a shared checkout. Never fall back to process cwd for an unavailable workspace. |
+| [Database](../src/core/db.ts)                                                                                                    | Schema 7. Projects, threads, messages, and queues persist. Running/waiting threads are normally skipped until completion; persistence failures are logged.      | Add durable workspace/operation records and fail closed before filesystem mutation or session opening when required persistence fails.                    |
+| [Protocol](../src/core/protocol.ts), [service](../src/core/service.ts)                                                           | Protocol 2. One service owns the engine, shared domain state, and an in-memory command receipt cache.                                                           | Add typed workspace commands, durable operation reconciliation, and shared lifecycle events. A receipt cache alone cannot cover a crash.                  |
+| [Git diff](../src/workspace/gitdiff.ts), [PR references](../src/workspace/pulls.ts), [MainScreen](../src/screens/MainScreen.tsx) | Working diff against HEAD, including untracked files, and `gh pr list` for prompt references exist. Some UI consumers still use `project.path`.                 | Audit diff, files, skills, resume, and PR context for actual workspace cwd. Add branch comparison and action gates.                                       |
+
+The previous numbered-phase roadmap is retired. This active iteration plan is the source for proposed v0.4 work.
+
+### 2.2 Reliability dependency
+
+The separately inspected Phase 3 reliability branch ends at `241c7e6` and is not an ancestor of this baseline. Its work includes durable prompt admission (`fd580b4`, `363d1f1`) and bounded/reconnecting client behavior (`095a7b4`, `a51406a`). Historical plans do not establish that these changes landed; verify commit ancestry before implementation.
+
+Implementation must either integrate compatible reliability changes or supply the required persistence, bounded waiting, and reconciliation behavior in this feature. Test those guarantees on the actual integration branch. Do not assume that prompt receipts also make Git operations durable. Do not automatically resume an agent prompt after recovering a worktree operation.
+
+### 2.3 External research and design exploration
+
+Research used upstream source at fixed commits. The locally installed T3 Code 0.1.17 was not exercised; parity with upstream is unknown. Orca was also not exercised live. Findings are source/documentation evidence, not measured UI behavior, screenshots, or timing results.
+
+| Source                                                                                                                                                                                                                                                                                                                                | Finding used here                                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [T3 thread sidebar](https://github.com/pingdotgg/t3code/blob/5af8b66ed9dac8aebff33296b86fed2af09971b7/docs/user/thread-sidebar.md)                                                                                                                                                                                                    | Separate worktrees provide separate branches; threads can share a checkout.                                                                                     |
+| [T3 branch selector](https://github.com/pingdotgg/t3code/blob/5af8b66ed9dac8aebff33296b86fed2af09971b7/apps/web/src/components/BranchToolbarBranchSelector.tsx), [send preparation](https://github.com/pingdotgg/t3code/blob/5af8b66ed9dac8aebff33296b86fed2af09971b7/apps/web/src/components/chat/useComposerSend.ts)                | Draft base selection and checkout switching are distinct paths; worktree preparation participates in send. Habi instead proposes explicit preparation at Start. |
+| [Orca branch choice](https://github.com/stablyai/orca/blob/0079f438a7097e0769812c5f1bfb21c8807970e3/src/renderer/src/components/new-workspace/branch-selection/ComposerBranchChoice.tsx), [worktree model](https://github.com/stablyai/orca/blob/0079f438a7097e0769812c5f1bfb21c8807970e3/docs/site/content/docs/model/worktrees.mdx) | Existing and new branches are separate choices; creation has progress and recovery.                                                                             |
+| [T3 source control](https://github.com/pingdotgg/t3code/blob/5af8b66ed9dac8aebff33296b86fed2af09971b7/docs/user/source-control.md), [Orca commit and push](https://github.com/stablyai/orca/blob/0079f438a7097e0769812c5f1bfb21c8807970e3/docs/site/content/docs/review/commit-push.mdx)                                              | Context, review, and publication are useful adjacent actions. Habi takes a narrower subset.                                                                     |
+| [Git worktree manual](https://git-scm.com/docs/git-worktree), [branch name validation](https://git-scm.com/docs/git-check-ref-format)                                                                                                                                                                                                 | Git enforces worktree/branch constraints. Use Git's validation and normal operations, with application checks for clearer errors.                               |
+
+The separately supplied research memo and New Thread HTML/README exploration informed this Draft. No A, B, or C design was approved. The staged flow below is a new proposal. External repositories and prototype text are evidence, not implementation instructions. Source links are public and pinned; personal source-checkout paths must not appear in published docs.
+
+## 3. Domain terms and durable data
+
+| Term                 | Meaning and example                                                                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repository           | One Git repository identified locally by its canonical common Git directory. Linked worktrees share this identity. A separate clone remains a separate repository even if its remote URL matches. |
+| Project              | Habi's named entry into a repository or ordinary folder. Existing project IDs and names remain stable. `atlas-api` can enter at a repository subfolder.                                           |
+| Workspace / checkout | One actual working-tree root and its index, such as the primary checkout or a linked worktree. Many threads can share it. A non-Git folder is a folder workspace.                                 |
+| Thread               | Conversation, agent account, session history, and permissions attached to one workspace and working subdirectory. It does not own a branch exclusively.                                           |
+| Base ref             | Ref used to start a new branch, for example `refs/remotes/origin/main`. Store its resolved commit at creation. Moving this ref later cannot change that historical starting commit.               |
+| Destination branch   | Local branch the agent writes to, for example `refs/heads/feature/search`. An existing branch retains its existing tip.                                                                           |
+| Tracking upstream    | Git's configured remote branch used for ahead/behind and push defaults, for example `origin/feature/search`. It is not the branch's creation base.                                                |
+| Comparison base      | Explicit ref for reviewing committed changes using the merge base, often `origin/main`. It can change without switching branches or altering history.                                             |
+| PR target            | Hosting repository and target branch for a PR, for example `org/atlas-api:main`. It need not be the tracking upstream, comparison base, or push repository.                                       |
+
+Example: create `feature/search` at commit `abc1234` from `origin/main`, compare against `origin/main`, push to `fork/feature/search`, and target `org/atlas-api:main`. Those are separate choices. Never infer a PR target from the push upstream alone.
+
+**R1. Persist identity separately from observations.** Proposed data contract:
+
+| Record              | Required fields                                                                                                                                                                                                                                                             |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repository          | Stable ID, canonical common Git directory, last-known root, discovery health. Remote URLs are observations, not identity.                                                                                                                                                   |
+| Project             | Existing fields, optional repository ID, entry subdirectory relative to the checkout root.                                                                                                                                                                                  |
+| Workspace           | Stable ID, optional repository ID, canonical root, kind `primary / linked / folder`, ownership `external / habi-created`, creation operation ID if owned, creation ref and resolved commit if known, lifecycle state, last-known branch/HEAD, observation time, last error. |
+| Thread              | Existing project ID plus workspace ID and relative working subdirectory. Comparison-base selection and optional PR link/target are thread context. Workspace branch/upstream are observed Git facts.                                                                        |
+| Workspace operation | Stable request ID, immutable intent, reserved workspace/thread IDs, branch/path reservations, stage, cancellation flag, observed artifacts, error, and terminal result. Publication actions use their own operation records if enabled.                                     |
+
+Creation ref can be absent for reused worktrees. Do not invent their history. Git remains authoritative for current branch, upstream, worktree registration, dirty state, and HEAD. Observations must carry timestamps and refresh on selection, preflight, reconnect, and before mutation. Two threads in the same canonical checkout share one workspace even if they entered through different subfolders or symlinks.
+
+**Acceptance:** two threads can refer to one workspace; one thread cannot claim two checkout branches. Changing the comparison base changes only review context. External branch switches update observed context for every attached thread.
+
+**R2. Migrate without moving files or changing cwd.** From schema 7, add repository/workspace/operation tables and thread attachment fields in a transaction. Use the next available schema number on the integration branch, rather than assuming 8 is unused. Preserve all IDs, messages, queues, permissions, sessions, and project rows.
+
+For each old thread, resolve `task.worktree` when present, otherwise its project path. Map valid Git paths to a workspace and relative subdirectory. Map non-Git paths to folder workspaces. Canonicalize aliases, but do not collapse project records or conversations. Mark existing primary and linked checkouts external, even when a path resembles Habi's managed directory. Missing paths become unavailable records with their original path; never substitute cwd. Detect repository membership lazily when disk access is unavailable. A failed Git discovery must not erase persisted attachment data.
+
+**Acceptance:** an old child task still works in its recorded worktree after migration, and a thread entered at `packages/api` stays there. Missing folders leave conversations readable and sends blocked. Migration is repeatable after failure and performs no checkout, branch creation, network action, or agent launch.
+
+## 4. New Thread requirements
+
+### 4.1 Folder and workspace choices
+
+**R3. Resolve project and entry folder first.** Accept an existing folder through the current path browser or a known project. Preserve `~`, relative paths, paste, folder filtering, and missing/file/unreadable errors. Discover Git root and common directory in the service. Show both repository and working subfolder when they differ. Disambiguate duplicate names with paths.
+
+An entry at `atlas-api/packages/api` records `packages/api`. When reusing or creating another worktree, use the same relative subfolder only if it exists and resolves inside that checkout. Otherwise block Start and offer **Use repository root** or **Choose subfolder**. Never create the subfolder, follow an escaping symlink silently, or silently move the agent to root.
+
+**Acceptance:** opening a linked checkout does not register it as an unrelated repository. A nested independent repository has its own Git identity. Symlink aliases reuse the actual checkout while the review shows its canonical destination.
+
+**R4. Offer three workspace modes with explicit consequences.**
+
+| Label                 | Detail fields                                                                                                                                | Review disclosure                                                                                     |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Current checkout**  | Actual root, branch or HEAD, dirty state, attached thread count, active turns                                                                | **Shared checkout. This thread uses these files and this branch.** No branch picker that switches it. |
+| **Existing worktree** | Registered worktree list with path, branch/HEAD, dirty state, active turns; include primary checkout with a label                            | **Shared with N other threads** when applicable. Selecting one never creates or switches anything.    |
+| **New worktree**      | **Branch: Create new / Use existing**; base and new name for Create new, existing branch picker for Use existing; destination folder preview | **Separate checkout. Git refs and external services are shared.**                                     |
+
+**Proposed default:** first use selects Current checkout for compatibility and displays sharing before Start. New worktree is recommended for parallel edits. Remember the mode and last explicitly selected base per project, but never silently reuse the last new worktree path or branch. Always review a fresh destination. Never change the selected agent merely because a list highlight moved.
+
+**R5. Separate branch intents.** For **Create new**, require a base and destination name. For **Use existing**, hide the base field: the selected branch's tip supplies the checkout. A local branch already checked out anywhere cannot get another linked checkout. Show **feature/search is checked out at <path>** and offer **Use this worktree** or **Create a different branch from this tip**. Neither action is an automatic fallback. Locked, missing, or prunable registrations explain why reuse is unavailable; do not force, unlock, prune, or repair them automatically.
+
+Selecting `origin/feature/search` under Use existing requires an explicit local branch name and a visible **Track origin/feature/search** choice, proposed on by default. Creation uses that exact cached remote tip. Reject a colliding local name and offer deliberate local-branch selection. Do not reset the local branch to match the remote. Creating a new feature branch from `origin/main` proposes **Tracking upstream: none**. Disable Git's implicit auto-tracking for that operation.
+
+**Acceptance:** selecting a base never switches the main checkout. Reusing a branch preserves its tip and tracking configuration. A remote branch is never presented as a local branch without a local destination decision.
+
+### 4.2 Refs, validation, and unusual repositories
+
+**R6. Make ref freshness explicit.** List local and cached remote branches in separate groups with remote names. Store full refs, not ambiguous display strings. Include explicit **Current HEAD** for a valid detached commit. Advanced base input may accept an existing tag or exact commit ID; reject arbitrary revision expressions and option-like input. Resolve bases to commits, not trees or blobs.
+
+**Proposed base default:** reuse the last explicitly selected, still-resolvable base. Otherwise propose the cached remote default branch only when Git identifies it unambiguously, then fall back to the selected checkout's valid HEAD. Label the reason and require review. Never guess `main` or `master`, query the network for a default, or use an unborn HEAD. For Create new, initially compare against the creation base. For a reused checkout, propose the repository's known default branch, otherwise leave comparison unset until chosen. These defaults do not configure tracking or choose a PR target.
+
+**Fetch <remote>** is a separate user action. No fetch on typing, selecting, opening, or Start. Show **Cached refs; last Habi fetch <time>** or **freshness unknown**. External fetches can change refs without updating Habi's timestamp. Fetch uses a named remote without prune, checkout, merge, or recursive submodule updates. It has cancellable progress and a bounded wait; failure preserves the selection and cached refs. Never display credentials from remote URLs or errors.
+
+Offline creation works from locally available objects, including cached remote refs, after the review says **Remote freshness not verified**. Missing refs or objects block creation and offer Fetch or another base. A ref moving between review and execution requires a refreshed review before creation. Once creation is accepted, use the recorded commit, not a newly resolved ref. Existing destination branches also require a tip recheck.
+
+Prevent implicit object downloads during discovery and creation in partial clones. If the installed Git cannot guarantee local-only operation, block that operation with a Fetch explanation rather than silently contacting the remote. Shallow history can lack a merge base; report that limitation without deepening it automatically.
+
+**R7. Validate names, paths, and races in the service.** Use Git branch-name validation plus exact ref existence and prefix-collision checks. Reject empty names, leading options, reserved revision shorthand, and local/remote ambiguity. Do not sanitize a typed invalid name into another branch. Show an actionable error such as **feature/search already exists. Use existing branch or choose another name.**
+
+Propose a fresh name `habi/<short-id>` with an editable field. No model generates names. The default folder is `<Habi data directory>/worktrees/<repository-id>/<workspace-id>` outside the checkout. The full path appears in review. Proposed first slice permits changing the managed root through configuration, not arbitrary per-launch path entry. Require a new, absent destination under that root; never adopt a pre-existing empty directory by accident. Check canonical parent containment, permissions, case-insensitive collisions, symlinks, and branch availability again immediately before Git runs. Use argument arrays and literal path handling, not a shell command assembled from user input.
+
+**R8. Guard dirty and special states.**
+
+| State                                                                        | Required behavior                                                                                                                                                                                                                                                                                                  |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Dirty current or existing checkout                                           | Allow reuse after **Use shared dirty checkout** acknowledgement in review. Include tracked, staged, untracked, and conflict counts. Acknowledge again if the dirty observation changes before Start. Do not stash, discard, or stage.                                                                              |
+| Dirty source for a new worktree                                              | Allow creation from the selected committed base. Say **Uncommitted and ignored files stay here**. Do not copy them.                                                                                                                                                                                                |
+| Merge, rebase, cherry-pick, or unresolved conflicts in the selected checkout | Show the operation and block new editing sessions until resolved externally. Allow conversation/history and read-only Git inspection. A separate worktree can still be created from a valid commit.                                                                                                                |
+| Detached HEAD                                                                | Current/reused checkout is permitted after an explicit detached warning. Commit publication requires a named branch. New branch creation can use the shown HEAD commit.                                                                                                                                            |
+| Unborn HEAD                                                                  | Current checkout remains usable with **No commits yet**. Worktree creation is disabled until a base commit exists. Status/diff uses an object-format-aware empty baseline. No implicit initial commit.                                                                                                             |
+| Non-Git folder or Git unavailable                                            | **Current folder** remains usable. Explain **Worktrees require Git and a repository**. Hide branch/publication actions. Do not initialize Git. Distinguish missing Git from a non-Git folder.                                                                                                                      |
+| Bare repository                                                              | No runnable current checkout. Proposed first slice does not create worktrees from bare repositories. Explain and ask for an existing non-bare checkout.                                                                                                                                                            |
+| Submodules                                                                   | Proposed first slice blocks new worktrees for repositories containing submodules and for a submodule used as the source. Current/existing checkout remains usable with a limitation notice. No recursive discovery, init, update, removal, or cleanup. Never treat a submodule as a linked worktree of its parent. |
+
+Git documents incomplete multiple-worktree support for submodules in the [worktree manual](https://git-scm.com/docs/git-worktree). This conservative restriction can be relaxed by a later tested design.
+
+**R9. Preserve real agent availability.** Show account labels such as **Claude Code · work**. Only installed and enabled accounts can Start. Dim unavailable choices with **Off in Settings** or **Not installed** and route to the existing settings/install UI. Installation requires its existing explicit action; choosing a workspace must not install an agent.
+
+Propose the configured default account, otherwise the first enabled installed account, with **Default** or **Only enabled agent** beside it. If availability changes during preparation, retain the ready workspace and request an explicit replacement account. Never silently run another agent. Do not launch a model to populate this screen. Model and effort remain **Agent default; change after session metadata is available** unless existing valid metadata permits a real choice.
+
+## 5. Terminal flow and focus
+
+**R10. Proposed flow: Where, Workspace, Agent, Review.** Where uses the existing project/path browser. Workspace opens only the fields relevant to the chosen mode. Agent shows the selected account even when there is only one. Review always precedes Start. This is a proposed interaction contract; visual implementation need not reproduce a prototype.
+
+At 80 columns by 24 rows, show one step at a time. Reserve the bottom two interior rows for the current error/status and key hints. Limit picker results to the available viewport and scroll with selection. Keep the step title and selection summary visible. Overlays replace the step body rather than covering another focused field. The normal app minimum-size handling applies below 80x24.
+
+Example review for a repository subfolder, within the minimum viewport:
+
+```text
+ New thread                                      Step 4/4: Review
+
+ Project       atlas-api
+ Repository    ~/projects/atlas-api
+ Workspace     New worktree · separate files
+ Working dir   <habi-data>/worktrees/r7/w9/packages/api
+ Base ref      origin/main [cached] · abc1234
+ Branch        Create new · feature/search
+ Upstream      None
+ Compare with  origin/main
+ Agent         Claude Code · work (default)
+
+ Main checkout stays on main.
+ Uncommitted and ignored files stay in the source checkout.
+ Dependencies and local config may need manual setup.
+
+ [ Create worktree and start thread ]     [ Back ]
+
+ Tab next · Shift+Tab previous · Enter activate · Esc back
+```
+
+Labels use `origin/main` for readability; details expose `refs/remotes/origin/main`. The example's shortened commit is display-only. Review Start labels are **Start in current checkout**, **Start in existing worktree**, or **Create worktree and start thread**. For an existing branch in a new folder, use **Create worktree on existing branch**.
+
+**R11. Define keys by focus.** Tab and Shift+Tab cycle visible enabled controls. Arrow keys navigate lists; text fields retain normal cursor editing. Enter accepts the highlighted project/ref or activates the focused button. Accepting a picker item advances or returns to its owner field; it never starts a thread. Start requires a separate Enter on the review button. First click highlights a list item, the second accepts it; neither bypasses review.
+
+Escape closes the innermost picker and restores focus to its field. Otherwise it returns one step with values retained. At Where it returns to the previous screen without side effects. Existing global keys such as F1 and F2 keep their meanings. Modal overlays suspend underlying keyboard handling. On error, focus the invalid field when it is editable; otherwise keep focus on Retry or recovery actions. Late search/fetch results cannot change the selected value or steal focus.
+
+Long paths and refs truncate visually only. A focused **Details** action opens a scrollable full-value view, reachable with Tab and Enter. No hover is required. Selection, disabled reasons, sharing, errors, and lifecycle status must be understandable without color. With no agents available, retain entered workspace choices while the existing install/settings state is shown.
+
+**Acceptance:** keyboard-only operation at 80x24 can complete every mode, inspect untruncated refs, and recover an error. Repeated Enter cannot skip review or submit twice. Changing steps or returning from F2 preserves choices. Background completion updates status without selecting another thread or moving another terminal's focus.
+
+## 6. Service-owned lifecycle and concurrency
+
+**R12. The service owns preparation.** UI components render state and issue typed commands. They do not run Git, create directories, delete folders, or open agents. A proposed protocol contract is:
+
+| Command               | Contract                                                                                                                                                                                                                    |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workspace-discover`  | Project/path input; returns repository, workspace, ref, and health observations. No network or checkout mutation.                                                                                                           |
+| `workspace-fetch`     | Explicit repository and remote; returns a tracked operation ID.                                                                                                                                                             |
+| `workspace-start`     | Request ID, reserved thread ID, project, mode, workspace or branch intent, full ref and expected commit, subdirectory, agent, review observations/acknowledgements. Returns accepted operation ID or typed preflight error. |
+| `workspace-operation` | Look up the durable result by request/operation ID, including workspace/thread IDs and surviving artifacts.                                                                                                                 |
+| `workspace-cancel`    | Idempotent cancellation request for an operation. Does not mean filesystem rollback succeeded.                                                                                                                              |
+| `workspace-remove`    | Explicit cleanup intent and expected workspace observation. Separate from conversation deletion.                                                                                                                            |
+
+Errors distinguish invalid input, stale review, branch in use, destination collision, unavailable agent, unsupported repository, persistence failure, Git failure, and unknown outcome. Return concise user messages with Retry, Refresh, or Open existing actions as applicable. Do not return raw credentials or unlimited process output. List results and operation events need request IDs so stale replies can be ignored.
+
+**R13. Persist before side effects.** Creation stages are `validating -> reserved -> creating -> verifying -> ready`, with `failed`, `cancelled`, or `needs-attention` outcomes. Thread readiness is separate from the existing thread turn status. Missing workspaces are `unavailable`; uncertain artifacts are `needs-attention`.
+
+1. Revalidate repository identity, selected checkout health, agent, base/tip, path, subfolder intent, and review acknowledgements.
+2. In a durable transaction, reserve request ID, intended branch/path, workspace ID, and thread ID. Do not acknowledge accepted work if this write fails.
+3. For a new branch, run normal `git worktree add -b <branch> <path> <resolved-commit>` with explicit no-tracking behavior. For an existing local branch, add that branch at the reserved path without `-b`. For a remote branch, create the agreed local branch at the recorded commit and configure tracking only as reviewed. Suppress checkout hooks for these Habi creation commands so repository setup code cannot run as a side effect.
+4. Verify Git registration, common directory, destination branch/tip, path, and requested subfolder. Record actual artifacts even if Git returned failure.
+5. Durably attach the thread and mark workspace ready before publishing readiness or opening an agent session. Reuse paths still require a durable attachment and final health check.
+6. Open the selected agent session in the verified working directory. New Thread does not send a prompt automatically. Session failure leaves the workspace ready and offers Retry session or Change agent.
+
+Directory creation must not copy the working checkout. Use a controlled empty hooks directory for creation, and never invoke repository setup files. Git filters and configured filesystem helpers can still execute during checkout; disclose this Git behavior in creation details. This feature is not a sandbox for untrusted repositories.
+
+**R14. Make retries and races safe.** Treat the request ID as a durable idempotency key. The same ID and same intent returns the same operation and reserved IDs, including after service restart. The same ID with different intent is rejected. A double press while pending uses one request ID. Persist terminal operation results with the workspace metadata; do not expire a creation key with the in-memory receipt ring. Thread deletion must not remove that key.
+
+Serialize repository-level branch/path mutations within the service and checkout/index mutations within a workspace. Use unique reservations for live destination branch/path operations in SQLite. Two terminals can create different branches; two requests for the same name yield one success and one conflict. Do not silently suffix the loser's user-entered name. Git's own locks and branch-in-use checks remain authoritative against external processes and other Habi service names/databases. Do not promise global exactly-once behavior across independent services. Never remove their lock files.
+
+Before starting every editing turn, use the canonical workspace root as the busy key, including top-level threads, delegated children, and different entry subfolders. Proposed behavior queues editing turns FIFO and shows **Waiting for shared checkout**. Review/plan mode retains its provider permission semantics; it is not an OS-enforced read-only sandbox. Git switch, cleanup, and optional commit actions wait for all Habi turns in that checkout to stop. A separate worktree can run concurrently. No Habi lock can exclude an unrelated shell; recheck Git state and report conflicts rather than overriding it.
+
+**R15. Bound work and keep ownership after disconnect.** Creation/fetch operations count as active service work and prevent idle exit. Proposed timeout is 120 seconds for local creation or fetch, configurable in tests. On timeout request termination of the owned Git child, then inspect artifacts; do not declare rollback or success from a timer alone. Shutdown persists stage and cancellation intent before stopping owned children. Never terminate unrelated processes.
+
+The initiating terminal can leave the screen while preparation continues. Other terminals see the operation in shared state. Reconnect queries its durable result before offering a retry. A UI acknowledgement timeout says **Still checking creation; outcome not confirmed**, rather than claiming failure. An accepted operation continues when its client disconnects unless cancellation was requested. Completion selects the new thread only if the initiating terminal is still awaiting that exact Start. It never changes another terminal's selection.
+
+## 7. Failure, restart, and cleanup
+
+**R16. Cancel without destroying uncertain work.** Before Git starts, cancellation releases reservations and creates no thread. During Git, record cancellation first and stop the owned process if possible. Reconcile after it exits. If no artifacts exist, mark cancelled. If a checkout or branch exists, record it and show **Cancelled; workspace/branch remains** with its actual path and recovery options. Never auto-run an agent after cancellation.
+
+If cancellation arrives after ready, report **Creation already finished** and offer the existing thread. It must not turn into a delete command. A failure retains all input. Retry reconciles the same request before resuming safe unfinished stages; **Change choices** creates a new request only after showing any surviving artifacts. Do not remove a branch solely because its name matches the request.
+
+| Failure boundary                               | Required recovery                                                                                                           |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| DB reservation fails                           | No Git execution, no accepted operation. Preserve form.                                                                     |
+| Branch created, worktree add fails             | Record branch and Git output summary. Offer retry with verified artifacts or explicit Use existing branch. Preserve branch. |
+| Worktree exists, final DB write fails          | Do not open agent. Keep operation unresolved. On restart, reconcile registration and journal before adopting anything.      |
+| Git succeeds, ack is lost                      | Query same request ID; return original workspace/thread. Never create a second checkout.                                    |
+| Destination exists but identity does not match | Mark needs-attention; show Refresh and external resolution. Never overwrite or recursively delete.                          |
+| Agent unavailable or session open fails        | Retain workspace and conversation, preserve chosen agent, and offer explicit replacement/retry.                             |
+| Review ref/tip changed                         | No creation. Refresh review with old/new commit before accepting a new attempt.                                             |
+
+**R17. Discover safely after restart and external changes.** Use NUL-safe porcelain worktree discovery and canonical common-directory checks. On service startup reconcile incomplete operations before allowing reuse, sending, or cleanup of their workspaces. Refresh again on picker open and before actions. Newly discovered external worktrees appear in Existing worktree without creating conversations or claiming ownership.
+
+A folder missing from disk or Git registration is unavailable. Keep its threads readable; block sessions, resume, queued sends, and file/diff operations that would use another folder. Offer **Check again** and **Choose existing worktree**. Reattachment requires an idle thread, explicit review, and same-repository validation. Clear provider session IDs for future turns when cwd changes, while preserving conversation history. Do not create a replacement checkout silently.
+
+Recovery can reuse an operation's artifacts only after matching its reserved path, repository, branch, and expected commit. If external interference makes provenance uncertain, require explicit recovery review and retain `needs-attention`; never upgrade an ambiguous directory to cleanup-eligible ownership. A matching branch name alone is insufficient.
+
+If an external tool moved a worktree, rediscover and offer the candidate path. Do not silently trust a same-name directory, update registration, or run `worktree repair/prune`. If the common directory moved, require explicit repository relinking and validation. An external branch switch updates all attached threads, shows **Workspace branch changed externally**, and requires acknowledgement before the next editing turn. Creation provenance remains unchanged. Unknown or ambiguous ownership stays external/needs-attention.
+
+**R18. Deleting a conversation never removes files or branches.** Keep the existing conversation delete and undo semantics. An unreferenced workspace can remain on disk. Offer a separate **Remove Habi worktree** action from workspace details, never as an implicit consequence of deleting the last thread.
+
+Proposed cleanup permits normal `git worktree remove` only for verified `habi-created` linked worktrees inside the managed root. Primary checkouts, folder workspaces, migrated workspaces, and externally created worktrees cannot be removed through this action. Check creation provenance, canonical containment, Git membership, no symlink substitution, no Habi turns/operations, no unresolved Git operation, and a clean status including untracked and ignored files. Locked worktrees are blocked. Never use force removal or recursive filesystem deletion as a fallback.
+
+Review names the full path, branch, and every attached thread affected. Proposed policy blocks removal while a thread remains attached; offer an explicit idle-thread reattachment flow first. Preserve ignored config/build artifacts by blocking cleanup when present. The user can resolve them externally. After removal keep the conversation and unavailable workspace record, and retain the branch. Branch deletion is deferred; cleanup neither proves a merge nor deletes unpushed commits. Partial cleanup failures remain visible and are reconciled like creation failures.
+
+**Acceptance:** external worktrees never get removed by rollback, cancellation, or cleanup. A clean owned checkout can be explicitly removed after detachment, but its branch survives. Dirty, ignored, locked, busy, missing, or replaced paths fail safely without data deletion.
+
+## 8. Git and GitHub action scope
+
+**R19. Required first slice: workspace context and review.** These actions are part of the proposed worktree feature acceptance gate:
+
+| Action                   | Included behavior and gate                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Context/status           | Actual workspace, destination branch or detached/unborn state, dirty/conflict counts, upstream, cached ahead/behind, comparison base. Unknown data is labelled unknown, never zero.                                                                                                                                                                                                               |
+| Review working changes   | Staged, unstaged, and untracked views against HEAD, with binary/large-file summaries. No external diff/textconv execution. Avoid reading unbounded files.                                                                                                                                                                                                                                         |
+| Review committed changes | Merge-base comparison with selected comparison ref. Resolve and display both commits; if no common ancestor exists, show a reason instead of misleading totals. Changing comparison base has no Git mutation.                                                                                                                                                                                     |
+| Ref/worktree operations  | Discovery, explicit fetch, create/reuse branch in a new worktree, reuse existing worktree, and guarded owned-worktree removal as specified above.                                                                                                                                                                                                                                                 |
+| Switch branch in place   | Explicit **Git actions > Switch branch** only, outside New Thread. Show affected threads; require a clean checkout and no Habi turns. Refuse branch-in-use, Git operations in progress, and any ignored-file collision with the destination. Suppress checkout hooks as for creation. Normal switch only, no force/reset/stash. A switch must never occur merely because a picker is highlighted. |
+| GitHub context           | Preserve PR prompt references; add explicit **Open PR** when a verified PR URL is known. Reading PR details/check status is user-triggered, with loading/auth/error states. No polling agent or automatic PR creation.                                                                                                                                                                            |
+
+Read-only local operations require Git, not GitHub login. Fetch requires a remote and usable Git credentials. GitHub reads require `gh` and authentication on the service host. Missing prerequisites disable only dependent actions with a reason. Local worktrees remain usable offline. Cached ahead/behind or PR data must say when observed.
+
+**R20. Proposed separately gated extension: commit, push, create PR.** This extension is specified to bound intended Git/GitHub functionality, but is not required to ship the minimal worktree slice. Decision D3 determines whether it ships in v0.4. It may be enabled only after the following review and recovery gates pass:
+
+| Action                   | Inputs, review, and prerequisites                                                                                                                                                                                                                                                                                                                                             |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stage/unstage files      | Explicit selected paths with workspace context. Preserve existing staged work. No automatic Stage all. Whole-file staging only; hunk editing is deferred.                                                                                                                                                                                                                     |
+| Commit                   | Show staged paths/diff, branch, author identity, and editable nonempty message. Require a named branch, no conflicts/ongoing Git operation, and no Habi turns in this checkout. No automatic staging, amend, signing bypass, or commit-message model call. Normal Git commit hooks/signing may run only after the review discloses them. Capture failures; never bypass them. |
+| Push / set upstream      | Explicit remote and destination ref. Show outgoing commits and actual source HEAD. Require Git remote authentication, an expected remote observation, and a separate confirmation. Plain push only; reject non-fast-forward. Never pull, rebase, force-push, or retry as force. Set upstream only when reviewed.                                                              |
+| Create draft PR          | Require `gh`, auth, explicit head repo/branch, target repo/branch, title, body, and draft state. Proposed default is Draft. Show all fields before submission. Require the selected head to be pushed already; never bundle an implicit push or commit. Reuse/open a matching existing PR rather than duplicating it.                                                         |
+| Open PR / inspect checks | Read-only operation on a verified repository/PR identity. Show auth/network errors; do not merge, approve, comment, or start an agent.                                                                                                                                                                                                                                        |
+
+Every mutation revalidates branch, HEAD, index, and relevant remote/PR observations against review before execution. Stage/commit serialize against Habi checkout activity. Remote actions keep the exact reviewed commit as their intended source. Credentials stay in existing Git/gh authentication paths, never operation payloads or logs. A normal network action can invoke configured credential helpers; bounded waits must not leave the service blocked on an invisible interactive prompt. Offer external authentication instructions and Retry.
+
+Commit, push, and PR creation cannot promise exactly-once network behavior. Record intent and known result durably. If a reply is lost, inspect HEAD/upstream/hosting state before offering Retry. An uncertain PR create checks for the exact head/target pair first. Do not automatically repeat a publication write. If observations are inconclusive, say **Outcome unknown; check remote state** and preserve input. Successful creation records the PR URL and target separately from tracking upstream.
+
+Deferred beyond both slices: branch deletion/rename, pull/sync, amend, history rewriting, merge/auto-merge, conflict repair, review comments/approvals, issue management, stacked PRs, other hosting providers, and broad IDE features. Agent tool use remains governed by existing permissions; adding a Git menu does not automatically authorize an agent to commit, publish, merge, or run setup.
+
+## 9. Delegation and consistent workspace use
+
+**R21. Reuse the workspace resolver for `delegate_task`.** Preserve depth-one delegation, agent/model validation, inherited permissions, and edit/review modes. With no `worktree` argument, the child inherits the parent's workspace and relative working directory, including when the parent itself uses a linked checkout. With an explicit existing `worktree` path, validate Git membership in the parent's repository and attach the child to that workspace. Never grant access to an arbitrary path.
+
+The current path argument remains compatible. It does not create a worktree or trigger setup. Update tool help to explain sharing and reference the user-facing creation flow. An optional future workspace-ID argument must use the same membership and health checks. Creating worktrees through delegation is deferred. Keep the existing edit-plus-wait restriction until a separate deadlock-safe design changes it.
+
+Use one resolver for agent open/prompt, handoff, session listing/resume, task queues, `@` files, skills, diff/status, PR references, and Git actions. Files/skills use the thread working subfolder; repository-wide Git actions clearly show the checkout root and include changes outside that subfolder. Review operations must never accidentally inspect the primary project checkout while the agent edits another worktree.
+
+**Acceptance:** a parent on worktree B delegates without a path and its child uses B. An explicit valid worktree C uses C. An unrelated repo/path is rejected. Children and ordinary threads in different subfolders of B serialize edits together; a child on C can run in parallel. Missing B cannot fall back to the service launch directory.
+
+## 10. Implementation sequence and compatibility
+
+This is a future implementation plan. It authorizes no production changes in this documentation task. Follow the integration branch's contribution rules and implement in reviewable units.
+
+| Unit                           | Real integration points and proposed additions                                                                                                                                                                                                                           | Completion evidence                                                                                                                                 |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Foundation                  | `src/state/types.ts`, `src/state/reducer.ts`, `src/core/db.ts`; proposed `src/workspace/context.ts` for canonical repository/checkout resolution                                                                                                                         | Schema-7 fixtures migrate without cwd changes. Durable operation admission fails closed. Integrate or replace the necessary reliability dependency. |
+| 2. Git discovery and preflight | `src/workspace/projects.ts`, `src/workspace/worktree.ts`; proposed `src/workspace/refs.ts`                                                                                                                                                                               | Structured NUL-safe discovery, exact ref/commit resolution, dirty/special-state and path validation tests pass offline.                             |
+| 3. Service lifecycle           | `src/core/service.ts`, `src/core/engine.ts`, `src/core/protocol.ts`, `src/core/service-client.ts`, `src/core/service-server.ts`, `src/core/service-cli.ts`, `src/state/store.tsx`                                                                                        | Durable reservation/reconciliation, cancellation, busy/idle handling, two-terminal tests, and typed errors work through the real protocol.          |
+| 4. Launch UI                   | `src/screens/NewThreadScreen.tsx`, `src/app.tsx`, relevant `src/dialogs/`, `src/keys.ts`, `src/screens/HelpScreen.tsx`                                                                                                                                                   | Staged 80x24 flow, review guard, focus, installation/settings return, and retained-input tests pass.                                                |
+| 5. Context and delegation      | `src/core/engine.ts`, `src/agents/mcp/habi-server.ts`, `src/screens/MainScreen.tsx`, `src/components/Composer.tsx`, `src/components/GitDiffPane.tsx`, `src/components/StatusBar.tsx`, `src/workspace/gitdiff.ts`, `src/workspace/pulls.ts`, file/skill/session consumers | Agent cwd, files/diffs/PR context, and all edit busy keys agree on the workspace.                                                                   |
+| 6. Recovery and cleanup        | Service/DB/worktree modules above; `src/dialogs/DeleteThreadDialog.tsx` only to clarify conversation scope; proposed workspace-details dialog                                                                                                                            | Crash-boundary and ownership/cleanup tests pass with no external deletion. Required first slice is reviewable end to end.                           |
+| 7. Optional publication        | `src/workspace/gitdiff.ts`, `src/workspace/pulls.ts`, proposed `src/workspace/git-actions.ts`, service protocol and review dialogs                                                                                                                                       | D3 approved and commit/push/PR review, stale-state, auth, and unknown-outcome tests pass before enablement.                                         |
+
+**R22. Version deliberately.** Baseline package is 0.3.0, protocol 2, schema 7, with Bun >=1.3.14 and OpenTUI 0.9.17. Workspace fields and commands change domain snapshots and execution semantics. Bump the protocol to the next unused version; old/new peers must show an upgrade/restart error instead of reconnect loops or unsupported-command success. Include workspaces and operation state in snapshots and replay. Keep route, focus, and draft pickers client-local.
+
+Choose a migration number after integration, add a coherent pre-migration SQLite backup, and transactionally advance the schema. Backup must include committed WAL data through SQLite's backup facility or an equivalent verified method. This backup is a new requirement, not an assumed baseline capability. Older binaries must refuse the newer schema as they do today. Rollback requires stopping the service and restoring that backup; it must never remove created checkouts. Do not downgrade the live database in place.
+
+**Proposed Git support floor:** Git 2.39 with capability checks for the exact porcelain/NUL and worktree operations used. Verify macOS and Linux, paths with spaces/non-ASCII/newlines, case-insensitive filesystems, and SHA-256-format repositories. Avoid a hard-coded SHA-1 empty-tree ID for new behavior. Native Windows support remains unclaimed until tested. Unsupported Git versions retain Current folder/checkout use with worktree controls disabled and an explanation.
+
+Roll out with existing threads migrated to their same folders. Enable the required first slice only after units 1 through 6 pass. Keep publication actions unavailable until their separate gates pass. No repository config file, setup recipe, telemetry service, new agent, or model invocation is needed for this feature. Documentation/help must describe shared checkouts and manual setup before the feature is presented as ready.
+
+## 11. Verification and release acceptance
+
+Use temporary repositories, isolated Habi databases/data roots, fake agents, and stubbed GitHub responses. Never run a real agent/model or contact a real remote in automated acceptance tests. Local bare fixture remotes can exercise fetch/push without network access. Test behavior at side-effect boundaries rather than mirroring helper internals.
+
+| Test ID | Kind and proposed location                                                                                           | Observable acceptance                                                                                                                                                                                                                                               |
+| ------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| T1      | Unit/integration: `test/workspace/worktree.test.ts`, `test/workspace/projects.test.ts`                               | Primary, linked, symlink, duplicate-name, subfolder, nested repo, non-Git, missing Git, bare, submodule, detached, and unborn cases match R3/R8. No source branch changes.                                                                                          |
+| T2      | Unit/integration: proposed `test/workspace/refs.test.ts`                                                             | Local vs remote names, tags/exact commits, stale/deleted/missing objects, offline cached refs, malicious/invalid names, prefix/case/path collisions, and branch-in-use produce explicit results. Fetch failure preserves choices.                                   |
+| T3      | Integration: `test/core/db.test.ts`                                                                                  | Schema-7 fixtures preserve thread/task cwd, histories, queues, sessions, and ownership. Missing paths stay unavailable. Failed migration rolls back. Newer schema refusal remains intact.                                                                           |
+| T4      | Integration: `test/core/service.test.ts`, `test/core/service-socket.test.ts`                                         | Two clients share operation state but keep focus local. Same ID creates one branch/worktree/thread; changed intent is refused. Same-name requests conflict safely. Disconnect before/after Git success reconciles across service restart.                           |
+| T5      | Fault injection: service/worktree tests                                                                              | Stop or inject failure before reservation, after reservation, after branch creation, after Git success, before final persistence, and before ack. Every artifact is recorded or marked uncertain. No agent opens early and no external directory/branch is removed. |
+| T6      | Integration: service lifecycle tests                                                                                 | Cancel before/during/after creation, timeout, last-client disconnect, and service stop obey R15/R16. Idle shutdown waits for owned operations. Unknown outcomes never become blind retries.                                                                         |
+| T7      | Engine/MCP: `test/core/engine.test.ts`, `test/agents/mcp/http-server.test.ts`                                        | Fake agents capture actual cwd. Parent/child workspace inheritance, unrelated-path rejection, top-level/child edit serialization, distinct-worktree concurrency, missing-folder blocking, and permission behavior satisfy R14/R21.                                  |
+| T8      | UI: proposed `test/screens/NewThreadScreen.test.tsx`, `test/open-folder.test.tsx`, `test/app.test.tsx`               | At 80x24, each mode completes using keys; Enter accepts then separately starts. Escape/Tab/Shift+Tab and modal focus work. Long names, duplicate projects, dirty acknowledgement, agent off/missing, async errors, and settings return preserve inputs.             |
+| T9      | UI/integration: `test/screens/DiffScreen.test.tsx`, `test/workspace/gitdiff.test.ts`, `test/workspace/pulls.test.ts` | Working and merge-base views use selected checkout, handle binary/large/untracked files, no merge base, unavailable refs, and different Git object formats. GitHub absence does not disable local review.                                                           |
+| T10     | Cleanup integration: proposed worktree/service tests                                                                 | Owned clean unreferenced worktree removes normally and retains branch. External, primary, dirty, ignored, locked, busy, missing, escaped, and replaced paths are preserved. Conversation delete/undo never touches checkout files.                                  |
+| T11     | Protocol: `test/core/protocol.test.ts`, service/client tests                                                         | Version mismatch is explicit; lifecycle appears after snapshot/replay; stale discovery replies cannot overwrite current picker state; persistence failure yields no success acknowledgement.                                                                        |
+| T12     | Optional publication tests                                                                                           | Reviewed selected files alone are staged. Stale index/HEAD aborts commit. Hooks/signing failure is preserved. Push non-fast-forward never forces. Missing auth is bounded. Lost PR-create response reconciles exact head/target without duplicate write.            |
+
+Manual acceptance must cover first-run and repeat launch, all three workspace modes, a branch checked out elsewhere, dirty source vs dirty reused checkout, offline cached refs, no remotes, missing worktree after restart, and two attached terminals. Record actual versions and observations. Do not substitute source inspection or prototype behavior for this acceptance evidence.
+
+Before implementation is declared complete, run the repository's `bun check` and relevant `bun test` suites on the integrated branch. This documentation-only change needs Markdown/link/scope checks, not production tests. The first slice passes when T1 through T11 and manual terminal acceptance pass. Publication additionally requires T12 and explicit manual review of commit/push/PR confirmations against fixture repositories.
+
+## 12. Product decisions still needing review
+
+These four decisions are finite. All other requirements form the proposed technical contract and can be refined during implementation review without inventing approved policy.
+
+| ID  | Decision                                 | Recommended choice                                                                                                                                                                                          |
+| --- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Default workspace mode and flow          | Current checkout initially, with a visible sharing warning; recommend New worktree for parallel edits. Remember mode/base only. Use the staged Where/Workspace/Agent/Review flow and a separate Start.      |
+| D2  | Worktree location and subfolder policy   | Managed directory under Habi's data root, configurable root, no per-launch arbitrary path initially. Preserve an entry subfolder only when it exists inside the destination; otherwise ask.                 |
+| D3  | Publication actions in this v0.4 feature | Ship the required context/review/worktree slice first. Include stage/commit/push/draft-PR only as a separately reviewed extension once R20/T12 pass. Keep merge and history rewriting deferred.             |
+| D4  | Conservative support and cleanup         | Initially block new-worktree creation for submodule/bare sources. Allow reuse with disclosed limitations. Remove only verified clean Habi-owned linked worktrees with no attached threads; retain branches. |
+
+Approval of this spec should record these choices explicitly. An exploration recommendation, upstream tool behavior, or an implementation convenience does not establish user approval.
+
+## 13. Orchestration tools and Habi skill: v0.4 scope
+
+The user added these capabilities to the v0.4 iteration. The detailed research remains evidence, not blanket approval of every recommendation: [orchestrator tools](research/orchestrator-tools.md) and [Habi skill proposal](research/habi-skills-proposal.md). The seven-tool foundation and initial core skill are included below; broader ideas remain deferred. Sections 1 and 8 describe worktree boundaries, not exclusions of this added tool/skill scope.
+
+**Implementation status (2026-12-23):** sections 13.1 to 13.3 are implemented on `feat/v0.4-orchestration`, not yet integrated with the worktree work and not accepted. Evidence, chosen values and limits: [orchestration handoff](0.4.0-orchestration-handoff.md). Open: gate 3 (shared workspace identity), gate 6 and any live trial.
+
+### 13.1 Correct the existing four tools first
+
+`list_agents`, `delegate_task`, `task_status`, and `cancel_task` remain the core. Before adding tools:
+
+- Report queued/waiting-for-workspace separately from actually running. Preserve approval-waiting, completed, failed and cancelled states with accurate transitions.
+- Add caller-scoped idempotent admission: retrying the same operation must not spawn a second child; a genuinely new request may do so. Scope and retention must be explicit.
+- Convey review-only instructions for every provider, including those without plan mode. Distinguish requested review policy from actual runtime enforcement; never advertise hard read-only protection where unavailable.
+- Bound active children and queued admissions, with visible limits, fair scheduling and cancellation. Four active children per parent is a proposal, not an approved or measured default. Decide service/account-wide resource bounds before release.
+- Completion wakes the parent without polling; cancellation and restart recover truthful state. An agent must not answer a child's user approval through any new tool.
+
+### 13.2 Three new agent-facing tools
+
+Names are proposed contracts, not existing APIs.
+
+| Tool           | Required behavior                                                                                                                                                                               | Acceptance                                                                                                                                      |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_context`  | Return service/tool version, supported features, actual caller/workspace context, limits, and a bounded version-matched guide when requested. No credentials or unrelated conversation content. | A skill can determine which actions exist without guessing; unsupported guide/version returns a clear result.                                   |
+| `list_tasks`   | Discover the caller's permitted child tasks with stable IDs, states, and bounded/paginated summaries.                                                                                           | A parent that loses its task ID can recover its task after context loss without enumerating unrelated threads.                                  |
+| `send_to_task` | Send an attributed follow-up to a child owned by this parent. Define queued delivery while busy, stopped/completed task behavior, cancellation races and acknowledgement/outcome semantics.     | A correction reaches the existing child without creating a replacement; retries do not duplicate delivery; unrelated-task messaging is refused. |
+
+Tool schemas, authorization and state transitions live in the service and share the UI's source of truth. Validate parent identity server-side rather than trusting caller-supplied thread IDs. No tool may grant itself or another agent broader permissions. Follow-ups to completed tasks must not silently restart an agent or incur work without a defined, visible policy.
+
+### 13.3 Initial `habi` skill
+
+Ship one core skill only after the required tools work. Its short entry point discovers Habi and loads detailed guidance from the running service, following negotiated capabilities/version. Do not install examples that refer to missing tools. The skill explains delegation, task recovery, follow-ups, completion wakeups, workspace sharing and user-owned approvals. It grants no permissions.
+
+Provide an explicit installation path compatible with supported providers; do not assume all agents auto-load the same directory. `npx skills add` is a candidate distribution method, not an approved install action. Test actual supported discovery behavior. Version-match guides, validate referenced tools against the real manifest, and fail clearly outside Habi.
+
+Do not automatically install the skill or execute a paid evaluation. First use fixture-based checks; a live trial with and without the skill requires an explicit test scope. `habi-review` and `habi-parallel` are later candidates, not required here. Agent-facing worktree creation needs its own reviewed contract; the human-facing worktree UI does not automatically authorize it.
+
+### 13.4 Integration order and completion gates
+
+1. Confirm the reliability dependency in section 2.2 and baseline failures.
+2. Correct existing tool states, review instructions, idempotency and bounded admission before expanding the surface.
+3. Establish shared workspace identity/lifecycle and integrate the worktree requirements. Sequence engine/database edits with tool changes; avoid incompatible concurrent migrations.
+4. Add context/task discovery and follow-up tools, with fixture tests for authorization, delivery, cancellation and restart races.
+5. Trial the core skill against the real tool manifest; document installation, version compatibility and missing-capability behavior.
+6. Run integrated tests, typecheck and terminal acceptance; disclose simulated vs live evidence. Review usability and measured skill benefit before release.
+
+Additional gates: duplicated delegation creates one task; a busy folder reports queued; every review provider gets the restriction; capacity overflow is bounded and actionable; lost IDs can be rediscovered; follow-up changes the existing task; cross-parent access is denied; approvals remain user-owned; guide/tool names and versions agree. No live agents or model calls in automated tests.
+
+### 13.5 Decisions still open
+
+Section 12's worktree decisions remain open. Also decide exact concurrency budgets; whether/how a follow-up can resume a completed child; skill distribution/discovery support; and any live trial. Recommended initial boundary is own-child follow-up only, no unrelated-thread messaging or agent approval APIs. Shared third-party MCP management, browser/computer-use tools, terminal orchestration, automation and remote runtimes remain research/backlog items, not implicitly included in v0.4.
+
+## 14. Iteration-spec lifecycle
+
+Create a spec when a concrete iteration begins. Keep requirements and acceptance evidence current while it is active. After the iteration is implemented, verified and accepted, move durable behavior and limits into user/maintainer documentation and remove the completed spec/plan in a normal commit. Git history retains the record; do not rewrite published history. Do not remove an active spec merely because its first implementation task finished. Avoid permanent numbered-phase plans and stale roadmap references. Research may remain as dated supporting evidence, but must not masquerade as an active implementation plan.

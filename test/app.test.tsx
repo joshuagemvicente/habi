@@ -13,6 +13,13 @@ import type { ProviderAuth } from "../src/agents/auth";
 import type { Agent, AgentEvent } from "../src/agents/types";
 import { App as RealApp } from "../src/app";
 import { loadState, openDb, saveState } from "../src/core/db";
+import {
+  acceptSteps,
+  agentStep,
+  shows,
+  startReviewed,
+  until as eventually,
+} from "./fixtures/new-thread";
 import { sampleState } from "./fixtures/sample";
 import { defaultSettings } from "../src/core/settings";
 
@@ -95,7 +102,7 @@ test("Ctrl+N, Enter on a project starts a thread there, named after its first pr
   mockInput.pressTab(); // from the path field to the projects list
   await renderOnce();
   mockInput.pressEnter();
-  await renderOnce();
+  await acceptSteps({ mockInput, renderOnce, captureCharFrame });
   expect(captureCharFrame()).toContain("▸ Prompt");
   expect(captureCharFrame()).toContain(
     `New thread · fake · ${basename(process.cwd())}`,
@@ -103,8 +110,10 @@ test("Ctrl+N, Enter on a project starts a thread there, named after its first pr
 
   await mockInput.typeText("rename the login button");
   mockInput.pressEnter();
-  await renderOnce();
-  expect(captureCharFrame()).toContain("rename the login button · fake");
+  await shows(
+    { mockInput, renderOnce, captureCharFrame },
+    "rename the login button · fake",
+  );
   renderer.destroy();
 });
 
@@ -126,7 +135,7 @@ test("a typed folder path becomes a project; a missing one shows an error", asyn
 
   for (const _ of "/missing") mockInput.pressBackspace();
   mockInput.pressEnter();
-  await renderOnce();
+  await acceptSteps({ mockInput, renderOnce, captureCharFrame });
   expect(captureCharFrame()).toContain(`New thread · fake · ${basename(dir)}`);
   renderer.destroy();
 });
@@ -157,7 +166,7 @@ test("↓ and → browse into a folder; Enter opens the highlighted one", async 
   mockInput.pressArrow("down"); // highlight inner
   await renderOnce();
   mockInput.pressEnter();
-  await renderOnce();
+  await acceptSteps({ mockInput, renderOnce, captureCharFrame });
   expect(captureCharFrame()).toContain("New thread · fake · inner");
   renderer.destroy();
 });
@@ -405,7 +414,7 @@ test("approval options take a click; a new thread shows its folder, agent and wh
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
   mockInput.pressEnter(); // the path field holds ~/; open it
-  await renderOnce();
+  await acceptSteps({ mockInput, renderOnce, captureCharFrame });
   expect(captureCharFrame()).toContain("command palette");
   expect(captureCharFrame()).toMatch(/agent +fake/);
   renderer.destroy();
@@ -776,16 +785,14 @@ test("live mock: an edit prompt asks for approval; Yes finishes the turn", async
   );
   await mockInput.typeText("edit the settings page");
   mockInput.pressEnter();
-  await Bun.sleep(150);
-  await renderOnce();
-  expect(captureCharFrame()).toContain("Approval needed");
+  await shows({ mockInput, renderOnce, captureCharFrame }, "Approval needed");
 
   mockInput.pressEnter(); // "Yes" (allow once)
-  await Bun.sleep(150);
-  await renderOnce();
-  const frame = captureCharFrame();
+  const frame = await shows(
+    { mockInput, renderOnce, captureCharFrame },
+    "The toggle is in.",
+  );
   expect(frame).not.toContain("Approval needed");
-  expect(frame).toContain("The toggle is in.");
   expect(frame).toContain("✓ fake");
   expect(sent).toEqual([]); // the open thread never notifies
   renderer.destroy();
@@ -798,9 +805,8 @@ test("live mock: a fail prompt shows the error line", async () => {
   await renderOnce();
   await mockInput.typeText("fail please");
   mockInput.pressEnter();
-  await Bun.sleep(100);
-  await renderOnce();
-  expect(captureCharFrame()).toContain(
+  await shows(
+    { mockInput, renderOnce, captureCharFrame },
     "Error: The fake agent failed on purpose.",
   );
   renderer.destroy();
@@ -841,10 +847,10 @@ test("Ctrl+O turns plan mode on: an edit prompt gives a plan and no approval", a
   expect(captureCharFrame()).toContain("· plan");
   await mockInput.typeText("edit the settings");
   mockInput.pressEnter();
-  await Bun.sleep(150);
-  await renderOnce();
-  const frame = captureCharFrame();
-  expect(frame).toContain("Add a theme setting");
+  const frame = await shows(
+    { mockInput, renderOnce, captureCharFrame },
+    "Add a theme setting",
+  );
   expect(frame).not.toContain("Approval needed");
   renderer.destroy();
 });
@@ -910,7 +916,7 @@ test("settings: the default permission mode applies to a new thread; Esc closes 
   mockInput.pressTab(); // path field → projects list
   await renderOnce();
   mockInput.pressEnter();
-  await renderOnce();
+  await acceptSteps({ mockInput, renderOnce, captureCharFrame });
   expect(captureCharFrame()).toContain("◈ Auto-accept edits");
   renderer.destroy();
 });
@@ -1195,7 +1201,7 @@ test("SPEC-v2 step 5: a thread's prompt asks for habi's tools; a child thread's 
     await renderOnce();
     await mockInput.typeText("hello");
     mockInput.pressEnter();
-    await Bun.sleep(50);
+    await eventually(() => sent.length > 0);
     expect(sent).toEqual([tools]);
     renderer.destroy();
   }
@@ -1208,36 +1214,40 @@ test("threads: deleting a thread that waits for approval cancels its turn first"
   agent.cancel = (threadId) => (cancelled.push(threadId), cancel(threadId));
   const { mockInput, renderOnce, captureCharFrame, renderer } =
     await testRender(<App agents={[agent]} />, { width: 120, height: 40 });
-  await renderOnce();
-  await mockInput.typeText("edit the settings page");
-  mockInput.pressEnter();
-  await Bun.sleep(150);
-  await renderOnce();
-  expect(captureCharFrame()).toContain("Approval needed");
+  try {
+    await renderOnce();
+    await mockInput.typeText("edit the settings page");
+    mockInput.pressEnter();
+    await shows({ mockInput, renderOnce, captureCharFrame }, "Approval needed");
 
-  mockInput.pressTab(); // prompt → threads
-  await renderOnce();
-  mockInput.pressKey("x");
-  await renderOnce();
-  mockInput.pressKey("y");
-  await Bun.sleep(50); // later events for the deleted thread change nothing
-  await renderOnce();
-  expect(cancelled).toHaveLength(1);
-  expect(captureCharFrame()).not.toContain("edit the settings page");
-  expect(captureCharFrame()).toContain("▾ ui (1)");
-  renderer.destroy();
+    mockInput.pressTab(); // prompt → threads
+    await renderOnce();
+    mockInput.pressKey("x");
+    await renderOnce();
+    mockInput.pressKey("y");
+    await Bun.sleep(50); // later events for the deleted thread change nothing
+    await renderOnce();
+    expect(cancelled).toHaveLength(1);
+    expect(captureCharFrame()).not.toContain("edit the settings page");
+    expect(captureCharFrame()).toContain("▾ ui (1)");
+  } finally {
+    renderer.destroy();
+  }
 });
 
 test("threads: deleting the only thread shows the no-threads view", async () => {
   const { mockInput, renderOnce, captureCharFrame, renderer } =
-    await testRender(<RealApp />, { width: 100, height: 24 });
+    await testRender(<RealApp agents={[createFakeAgent()]} />, {
+      width: 100,
+      height: 24,
+    });
   await renderOnce();
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
   mockInput.pressTab(); // path → projects
   await renderOnce();
   mockInput.pressEnter();
-  await renderOnce();
+  await acceptSteps({ mockInput, renderOnce, captureCharFrame });
   mockInput.pressTab(); // prompt → threads
   await renderOnce();
   mockInput.pressKey("x");
@@ -1377,7 +1387,7 @@ test("Ctrl+C during a running turn stops every agent before the screen closes", 
   await renderOnce();
   await mockInput.typeText("hello");
   mockInput.pressEnter();
-  await renderOnce();
+  await shows({ mockInput, renderOnce, captureCharFrame }, "┃ hello");
   mockInput.pressKey("c", { ctrl: true });
   await Bun.sleep(20);
   await renderOnce();
@@ -1391,7 +1401,7 @@ test("Ctrl+C during a running turn stops every agent before the screen closes", 
   expect(disposeCalls).toBe(1);
   expect(renderer.isDestroyed).toBe(false); // still waiting for the agent
   stop();
-  await Bun.sleep(20);
+  await eventually(() => renderer.isDestroyed);
   expect(renderer.isDestroyed).toBe(true);
 });
 
@@ -1405,73 +1415,43 @@ test("new thread: an agent turned off (SPEC-providers step 6) is not offered", a
     ...defaultSettings,
     providers: [{ id: "codex", enabled: false }],
   };
-  const { mockInput, renderOnce, captureCharFrame, renderer } =
-    await testRender(<App agents={agents} settings={settings} />, {
-      width: 120,
-      height: 40,
-    });
-  await renderOnce();
-  mockInput.pressTab();
-  mockInput.pressKey("n", { ctrl: true });
-  await renderOnce();
-  const frame = captureCharFrame();
-  expect(frame).toContain("● Claude Code");
-  expect(frame).toContain("○ Fake");
-  expect(frame).not.toContain("Codex");
-  renderer.destroy();
+  const ui = await testRender(<App agents={agents} settings={settings} />, {
+    width: 120,
+    height: 40,
+  });
+  const frame = await agentStep(ui);
+  expect(frame).toMatch(/Claude Code +Default/);
+  expect(frame).toContain("Fake");
+  expect(frame).toMatch(/Codex +Off in Settings/);
+  ui.renderer.destroy();
 });
 
-test("new thread: the first agent is the default; Tab to Agent and → picks another", async () => {
+test("new thread: the default agent is highlighted; ↓ then Enter picks another", async () => {
   const agents = [
     createFakeAgent({ id: "claude", label: "Claude Code", tickMs: 1 }),
     createFakeAgent({ tickMs: 1 }),
   ];
-  const { mockInput, renderOnce, captureCharFrame, renderer } =
-    await testRender(<App agents={agents} />, { width: 120, height: 40 });
-  await renderOnce();
-  const start = async (pick: boolean) => {
-    mockInput.pressTab(); // focus leaves the prompt
-    mockInput.pressKey("n", { ctrl: true });
-    await renderOnce();
-    expect(captureCharFrame()).toContain("● Claude Code");
-    expect(captureCharFrame()).toContain("○ Fake");
-    if (pick) {
-      mockInput.pressTab(); // path → projects
-      mockInput.pressTab(); // projects → agent
-      await renderOnce();
-      mockInput.pressArrow("right");
-      await renderOnce();
-      expect(captureCharFrame()).toContain("● Fake");
-      expect(captureCharFrame()).toContain("←→ agent");
-      mockInput.pressTab(); // agent → path
-    }
-    mockInput.pressTab(); // path → projects
-    await renderOnce();
-    mockInput.pressEnter();
-    await renderOnce();
-  };
-
-  await start(false);
-  expect(captureCharFrame()).toContain(
-    `New thread · claude · ${basename(process.cwd())}`,
-  );
-  await start(true);
-  expect(captureCharFrame()).toContain(
-    `New thread · fake · ${basename(process.cwd())}`,
-  );
-  renderer.destroy();
+  const ui = await testRender(<App agents={agents} />, {
+    width: 120,
+    height: 40,
+  });
+  for (const id of ["claude", "fake"]) {
+    expect(await agentStep(ui)).toMatch(/Claude Code +Default/);
+    if (id === "fake") ui.mockInput.pressArrow("down");
+    await ui.renderOnce();
+    ui.mockInput.pressEnter();
+    await startReviewed(ui);
+    expect(ui.captureCharFrame()).toContain(
+      `New thread · ${id} · ${basename(process.cwd())}`,
+    );
+  }
+  ui.renderer.destroy();
 });
 
-test("new thread: with one agent there is no Agent row", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } =
-    await testRender(<App />, { width: 120, height: 40 });
-  await renderOnce();
-  mockInput.pressTab();
-  mockInput.pressKey("n", { ctrl: true });
-  await renderOnce();
-  expect(captureCharFrame()).toContain("Choose the folder");
-  expect(captureCharFrame()).not.toContain("● Fake");
-  renderer.destroy();
+test("new thread: with one agent the Agent step still names it", async () => {
+  const ui = await testRender(<App />, { width: 120, height: 40 });
+  expect(await agentStep(ui)).toMatch(/Fake +Only enabled agent/);
+  ui.renderer.destroy();
 });
 
 test("a first start is empty: no sample threads, and Ctrl+N starts one", async () => {
@@ -1491,17 +1471,18 @@ test("restart: a thread made and answered with a database comes back from it", a
   const db = openDb(":memory:");
   const start = loadState(db, defaultSettings, process.cwd());
   const agents = [createFakeAgent({ tickMs: 1 })];
-  const { mockInput, renderOnce, renderer } = await testRender(
-    <RealApp agents={agents} db={db} initialState={start} />,
-    { width: 100, height: 24 },
-  );
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<RealApp agents={agents} db={db} initialState={start} />, {
+      width: 100,
+      height: 24,
+    });
   await renderOnce();
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
   mockInput.pressTab(); // the projects list: the start folder
   await renderOnce();
   mockInput.pressEnter();
-  await renderOnce();
+  await acceptSteps({ mockInput, renderOnce, captureCharFrame });
   await mockInput.typeText("hello");
   mockInput.pressEnter();
   await Bun.sleep(300);
@@ -1538,7 +1519,7 @@ test("a new thread shows a welcome: project, path, agent, mode and keys; the fir
   mockInput.pressTab(); // from the path field to the projects list
   await renderOnce();
   mockInput.pressEnter();
-  await renderOnce();
+  await acceptSteps({ mockInput, renderOnce, captureCharFrame });
   const frame = captureCharFrame();
   expect(frame).toContain(process.cwd().replace(homedir(), "~").slice(-20)); // the path, maybe shortened in the middle
   expect(frame).toMatch(/agent +fake/);
@@ -1547,9 +1528,7 @@ test("a new thread shows a welcome: project, path, agent, mode and keys; the fir
 
   await mockInput.typeText("hello");
   mockInput.pressEnter();
-  await Bun.sleep(100);
-  await renderOnce();
-  expect(captureCharFrame()).toContain("┃ hello");
+  await shows({ mockInput, renderOnce, captureCharFrame }, "┃ hello");
   expect(captureCharFrame()).not.toContain("Ctrl+O");
   renderer.destroy();
 });
@@ -1654,7 +1633,7 @@ test("the mouse wheel moves the highlight in a long folder list", async () => {
   const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } =
     await testRender(<App />, {
       width: 100,
-      height: 30,
+      height: 24,
       useMouse: true,
       autoFocus: false,
     });
@@ -1671,7 +1650,7 @@ test("the mouse wheel moves the highlight in a long folder list", async () => {
     .findIndex((l) => l.includes("f10/"));
   for (let i = 0; i < 15; i++) await mockMouse.scroll(10, row, "down");
   await renderOnce();
-  expect(captureCharFrame()).toContain("▶ f24/");
+  expect(captureCharFrame()).toContain(" f24/");
   renderer.destroy();
 });
 
@@ -1825,47 +1804,48 @@ describe("/ commands", () => {
     });
     await ui.renderOnce();
     const show = async () => (await ui.renderOnce(), ui.captureCharFrame());
-    return { ...ui, show };
+    const sends = (text: string) => shows(ui, text);
+    return { ...ui, show, sends };
   };
 
   test("/ lists the agent's commands; typing filters; Enter picks; the next Enter sends", async () => {
-    const { mockInput, show, renderer } = await start();
+    const { mockInput, show, sends, renderer } = await start();
     await mockInput.typeText("/");
     let frame = await show();
     for (const text of [
       "/compact",
       "Summarise the conversation",
       "/review [branch]",
-      "15 of 15",
+      "16 of 16",
     ])
       expect(frame).toContain(text);
     await mockInput.typeText("rev");
     frame = await show();
     expect(frame).not.toContain("/compact");
-    expect(frame).toContain("1 of 15");
+    expect(frame).toContain("1 of 16");
     mockInput.pressEnter(); // picks: the prompt holds "/review "
     frame = await show();
     expect(frame).not.toContain("Tab or Enter pick");
     expect(frame).not.toContain("┃ /review");
     await mockInput.typeText("main");
     mockInput.pressEnter(); // sends
-    expect(await show()).toContain("┃ /review main");
+    await sends("┃ /review main");
     renderer.destroy();
   });
 
   test("a second / word opens the popup again, so one prompt names several commands", async () => {
-    const { mockInput, show, renderer } = await start();
+    const { mockInput, show, sends, renderer } = await start();
     await mockInput.typeText("/rev");
     await show();
     mockInput.pressEnter(); // picks "/review "
     await show();
     await mockInput.typeText("and /comp");
-    expect(await show()).toContain("1 of 15");
+    expect(await show()).toContain("1 of 16");
     mockInput.pressEnter(); // picks: "/review and /compact "
     await show();
     await mockInput.typeText("now");
     mockInput.pressEnter();
-    expect(await show()).toContain("┃ /review and /compact now");
+    await sends("┃ /review and /compact now");
     renderer.destroy();
   });
 
@@ -1891,12 +1871,12 @@ describe("/ commands", () => {
     expect(frame).toContain("/plugin:tools:lint");
     await ui.mockInput.typeText("skill");
     frame = await show();
-    expect(frame).toContain("1 of 16");
+    expect(frame).toContain("1 of 17");
     ui.mockInput.pressEnter(); // picks
     await show();
     await ui.mockInput.typeText("main");
     ui.mockInput.pressEnter();
-    expect(await show()).toContain("┃ /review main");
+    await shows(ui, "┃ /review main");
     ui.renderer.destroy();
   });
 
@@ -1936,7 +1916,8 @@ describe("/ commands", () => {
     await show();
     await ui.mockInput.typeText("please");
     ui.mockInput.pressEnter();
-    expect(await show()).toContain(
+    await shows(
+      ui,
       "┃ see #7 (Add dark mode · https://x/7 · dark → main) please",
     );
     ui.renderer.destroy();
@@ -2053,11 +2034,9 @@ test("settings: Default agent → Codex is saved, and Ctrl+N then starts with Co
   mockInput.pressEscape();
   await Bun.sleep(50);
   await renderOnce();
-  mockInput.pressTab(); // focus leaves the prompt
-  mockInput.pressKey("n", { ctrl: true });
-  await renderOnce();
-  expect(captureCharFrame()).toContain("● Codex");
-  expect(captureCharFrame()).toContain("○ Claude Code");
+  expect(await agentStep({ mockInput, renderOnce, captureCharFrame })).toMatch(
+    /Codex +Default/,
+  );
   renderer.destroy();
 });
 
@@ -2067,21 +2046,15 @@ test("new thread: a saved Default agent of Codex is chosen first", async () => {
     createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 }),
   ];
   const settings = { ...defaultSettings, defaultAgent: "codex" as const };
-  const { mockInput, renderOnce, captureCharFrame, renderer } =
-    await testRender(<App agents={agents} settings={settings} />, {
-      width: 120,
-      height: 40,
-    });
-  await renderOnce();
-  mockInput.pressTab();
-  mockInput.pressKey("n", { ctrl: true });
-  await renderOnce();
-  expect(captureCharFrame()).toContain("● Codex");
-  mockInput.pressTab(); // path → projects
-  mockInput.pressEnter();
-  await renderOnce();
-  expect(captureCharFrame()).toContain("New thread · codex");
-  renderer.destroy();
+  const ui = await testRender(<App agents={agents} settings={settings} />, {
+    width: 120,
+    height: 40,
+  });
+  expect(await agentStep(ui)).toMatch(/Codex +Default/);
+  ui.mockInput.pressEnter();
+  await startReviewed(ui);
+  expect(ui.captureCharFrame()).toContain("New thread · codex");
+  ui.renderer.destroy();
 });
 
 test("threads: letters right after / go to the filter, also before a render; no screen opens", async () => {
@@ -2138,7 +2111,10 @@ test("queue: Enter during a turn queues; the queue runs in order; Delete, Send n
   for (const text of ["first", "second", "third"]) {
     await mockInput.typeText(text);
     mockInput.pressEnter();
-    await renderOnce();
+    await shows(
+      { mockInput, renderOnce, captureCharFrame },
+      text === "first" ? "Enter queues" : `  ${text}`,
+    );
   }
   let f = await frame();
   expect(f).toContain("queued 1  second");
@@ -2192,7 +2168,7 @@ test("steer: Enter steers by default; the badge waits to be read, then says Stee
   await renderOnce();
   await mockInput.typeText("first");
   mockInput.pressEnter();
-  expect(await frame()).toContain("Enter steers");
+  await shows({ mockInput, renderOnce, captureCharFrame }, "Enter steers");
   await mockInput.typeText("use tabs");
   mockInput.pressEnter();
   // The plain reply has no tool call, so the mock reads the steer after it.
@@ -2210,7 +2186,7 @@ test("steer: Enter steers by default; the badge waits to be read, then says Stee
 
   await mockInput.typeText("second");
   mockInput.pressEnter();
-  await renderOnce();
+  await shows({ mockInput, renderOnce, captureCharFrame }, "Enter steers");
   await mockInput.typeText("later");
   mockInput.pressEnter({ ctrl: true });
   await mockInput.typeText("later too");
@@ -2242,7 +2218,7 @@ test("steer: with Follow-up set to Queue, Cmd+Enter steers and the Steer button 
   await renderOnce();
   await mockInput.typeText("first");
   mockInput.pressEnter();
-  expect(await frame()).toContain("Enter queues");
+  await shows({ mockInput, renderOnce, captureCharFrame }, "Enter queues");
   await mockInput.typeText("now");
   mockInput.pressEnter({ super: true });
   await mockInput.typeText("second");
@@ -2342,6 +2318,7 @@ test("queue keys: ↑ from an empty prompt picks the last queued row; x deletes,
   await renderOnce();
   await mockInput.typeText("first");
   await press(() => mockInput.pressEnter());
+  await shows({ mockInput, renderOnce, captureCharFrame }, "Enter queues");
   for (const text of ["one", "two", "three"]) {
     await mockInput.typeText(text);
     await press(() => mockInput.pressEnter());
@@ -2449,7 +2426,7 @@ test("SPEC-phase2 10a: a second Send now before the cancelled turn ends keeps th
   await renderOnce();
   await mockInput.typeText("long job");
   mockInput.pressEnter();
-  await frame();
+  await shows({ mockInput, renderOnce, captureCharFrame }, "Enter queues");
   for (const text of ["alpha", "bravo"])
     (await mockInput.typeText(text), mockInput.pressEnter(), await frame());
   expect(await frame()).toContain("queued 2  bravo");
@@ -2467,11 +2444,18 @@ test("SPEC-phase2 10a: a second Send now before the cancelled turn ends keeps th
 });
 
 describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Esc, the card, the folder", () => {
+  /** The main pane without its line wraps, to match a tool's JSON. */
+  const flat = (frame: string) =>
+    frame
+      .split("\n")
+      .map((l) => l.slice(l.indexOf("│") + 1).replace(/^\s+|[\s│█]+$/g, ""))
+      .join("");
   /** A parent thread (t1) on the fake ACP agent with habi's server, and the mock agent for children. */
   async function delegating({
     waitMs = 45_000,
     permission = "auto" as const as "auto" | "supervised",
     settings = defaultSettings,
+    width = 180,
   } = {}) {
     const agents: Agent[] = [];
     const tasks = startingHost(() => agents, "not ready");
@@ -2504,7 +2488,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     };
     const ui = await testRender(
       <RealApp agents={agents} tasks={tasks} initialState={initial} />,
-      { width: 180, height: 50, kittyKeyboard: true },
+      { width, height: 50, kittyKeyboard: true },
     ); // kitty: Ctrl+Enter is its own key
     await ui.renderOnce();
     ui.renderer.triggerNotification = () => true; // a child ends in a thread that is not open: habi notifies
@@ -2517,12 +2501,12 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
         return (await Bun.sleep(10), captureCharFrame());
       }
     };
-    const until = async (text: string) => {
-      for (
-        let i = 0;
-        i < 100 && !(await captureCharFrame()).includes(text);
-        i++
-      )
+    const until = async (text: string | RegExp) => {
+      const matches = (frame: string) =>
+        typeof text === "string"
+          ? frame.includes(text)
+          : text.test(flat(frame));
+      for (let i = 0; i < 100 && !matches(await captureCharFrame()); i++)
         await Bun.sleep(30);
       return captureCharFrame();
     };
@@ -2582,7 +2566,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     expect(frame).toContain(
       'read: Task "Add the toggle" on fake/default model finished: The toggle is in.',
     );
-    expect(frame).toMatch(/\{"taskId":"[0-9a-f-]+","status":"running"\}/);
+    expect(flat(frame)).toMatch(/\{"taskId":"[0-9a-f-]+","status":"queued",/); // the parent edits the folder
     expect(frame).toContain("Add the toggle"); // the child's card
     await ui.done();
   });
@@ -2656,8 +2640,8 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
       'delegate:{"agent":"fake","title":"Slow","prompt":"demo","mode":"review","wait":true}',
     );
     ui.mockInput.pressEnter();
-    expect(await ui.until('"status":"running"')).toMatch(
-      /\{"taskId":"[0-9a-f-]+","status":"running"\}/,
+    expect(flat(await ui.until('"status":"running"'))).toMatch(
+      /\{"taskId":"[0-9a-f-]+","status":"running",/,
     );
     expect(
       await ui.until('read: Task "Slow" on fake/default model finished'),
@@ -2665,17 +2649,24 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.done();
   });
 
-  test("wait: a child that ends after the limit, while the parent's turn still runs, is steered into that turn", async () => {
-    const ui = await delegating({ waitMs: 5 });
-    await ui.mockInput.typeText(
-      'delegate:{"agent":"fake","title":"Slow","prompt":"demo","mode":"review","wait":true};hold',
-    );
-    ui.mockInput.pressEnter();
-    expect(await ui.until('steered: Task "Slow"')).toContain(
-      'steered: Task "Slow" on fake/default model finished',
-    );
-    await ui.done();
-  });
+  test.each([120, 180])(
+    "wait: a child that ends after the limit, while the parent's turn still runs, is steered into that turn at %d columns",
+    async (width) => {
+      const ui = await delegating({ waitMs: 5, width });
+      try {
+        await ui.mockInput.typeText(
+          'delegate:{"agent":"fake","title":"Slow","prompt":"demo","mode":"review","wait":true};hold',
+        );
+        ui.mockInput.pressEnter();
+        // A completion can wrap after the preceding JSON; assert its content, not its screen row.
+        const report =
+          /steered:\s*Task\s*"Slow"\s*on\s*fake\/default\s*model\s*finished/;
+        expect(flat(await ui.until(report))).toMatch(report);
+      } finally {
+        await ui.done();
+      }
+    },
+  );
 
   test("wait: when the parent's turn ends during the wait (Send now), the child's later end wakes it", async () => {
     const ui = await delegating();
@@ -2715,14 +2706,14 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
       'delegate:{"agent":"claude","title":"Hold","prompt":"wait","mode":"review"};status',
     );
     ui.mockInput.pressEnter();
-    expect(await ui.until(" / {")).toMatch(
-      /"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"running"\}/,
+    expect(flat(await ui.until("/ {"))).toMatch(
+      /"status":"running",.*\} ?\/ \{"taskId":"[0-9a-f-]+","status":"running",/,
     );
     const taskId = /"taskId":"([0-9a-f-]+)"/.exec(await ui.frame())![1]!;
     await ui.mockInput.typeText(`tool:cancel_task:{"taskId":"${taskId}"}`);
     ui.mockInput.pressEnter();
     expect(await ui.until('"status":"cancelled"')).toContain(
-      `{"taskId":"${taskId}","status":"cancelled","result":""}`,
+      `{"taskId":"${taskId}","status":"cancelled","result":"",`,
     );
     (await Bun.sleep(200), await ui.renderOnce());
     expect(await ui.frame()).not.toContain('read: Task "Hold"');
@@ -2737,10 +2728,9 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
       'delegate:{"agent":"claude","title":"Touch","prompt":"touch probe.txt","mode":"review"};status@300',
     );
     ui.mockInput.pressEnter();
-    const frame = await ui.until('"status":"waiting-');
-    expect(frame).toMatch(
-      /"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"waiting-[\s│█]*approval"\}/,
-    ); // the line wraps
+    expect(flat(await ui.until("The user has to"))).toMatch(
+      /"status":"running",.*\} ?\/ \{"taskId":"[0-9a-f-]+","status":"waiting-approval",/,
+    );
     ui.mockInput.pressEnter(); // allow the child's command: the composer comes back
     await ui.until('read: Task "Touch"');
     await ui.mockInput.typeText('tool:task_status:{"taskId":"nope"}');
@@ -2765,7 +2755,8 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
       .map((line) => line.slice(0, 30))
       .join("\n");
     expect(sidebar).not.toContain("Add the toggle");
-    frame = await ui.until("The toggle is in.");
+    await ui.until("The toggle is in.");
+    frame = await ui.until('read: Task "Add the toggle"'); // the woken parent writes no more: the rows stay
     const lines = frame.split("\n");
     const y = lines.findIndex((line) => line.includes("⧉ task"));
     expect(lines[y + 1]).toContain("✓ done"); // the card's state
@@ -2884,7 +2875,8 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     );
     ui.mockInput.pressEnter();
     await ui.until("Codex · review  Hold");
-    const frame = await tasks();
+    await tasks();
+    const frame = await ui.until("◐ running"); // queued until git has answered
     expect(frame).toContain("1 running · 1 ended");
     expect(frame).toMatch(
       /design demo · .*\n.*Hold {2}◐ running .*\n.*Quick {2}✓ done \d:\d\d .*\n.*This is the plan\./,
@@ -2972,8 +2964,8 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
       'delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"};cancel',
     );
     ui.mockInput.pressEnter();
-    expect(await ui.until('"status":"cancelled"')).toMatch(
-      /"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"cancelled",[\s│█]*"result":""\}/,
+    expect(flat(await ui.until('"cancelled"'))).toMatch(
+      /"status":"queued",.*\} ?\/ \{"taskId":"[0-9a-f-]+","status":"cancelled",/,
     ); // the line wraps
     await ui.mockInput.typeText(
       'delegate:{"agent":"fake","title":"Other","prompt":"edit the settings page","mode":"edit"};hold',
@@ -2992,6 +2984,22 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     expect(frame).not.toContain("read: Task");
     await Bun.sleep(200); // nothing starts later: the line is empty
     expect(await ui.frame()).not.toContain("The toggle is in.");
+    await ui.done();
+  });
+
+  test("a queued child's thread shows the prompt that waits for its agent", async () => {
+    const ui = await delegating();
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"};hold',
+    );
+    ui.mockInput.pressEnter();
+    await ui.until("waiting for the folder");
+    ui.mockInput.pressKey("t", { ctrl: true });
+    await ui.until("X stop all");
+    ui.mockInput.pressEnter();
+    expect(await ui.until("not sent yet")).toContain(
+      "Task · not sent yet  edit the settings page",
+    );
     await ui.done();
   });
 
@@ -3086,7 +3094,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.mockInput.typeText(`tool:task_status:{"taskId":"${taskId}"}`);
     ui.mockInput.pressEnter();
     expect(await ui.until('"status":"cancelled"')).toContain(
-      `{"taskId":"${taskId}","status":"cancelled","result":""}`,
+      `{"taskId":"${taskId}","status":"cancelled","result":"",`,
     );
     expect(await ui.frame()).not.toContain('read: Task "Hold"');
     expect(await ui.frame()).toContain("  ⊘ cancelled");
@@ -3431,9 +3439,7 @@ test("an agent's questionnaire shows in place of the composer; the picks reach t
   await mockInput.typeText("pick one");
   await renderOnce();
   mockInput.pressEnter();
-  await Bun.sleep(50);
-  await renderOnce();
-  expect(captureCharFrame()).toContain("( ) Node");
+  await shows({ mockInput, renderOnce, captureCharFrame }, "( ) Node");
   for (const key of ["down", "enter", "enter"] as const) {
     key === "down" ? mockInput.pressArrow("down") : mockInput.pressEnter();
     await Bun.sleep(30);
@@ -3514,7 +3520,7 @@ test("Ctrl+L lists every agent's models; a pick from another agent switches the 
   await mockInput.typeText("go on");
   await renderOnce();
   mockInput.pressEnter();
-  await Bun.sleep(100);
+  await eventually(() => got.length > 0);
   expect(got).toHaveLength(1);
   expect(got[0]!.text).toBe("go on");
   expect(got[0]!.sessionId).toBeUndefined();
@@ -3581,7 +3587,7 @@ test("a paste of 32 KiB or more becomes an attachment, not prompt text; it goes 
   await renderOnce();
   expect(captureCharFrame()).toContain("x".repeat(40)); // in the prompt box, as text
   mockInput.pressEnter();
-  await Bun.sleep(50);
+  await eventually(() => sent.length > 0);
   await renderOnce();
   expect(sent).toEqual([
     { text: small, images: [{ name: "pasted text 1", text: big }] },
@@ -4093,7 +4099,7 @@ test("/effort opens the effort picker; a pick sets the thread's effort, shown af
   expect(frame.trimEnd().split("\n").at(-1)).toContain("default model · High");
   await mockInput.typeText("hello");
   mockInput.pressEnter();
-  await Bun.sleep(100);
+  await eventually(() => sent.length > 0);
   expect(sent).toEqual(["high"]);
   renderer.destroy();
 });
@@ -4281,10 +4287,11 @@ test("a handoff stays pending until the agent sends it: a failed or cancelled tr
     (mockInput.pressArrow("down"), await renderOnce());
   mockInput.pressEnter();
   await Bun.sleep(30);
-  for (const text of ["one", "two", "three", "four"]) {
+  for (const [i, text] of ["one", "two", "three", "four"].entries()) {
     await mockInput.typeText(text);
     await renderOnce();
     mockInput.pressEnter();
+    await eventually(() => got.length > i);
     await Bun.sleep(150);
     await renderOnce();
   }
@@ -4356,7 +4363,7 @@ test("switching back to an agent with a session sends what it missed, and the fu
   await step();
   await mockInput.typeText("back");
   mockInput.pressEnter();
-  await step(150);
+  await eventually(() => got.length > 0);
   expect(got).toHaveLength(1);
   expect(got[0]!.context).toContain("codex turn");
   expect(got[0]!.context).not.toContain("REQ-1");
@@ -4375,7 +4382,10 @@ test("Ctrl+G opens the git diff pane at the right with each file whole; n jumps 
     stat: "+1 −1",
   };
   let reads = 0;
-  const gitDiff = async () => (reads++, [file, { ...file, path: "b.ts" }]);
+  const gitDiff = async () => (
+    reads++,
+    { files: [file, { ...file, path: "b.ts" }] }
+  );
   const { mockInput, renderOnce, captureCharFrame, renderer } =
     await testRender(<App gitDiff={gitDiff} />, { width: 120, height: 28 });
   await renderOnce();
@@ -4413,6 +4423,38 @@ test("Ctrl+G opens the git diff pane at the right with each file whole; n jumps 
   expect(frame).not.toContain("Git diff");
   expect(frame).toContain("▸ Prompt"); // the focus goes back to the prompt
   expect(frame).toContain("Threads");
+  renderer.destroy();
+});
+
+test("the git diff pane: v and V change what is compared, b opens the choice of the base", async () => {
+  const asked: (string | undefined)[] = [];
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(
+      <App
+        gitDiff={async (_root, view) => (asked.push(view), { files: [] })}
+      />,
+      { width: 120, height: 28 },
+    );
+  await renderOnce();
+  mockInput.pressKey("g", { ctrl: true });
+  for (const key of ["v", "v", "V"]) {
+    await Bun.sleep(30);
+    await renderOnce();
+    mockInput.pressKey(key, { shift: key === "V" });
+  }
+  await Bun.sleep(30);
+  await renderOnce();
+  expect(asked).toEqual(["all", "staged", "unstaged", "staged"]);
+  mockInput.pressKey("b");
+  for (
+    let i = 0;
+    i < 100 && !captureCharFrame().includes("Comparison base");
+    i++
+  ) {
+    await Bun.sleep(10);
+    await renderOnce();
+  }
+  expect(captureCharFrame()).toContain("Comparison base");
   renderer.destroy();
 });
 
@@ -4518,14 +4560,12 @@ describe("in-app agent installation and hiding uninstalled agents", () => {
     );
     await frame(); // let startup detection resolve
 
-    // Open New Thread: Claude Code is not installed, so it must not appear; Codex is picked automatically
-    mockInput.pressTab();
-    mockInput.pressKey("n", { ctrl: true });
-    let shown = await frame();
-    expect(shown).not.toContain("Claude Code");
-    mockInput.pressTab(); // path → projects
+    // New Thread: Claude Code is not installed, so it cannot be used; Codex is proposed
+    const ui = { mockInput, renderOnce, captureCharFrame };
+    let shown = await agentStep(ui);
+    expect(shown).toMatch(/Claude Code +Not installed/);
     mockInput.pressEnter();
-    shown = await frame();
+    shown = await startReviewed(ui);
     expect(shown).toContain("New thread · codex");
 
     // Ctrl+L model switcher must also omit uninstalled Claude Code

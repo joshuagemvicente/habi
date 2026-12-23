@@ -7,6 +7,7 @@ import { taskState } from "../components/MessageView";
 import { Pane } from "../components/Pane";
 import { useNow } from "../components/Transcript";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
+import { taskActive } from "../state/tasks";
 import { clock, shortenMiddle } from "../state/transcript";
 import type { Project, Thread } from "../state/types";
 import { textStyle } from "../theme";
@@ -22,7 +23,6 @@ export function TasksScreen(props: {
 }) {
   const theme = useTheme();
   const g = useGlyphs();
-  const isRunning = (t: Thread) => t.task?.status === "running";
   const groups = props.threads
     .map((parent) => ({
       parent,
@@ -33,10 +33,10 @@ export function TasksScreen(props: {
     .filter((group) => group.tasks.length)
     .sort(
       (a, b) =>
-        Number(b.tasks.some(isRunning)) - Number(a.tasks.some(isRunning)),
+        Number(b.tasks.some(taskActive)) - Number(a.tasks.some(taskActive)),
     );
   const rows = groups.flatMap((group) => group.tasks);
-  const running = rows.filter(isRunning).length;
+  const running = rows.filter(taskActive).length;
   const now = useNow(running > 0);
   const [picked, setPicked] = useState(rows[0]?.id); // a thread id: the order changes when a task ends
   const at = Math.max(
@@ -58,7 +58,7 @@ export function TasksScreen(props: {
       return setPicked(rows[Math.min(rows.length - 1, at + 1)]!.id);
     if (key.name === "return")
       return (key.preventDefault(), props.onOpen(row.id));
-    if (key.name === "x" && !key.shift && isRunning(row)) props.onStop(row.id);
+    if (key.name === "x" && !key.shift && taskActive(row)) props.onStop(row.id);
   });
 
   return (
@@ -115,7 +115,7 @@ export function TasksScreen(props: {
                       >{`${on ? g.cursor : " "} ${task.title}`}</span>
                       <span
                         fg={fg}
-                      >{`  ${state}${!isRunning(t) && end ? ` ${clock(end.ms)}` : ""}`}</span>
+                      >{`  ${state}${!taskActive(t) && end ? ` ${clock(end.ms)}` : ""}`}</span>
                       <span
                         attributes={textStyle.muted}
                       >{`  ${agent}/${t.model ?? "default model"} ${g.sep} ${task.mode}`}</span>

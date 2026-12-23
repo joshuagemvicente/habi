@@ -25,6 +25,7 @@ import { basename } from "node:path";
 import type { TaskHost } from "./agents/mcp/habi-server";
 import type { Agent, AgentId, Model, SlashCommand } from "./agents/types";
 import { MainScreen, sidebarFits } from "./screens/MainScreen";
+import { WorkspaceScreen } from "./screens/WorkspaceScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
 import { NameDialog } from "./dialogs/NameDialog";
 import { DeleteThreadDialog } from "./dialogs/DeleteThreadDialog";
@@ -52,7 +53,8 @@ import {
   withEnabled,
   type Settings,
 } from "./core/settings";
-import { sidebarRows } from "./state/sidebar";
+import { cursorGroup, sidebarRows } from "./state/sidebar";
+import { taskActive } from "./state/tasks";
 import { ThemeProvider } from "./hooks/useTheme";
 import {
   AppProvider,
@@ -63,9 +65,22 @@ import {
 } from "./state/store";
 import { AGENT_BUSY } from "./core/protocol";
 import type { ClientLink } from "./core/service";
-import type { Action, AppState, Thread } from "./state/types";
-import { openPullRequests, type PullRequest } from "./workspace/pulls";
+import {
+  operationEnded,
+  type Action,
+  type AppState,
+  type Route,
+  type Thread,
+} from "./state/types";
+import {
+  branchPull,
+  openPullRequests,
+  type PullContext,
+  type PullRequest,
+} from "./workspace/pulls";
+import { placeOf, shortRef } from "./workspace/context";
 import { projectFiles } from "./workspace/files";
+import type { Launch } from "./workspace/launch";
 import { workingDiff } from "./workspace/gitdiff";
 import {
   copyFallbackMessage,
@@ -82,6 +97,9 @@ export const emptyState = (
   cwd: string = process.cwd(),
 ): AppState => ({
   projects: [{ id: crypto.randomUUID(), name: basename(cwd), path: cwd }],
+  repositories: [],
+  workspaces: [],
+  operations: [],
   threads: [],
   activeThreadId: null,
   route: { name: "main" },
@@ -112,6 +130,7 @@ export function App(props: {
   openPath?: string; // the folder habi was started in
   reconnect?: () => Promise<ClientLink>;
   pulls?: (cwd: string) => Promise<PullRequest[]>;
+  pull?: (cwd: string) => Promise<PullContext>;
   files?: (cwd: string) => Promise<string[]>;
   skillNames?: (cwd: string) => Set<string>;
   gitDiff?: GitDiffLoader;
@@ -144,6 +163,7 @@ export function App(props: {
               agents={agents}
               openPath={props.openPath}
               pulls={props.pulls ?? openPullRequests}
+              pull={props.pull ?? branchPull}
               files={props.files ?? projectFiles}
               skillNames={props.skillNames ?? skillNames}
               gitDiff={props.gitDiff ?? workingDiff}
@@ -204,6 +224,11 @@ const habiCommands: SlashCommand[] = [
     name: "tasks",
     description: "List every subagent, running and ended (habi)",
   },
+  {
+    name: "workspace",
+    description:
+      "This thread's checkout: branch, git actions, worktrees (habi)",
+  },
   { name: "logs", description: "Toggle the debug log console (habi)" },
 ];
 // Always include habi's own / commands even before the agent sends its own list, so /help, /config, /model, etc. are always discoverable.
@@ -234,6 +259,7 @@ type ScreensProps = {
   openPath?: string;
   agents: AgentInfo[];
   pulls: (cwd: string) => Promise<PullRequest[]>;
+  pull: (cwd: string) => Promise<PullContext>;
   files: (cwd: string) => Promise<string[]>;
   skillNames: (cwd: string) => Set<string>;
   gitDiff: GitDiffLoader;
@@ -485,6 +511,7 @@ function Routed(
     quit,
     openSession,
     listSessions,
+    workspace,
   } = useActions();
   const metaOf = (id: AgentId) => {
     const local = props.agents.find((a) => a.id === id);
@@ -539,21 +566,25 @@ function Routed(
   useEffect(() => () => clearTimeout(quitTimer.current), []);
   // Copy: the mouse is habi's (useMouse), so the terminal cannot select text; habi copies its own highlight with
   // OSC 52 when the mouse is released, and again on ⌘C / Ctrl+Shift+C when the terminal passes those keys on.
-  const [copyNote, setCopyNote] = useState("");
-  const copyTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(copyTimer.current), []);
+  const [note, setNote] = useState("");
+  const noteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(noteTimer.current), []);
+  const tell = (text: string, ms: number) => {
+    setNote(text);
+    clearTimeout(noteTimer.current);
+    noteTimer.current = setTimeout(() => setNote(""), ms);
+  };
   const copy = (text: string | undefined) => {
     if (!text?.trim()) return false;
     const copied =
       hasClipboard(state.capabilities) && renderer.copyToClipboardOSC52(text);
-    setCopyNote(
+    tell(
       copied
         ? `Copied ${text.length} character${text.length === 1 ? "" : "s"}`
         : (copyFallbackMessage(state.capabilities) ??
             "This terminal did not accept the copy (OSC 52)."),
+      copied ? 2000 : 5000,
     );
-    clearTimeout(copyTimer.current);
-    copyTimer.current = setTimeout(() => setCopyNote(""), copied ? 2000 : 5000);
     return true;
   };
   const copyRef = useRef(copy);
@@ -639,22 +670,23 @@ function Routed(
   const thread = threads[active];
   const home = props.openPath ?? process.cwd();
 
-  const newThread = () =>
+  const launch = useRef<Launch | null>(null); // New Thread's choices
+  const screenBack = useRef<(() => boolean) | null>(null); // what Esc does inside a screen of steps
+  const newThread = () => {
+    launch.current = null;
     dispatch({ type: "route", route: { name: "new-thread" } });
-  const createThread = (projectId: string, agentId: AgentId) =>
-    dispatch({
-      type: "thread-create",
-      id: crypto.randomUUID(),
-      projectId,
-      agentId,
-    });
-  // A folder already known reuses its project; a new one becomes a project named after its last path part.
-  const openFolder = (path: string, agentId: AgentId) => {
-    const known = projects.find((p) => p.path === path);
-    if (known) return createThread(known.id, agentId);
-    const project = { id: crypto.randomUUID(), name: basename(path), path };
-    dispatch({ type: "project-add", project });
-    createThread(project.id, agentId);
+  };
+  /** The thread New Thread waited for. */
+  const showThread = (threadId: string, note?: string) => {
+    launch.current = null;
+    const groupId = threads.find((t) => t.id === threadId)?.groupId;
+    if (state.groups.some((g) => g.id === groupId && g.collapsed))
+      dispatch({ type: "group-toggle", groupId: groupId! });
+    dispatch({ type: "filter", text: null }); // a filter could hide it
+    dispatch({ type: "thread-select", threadId });
+    dispatch({ type: "focus", pane: "prompt" });
+    dispatch({ type: "route", route: { name: "main" } });
+    if (note) tell(note, 10_000);
   };
   const currentAgent = thread
     ? props.agents.find((a) => a.id === thread.agentId)
@@ -704,10 +736,26 @@ function Routed(
   const tasksRunning =
     Boolean(thread) &&
     threads.some(
-      (t) =>
-        t.parentId === (thread!.parentId ?? thread!.id) &&
-        t.task?.status === "running",
+      (t) => t.parentId === (thread!.parentId ?? thread!.id) && taskActive(t),
     );
+  const openWorkspace = () =>
+    dispatch({
+      type: "route",
+      route: { name: "workspace", threadId: thread?.id },
+    });
+  // Reads the disk, so not on every streamed word.
+  const place = useMemo(
+    () => (thread ? placeOf(state, thread) : undefined),
+    [
+      state.projects,
+      state.workspaces,
+      thread?.projectId,
+      thread?.workspaceId,
+      thread?.subdir,
+      thread?.task?.worktree,
+      thread?.status,
+    ],
+  );
   const toggleTasks = () =>
     tasksRunning &&
     dispatch({
@@ -743,6 +791,15 @@ function Routed(
   };
   const toRoute = (name: "main" | "help" | "settings" | "tasks") =>
     dispatch({ type: "route", route: { name } });
+  // Help and settings opened from a screen of steps go back to it.
+  const under = useRef<Route>({ name: "main" });
+  const toggleRoute = (name: "help" | "settings") => {
+    if (route.name === name)
+      return dispatch({ type: "route", route: under.current });
+    const keeps = route.name === "new-thread" || route.name === "workspace";
+    under.current = keeps ? route : { name: "main" };
+    toRoute(name);
+  };
   // The command palette's actions (SPEC-phase2 step 23): the same handlers as their keys.
   const runAction = (action: PaletteAction) => {
     toRoute("main");
@@ -764,6 +821,7 @@ function Routed(
       "git-diff": toggleGitPane,
       tasks: toggleTasks,
       "task-list": () => toRoute("tasks"),
+      workspace: openWorkspace,
     };
     run[action]();
   };
@@ -860,21 +918,9 @@ function Routed(
         state.focus !== "prompt" &&
         state.sidebarFilter === null);
     if (allowHelpKey && keymap.matches(key, "help"))
-      return (
-        handled(),
-        dispatch({
-          type: "route",
-          route: { name: route.name === "help" ? "main" : "help" },
-        })
-      );
+      return (handled(), toggleRoute("help"));
     if (keymap.matches(key, "settings"))
-      return (
-        handled(),
-        dispatch({
-          type: "route",
-          route: { name: route.name === "settings" ? "main" : "settings" },
-        })
-      );
+      return (handled(), toggleRoute("settings"));
     if (keymap.matches(key, "diff") && route.name === "diff")
       return (handled(), dispatch({ type: "route", route: { name: "main" } }));
     if (keymap.matches(key, "diff") && route.name === "main" && thread)
@@ -887,11 +933,16 @@ function Routed(
           route: { name: route.name === "palette" ? "main" : "palette" },
         })
       );
-    // Every route other than main goes back to main on Esc (spec section 5.4, rule 1).
-    if (route.name !== "main")
-      return keymap.matches(key, "back")
-        ? (handled(), dispatch({ type: "route", route: { name: "main" } }))
-        : undefined;
+    // Every route other than main goes back to main on Esc (spec section 5.4, rule 1); one with steps, a step first.
+    if (route.name !== "main") {
+      if (!keymap.matches(key, "back")) return;
+      handled();
+      if (route.name === "help" || route.name === "settings")
+        return toggleRoute(route.name);
+      if (!screenBack.current?.())
+        dispatch({ type: "route", route: { name: "main" } });
+      return;
+    }
     if (
       slashOpen.current &&
       (keymap.matches(key, "focus-next") || keymap.matches(key, "back"))
@@ -912,10 +963,12 @@ function Routed(
       if (thread.approval || children.some((t) => t.approval)) return;
       // A child counts while its task runs, also when it still waits for its folder (SPEC-v2 step 10).
       const stop = [
-        ...(thread.status === "running" || thread.task?.status === "running"
+        ...(thread.status === "running" ||
+        thread.waitingCheckout ||
+        taskActive(thread)
           ? [thread]
           : []),
-        ...children.filter((t) => t.task?.status === "running"),
+        ...children.filter(taskActive),
       ];
       if (stop.length) return (handled(), stop.forEach((t) => cancel(t.id)));
       // Nothing to stop in a subagent's thread: Esc goes back to its parent (PLAN-inline-subagents phase 2).
@@ -989,15 +1042,28 @@ function Routed(
                 (a, b) => Number(b.path === home) - Number(a.path === home),
               )
         }
-        agents={availableAgents} // hidden when off in settings or not installed
+        launch={launch}
+        back={screenBack}
+        agents={props.agents.map((a) => ({
+          id: a.id,
+          label: a.label,
+          ...(!props.isInstalled(a.id)
+            ? { off: "Not installed" as const }
+            : isEnabled(state.settings, a.id)
+              ? {}
+              : { off: "Off in Settings" as const }),
+        }))}
         defaultAgent={state.settings.defaultAgent}
+        groupId={cursorGroup(state)}
+        operations={state.operations}
+        threadIds={threads.map((t) => t.id)}
+        workspace={workspace}
+        onReady={showThread}
         installable={installableAgents}
         allOff={allInstalledOff}
         inactive={props.dialogOpen}
         onInstallAgent={props.openInstall}
-        onOpenSettings={() => toRoute("settings")}
-        onPick={createThread}
-        onOpenFolder={openFolder}
+        onOpenSettings={() => toggleRoute("settings")}
       />
     );
   }
@@ -1012,6 +1078,25 @@ function Routed(
         providerValues={props.providerValues}
         onAddProvider={props.onAddProvider}
         onDeleteProvider={props.onDeleteProvider}
+      />
+    );
+  if (route.name === "workspace")
+    return (
+      <WorkspaceScreen
+        state={state}
+        thread={threads.find((t) => t.id === route.threadId)}
+        open={route.open}
+        back={screenBack}
+        workspace={workspace}
+        dispatch={dispatch}
+        pull={props.pull}
+        openUrl={props.openUrl ?? openInBrowser}
+        onShowChanges={() => {
+          setGitPane(true);
+          toRoute("main");
+          dispatch({ type: "focus", pane: "diff" });
+        }}
+        inactive={props.dialogOpen}
       />
     );
   if (route.name === "tasks") {
@@ -1263,23 +1348,25 @@ function Routed(
         />
       );
     } else if (route.name === "session-pick") {
-      const cwd =
-        target.task?.worktree ??
-        projects.find((p) => p.id === target.projectId)?.path ??
-        process.cwd();
+      const at = placeOf(state, target);
       const open = new Set(threads.map((t) => t.sessionId));
       // Sessions open in a thread already are left out: a second thread on one session would fight over it.
-      const load = async () =>
-        (await listSessions(target.agentId, cwd)).filter(
+      const load = async () => {
+        if (at.error) throw new Error(at.error);
+        return (await listSessions(target.agentId, at.cwd)).filter(
           (s) => !open.has(s.sessionId),
         );
+      };
       overlayDialog = (
         <SessionPickDialog
           key={threadId}
           dialogWidth={width}
           load={load}
           onPick={(session) =>
-            openSession(target.projectId, target.agentId, session)
+            openSession(target.projectId, target.agentId, session, {
+              workspaceId: target.workspaceId,
+              subdir: target.subdir,
+            })
           }
         />
       );
@@ -1367,6 +1454,17 @@ function Routed(
     );
   }
 
+  const changed = place?.workspace?.changed;
+  const gitWork = state.operations.findLast((o) => !operationEnded(o));
+  const checkoutAlert = thread.waitingCheckout
+    ? "Waiting for shared checkout · Esc stops waiting"
+    : place?.error
+      ? place.error
+      : changed
+        ? `Workspace branch changed externally: ${changed.from} → ${changed.to} · /workspace`
+        : gitWork
+          ? `git works: ${gitWork.kind} ${gitWork.branch ? shortRef(gitWork.branch) : ""} · /workspace`
+          : "";
   return (
     <>
       <MainScreen
@@ -1380,16 +1478,25 @@ function Routed(
         density={state.settings.density}
         inlineImages={hasInlineImages(state.capabilities)}
         kittyKeyboard={hasKittyKeyboard(state.capabilities)}
+        place={place!}
         gitPane={gitPane ? props.gitDiff : undefined}
+        onPickCompare={() =>
+          dispatch({
+            type: "route",
+            route: { name: "workspace", threadId: thread.id, open: "compare" },
+          })
+        }
+        onOpenWorkspace={openWorkspace}
         onToggleSidebar={toggleSidebar}
         focus={props.dialogOpen || overlayDialog ? null : state.focus} // a dialog over it has the keys
         agentOff={!isEnabled(state.settings, thread.agentId)}
         alert={
           quitWarning ||
           connection ||
-          copyNote ||
+          note ||
           (escArmed ? "Esc again to clear the prompt" : "") ||
           (undo ? `${undo.label} · u undo` : "") ||
+          checkoutAlert ||
           keymap.errors[0] ||
           muxWarnings[0] ||
           (newVersion !== announced ? updateNotice : "")
@@ -1463,7 +1570,16 @@ function Routed(
         onToggleLogs={() => renderer.console.toggle()}
         onOpenTasks={() => toRoute("tasks")}
         usage={usageText(thread.usage, metaOf(thread.agentId).limits)}
-        onClear={() => createThread(thread.projectId, thread.agentId)}
+        onClear={() =>
+          dispatch({
+            type: "thread-create",
+            id: crypto.randomUUID(),
+            projectId: thread.projectId,
+            agentId: thread.agentId,
+            workspaceId: thread.workspaceId,
+            subdir: thread.subdir,
+          })
+        }
       />
       {overlayDialog}
     </>

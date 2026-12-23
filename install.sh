@@ -89,6 +89,7 @@ main() {
     [[ -d "$HABI_SOURCE_DIR" ]] || err "HABI_SOURCE_DIR does not exist: $HABI_SOURCE_DIR"
     say "Installing habi from local source: $HABI_SOURCE_DIR"
     cp -R "$HABI_SOURCE_DIR/src" "$stage_dir/src"
+    cp -R "$HABI_SOURCE_DIR/skills" "$stage_dir/skills"
     cp "$HABI_SOURCE_DIR/package.json" "$stage_dir/package.json"
     [[ -f "$HABI_SOURCE_DIR/bun.lock" ]] && cp "$HABI_SOURCE_DIR/bun.lock" "$stage_dir/bun.lock"
     [[ -f "$HABI_SOURCE_DIR/tsconfig.json" ]] && cp "$HABI_SOURCE_DIR/tsconfig.json" "$stage_dir/tsconfig.json"

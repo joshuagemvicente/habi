@@ -3,8 +3,10 @@ import { afterEach, expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import type { Agent, SavedSession } from "../src/agents/types";
 import { App } from "../src/app";
+import { PROTOCOL_VERSION } from "../src/core/protocol";
 import { createServiceCore } from "../src/core/service";
 import { createFakeAgent } from "./fixtures/fake-agent";
+import { agentStep } from "./fixtures/new-thread";
 import { sampleState } from "./fixtures/sample";
 
 const cleanups: (() => unknown)[] = [];
@@ -136,7 +138,12 @@ test("an account added in one terminal can be picked for a new thread in another
   const b = await terminal();
   const client = core.connectInMemory();
   const send = (cmd: object, commandId: string) =>
-    client.send({ v: 2, type: "command", commandId, cmd: cmd as never });
+    client.send({
+      v: PROTOCOL_VERSION,
+      type: "command",
+      commandId,
+      cmd: cmd as never,
+    });
   send(
     {
       type: "provider-add",
@@ -144,11 +151,7 @@ test("an account added in one terminal can be picked for a new thread in another
     },
     "1",
   );
-  for (const t of [a, b]) {
-    t.mockInput.pressKey("n", { ctrl: true });
-    await t.frame();
-    expect(await t.frame()).toContain("Claude Dad");
-  }
+  for (const t of [a, b]) expect(await agentStep(t)).toContain("Claude Dad");
   send({ type: "provider-remove", id: "claude_dad" }, "2");
   expect(await a.frame()).not.toContain("Claude Dad");
   expect(await b.frame()).not.toContain("Claude Dad");

@@ -30,8 +30,12 @@ export type ProviderDefinition = {
   readonly create: (options?: ProviderCreateOptions) => Agent;
 };
 
-/** How a delegated child task stands (SPEC-v2 section 4). task_status reports "waiting-approval" from the thread's status. */
-export type TaskStatus = "running" | "done" | "failed" | "cancelled";
+/**
+ * How a delegated child task stands (SPEC-v2 section 4). task_status reports "waiting-approval" from the thread's status.
+ * queued: accepted, its agent has not got it. interrupted: habi stopped under it, which is not the agent's failure.
+ */
+export type TaskStatus =
+  "queued" | "running" | "done" | "failed" | "cancelled" | "interrupted";
 
 /** A model the agent offers (ACP's "model" config option): id is what habi sends back, name is shown. */
 export type Model = { id: string; name: string };

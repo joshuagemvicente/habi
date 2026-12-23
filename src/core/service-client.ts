@@ -1,4 +1,4 @@
-// Phase 3 Part A (Step 4): client-side store adapter speaking the v2 service protocol over a ClientLink.
+// Phase 3 Part A (Step 4): client-side store adapter speaking the v3 service protocol over a ClientLink.
 // UI actions stay local per terminal (focus, route, sidebarCursor, filters, capabilities);
 // domain actions and orchestrator commands go to the service as `command` frames;
 // incoming `snapshot` and `event` frames advance local state through the same pure reducer.
@@ -28,6 +28,7 @@ import {
 import type { ClientLink } from "./service";
 import type { AgentInstance } from "../agents/instance";
 import type { Settings } from "./settings";
+import type { WorkspaceAnswer, WorkspaceCommand } from "../workspace/requests";
 
 export type ServiceClientOptions = {
   link: ClientLink;
@@ -58,6 +59,7 @@ export type AckResult = {
   receipts?: Record<string, Receipt | null>;
   sessions?: SavedSession[];
   projectId?: string;
+  workspace?: WorkspaceAnswer;
 };
 
 /** Why the service would refuse a frame of this prompt's size; undefined: it fits. */
@@ -110,11 +112,17 @@ export type ServiceClient = Omit<
     projectId: string,
     agentId: AgentId,
     session: SavedSession,
+    at?: { workspaceId?: string; subdir?: string },
   ) => Promise<string | undefined>;
   /** AGENT_BUSY: a turn runs; force stops it. */
   restartAgent: (id: AgentId, force?: boolean) => Promise<string | undefined>;
   addProvider: (instance: AgentInstance) => Promise<string | undefined>;
   removeProvider: (id: string) => Promise<string | undefined>;
+  /** Asks about workspaces or changes one. unknown: no answer came, so ask again with the same request id. */
+  workspace: (
+    cmd: WorkspaceCommand,
+    ms?: number,
+  ) => Promise<WorkspaceAnswer & { unknown?: boolean }>;
   /** Rejects with why the agent could not list them. */
   listSessions: (agentId: AgentId, cwd: string) => Promise<SavedSession[]>;
   /** The user has the prompt back, or does not want it. */
@@ -434,6 +442,7 @@ export function createServiceClient(
             receipts: frame.receipts,
             sessions: frame.sessions,
             projectId: frame.projectId,
+            workspace: frame.workspace,
           });
         }
         return;
@@ -616,8 +625,30 @@ export function createServiceClient(
     cancel(threadId) {
       void sendCommand({ type: "cancel", threadId });
     },
-    openSession: (projectId, agentId, session) =>
+    async workspace(cmd, ms = 30_000) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const silent = new Promise<WorkspaceAnswer & { unknown: true }>(
+        (resolve) => {
+          timer = setTimeout(
+            () =>
+              resolve({
+                ok: false,
+                unknown: true,
+                error: "The habi service has not answered yet.",
+              }),
+            ms,
+          );
+        },
+      );
+      const answer = sendCommand(cmd).then(
+        (ack) =>
+          ack.workspace ?? { ok: false, error: ack.error, unknown: ack.lost },
+      );
+      return Promise.race([answer, silent]).finally(() => clearTimeout(timer));
+    },
+    openSession: (projectId, agentId, session, at) =>
       whyNot({
+        ...at,
         type: "open-session",
         threadId: crypto.randomUUID(),
         projectId,

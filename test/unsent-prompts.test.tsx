@@ -92,6 +92,7 @@ test("while reconnecting the status stays, Enter keeps the draft, and it goes ou
   expect(f).not.toContain("Reconnecting");
   expect(f).toContain("❯ keep me");
   t.mockInput.pressEnter();
+  await core.engine.settled();
   f = await t.frame();
   expect(f).toContain("┃ keep me");
   expect(sent.map((s) => s.text)).toEqual(["keep me"]);
@@ -101,7 +102,7 @@ test("a refused prompt goes back into the empty box with its attachment and the 
   const { core, sent } = service();
   const t = await terminal(core);
   t.hold(true);
-  core.engine.send("t1", "from the other terminal");
+  await core.engine.send("t1", "from the other terminal");
   await t.mockInput.pasteBracketedText("x".repeat(40_000));
   const f = await t.submit("mine");
   expect(f).toContain(REFUSED);
@@ -114,7 +115,7 @@ test("a newer draft is never overwritten: the refused prompt waits above it, ↑
   const { core } = service();
   const t = await terminal(core);
   t.hold(true);
-  core.engine.send("t1", "from the other terminal");
+  await core.engine.send("t1", "from the other terminal");
   t.lose("acks"); // the refusal arrives only with the reconnect, after the user typed on
   await t.submit("first idea");
   await t.mockInput.typeText("second idea");

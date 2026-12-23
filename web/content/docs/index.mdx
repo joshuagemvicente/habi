@@ -47,5 +47,5 @@ Habi does not call a model API. The agent supplies the model, the tools, and the
 
 ## Limits
 
-- Habi does not make a Git worktree for each thread. Two threads in one folder change the same files.
+- Two threads in one workspace change the same files. To keep them separate, use a [new worktree](/docs/worktrees).
 - Habi is not tested on native Windows.

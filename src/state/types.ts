@@ -15,7 +15,72 @@ import type {
 export type { TaskStatus };
 
 /** A folder on disk that agents work in. */
-export type Project = { id: string; name: string; path: string };
+export type Project = {
+  id: string;
+  name: string;
+  path: string;
+  repositoryId?: string; // set once a thread was launched here with a workspace
+  subdir?: string; // the folder inside its checkout; "" or none = the checkout's root
+  launch?: { mode: WorkspaceMode; base?: string }; // the last New Thread choices; never a branch or a path
+};
+
+export type WorkspaceMode = "current" | "existing" | "new";
+
+/** One git repository on this machine: its common git directory. A second clone is another repository. */
+export type Repository = {
+  id: string;
+  commonDir: string;
+  root: string; // a checkout of it, last known
+  health: "ok" | "unavailable";
+  fetched?: Record<string, number>; // remote → when habi last fetched it
+};
+
+/** One folder of files agents work in: a checkout, or a folder without git. Many threads can share it. */
+export type Workspace = {
+  id: string;
+  repositoryId?: string; // none = not a git checkout
+  root: string; // canonical
+  kind: "primary" | "linked" | "folder";
+  owner: "external" | "habi"; // habi: made by the operation below, and only then may habi remove it
+  operationId?: string;
+  baseRef?: string; // what it was made from; not known for one habi did not make
+  baseCommit?: string;
+  state: "ready" | "unavailable" | "needs-attention" | "removed";
+  error?: string;
+  // What git said at observedAt. Git decides, not this record.
+  branch?: string | null; // refs/heads/...; null = detached
+  head?: string | null; // null = no commit yet
+  observedAt?: number;
+  changed?: { from: string; to: string }; // someone else switched its branch: the user has to agree before the next edit
+};
+
+/** Work the service does on a checkout or a repository. Saved before git runs, so a crash loses no trace of it. */
+export type WorkspaceOperation = {
+  id: string; // the request's id: the same request again finds this operation
+  kind: "start" | "fetch" | "switch" | "remove";
+  intent: string; // the request as JSON; another intent with this id is refused
+  stage:
+    | "reserved"
+    | "running"
+    | "verifying"
+    | "ready"
+    | "failed"
+    | "cancelled"
+    | "needs-attention";
+  repositoryId?: string;
+  workspaceId?: string;
+  threadId?: string;
+  path?: string; // the reserved folder
+  branch?: string; // the reserved branch, full
+  commit?: string;
+  cancel?: true; // someone asked for it; the stage says what came of it
+  left?: { branch?: true; worktree?: true }; // what it made and left behind
+  error?: string;
+  at: number;
+};
+/** Its git work has ended, one way or another. */
+export const operationEnded = (o: WorkspaceOperation) =>
+  o.stage !== "reserved" && o.stage !== "running" && o.stage !== "verifying";
 
 /** A folder of threads in the sidebar. Not tied to a project. One level deep. */
 export type Group = { id: string; name: string; collapsed: boolean };
@@ -60,13 +125,27 @@ export type SteerStatus = "read" | "unread";
 
 export type ThreadStatus = "idle" | "running" | "waiting" | "error"; // waiting = approval pending
 
-/** The task a parent thread gave a child thread (SPEC-v2 step 4). The task's prompt is the child's first message. */
+/** What a queued run waits for; the engine keeps it current. */
+export type QueueReason =
+  "folder-busy" | "thread-limit" | "agent-limit" | "service-limit";
+
+/** One prompt a task got. Run 1 is the delegated prompt; a follow-up, or a prompt the user types in the child, adds one. */
+export type TaskRun = {
+  status: TaskStatus;
+  at: number; // when habi accepted it
+  prompt?: string; // until the run starts, then it is in the transcript; a run that never started keeps it
+};
+
+/** The task a parent thread gave a child thread (SPEC-v2 step 4). state/tasks.ts makes every change to it. */
 export type Task = {
   title: string;
   mode: "review" | "edit";
   worktree?: string; // the folder it works in; none = its project's
-  status: TaskStatus;
-  result?: string;
+  status: TaskStatus; // follows the runs
+  result?: string; // of run `run`
+  run?: number; // the run that status and result are about, counted from 1
+  runs?: TaskRun[]; // run n is runs[n - 1]; none in a task that habi 0.3 saved
+  waitingFor?: QueueReason; // only while queued
 };
 
 export type Thread = {
@@ -74,6 +153,11 @@ export type Thread = {
   title: string;
   agentId: AgentId;
   projectId: string;
+  workspaceId?: string; // where it works; none = not looked up yet (its project's folder)
+  subdir?: string; // the folder inside the workspace; none = its root
+  compareRef?: string; // the branch its committed changes are reviewed against
+  pull?: { number: number; url: string; base?: string }; // the PR the user looked up; its target is not the upstream
+  waitingCheckout?: boolean; // its next queued prompt starts when the checkout is free; not saved
   groupId: string | null; // null = Ungrouped; independent of projectId
   status: ThreadStatus;
   messages: Message[];
@@ -115,10 +199,14 @@ export type Route =
   | { name: "model-pick"; threadId: string } // Ctrl+L: the thread's model
   | { name: "effort-pick"; threadId: string } // /effort: the thread's reasoning effort (SPEC-phase2 step 18)
   | { name: "session-pick"; threadId: string } // /resume: the agent's earlier sessions of the thread's folder (step 13)
+  | { name: "workspace"; threadId?: string; open?: "compare" } // /workspace: the thread's checkout, git context and actions; no thread: all of them
   | { name: "theme-pick" }; // /theme: live-preview theme picker (Auto + 10 developer/vibecoder themes)
 
 export type AppState = {
   projects: Project[];
+  repositories: Repository[];
+  workspaces: Workspace[];
+  operations: WorkspaceOperation[]; // running, and the last ended ones; the database keeps them all
   threads: Thread[];
   activeThreadId: string | null;
   route: Route;
@@ -147,7 +235,36 @@ export type Action =
     }
   | { type: "thread-select"; threadId: string }
   | { type: "project-add"; project: Project }
-  | { type: "thread-create"; id: string; projectId: string; agentId: AgentId } // id made by the caller, the reducer stays pure; joins the cursor's group
+  // Workspace records, all or none (docs/workspaces.md): adds or replaces by id. thread: a new one, not selected.
+  | {
+      type: "workspace-put";
+      repositories?: Repository[];
+      workspaces?: Workspace[];
+      operations?: WorkspaceOperation[];
+      projects?: Project[];
+      thread?: Thread;
+      attach?: {
+        threadId: string;
+        workspaceId: string;
+        subdir: string;
+        move?: true;
+      }[]; // move: another folder, so the agent's session ends
+    }
+  | { type: "checkout-wait"; threadId: string; on: boolean }
+  | {
+      type: "thread-context";
+      threadId: string;
+      compareRef?: string;
+      pull?: Thread["pull"];
+    }
+  | {
+      type: "thread-create";
+      id: string;
+      projectId: string;
+      agentId: AgentId;
+      workspaceId?: string;
+      subdir?: string;
+    } // id made by the caller, the reducer stays pure; joins the cursor's group
   | { type: "sidebar-move"; dir: number } // cursor over the visible rows, clamped (Home/End pass ±rows); a thread row becomes active
   | { type: "sidebar-cursor"; cursor: SidebarCursor }
   | { type: "filter"; text: string | null } // null closes the filter
@@ -184,8 +301,21 @@ export type Action =
     }
   | { type: "thread-model"; threadId: string; model: string } // the user's pick (Ctrl+L); the next turn uses it
   | { type: "thread-effort"; threadId: string; effort: string } // the user's pick (/effort); the next turn uses it
-  | { type: "task-start"; thread: Thread; at: number } // a child thread from delegate_task (SPEC-v2 step 6); not selected; its card goes in the parent
-  | { type: "task-end"; threadId: string; status: TaskStatus; result: string }
+  | {
+      type: "task-start";
+      thread: Thread;
+      at: number;
+      repositories?: Repository[];
+      workspaces?: Workspace[];
+    } // a child thread from delegate_task (SPEC-v2 step 6), with the records of a worktree that is new to habi; not selected; its card goes in the parent
+  | { type: "task-end"; threadId: string; status: TaskStatus; result: string } // the running run ended
+  | {
+      type: "task-update";
+      threadId: string;
+      task: Task;
+      permission?: PermissionMode;
+      plan?: boolean;
+    } // the task's runs changed; permission and plan: what a run its parent asked for may do
   | {
       type: "user-message";
       id?: string;

@@ -1,4 +1,4 @@
-// Phase 3 background service protocol (v2): shared JSON frame types, binary-safe encoding,
+// Phase 3 background service protocol (v3): shared JSON frame types, binary-safe encoding,
 // UI vs. domain action classification, and pure catch-up resume decision (SPEC-phase3 step 1).
 import type { AgentInstance } from "../agents/instance";
 import type {
@@ -11,9 +11,12 @@ import type {
   SlashCommand,
 } from "../agents/types";
 import type { Action, AppState } from "../state/types";
+import type { WorkspaceAnswer, WorkspaceCommand } from "../workspace/requests";
 
 // 2: receipts, guarded queue commands and service-owned agent control; a v1 service would misread them.
-export const PROTOCOL_VERSION = 2 as const;
+// 3: workspaces, their operations and commands; a v2 service would run a thread in its project's folder.
+// 3: task runs (task-update, queued and interrupted tasks); a v2 terminal has no case for them.
+export const PROTOCOL_VERSION = 3 as const;
 export type ProtocolVersion = typeof PROTOCOL_VERSION;
 
 /**
@@ -56,6 +59,9 @@ export const isDomainAction = (action: Action): action is DomainAction =>
 export type DomainState = Pick<
   AppState,
   | "projects"
+  | "repositories"
+  | "workspaces"
+  | "operations"
   | "threads"
   | "settings"
   | "groups"
@@ -66,6 +72,9 @@ export type DomainState = Pick<
 export function toDomainState(state: AppState): DomainState {
   return {
     projects: state.projects,
+    repositories: state.repositories,
+    workspaces: state.workspaces,
+    operations: state.operations,
     threads: state.threads,
     settings: state.settings,
     groups: state.groups,
@@ -99,6 +108,8 @@ export type ServiceCommand =
       projectId: string;
       agentId: AgentId;
       session: SavedSession;
+      workspaceId?: string; // none = the project's folder
+      subdir?: string;
     }
   | { type: "open-thread"; threadId: string }
   /** Registers a folder as a project, once however it is written. The ack carries the project's id. */
@@ -118,20 +129,20 @@ export type ServiceCommand =
     }
   | { type: "cancel"; threadId: string };
 
-export type Command = DomainAction | ServiceCommand;
+export type Command = DomainAction | ServiceCommand | WorkspaceCommand;
 
 /** The error of a restart that would stop a running turn: the user has to say so. */
 export const AGENT_BUSY = "A turn of this agent is running.";
 
 export type Receipt = { ok: boolean; error?: string };
 
-/** Client-to-service WebSocket frames (every frame carries v: 2). */
+/** Client-to-service WebSocket frames (every frame carries v: 3). */
 export type ClientFrame =
   | { v: ProtocolVersion; type: "hello"; clientId: string }
   | { v: ProtocolVersion; type: "subscribe"; afterSeq?: number }
   | { v: ProtocolVersion; type: "command"; commandId: string; cmd: Command };
 
-/** Service-to-client WebSocket frames (every frame carries v: 2). */
+/** Service-to-client WebSocket frames (every frame carries v: 3). */
 export type ServiceFrame =
   | {
       v: ProtocolVersion;
@@ -154,6 +165,8 @@ export type ServiceFrame =
       receipts?: Record<string, Receipt | null>;
       sessions?: SavedSession[];
       projectId?: string;
+      /** The answer to a workspace command. */
+      workspace?: WorkspaceAnswer;
     };
 
 export type ProtocolFrame = ClientFrame | ServiceFrame;

@@ -24,8 +24,9 @@ habi is in early alpha. Expect missing features and breaking changes.
 
 Current limits:
 
-- Threads do not have their own git worktree yet (Phase 5). Two threads in one folder change the same
-  files. Only a delegated edit task waits while another turn edits in its folder.
+- Threads in one checkout change the same files; New Thread can make a separate worktree. Only a
+  delegated edit task waits while another turn edits in its checkout.
+- habi makes no worktrees of bare repositories or ones with submodules, and does not commit or push.
 - Native Windows is not tested.
 
 ## Safety
@@ -153,6 +154,9 @@ The mouse works too. `Ctrl+click` opens a link in a reply (terminals without OSC
 - **Queue and steer.** Send while the agent works: habi steers the prompt into the running turn, or
   queues it for the next turn. `/config › Threads › Follow-up` chooses what `Enter` does, and `⌘/^Enter`
   (or `Ctrl+X` in any terminal) does the other.
+- **Worktrees.** New Thread (`Ctrl+N`) starts in the current checkout, an existing worktree, or a new one
+  on its own branch, after a review. `/workspace` shows a thread's checkout: fetch, switch branch, compare,
+  open its pull request, move the thread, or remove a worktree that habi made. The branch always stays.
 - **Attachments.** `Ctrl+V` attaches the clipboard's image (macOS). Dropped image files attach too.
   Pastes of 32 KiB or more become attachments rather than prompt text.
 - **Questions.** When an agent asks a question with options, habi shows an interactive form.
@@ -191,6 +195,7 @@ habi keeps its files in `~/.habi` (set `HABI_HOME` to use another folder):
 - `habi.db`: your threads, groups and queued prompts.
 - `settings.json`: your settings, including `keybindings`, `glyphs`, `density`, `notifyFallback`, and
   `serviceGraceSeconds`.
+- `worktrees/`: the worktrees that habi made (set `worktreeRoot` in the settings for another folder).
 - `service.log` & `service.json`: background service log and runtime metadata.
 
 habi never reads, stores or sends an agent's login. Each agent keeps its own login. The only secret
@@ -251,12 +256,13 @@ Rules of thumb:
 - Components never hold app data: the screen or `app.tsx` passes it in as props.
 - Tests mirror `src/` under `test/`, with shared fakes in `test/fixtures/`.
 
-## Roadmap
+## Active iteration specs
 
-- **Phase 5:** A git worktree and branch for each thread (parallel edits in one repo)
-- **Phase 6:** Per-thread diff review, commit, merge, push and pull request actions
-- **Phase 7:** Native SDK/RPC adapters where ACP has a proven gap
-- More agents
+The optional [Habi skill](skills/habi/SKILL.md) teaches agents to use Habi's task tools; see [Delegation](web/content/docs/delegation.mdx#install-the-habi-skill) for how to install it.
+
+The [v0.4 specs and plan](docs/0.4.0-specs-plan.markdown) covers worktrees, orchestration tools, and the initial Habi skill. It is a draft; open product decisions are marked explicitly.
+
+We create specs for concrete iterations rather than maintaining numbered phase plans. Once an iteration is implemented, verified, and accepted, we update lasting documentation and remove the completed spec. Git history preserves the decisions.
 
 ## Contributing
 

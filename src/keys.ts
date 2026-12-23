@@ -19,7 +19,8 @@ export type PaletteAction =
   | "resume"
   | "git-diff"
   | "tasks"
-  | "task-list";
+  | "task-list"
+  | "workspace";
 
 export type KeyScope =
   "Global" | "Prompt" | "Threads" | "Transcript" | "Approval";
@@ -343,7 +344,7 @@ const DEFAULT_BINDINGS: readonly BindingSpec[] = [
     scope: "Global",
     chords: ["ctrl+g"],
     label:
-      "git diff pane: the project's changes, each file whole ([ ] file, n p change, r reload)",
+      "git diff pane: each changed file whole (v view, b base, [ ] file, n p change, r reload)",
     palette: "git diff pane",
     action: "git-diff",
     rebindable: true,
@@ -367,6 +368,15 @@ const DEFAULT_BINDINGS: readonly BindingSpec[] = [
       "every subagent of every thread, running and ended: open or stop one",
     palette: "all subagents",
     action: "task-list",
+  },
+  {
+    id: "workspace",
+    scope: "Global",
+    chords: [],
+    display: "/workspace",
+    label: "branch, worktrees, fetch, pull request",
+    palette: "workspace and git",
+    action: "workspace",
   },
   {
     id: "logs",

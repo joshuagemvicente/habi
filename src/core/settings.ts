@@ -7,7 +7,7 @@ import {
   instanceProviders,
   providerRegistry,
 } from "../agents/catalog";
-import type { AgentInstance } from "../agents/instance";
+import { expandHome, type AgentInstance } from "../agents/instance";
 import {
   permissionModes,
   type AgentId,
@@ -33,6 +33,7 @@ export type Settings = {
   serviceGraceSeconds: number; // idle seconds (> 0) before the background service exits (SPEC-phase3 step 7 & 29)
   updateCheck: boolean; // ask GitHub once an hour for a newer habi
   keybindings: Record<string, string>; // action id → key chord overrides (SPEC-phase3 step 23)
+  worktreeRoot: string; // where habi makes worktrees; "" = worktrees in habi's home
   providers: ProviderSetting[]; // SPEC-providers: on/off per agent (more fields come with step 7's instances)
 };
 
@@ -106,6 +107,7 @@ export const defaultSettings: Settings = {
   serviceGraceSeconds: 60,
   updateCheck: true,
   keybindings: {},
+  worktreeRoot: "",
   providers: [],
 };
 
@@ -123,6 +125,12 @@ export async function moveOldSettings(
   await Bun.write(to, Bun.file(from)); // makes the folder; a copy, then the old file goes
   await rename(from, `${from}.moved`).catch(() => {});
 }
+
+/** The folder habi makes worktrees in. */
+export const worktreeRoot = (settings: Settings) =>
+  settings.worktreeRoot
+    ? expandHome(settings.worktreeRoot)
+    : join(habiHome, "worktrees");
 
 type Base = {
   section: string;
@@ -451,6 +459,12 @@ export function parseSettings(raw: unknown): Settings {
     }
     settings.keybindings = clean;
   }
+  // Relative to what? Only a path that means the same folder for every service start counts.
+  if (
+    typeof file.worktreeRoot === "string" &&
+    /^(\/|~\/)/.test(file.worktreeRoot.trim())
+  )
+    settings.worktreeRoot = file.worktreeRoot.trim();
   if (Array.isArray(file.providers))
     settings.providers = file.providers.flatMap(
       (p: unknown): ProviderSetting[] => {

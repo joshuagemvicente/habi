@@ -11,8 +11,10 @@ import type { AgentInstance } from "../agents/instance";
 import type { Agent, SavedSession } from "../agents/types";
 import type { AppState } from "../state/types";
 import { resolveFolder } from "../workspace/projects";
+import { workspaceCommand, type WorkspaceAnswer } from "../workspace/requests";
 import { createEngine, type Engine } from "./engine";
 import { instanceIdOk, instances, keepInstances } from "./settings";
+import { createWorkspaces, type WorkspacesOptions } from "./workspaces";
 import {
   AGENT_BUSY,
   decideResume,
@@ -66,6 +68,8 @@ export type ServiceCoreOptions = {
   /** Called when the service stops due to idle grace timeout. */
   onIdleShutdown?: () => void;
   quitTimeoutMs?: number;
+  /** How the git work of workspaces runs (tests). */
+  workspaces?: Pick<WorkspacesOptions, "timeoutMs" | "write">;
 };
 
 export type ServiceCore = {
@@ -92,6 +96,7 @@ type Answer = Receipt & {
   receipts?: Record<string, Receipt | null>;
   sessions?: SavedSession[];
   projectId?: string;
+  workspace?: WorkspaceAnswer;
 };
 
 const messageOf = (error: unknown) =>
@@ -106,6 +111,15 @@ const realPath = (path: string) => {
 };
 const refuse = (error: string): Answer => ({ ok: false, error });
 
+/** Events of the service, never commands: a terminal could forge who owns a folder, or what a child task may do. */
+const serviceOnly = new Set<Command["type"]>([
+  "workspace-put",
+  "checkout-wait",
+  "task-start",
+  "task-update",
+  "task-end",
+]);
+
 const DEFAULT_MAX_RECEIPTS = 512;
 
 export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
@@ -119,7 +133,7 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
   let ringBytes = 0;
   const ring: RingEntry[] = [];
   const receipts = new Map<string, Receipt & { seq: number }>();
-  const running = new Set<string>(); // commands that are not answered yet
+  const running = new Map<string, Promise<void>>(); // commands that are not answered yet
   let evictedSeq = -1; // every receipt after this seq is still here
   const peers = new Map<ServicePeer, PeerState>();
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -220,6 +234,18 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
         : null;
   };
 
+  const idle = (threadId: string) => {
+    const t = engine.getState().threads.find((x) => x.id === threadId);
+    return (
+      !engine.busy(threadId) && (t?.status === "idle" || t?.status === "error")
+    );
+  };
+  /** Why a prompt cannot run in the thread's folder now. It can still be queued. */
+  const cannotRun = (threadId: string): Receipt | null => {
+    const error = engine.whyNotHere(threadId);
+    return error ? { ok: false, error } : null;
+  };
+
   /** Another terminal may have changed the queue since the user chose this row. */
   const queueChanged = (cmd: {
     threadId: string;
@@ -240,14 +266,20 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
 
   const scheduleIdleCheck = () => {
     if (stopped || idleGraceMs <= 0) return;
-    if (peers.size > 0 || engine.hasActiveTurns()) {
+    if (peers.size > 0 || engine.hasActiveTurns() || workspaces.active()) {
       clearIdleTimer();
       return;
     }
     if (idleTimer !== null) return;
     idleTimer = setTimeout(() => {
       idleTimer = null;
-      if (stopped || peers.size > 0 || engine.hasActiveTurns()) return;
+      if (
+        stopped ||
+        peers.size > 0 ||
+        engine.hasActiveTurns() ||
+        workspaces.active()
+      )
+        return;
       void stop().then(() => options.onIdleShutdown?.());
     }, idleGraceMs);
   };
@@ -264,6 +296,14 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     },
     onTurnChange: () => scheduleIdleCheck(),
     onAgentsChange: broadcastAgentMeta,
+  });
+
+  const workspaces = createWorkspaces({
+    ...options.workspaces,
+    engine,
+    agents: options.agents,
+    db: options.db,
+    onActivity: scheduleIdleCheck,
   });
 
   const openFolder = (input: string): Answer => {
@@ -358,6 +398,17 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     cmd: Command,
     commandId: string,
   ): Answer | Promise<Answer> => {
+    if (serviceOnly.has(cmd.type)) return refuse("Not a command.");
+    // What goes to git is checked here, field by field, whatever the terminal is.
+    if (cmd.type.startsWith("workspace-")) {
+      const parsed = workspaceCommand.safeParse(cmd);
+      if (!parsed.success) return refuse("The workspace request is not valid.");
+      return workspaces.handle(parsed.data).then((workspace) => ({
+        ok: workspace.ok,
+        error: workspace.error,
+        workspace,
+      }));
+    }
     switch (cmd.type) {
       case "list-sessions":
         return listSessions(cmd.agentId, cmd.cwd);
@@ -370,19 +421,31 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
       case "provider-remove":
         return removeProvider(cmd.id);
       case "receipts":
-        return {
-          ok: true,
-          receipts: Object.fromEntries(
-            cmd.commands.map(({ id, seq }) => [id, receiptOf(id, seq)]),
-          ),
-        };
+        // One that still runs has no receipt yet, but it did come.
+        return Promise.all(cmd.commands.map(({ id }) => running.get(id))).then(
+          () => ({
+            ok: true,
+            receipts: Object.fromEntries(
+              cmd.commands.map(({ id, seq }) => [id, receiptOf(id, seq)]),
+            ),
+          }),
+        );
       case "send":
-        return engine.send(cmd.threadId, cmd.text, cmd.images, commandId)
-          ? { ok: true }
-          : (cannotPrompt(cmd.threadId) ?? {
-              ok: false,
-              error: "This thread is busy.",
-            });
+        return engine
+          .send(cmd.threadId, cmd.text, cmd.images, commandId)
+          .then((sent) =>
+            sent
+              ? { ok: true }
+              : (cannotPrompt(cmd.threadId) ??
+                cannotRun(cmd.threadId) ?? {
+                  ok: false,
+                  error: !idle(cmd.threadId)
+                    ? "This thread is busy."
+                    : cmd.images?.length
+                      ? "Another turn works in this checkout. A message with images cannot wait: send it when that turn ends."
+                      : "It was stopped before it started.",
+                }),
+          );
       case "steer": {
         const refused = cannotPrompt(cmd.threadId);
         if (!refused) engine.steer(cmd.threadId, cmd.text);
@@ -416,10 +479,15 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
           cmd.agentId,
           cmd.session,
           cmd.threadId,
+          { workspaceId: cmd.workspaceId, subdir: cmd.subdir },
         );
         return { ok: true };
       case "open-thread":
         engine.openThread(cmd.threadId);
+        return { ok: true };
+      case "thread-create":
+        engine.dispatch(cmd);
+        engine.attach(cmd.id);
         return { ok: true };
       case "respond": {
         const answered = engine.respond(
@@ -450,7 +518,7 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
         engine.togglePlan(cmd.threadId);
         return { ok: true };
       default:
-        engine.dispatch(cmd);
+        engine.dispatch(cmd as DomainAction);
         return { ok: true };
     }
   };
@@ -538,8 +606,8 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
         if (running.has(frame.commandId)) return; // a copy: the first one answers
         const answer = (result: Answer) => {
           running.delete(frame.commandId);
-          const { sessions, ok, error } = result;
-          if (frame.cmd.type !== "receipts" && !sessions)
+          const { sessions, workspace, ok, error } = result;
+          if (frame.cmd.type !== "receipts" && !sessions && !workspace)
             recordReceipt(frame.commandId, { ok, error });
           if (!stopped && peers.has(peer))
             sendToPeer(peer, {
@@ -549,10 +617,16 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
               ...result,
             });
         };
-        const result = executeCommand(frame.cmd, frame.commandId);
+        const unsaved = (error: unknown) =>
+          refuse(`habi could not save this: ${messageOf(error)}`);
+        let result: Answer | Promise<Answer>;
+        try {
+          result = executeCommand(frame.cmd, frame.commandId);
+        } catch (error) {
+          result = unsaved(error);
+        }
         if (!(result instanceof Promise)) return answer(result);
-        running.add(frame.commandId);
-        void result.then(answer);
+        running.set(frame.commandId, result.catch(unsaved).then(answer));
         return;
       }
     }
@@ -624,6 +698,7 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
       } catch {}
     }
     engine.detach();
+    await workspaces.stop(); // its results are saved before the database closes
     await engine.quit();
   };
 

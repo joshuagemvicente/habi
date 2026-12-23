@@ -66,6 +66,10 @@ describe("install.sh and uninstall.sh", () => {
     expect(installCode, installErr).toBe(0);
     expect(installOut).toContain("Installed habi ");
     expect(existsSync(join(binDir, "habi"))).toBe(true);
+    // get_context's guides are imported from here.
+    expect(
+      existsSync(join(installDir, "skills/habi/references/tasks.md")),
+    ).toBe(true);
     // habi update reinstalls to the same place.
     expect(readFileSync(join(binDir, "habi"), "utf8")).toContain(
       `export HABI_BIN_DIR="${binDir}"`,
