@@ -27,6 +27,8 @@ To change this time, refer to [Idle shutdown](/docs/configuration#background-ser
   turn again, and does not send queued prompts automatically.
 </Callout>
 
+Habi stops a process only if it is sure that the process is this service. If a stop does not complete, the command shows the cause and gives exit code `1`. A restart then does not start a second service.
+
 Restart the service after you change your PATH or an environment variable. The service keeps the environment from the time when it started.
 
 ## Use a second service
@@ -53,6 +55,14 @@ HABI_HOME=~/.habi-test habi
 ```
 
 This Habi has its own threads, settings, and service.
+
+## When the connection is lost
+
+If the service stops while a window is open, Habi starts it again and connects again. During this time:
+
+- The status bar shows **Reconnecting… Your draft is safe.** You can type, but Habi does not send the prompt.
+- Habi examines each prompt that has no confirmation. If the service did not accept it, the prompt comes back to you with its files.
+- If Habi cannot find the result, it shows **Connection lost before confirmation. Check the conversation before retrying.** Habi does not send the prompt again automatically.
 
 ## Local data
 

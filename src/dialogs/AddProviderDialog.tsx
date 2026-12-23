@@ -12,7 +12,11 @@ import { instanceIdOk } from "../core/settings";
 
 export type AddProviderDialogProps = {
   taken: string[]; // ids in use: the agents and the instances
-  onAdd: (instance: AgentInstance, signIn: boolean) => void;
+  /** Resolves with why it was not added. */
+  onAdd: (
+    instance: AgentInstance,
+    signIn: boolean,
+  ) => Promise<string | undefined>;
   onClose: () => void;
   width: number;
 };
@@ -52,6 +56,7 @@ export function AddProviderDialog(props: AddProviderDialogProps) {
     env: "",
   });
   const [tried, setTried] = useState(false); // show the errors after the first Enter
+  const [refused, setRefused] = useState("");
   const pick = providers[agent]!;
   const shortLabel = pick.label.split(" ")[0]!;
   const id = idFromName(values.name);
@@ -90,7 +95,7 @@ export function AddProviderDialog(props: AddProviderDialogProps) {
       setTried(true);
       if (error || typeof env === "string") return;
       const trim = (v: string) => v.trim() || undefined;
-      props.onAdd(
+      const added = props.onAdd(
         {
           id,
           agent: pick.id,
@@ -101,6 +106,7 @@ export function AddProviderDialog(props: AddProviderDialogProps) {
         },
         key.ctrl || key.meta,
       );
+      void added.then((why) => setRefused(why ?? ""));
     }
   });
 
@@ -163,7 +169,9 @@ export function AddProviderDialog(props: AddProviderDialogProps) {
             )}
             {row("binary", "  Binary", pick.binary)}
             {row("env", "  Env", "KEY=value KEY2=value")}
-            {tried && error && <text fg={theme.status.error}>{error}</text>}
+            {((tried && error) || refused) && (
+              <text fg={theme.status.error}>{error || refused}</text>
+            )}
           </box>
         )}
         <text marginTop={1} attributes={textStyle.muted}>

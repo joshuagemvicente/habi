@@ -1093,36 +1093,63 @@ describe("undo (SPEC-phase2 step 21)", () => {
       queues: { t1: ["later"] },
     };
   };
-  test("a deleted thread comes back where it was, with its children and its queue", () => {
+  test("a deleted thread comes back where it was, with its queue; the open thread stays open", () => {
     const before = withGroup();
-    const after = reducer(
-      reducer(before, { type: "thread-delete", threadId: "t1" }),
-      { type: "undo", before, ids: ["t1"] },
-    );
-    expect(after.threads.map((t) => t.id)).toEqual(["t1", "t2", "c1"]);
+    const deleted = reducer(before, { type: "thread-delete", threadId: "t1" });
+    const after = reducer(deleted, {
+      type: "undo",
+      threads: [{ thread: before.threads[0]!, at: 0, queue: ["later"] }],
+    });
+    expect(after.threads.map((t) => t.id)).toEqual(["t1", "t2"]);
     expect(after.queues.t1).toEqual(["later"]);
-    expect(after.activeThreadId).toBe("t1");
+    expect(after.activeThreadId).toBe(deleted.activeThreadId);
   });
+  const backInG1 = { threadId: "t1", from: "g1", to: null };
   test("a deleted group comes back, and its threads go back into it", () => {
     const before = withGroup();
     const after = reducer(
       reducer(before, { type: "group-delete", groupId: "g1" }),
-      { type: "undo", before, ids: ["g1", "t1"] },
+      {
+        type: "undo",
+        groups: [{ group: before.groups[0]!, at: 0 }],
+        moves: [backInG1],
+      },
     );
     expect(after.groups.map((g) => g.id)).toEqual(["g1"]);
     expect(after.threads.find((t) => t.id === "t1")!.groupId).toBe("g1");
   });
   test("a moved thread goes back to its group; other changes since then stay", () => {
-    const before = withGroup();
-    let s = reducer(before, {
+    let s = reducer(withGroup(), {
       type: "thread-move",
       threadId: "t1",
       groupId: null,
     });
     s = reducer(s, { type: "thread-rename", threadId: "t2", title: "kept" });
-    const after = reducer(s, { type: "undo", before, ids: ["t1"] });
+    const after = reducer(s, { type: "undo", moves: [backInG1] });
     expect(after.threads.find((t) => t.id === "t1")!.groupId).toBe("g1");
     expect(after.threads.find((t) => t.id === "t2")!.title).toBe("kept");
+  });
+  test("another terminal's later change wins: moved on, brought back already, or the group is gone", () => {
+    const before = withGroup();
+    const t1 = before.threads[0]!;
+    const moved = {
+      ...before,
+      groups: [...before.groups, { id: "g2", name: "b", collapsed: false }],
+      threads: [{ ...t1, groupId: "g2", title: "new" }, before.threads[1]!],
+    };
+    const same = reducer(moved, {
+      type: "undo",
+      groups: [{ group: { ...before.groups[0]!, name: "old" }, at: 0 }],
+      threads: [{ thread: t1, at: 0 }],
+      moves: [backInG1],
+    });
+    expect(same.groups).toEqual(moved.groups);
+    expect(same.threads).toEqual(moved.threads);
+    const gone = { ...before, groups: [], threads: [before.threads[1]!] };
+    expect(
+      reducer(gone, { type: "undo", threads: [{ thread: t1, at: 0 }] })
+        .threads[0],
+    ).toEqual({ ...t1, groupId: null });
   });
 });
 

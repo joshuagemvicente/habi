@@ -1,5 +1,6 @@
-// Phase 3 background service protocol (v1): shared JSON frame types, binary-safe encoding,
+// Phase 3 background service protocol (v2): shared JSON frame types, binary-safe encoding,
 // UI vs. domain action classification, and pure catch-up resume decision (SPEC-phase3 step 1).
+import type { AgentInstance } from "../agents/instance";
 import type {
   AgentId,
   Attachment,
@@ -11,8 +12,16 @@ import type {
 } from "../agents/types";
 import type { Action, AppState } from "../state/types";
 
-export const PROTOCOL_VERSION = 1 as const;
+// 2: receipts, guarded queue commands and service-owned agent control; a v1 service would misread them.
+export const PROTOCOL_VERSION = 2 as const;
 export type ProtocolVersion = typeof PROTOCOL_VERSION;
+
+/**
+ * The largest frame a terminal may send, as UTF-8 JSON: one prompt with its text and all its files. Files travel as
+ * base64 (a third larger), so habi's largest image (20 MiB) takes 26.7 MiB of it. The service's own frames are not
+ * under it: a snapshot is the whole history.
+ */
+export const MAX_CLIENT_FRAME_BYTES = 32 * 1024 * 1024;
 
 export const DEFAULT_RING_MAX_EVENTS = 128;
 export const DEFAULT_RING_MAX_BYTES = 1024 * 1024; // 1 MiB
@@ -73,22 +82,33 @@ export type AgentMeta = {
   efforts: Model[];
   limits: Limit[];
   canSteer: boolean;
-  canRestart?: boolean; // the service knows "restart-agent"; one from before it would break on the command
 };
 
 /** Side-effectful orchestrator commands executed by the service beyond pure reducer actions. */
 export type ServiceCommand =
   | { type: "send"; threadId: string; text: string; images?: Attachment[] }
   | { type: "steer"; threadId: string; text: string }
-  | { type: "send-now"; threadId: string; index: number }
+  /** text: the queued prompt the user saw at index; another one there now is refused. */
+  | { type: "send-now"; threadId: string; index: number; text?: string }
+  | { type: "steer-queued"; threadId: string; index: number; text?: string }
+  /** After a lost link: what became of these commands? seq: the last event the client had when it sent them. */
+  | { type: "receipts"; commands: { id: string; seq: number }[] }
   | {
       type: "open-session";
+      threadId: string; // made by the client, so it knows which new thread is its own
       projectId: string;
       agentId: AgentId;
       session: SavedSession;
     }
   | { type: "open-thread"; threadId: string }
-  | { type: "restart-agent"; agentId: AgentId; threadId?: string } // after a sign-in change; threadId: the open thread, to list its models again
+  /** Registers a folder as a project, once however it is written. The ack carries the project's id. */
+  | { type: "open-folder"; path: string }
+  /** The ack carries the sessions. */
+  | { type: "list-sessions"; agentId: AgentId; cwd: string }
+  /** Refused with AGENT_BUSY while a turn of the agent runs, unless force. */
+  | { type: "restart-agent"; agentId: AgentId; force?: boolean }
+  | { type: "provider-add"; instance: AgentInstance }
+  | { type: "provider-remove"; id: string }
   | {
       type: "respond";
       threadId: string;
@@ -100,13 +120,18 @@ export type ServiceCommand =
 
 export type Command = DomainAction | ServiceCommand;
 
-/** Client-to-service WebSocket frames (every frame carries v: 1). */
+/** The error of a restart that would stop a running turn: the user has to say so. */
+export const AGENT_BUSY = "A turn of this agent is running.";
+
+export type Receipt = { ok: boolean; error?: string };
+
+/** Client-to-service WebSocket frames (every frame carries v: 2). */
 export type ClientFrame =
   | { v: ProtocolVersion; type: "hello"; clientId: string }
   | { v: ProtocolVersion; type: "subscribe"; afterSeq?: number }
   | { v: ProtocolVersion; type: "command"; commandId: string; cmd: Command };
 
-/** Service-to-client WebSocket frames (every frame carries v: 1). */
+/** Service-to-client WebSocket frames (every frame carries v: 2). */
 export type ServiceFrame =
   | {
       v: ProtocolVersion;
@@ -125,6 +150,10 @@ export type ServiceFrame =
       commandId: string;
       ok: boolean;
       error?: string;
+      /** The answer to "receipts"; null: the service no longer knows. */
+      receipts?: Record<string, Receipt | null>;
+      sessions?: SavedSession[];
+      projectId?: string;
     };
 
 export type ProtocolFrame = ClientFrame | ServiceFrame;

@@ -80,7 +80,7 @@ describe("Phase 3 Part A, Step 2: ServiceCore (in-memory link)", () => {
     b.detach();
   });
 
-  test("a sign-in change restarts the service's own agent, then opens the shown thread again; an agent it does not know is an error", async () => {
+  test("a sign-in change restarts the service's own agent, then opens the shown thread again", async () => {
     const log: string[] = [];
     const agent = {
       ...createFakeAgent({ id: "fake", label: "Fake", tickMs: 5 }),
@@ -103,12 +103,9 @@ describe("Phase 3 Part A, Step 2: ServiceCore (in-memory link)", () => {
       initialState,
     });
     log.length = 0; // the first open
-    await client.restartAgent("fake");
+    expect(await client.restartAgent("fake")).toBeUndefined();
     await Bun.sleep(5);
     expect(log).toEqual(["restart", "open"]);
-    expect(client.restartAgent("claude")).rejects.toThrow(
-      "habi service restart",
-    );
     client.detach();
   });
 
@@ -333,4 +330,61 @@ describe("Phase 3 Part A, Step 7: idle grace shutdown", () => {
     while (shutdownCount === 0 && Date.now() < deadline) await Bun.sleep(25);
     expect(shutdownCount).toBe(1);
   });
+
+  // A session/load the test ends by hand.
+  const loading = () => {
+    let end!: { resolve: () => void; reject: (e: Error) => void };
+    const log: string[] = [];
+    const agent = {
+      ...createFakeAgent({ id: "fake", label: "Fake", tickMs: 5 }),
+      load: () =>
+        new Promise<void>((resolve, reject) => (end = { resolve, reject })),
+      cancel: (id: string) => void log.push(`cancel ${id}`),
+      forget: (id: string) => void log.push(`forget ${id}`),
+    };
+    return { agent, log, end: () => end };
+  };
+
+  test.each(["resolves", "rejects", "is deleted"])(
+    "the last client quits during a session load: the service waits for it, then exits when it %s",
+    async (how) => {
+      let shutdowns = 0;
+      const { agent, log, end } = loading();
+      const { service, initialState } = makeService({
+        agents: [agent],
+        idleGraceMs: 40,
+        onIdleShutdown: () => void shutdowns++,
+      });
+      const link = service.connectInMemory();
+      const client = createServiceClient({ link, initialState });
+      client.openSession(initialState.projects[0]!.id, "fake", {
+        sessionId: "s-old",
+        title: "Old",
+      });
+      const id = client.getState().threads.at(-1)!.id;
+      expect(service.hasActiveTurns()).toBe(true);
+      if (how === "is deleted") client.deleteThread(id);
+      link.close();
+      await Bun.sleep(80);
+      expect(shutdowns).toBe(0);
+
+      if (how === "rejects") end().reject(new Error("session is gone"));
+      else end().resolve();
+      await Bun.sleep(5);
+      expect(service.hasActiveTurns()).toBe(false);
+      const messages = service.engine
+        .getState()
+        .threads.find((t) => t.id === id)?.messages;
+      if (how === "rejects")
+        expect(messages).toContainEqual({
+          role: "error",
+          text: "Could not open the earlier session: session is gone",
+        });
+      // The agent kept the loaded session of a deleted thread: it is dropped again.
+      if (how === "is deleted")
+        expect(log).toEqual([`cancel ${id}`, `forget ${id}`, `forget ${id}`]);
+      await Bun.sleep(80);
+      expect(shutdowns).toBe(1);
+    },
+  );
 });

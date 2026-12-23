@@ -482,9 +482,12 @@ export function antigravityAuth(cli: Cli): ProviderAuth {
 // ---------- OpenCode v2 (`opencode auth …`): many providers, each with its own accounts and forms ----------
 
 export function opencodeAuth(cli: Cli, signInHint: string): ProviderAuth {
+  let empty = false; // the last status had no provider
   // OpenCode's own screens ask for the provider, the account and the key, so habi never sees a key.
   const ask = async (action: string, terminal?: RunInTerminal) => {
     if (!terminal) throw new Error(signInHint);
+    if (empty && action !== "login")
+      throw new Error("Connect a provider first.");
     const code = await terminal([...cli.command, "auth", action], cli.env);
     if (code === 130) throw new Error("Stopped. Nothing changed."); // Ctrl+C or Esc in its picker
     if (code !== 0)
@@ -515,6 +518,7 @@ export function opencodeAuth(cli: Cli, signInHint: string): ProviderAuth {
           length > 1 ? `${name} · ${length} accounts` : name,
         );
         const n = providers.length;
+        empty = n === 0;
         return {
           installed: true,
           version: v,

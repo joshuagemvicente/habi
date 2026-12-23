@@ -1,3 +1,4 @@
+import { AGENT_BUSY } from "../../src/core/protocol";
 import { testRender } from "@opentui/react/test-utils";
 import { describe, expect, test } from "bun:test";
 import type { AuthStatus, ProviderAuth, SignInIO } from "../../src/agents/auth";
@@ -70,7 +71,6 @@ async function open(
     label: "Codex",
     enabled: true,
     onToggle: () => log.push("toggle"),
-    busy: false,
     onRestart: async () => void log.push("restart"),
     openUrl: (url) => log.push(`open ${url}`),
     onClose: () => log.push("close"),
@@ -126,7 +126,7 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
     ui.renderer.destroy();
   });
 
-  test("OpenCode: lists the providers; Enter runs its own sign-in in the terminal; a failed restart says what to do", async () => {
+  test("OpenCode: lists the providers; Enter runs its own sign-in in the terminal; a failed restart says why", async () => {
     const ran: string[] = [];
     const providers = ["OpenAI"];
     const ask = async (io?: Pick<SignInIO, "terminal">) => {
@@ -148,9 +148,7 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
         signOut: ask,
       },
       terminal: async (command) => (ran.push(...command), code),
-      onRestart: async () => {
-        throw new Error("Run `habi service restart`.");
-      },
+      onRestart: async () => "Could not restart OpenCode.",
     });
     expect(await ui.frame()).toContain("Uses     OpenAI");
     ui.mockInput.pressEnter();
@@ -160,7 +158,7 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
     ui.mockInput.pressEnter();
     const frame = await ui.frame();
     expect(frame).toContain("Anthropic");
-    expect(frame).toContain("Run `habi service restart`.");
+    expect(frame).toContain("Could not restart OpenCode.");
     ui.mockInput.pressKey("s");
     await ui.frame();
     expect(ran).toHaveLength(3);
@@ -226,10 +224,12 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
   test("Claude's API key goes to the keychain; s signs out and deletes it; a running turn asks before the restart", async () => {
     const { auth, calls } = fakeAuth("claude");
     const saved: string[] = [];
+    const restarts: string[] = [];
     const ui = await open({
       auth,
       label: "Claude Code",
-      busy: true,
+      onRestart: async (force) =>
+        force ? void restarts.push("forced") : AGENT_BUSY,
       apiKey: {
         save: async (k) => void saved.push(k),
         remove: async () => saved.push("removed"),
@@ -252,14 +252,25 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
     ui.mockInput.pressKey("n");
     frame = await ui.frame();
     expect(frame).toContain("uses the new sign-in after its next start");
-    expect(ui.log).not.toContain("restart");
+    expect(restarts).toEqual([]);
     ui.mockInput.pressKey("s");
     frame = await ui.frame();
     expect(calls).toContain("signOut");
     expect(saved).toEqual(["sk-ant", "removed"]);
     ui.mockInput.pressKey("y");
     await ui.frame();
-    expect(ui.log).toContain("restart");
+    expect(restarts).toEqual(["forced"]);
+    ui.renderer.destroy();
+  });
+
+  test("a restart that fails shows why", async () => {
+    const ui = await open({
+      auth: fakeAuth("claude").auth,
+      onRestart: async () => "Could not restart Codex: spawn EACCES",
+    });
+    await ui.frame();
+    ui.mockInput.pressKey("s");
+    expect(await ui.frame()).toContain("Could not restart Codex: spawn EACCES");
     ui.renderer.destroy();
   });
 

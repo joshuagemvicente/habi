@@ -8,6 +8,7 @@ import { ApprovalBar } from "../components/ApprovalBar";
 import {
   Composer,
   promptHistory,
+  type Draft,
   type PromptControl,
 } from "../components/Composer";
 import { GitDiffPane, type GitDiffLoader } from "../components/GitDiffPane";
@@ -18,6 +19,7 @@ import { contextPreview } from "../state/usage";
 import { Transcript } from "../components/Transcript";
 import type { PullRequest } from "../workspace/pulls";
 import type { Density, FollowUp, Thinking } from "../core/settings";
+import type { Unsent } from "../core/service-client";
 import type { SidebarRow } from "../state/sidebar";
 import { diffStat } from "../state/transcript";
 import { useKeymap } from "../hooks/useKeymap";
@@ -84,7 +86,9 @@ export function MainScreen(props: {
   sidebarMenu: { x: number; y: number } | null;
   queuePick: number | null; // the queued prompt picked with ↑ from an empty prompt
   focus: FocusPane | null; // null: a dialog over the screen has the keys
-  drafts: Record<string, string>; // thread id → unsent prompt
+  drafts: Record<string, Draft>; // thread id → the prompt left in its composer
+  unsent?: readonly Unsent[]; // prompts sent from this terminal and not known to be accepted
+  onDismissUnsent?: (id: string) => void;
   queue: string[]; // the active thread's queued prompts
   onSidebarAction: (action: Action) => void;
   onFocus: (pane: FocusPane) => void;
@@ -93,14 +97,15 @@ export function MainScreen(props: {
   agentCommandsPending?: boolean; // true while the agent itself has not reported its / commands yet
   onSlashOpen: (open: boolean) => void;
   onNewThread: () => void;
-  onDraftChange: (threadId: string, text: string) => void;
-  onSend: (text: string, images?: Attachment[]) => boolean;
-  onQueue: (text: string) => void;
+  onDraftChange: (threadId: string, draft: Draft) => void;
+  onSend: (text: string, images?: Attachment[]) => boolean | string;
+  onQueue: (text: string) => boolean | string;
   canSteer: boolean; // the thread's agent can steer a running turn (SPEC-v1 step 13)
   followUp: FollowUp; // the setting: what Enter does while a turn runs
-  onSteer: (text: string) => void;
+  onSteer: (text: string) => boolean | string;
   onSteerQueued: (index: number) => void;
   onSendNow: (index: number) => void;
+  onEditQueued: (index: number) => void;
   onDeleteQueued: (index: number) => void;
   /** threadId: the thread the shown approval belongs to, this thread or one of its children. */
   onRespond: (threadId: string, optionId: string, answer?: FormAnswer) => void;
@@ -180,10 +185,19 @@ export function MainScreen(props: {
     () => promptHistory(thread.messages, Boolean(thread.parentId)),
     [thread.messages, thread.parentId],
   );
+  // One whose thread is gone has no composer of its own: it shows in every thread until it is dealt with.
+  const unsent = useMemo(
+    () =>
+      props.unsent?.filter(
+        (u) =>
+          u.threadId === thread.id ||
+          !props.threads.some((t) => t.id === u.threadId),
+      ),
+    [props.unsent, props.threads, thread.id],
+  );
   const canSteerQueued = props.canSteer && thread.status === "running";
   const editQueued = (i: number) => {
-    input.current?.insertText(props.queue[i]!);
-    props.onDeleteQueued(i);
+    props.onEditQueued(i); // it comes back through unsent, once it is out of the queue
     props.onSidebarAction({ type: "queue-pick", index: null });
     props.onFocus("prompt");
   };
@@ -195,7 +209,7 @@ export function MainScreen(props: {
       props.onSidebarAction({ type: "queue-pick", index })
     );
     if (pick === null)
-      return key.name === "up" && !input.current?.plainText
+      return key.name === "up" && !input.current?.plainText && !unsent?.length
         ? to(props.queue.length - 1)
         : undefined;
     if (key.name === "up" || key.name === "k") return to(Math.max(0, pick - 1));
@@ -379,7 +393,9 @@ export function MainScreen(props: {
                 />
                 <Composer
                   key={`composer-${thread.id}`} // not thread.id: the Transcript sibling uses that key
-                  initialDraft={props.drafts[thread.id] ?? ""}
+                  initialDraft={props.drafts[thread.id] ?? { text: "" }}
+                  unsent={unsent}
+                  onDismissUnsent={props.onDismissUnsent}
                   busy={
                     thread.status !== "running"
                       ? null
@@ -395,7 +411,9 @@ export function MainScreen(props: {
                   }
                   focused={props.focus === "prompt"}
                   onFocus={() => props.onFocus("prompt")}
-                  onDraftChange={(text) => props.onDraftChange(thread.id, text)}
+                  onDraftChange={(draft) =>
+                    props.onDraftChange(thread.id, draft)
+                  }
                   inputRef={input}
                   // As T3 Code, habi runs commands itself: a bare /model opens its picker (with no argument the SDK shows
                   // nothing), and /clear starts a fresh thread (the adapter refuses /clear: it would change the session id).
@@ -440,10 +458,9 @@ export function MainScreen(props: {
                                           : // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
                                             thread.status === "running"
                                             ? !images.length &&
-                                              ((steers(other)
+                                              (steers(other)
                                                 ? props.onSteer
-                                                : props.onQueue)(text),
-                                              true)
+                                                : props.onQueue)(text)
                                             : props.onSend(text, images)
                   }
                   commands={props.commands}

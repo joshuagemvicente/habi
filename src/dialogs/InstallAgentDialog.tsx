@@ -3,8 +3,9 @@ import { useKeyboard } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   availableInstallMethods,
-  findInstalledBinary,
+  checkInstall,
   runInstall,
+  which,
   type BinaryCheck,
   type InstallMethod,
   type InstallRunner,
@@ -26,13 +27,15 @@ export type InstallAgentDialogProps = {
   planned?: boolean;
   /** Override available methods (for tests). */
   methods?: readonly InstallMethod[];
+  /** Lists the methods, again after each step (for tests). */
+  availableMethods?: (spec: InstallSpec) => readonly InstallMethod[];
   /** Injectable command runner (defaults to runInstall). */
   run?: InstallRunner;
-  /** Injectable post-install binary check (defaults to findInstalledBinary). */
+  /** Injectable post-install binary check (defaults to checkInstall). */
   checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck>;
   openUrl: (url: string) => void;
-  /** Called after a successful install so the app refreshes agent detection. */
-  onInstalled?: () => void;
+  /** Called after a successful install so the app refreshes agent detection. Resolves with a note for the user. */
+  onInstalled?: () => Promise<string | undefined>;
   /** Called when the user presses Enter on the done screen (e.g. jump to sign-in or close). */
   onContinue?: () => void;
   onClose: () => void;
@@ -47,9 +50,12 @@ type Phase =
 
 export function InstallAgentDialog(props: InstallAgentDialogProps) {
   const theme = useTheme();
+  const [step, setStep] = useState(0); // what is installed changes the methods: Pi, then its adapter
   const methods = useMemo(
-    () => props.methods ?? availableInstallMethods(props.spec),
-    [props.methods, props.spec],
+    () =>
+      props.methods ??
+      (props.availableMethods ?? availableInstallMethods)(props.spec),
+    [props.methods, props.availableMethods, props.spec, step],
   );
   const [sel, setSel] = useState(0);
   const [phase, setPhase] = useState<Phase>({ name: "choose" });
@@ -68,9 +74,7 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
     setLines([]);
     setPhase({ name: "running", method });
     const runner = props.run ?? runInstall;
-    const verify =
-      props.checkBinary ??
-      ((s: InstallSpec) => findInstalledBinary(s.binary, s.pathHints));
+    const verify = props.checkBinary ?? checkInstall;
 
     void runner(method, {
       signal: abort.signal,
@@ -89,7 +93,7 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
         }
         const check = await verify(props.spec);
         setPhase({ name: "done", check });
-        props.onInstalled?.();
+        if (!check.missing) setNotice((await props.onInstalled?.()) ?? "");
       })
       .catch((e: Error) => {
         setLines((prev) => [...prev.slice(-(MAX_LOG_LINES - 1)), e.message]);
@@ -119,6 +123,11 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
     if (phase.name === "done") {
       if (key.name === "return") {
         key.preventDefault();
+        if (phase.check.missing) {
+          setStep((n) => n + 1);
+          setSel(0);
+          return setPhase({ name: "choose" }); // the next command is shown and confirmed like the first
+        }
         return (props.onContinue ?? props.onClose)();
       }
       return;
@@ -231,6 +240,11 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
                       Command to run (press Enter to confirm):
                     </text>
                     <text fg={theme.text.primary}>{current.command}</text>
+                    {current.requires && !which(current.requires) && (
+                      <text fg={theme.status.warning}>
+                        {`${current.requires} was not found on PATH. Install it first, or check the docs (d).`}
+                      </text>
+                    )}
                   </box>
                 )}
               </>
@@ -284,6 +298,10 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
                   </text>
                 )}
               </>
+            ) : phase.check.missing ? (
+              <text fg={theme.status.warning}>
+                {`${props.spec.label} is installed, but it also needs ${phase.check.missing}.`}
+              </text>
             ) : (
               <text fg={theme.status.warning}>
                 {`Install finished, but "${props.spec.binary}" was not found on PATH. Restart your terminal or check the docs (d).`}
@@ -331,13 +349,15 @@ export function InstallAgentDialog(props: InstallAgentDialogProps) {
         <text marginTop={1} attributes={DIM}>
           {phase.name === "running"
             ? "Esc cancel install"
-            : phase.name === "done"
-              ? props.planned
-                ? "Enter close · d open docs · Esc close"
-                : "Enter continue · d open docs · Esc close"
-              : phase.name === "error"
-                ? "Enter retry · d open docs · Esc close"
-                : "↑↓ method · Enter install · d open docs · Esc cancel"}
+            : phase.name === "done" && phase.check.missing
+              ? "Enter next step · d open docs · Esc close"
+              : phase.name === "done"
+                ? props.planned
+                  ? "Enter close · d open docs · Esc close"
+                  : "Enter continue · d open docs · Esc close"
+                : phase.name === "error"
+                  ? "Enter retry · d open docs · Esc close"
+                  : "↑↓ method · Enter install · d open docs · Esc cancel"}
         </text>
       </box>
     </Backdrop>

@@ -1002,6 +1002,24 @@ describe("sessions started outside habi (SPEC-phase2 step 13)", () => {
       { sessionId: "old-2", updatedAt: "2026-12-18T10:00:00Z" },
     ]);
   });
+  test("listSessions rejects with the reason when the agent cannot start, so it never looks like an empty list", async () => {
+    const agent = createAcpAgent({
+      id: "gone",
+      label: "Gone",
+      command: ["/no/such/adapter"],
+      permissions: [],
+      planMode: false,
+    });
+    await expect(agent.listSessions!("/work")).rejects.toThrow(
+      "Could not start the agent",
+    );
+  });
+  test("restart() returns only when the old process is gone, also one that needs SIGKILL", async () => {
+    const agent = make({ env: { FAKE_STUBBORN: "1" } });
+    expect((await turn(agent, "ping")).at(-1)?.type).toBe("done");
+    await agent.restart!();
+    expect((await turn(agent, "ping")).at(-1)?.type).toBe("done");
+  });
   test("load replays the history as events (user chunks as user events); the next prompt goes on in that session", async () => {
     const agent = make();
     const events: AgentEvent[] = [];

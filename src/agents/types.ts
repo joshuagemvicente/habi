@@ -197,7 +197,7 @@ export interface Agent {
   readonly effortsModel?: string;
   /** The account's limits (ACP quota/status_update), for every thread of the agent; empty until the agent reports them. */
   readonly limits?: Limit[];
-  /** The folder's earlier sessions, also ones started outside habi (ACP session/list); [] when the agent cannot list them (SPEC-phase2 step 13). Never rejects. */
+  /** The folder's earlier sessions, also ones started outside habi (ACP session/list); [] when the agent cannot list them (SPEC-phase2 step 13). Rejects with the reason when it fails. */
   listSessions?(cwd: string): Promise<SavedSession[]>;
   /**
    * Opens the request's sessionId in the thread (ACP session/load): emits its replayed history, then resolves; the next prompt

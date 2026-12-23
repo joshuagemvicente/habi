@@ -289,6 +289,8 @@
 }
 
 .landing-brand-swatch[data-brand="github"],
+.landing-brand-swatch[data-brand="opencode"],
+.landing-brand-swatch[data-brand="pi"],
 .landing-brand-swatch[data-brand="iterm2"],
 .landing-brand-swatch[data-brand="kitty"] {
   --brand-color: #181717;
@@ -299,6 +301,12 @@
 
 .landing-brand-swatch[data-brand="github"] {
   --brand-tint: #e4d8ff;
+}
+.landing-brand-swatch[data-brand="opencode"] {
+  --brand-tint: #e6e3dc;
+}
+.landing-brand-swatch[data-brand="pi"] {
+  --brand-tint: #bfe0ff;
 }
 .landing-brand-swatch[data-brand="iterm2"] {
   --brand-tint: #a9e8bf;

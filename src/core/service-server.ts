@@ -5,6 +5,7 @@ import { existsSync, rmSync } from "node:fs";
 import {
   decodeFrame,
   encodeFrame,
+  MAX_CLIENT_FRAME_BYTES,
   PROTOCOL_VERSION,
   type ClientFrame,
   type ServiceFrame,
@@ -46,7 +47,7 @@ export type SocketServer = {
 /**
  * Starts the Bun Unix-socket WebSocket server around a ServiceCore.
  * Enforces 0700 socket directory permissions, optional SQLite singleton lock,
- * protocol v1 check on inbound frames, slow-consumer disconnect, and clean teardown.
+ * protocol version check on inbound frames, slow-consumer disconnect, and clean teardown.
  */
 export function startSocketServer(options: SocketServerOptions): SocketServer {
   const {
@@ -89,6 +90,7 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
         return new Response("habi background service\n", { status: 200 });
       },
       websocket: {
+        maxPayloadLength: MAX_CLIENT_FRAME_BYTES, // over it Bun ends the connection; the client checks first
         backpressureLimit: 1024 ** 3, // Bun drops a frame over its 16 MiB default; the ceiling below is habi's own
         open(ws: ServerWebSocket<WsData>) {
           // The snapshot is the whole history. Still unsent, it must not make a client look slow: it would be dropped,
@@ -121,7 +123,12 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
           const decoded = decodeFrame(text);
           if (!decoded.ok) {
             if (decoded.reason === "version-mismatch") {
-              const reason = `Protocol version mismatch: client v${decoded.found}, service v${decoded.expected}. Run "habi service restart".`;
+              const reason = `Protocol version mismatch: client v${decoded.found}, service v${decoded.expected}. ${
+                // The side with the lower version is the one still running the old habi.
+                decoded.found > decoded.expected
+                  ? 'Run "habi service restart".'
+                  : "Close and reopen this habi window."
+              }`;
               onLog?.(reason);
               ws.close(VERSION_MISMATCH_CLOSE_CODE, reason);
             } else {
@@ -224,9 +231,9 @@ export function connectSocketClient(
       clearTimeout(timer);
       resolve({
         send(frame: ClientFrame) {
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(encodeFrame(frame));
-          }
+          if (ws.readyState !== WebSocket.OPEN)
+            throw new Error("The habi service is not connected.");
+          ws.send(encodeFrame(frame));
         },
         onFrame(listener) {
           frameListeners.add(listener);
@@ -304,9 +311,9 @@ const isAlive = (pid: number) => {
  * `--service --service-name <name>` that spawnDetachedService passes, so a stale info file plus a reused pid
  * never kills an unrelated process, even one run with its own `--service` flag.
  */
-const isHabiService = (pid: number, name: string) => {
+export const isHabiService = (pid: number, name: string) => {
   if (!Number.isInteger(pid) || pid <= 0 || !isAlive(pid)) return false;
-  const ps = Bun.spawnSync(["ps", "-o", "command=", "-p", String(pid)]);
+  const ps = Bun.spawnSync(["ps", "-ww", "-o", "command=", "-p", String(pid)]);
   if (ps.exitCode !== 0) return false;
   const args = ps.stdout.toString().trim().split(/\s+/);
   return args.some(
@@ -346,7 +353,7 @@ async function reclaimOrphanedService(paths: ServicePaths): Promise<boolean> {
   }
   signal(info.pid, "SIGTERM");
   await waitForExit(info.pid, 2000);
-  if (isAlive(info.pid)) {
+  if (isHabiService(info.pid, paths.name)) {
     signal(info.pid, "SIGKILL");
     await waitForExit(info.pid, 1000); // bounded: a zombie still answers kill(0); fall through to polling
   }

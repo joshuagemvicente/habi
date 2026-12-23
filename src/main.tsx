@@ -8,6 +8,7 @@ import { App, emptyState } from "./app";
 import { formatHelp, formatVersion, parseCliArgs } from "./core/cli";
 import { runDoctor } from "./core/doctor";
 import {
+  probeServiceStatus,
   runServiceCli,
   runServiceDaemon,
   spawnDetachedService,
@@ -40,7 +41,7 @@ if (command.kind === "error") {
 }
 
 if (command.kind === "doctor") {
-  console.log(await runDoctor());
+  console.log(await runDoctor({ serviceName: command.serviceName }));
   const { updateCheck } = await loadSettings(settingsPath);
   const next = updateCheck && (await availableUpdate({ version: pkg.version }));
   if (next) console.log(`\nhabi ${next} is out. Run: habi update`);
@@ -83,6 +84,12 @@ if (command.kind === "daemon") {
       spawnService: () => spawnDetachedService({ paths, cwd: command.cwd }),
     });
   const link = await connect();
+  // A service from before an update cannot serve this window: say so here, not on a screen that never fills.
+  const { mismatch } = await probeServiceStatus(paths);
+  if (mismatch) {
+    console.error(mismatch);
+    process.exit(1);
+  }
 
   const renderer = await createCliRenderer({
     exitOnCtrlC: false, // App owns quitting so it disconnects cleanly
@@ -106,6 +113,7 @@ if (command.kind === "daemon") {
       settings={settings}
       settingsPath={settingsPath}
       link={link}
+      openPath={process.cwd()}
       reconnect={connect}
       version={`v${pkg.version}`}
       checkUpdate={

@@ -10,10 +10,20 @@ export const runInTerminal =
     try {
       await renderer.suspend();
       try {
-        return await Bun.spawn(command, {
-          env: { ...process.env, ...env },
-          stdio: ["inherit", "inherit", "inherit"],
-        }).exited;
+        const run = (cmd: string[]) =>
+          Bun.spawn(cmd, {
+            env: { ...process.env, ...env },
+            stdio: ["inherit", "inherit", "inherit"],
+          }).exited;
+        const code = await run(command);
+        // habi's screen would cover the reason of a failure. 130: the user stopped it.
+        if (code !== 0 && code !== 130)
+          await run([
+            "sh",
+            "-c",
+            "printf '\\nPress Enter to return to habi. '; read -r _",
+          ]);
+        return code;
       } finally {
         await renderer.resume();
       }

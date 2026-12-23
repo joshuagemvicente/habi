@@ -68,10 +68,14 @@ describe("OpenCode", () => {
       providers: ["OpenCode Go · 2 accounts", "OpenAI"],
       user: "2 providers connected",
     });
-    expect(await opencodeAuth(fake("[]"), "hint").status()).toMatchObject({
+    const none = opencodeAuth(fake("[]"), "hint");
+    expect(await none.status()).toMatchObject({
       signedIn: false,
       error: "no provider connected",
     });
+    const terminal = async () => 0;
+    expect(none.signOut({ terminal })).rejects.toThrow("Connect a provider");
+    await none.signIn("login", { link: () => {}, terminal });
     expect(await opencodeAuth(fake("oops"), "hint").status()).toMatchObject({
       installed: true,
       signedIn: false,

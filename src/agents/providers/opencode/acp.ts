@@ -1,5 +1,6 @@
 // OpenCode v2 (`opencode acp`) provider over ACP + token-authenticated local HTTP MCP.
 import { opencodeAuth } from "../../auth";
+import { currentBinary, installSpecs } from "../../install";
 import type { TaskHost } from "../../mcp/habi-server";
 import { createAcpAgent } from "../../transports/acp/client";
 import { opencodeModes, opencodeSignIn } from "../../transports/acp/map";
@@ -91,8 +92,8 @@ export function createOpencodeAgent(
   tasks?: TaskHost,
   options?: { command?: string[]; env?: Record<string, string> },
 ): Agent {
-  const binary = options?.command ? undefined : Bun.which("opencode");
-  const command = options?.command ?? [binary ?? "opencode", "acp"];
+  const command =
+    options?.command ?? (() => [currentBinary(installSpecs.opencode!), "acp"]);
   const agent = createAcpAgent({
     id: "opencode",
     label: "OpenCode",
@@ -104,9 +105,7 @@ export function createOpencodeAgent(
     httpMcp: tasks ? { host: tasks } : undefined,
     signIn: opencodeSignIn,
   });
-  const cliCommand = options?.command
-    ? [options.command[0]!]
-    : [binary ?? "opencode"];
+  const cliCommand = [options?.command?.[0] ?? "opencode"];
   return Object.assign(agent, {
     auth: opencodeAuth(
       { command: cliCommand, env: options?.env },
