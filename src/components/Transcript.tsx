@@ -18,6 +18,7 @@ import {
   toolCalls,
   transcriptBlocks,
 } from "../state/transcript";
+import { taskActive } from "../state/tasks";
 import type { Thread } from "../state/types";
 import { textStyle } from "../theme";
 import { Clickable } from "./Clickable";
@@ -70,9 +71,7 @@ export function Transcript(props: {
   const [cursor, setCursor] = useState<number | null>(null); // block index of the block cursor
   const scroll = useRef<ScrollBoxRenderable>(null);
   const live = thread.status === "running" || thread.status === "waiting";
-  const now = useNow(
-    live || Boolean(props.tasks?.some((t) => t.task?.status === "running")),
-  ); // a card's timer ticks too
+  const now = useNow(live || Boolean(props.tasks?.some(taskActive))); // a card's timer ticks too
 
   const isFolded = (index: number) => {
     const block = blocks.find((b) => b.index === index)!;

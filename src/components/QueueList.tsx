@@ -1,5 +1,6 @@
 import { textStyle } from "../theme";
 import { useTheme } from "../hooks/useTheme";
+import { promptBody } from "../state/tasks";
 import { Clickable } from "./Clickable";
 
 /**
@@ -9,6 +10,7 @@ import { Clickable } from "./Clickable";
  */
 export function QueueList(props: {
   steers?: string[]; // steered prompts the agent has not read yet
+  tasks?: string[]; // a task's prompts that its agent has not got: a queued run's, or one that habi's stop kept
   items: string[];
   picked?: number | null; // the row the keys act on
   width: number; // columns for the row
@@ -18,7 +20,8 @@ export function QueueList(props: {
   onDelete: (index: number) => void;
 }) {
   const theme = useTheme();
-  if (!props.steers?.length && !props.items.length) return null;
+  if (!props.steers?.length && !props.tasks?.length && !props.items.length)
+    return null;
   const room = Math.max(10, props.width - (props.onSteer ? 39 : 32));
   const cut = (text: string, limit: number) => {
     const line = text.split("\n")[0]!;
@@ -31,6 +34,11 @@ export function QueueList(props: {
       {props.steers?.map((text, i) => (
         <text key={`steer-${i}`} fg={theme.text.muted} wrapMode="none" truncate>
           {`Steer · waiting to be read  ${cut(text, Math.max(10, props.width - 32))}`}
+        </text>
+      ))}
+      {props.tasks?.map((text, i) => (
+        <text key={`task-${i}`} fg={theme.text.muted} wrapMode="none" truncate>
+          {`Task · not sent yet  ${cut(promptBody(text), Math.max(10, props.width - 26))}`}
         </text>
       ))}
       {props.items.map((text, i) => {

@@ -2463,6 +2463,12 @@ test("SPEC-phase2 10a: a second Send now before the cancelled turn ends keeps th
 });
 
 describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Esc, the card, the folder", () => {
+  /** The main pane without its line wraps, to match a tool's JSON. */
+  const flat = (frame: string) =>
+    frame
+      .split("\n")
+      .map((l) => l.slice(l.indexOf("│") + 1).replace(/^\s+|[\s│█]+$/g, ""))
+      .join("");
   /** A parent thread (t1) on the fake ACP agent with habi's server, and the mock agent for children. */
   async function delegating({
     waitMs = 45_000,
@@ -2578,7 +2584,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     expect(frame).toContain(
       'read: Task "Add the toggle" on fake/default model finished: The toggle is in.',
     );
-    expect(frame).toMatch(/\{"taskId":"[0-9a-f-]+","status":"running"\}/);
+    expect(flat(frame)).toMatch(/\{"taskId":"[0-9a-f-]+","status":"queued",/); // the parent edits the folder
     expect(frame).toContain("Add the toggle"); // the child's card
     await ui.done();
   });
@@ -2652,8 +2658,8 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
       'delegate:{"agent":"fake","title":"Slow","prompt":"demo","mode":"review","wait":true}',
     );
     ui.mockInput.pressEnter();
-    expect(await ui.until('"status":"running"')).toMatch(
-      /\{"taskId":"[0-9a-f-]+","status":"running"\}/,
+    expect(flat(await ui.until('"status":"running"'))).toMatch(
+      /\{"taskId":"[0-9a-f-]+","status":"running",/,
     );
     expect(
       await ui.until('read: Task "Slow" on fake/default model finished'),
@@ -2711,14 +2717,14 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
       'delegate:{"agent":"claude","title":"Hold","prompt":"wait","mode":"review"};status',
     );
     ui.mockInput.pressEnter();
-    expect(await ui.until(" / {")).toMatch(
-      /"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"running"\}/,
+    expect(flat(await ui.until("/ {"))).toMatch(
+      /"status":"running",.*\} ?\/ \{"taskId":"[0-9a-f-]+","status":"running",/,
     );
     const taskId = /"taskId":"([0-9a-f-]+)"/.exec(await ui.frame())![1]!;
     await ui.mockInput.typeText(`tool:cancel_task:{"taskId":"${taskId}"}`);
     ui.mockInput.pressEnter();
     expect(await ui.until('"status":"cancelled"')).toContain(
-      `{"taskId":"${taskId}","status":"cancelled","result":""}`,
+      `{"taskId":"${taskId}","status":"cancelled","result":"",`,
     );
     (await Bun.sleep(200), await ui.renderOnce());
     expect(await ui.frame()).not.toContain('read: Task "Hold"');
@@ -2733,10 +2739,9 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
       'delegate:{"agent":"claude","title":"Touch","prompt":"touch probe.txt","mode":"review"};status@300',
     );
     ui.mockInput.pressEnter();
-    const frame = await ui.until('"status":"waiting-');
-    expect(frame).toMatch(
-      /"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"waiting-[\s│█]*approval"\}/,
-    ); // the line wraps
+    expect(flat(await ui.until("The user has to"))).toMatch(
+      /"status":"running",.*\} ?\/ \{"taskId":"[0-9a-f-]+","status":"waiting-approval",/,
+    );
     ui.mockInput.pressEnter(); // allow the child's command: the composer comes back
     await ui.until('read: Task "Touch"');
     await ui.mockInput.typeText('tool:task_status:{"taskId":"nope"}');
@@ -2968,8 +2973,8 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
       'delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"};cancel',
     );
     ui.mockInput.pressEnter();
-    expect(await ui.until('"status":"cancelled"')).toMatch(
-      /"status":"running"\} \/ \{"taskId":"[0-9a-f-]+","status":"cancelled",[\s│█]*"result":""\}/,
+    expect(flat(await ui.until('"cancelled"'))).toMatch(
+      /"status":"queued",.*\} ?\/ \{"taskId":"[0-9a-f-]+","status":"cancelled",/,
     ); // the line wraps
     await ui.mockInput.typeText(
       'delegate:{"agent":"fake","title":"Other","prompt":"edit the settings page","mode":"edit"};hold',
@@ -2988,6 +2993,22 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     expect(frame).not.toContain("read: Task");
     await Bun.sleep(200); // nothing starts later: the line is empty
     expect(await ui.frame()).not.toContain("The toggle is in.");
+    await ui.done();
+  });
+
+  test("a queued child's thread shows the prompt that waits for its agent", async () => {
+    const ui = await delegating();
+    await ui.mockInput.typeText(
+      'delegate:{"agent":"fake","title":"Edit","prompt":"edit the settings page","mode":"edit"};hold',
+    );
+    ui.mockInput.pressEnter();
+    await ui.until("waiting for the folder");
+    ui.mockInput.pressKey("t", { ctrl: true });
+    await ui.until("X stop all");
+    ui.mockInput.pressEnter();
+    expect(await ui.until("not sent yet")).toContain(
+      "Task · not sent yet  edit the settings page",
+    );
     await ui.done();
   });
 
@@ -3082,7 +3103,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.mockInput.typeText(`tool:task_status:{"taskId":"${taskId}"}`);
     ui.mockInput.pressEnter();
     expect(await ui.until('"status":"cancelled"')).toContain(
-      `{"taskId":"${taskId}","status":"cancelled","result":""}`,
+      `{"taskId":"${taskId}","status":"cancelled","result":"",`,
     );
     expect(await ui.frame()).not.toContain('read: Task "Hold"');
     expect(await ui.frame()).toContain("  ⊘ cancelled");

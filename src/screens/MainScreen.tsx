@@ -21,6 +21,7 @@ import type { PullRequest } from "../workspace/pulls";
 import type { Density, FollowUp, Thinking } from "../core/settings";
 import type { Unsent } from "../core/service-client";
 import type { SidebarRow } from "../state/sidebar";
+import { unsentPrompts } from "../state/tasks";
 import { diffStat } from "../state/transcript";
 import { useKeymap } from "../hooks/useKeymap";
 import { commandSpans } from "../workspace/skills";
@@ -383,6 +384,7 @@ export function MainScreen(props: {
               <>
                 <QueueList
                   steers={thread.steers?.map((s) => s.text)}
+                  tasks={unsentPrompts(thread.task)}
                   items={props.queue}
                   width={mainWidth}
                   picked={pick}

@@ -53,6 +53,7 @@ import {
   type Settings,
 } from "./core/settings";
 import { sidebarRows } from "./state/sidebar";
+import { taskActive } from "./state/tasks";
 import { ThemeProvider } from "./hooks/useTheme";
 import {
   AppProvider,
@@ -704,9 +705,7 @@ function Routed(
   const tasksRunning =
     Boolean(thread) &&
     threads.some(
-      (t) =>
-        t.parentId === (thread!.parentId ?? thread!.id) &&
-        t.task?.status === "running",
+      (t) => t.parentId === (thread!.parentId ?? thread!.id) && taskActive(t),
     );
   const toggleTasks = () =>
     tasksRunning &&
@@ -912,10 +911,8 @@ function Routed(
       if (thread.approval || children.some((t) => t.approval)) return;
       // A child counts while its task runs, also when it still waits for its folder (SPEC-v2 step 10).
       const stop = [
-        ...(thread.status === "running" || thread.task?.status === "running"
-          ? [thread]
-          : []),
-        ...children.filter((t) => t.task?.status === "running"),
+        ...(thread.status === "running" || taskActive(thread) ? [thread] : []),
+        ...children.filter(taskActive),
       ];
       if (stop.length) return (handled(), stop.forEach((t) => cancel(t.id)));
       // Nothing to stop in a subagent's thread: Esc goes back to its parent (PLAN-inline-subagents phase 2).
