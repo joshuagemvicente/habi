@@ -146,6 +146,7 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
       efforts: a.efforts ?? [],
       limits: a.limits ?? [],
       canSteer: a.canSteer,
+      canRestart: true,
     }));
 
   const broadcastAgentMeta = () => {
@@ -226,6 +227,14 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
       case "open-thread":
         engine.openThread(cmd.threadId);
         return { ok: true };
+      case "restart-agent": {
+        const agent = options.agents.find((a) => a.id === cmd.agentId);
+        if (!agent) return { ok: false, error: "Unknown agent." };
+        void agent
+          .restart?.()
+          .then(() => cmd.threadId && engine.openThread(cmd.threadId));
+        return { ok: true };
+      }
       case "respond": {
         const answered = engine.respond(
           cmd.threadId,

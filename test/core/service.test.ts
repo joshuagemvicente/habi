@@ -80,6 +80,38 @@ describe("Phase 3 Part A, Step 2: ServiceCore (in-memory link)", () => {
     b.detach();
   });
 
+  test("a sign-in change restarts the service's own agent, then opens the shown thread again; an agent it does not know is an error", async () => {
+    const log: string[] = [];
+    const agent = {
+      ...createFakeAgent({ id: "fake", label: "Fake", tickMs: 5 }),
+      open: async () => void log.push("open"),
+      restart: async () => void log.push("restart"),
+    };
+    const s = sampleState();
+    const thread = {
+      ...s.threads[0]!,
+      agentId: "fake" as const,
+      status: "idle" as const,
+      approval: null,
+    };
+    const { service, initialState } = makeService({
+      agents: [agent],
+      initialState: { ...s, threads: [thread], activeThreadId: thread.id },
+    });
+    const client = createServiceClient({
+      link: service.connectInMemory(),
+      initialState,
+    });
+    log.length = 0; // the first open
+    await client.restartAgent("fake");
+    await Bun.sleep(5);
+    expect(log).toEqual(["restart", "open"]);
+    expect(client.restartAgent("claude")).rejects.toThrow(
+      "habi service restart",
+    );
+    client.detach();
+  });
+
   test("two clients answering the same approval: first succeeds, second gets ack ok: false", async () => {
     const { service, initialState } = makeService();
     const a = createServiceClient({

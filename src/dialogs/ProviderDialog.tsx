@@ -1,7 +1,12 @@
 import { textStyle } from "../theme";
 import { useKeyboard, usePaste } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
-import type { AuthMethod, AuthStatus, ProviderAuth } from "../agents/auth";
+import type {
+  AuthMethod,
+  AuthStatus,
+  ProviderAuth,
+  RunInTerminal,
+} from "../agents/auth";
 import { useTheme } from "../hooks/useTheme";
 import { Backdrop } from "../components/Backdrop";
 import { Clickable } from "../components/Clickable";
@@ -26,6 +31,7 @@ export type ProviderDialogProps = {
   /** Official docs URL shown when the CLI is not installed. */
   docsUrl?: string;
   openUrl: (url: string) => void;
+  terminal?: RunInTerminal; // OpenCode: its own sign-in screens
   onClose: () => void;
   width: number;
 };
@@ -70,13 +76,15 @@ export function ProviderDialog(props: ProviderDialogProps) {
   };
   useEffect(check, [props.auth]);
 
+  const restart = () =>
+    props.onRestart().catch((e: Error) => setMessage(e.message));
   // After a change: check again, and restart the agent (ask first while a turn runs).
   const changed = async (done: string) => {
     setMessage(done);
     check();
     if (props.busy) return setPhase({ name: "restart" });
     setPhase({ name: "idle" });
-    await props.onRestart();
+    await restart();
   };
   const fail = (e: Error) => (
     setPhase({ name: "idle" }),
@@ -95,6 +103,7 @@ export function ProviderDialog(props: ProviderDialogProps) {
       .signIn(method.id, {
         signal: abort.signal,
         key,
+        terminal: props.terminal,
         link: (url, userCode) => {
           props.openUrl(url);
           // Claude's link methods: the page shows a code, which the user types here.
@@ -115,7 +124,12 @@ export function ProviderDialog(props: ProviderDialogProps) {
           new Promise<string>((resolve) => (answer.current = resolve)),
       })
       .then(
-        () => changed(`Signed in with ${method.label.replace(" …", "")}.`),
+        () =>
+          changed(
+            method.kind === "terminal"
+              ? "Done."
+              : `Signed in with ${method.label.replace(" …", "")}.`,
+          ),
         fail,
       )
       .finally(() => (stop.current = null));
@@ -123,7 +137,7 @@ export function ProviderDialog(props: ProviderDialogProps) {
 
   const signOut = () =>
     void props.auth
-      .signOut()
+      .signOut({ terminal: props.terminal })
       .then(() => props.apiKey?.remove())
       .then(() => changed("Signed out."), fail);
 
@@ -149,8 +163,7 @@ export function ProviderDialog(props: ProviderDialogProps) {
       return;
     }
     if (phase.name === "restart") {
-      if (key.name === "y")
-        return void (setPhase({ name: "idle" }), props.onRestart());
+      if (key.name === "y") return void (setPhase({ name: "idle" }), restart());
       if (key.name === "n" || key.name === "escape")
         return (
           setPhase({ name: "idle" }),
@@ -244,6 +257,14 @@ export function ProviderDialog(props: ProviderDialogProps) {
             {methodText}
           </text>
         )}
+        {status?.providers?.map((name, i) => (
+          <text key={name}>
+            <span attributes={textStyle.muted}>
+              {i === 0 ? "Uses     " : "         "}
+            </span>
+            {name}
+          </text>
+        ))}
         <text> </text>
         {notInstalled ? (
           <box flexDirection="column">

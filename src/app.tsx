@@ -34,6 +34,7 @@ import { SettingsScreen } from "./screens/SettingsScreen";
 import { HelpScreen } from "./screens/HelpScreen";
 import { ImageScreen } from "./screens/ImageScreen";
 import { ProviderDialog } from "./dialogs/ProviderDialog";
+import { runInTerminal } from "./hooks/runInTerminal";
 import { AddProviderDialog } from "./dialogs/AddProviderDialog";
 import { InstallAgentDialog } from "./dialogs/InstallAgentDialog";
 import { expandHome, type AgentInstance } from "./agents/instance";
@@ -223,7 +224,8 @@ type ScreensProps = {
 // The provider and install dialogs sit over whatever screen is open; while one is open, it has the keys.
 function Screens(props: ScreensProps) {
   const state = useAppState();
-  const { changeSettings } = useActions();
+  const { changeSettings, restartAgent } = useActions();
+  const renderer = useRenderer();
   const { width } = useTerminalDimensions();
   const [provider, setProvider] = useState<AgentId | null>(null);
   const [adding, setAdding] = useState(false);
@@ -382,7 +384,8 @@ function Screens(props: ScreensProps) {
               t.agentId === agent.id &&
               (t.status === "running" || t.status === "waiting"),
           )}
-          onRestart={async () => agent.restart?.()}
+          onRestart={() => restartAgent(agent.id)}
+          terminal={runInTerminal(renderer)}
           onInstall={activeSpec ? () => openInstall(agent.id, true) : undefined}
           docsUrl={activeSpec?.docsUrl}
           openUrl={props.openUrl ?? openInBrowser}

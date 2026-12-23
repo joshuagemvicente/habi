@@ -218,11 +218,13 @@ describe("OpenCode provider", () => {
     ).toBe("no http habi server");
   });
 
-  test("sign-in is left to `opencode auth login`", async () => {
+  test("sign-in is OpenCode's own screens; without a terminal, the hint", async () => {
     const { auth } = spawn();
-    expect(auth!.methods).toEqual([]);
-    expect((await auth!.status()).error).toContain("opencode auth login");
-    expect(auth!.signIn("any", { link: () => {} })).rejects.toThrow(
+    expect(auth!.methods.map((m) => [m.id, m.kind])).toEqual([
+      ["login", "terminal"],
+      ["switch", "terminal"],
+    ]);
+    expect(auth!.signIn("login", { link: () => {} })).rejects.toThrow(
       "opencode auth login",
     );
   });

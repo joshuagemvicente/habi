@@ -126,6 +126,47 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
     ui.renderer.destroy();
   });
 
+  test("OpenCode: lists the providers; Enter runs its own sign-in in the terminal; a failed restart says what to do", async () => {
+    const ran: string[] = [];
+    const providers = ["OpenAI"];
+    const ask = async (io?: Pick<SignInIO, "terminal">) => {
+      if (await io!.terminal!(["opencode"])) throw new Error("Stopped.");
+    };
+    let code = 130;
+    const ui = await open({
+      label: "OpenCode",
+      auth: {
+        methods: [
+          { id: "login", label: "Connect a provider …", kind: "terminal" },
+        ],
+        status: async () => ({
+          installed: true,
+          signedIn: true,
+          providers: [...providers],
+        }),
+        signIn: (_, io) => ask(io),
+        signOut: ask,
+      },
+      terminal: async (command) => (ran.push(...command), code),
+      onRestart: async () => {
+        throw new Error("Run `habi service restart`.");
+      },
+    });
+    expect(await ui.frame()).toContain("Uses     OpenAI");
+    ui.mockInput.pressEnter();
+    expect(await ui.frame()).toContain("Stopped.");
+    code = 0;
+    providers.push("Anthropic");
+    ui.mockInput.pressEnter();
+    const frame = await ui.frame();
+    expect(frame).toContain("Anthropic");
+    expect(frame).toContain("Run `habi service restart`.");
+    ui.mockInput.pressKey("s");
+    await ui.frame();
+    expect(ran).toHaveLength(3);
+    ui.renderer.destroy();
+  });
+
   test("Esc during a browser sign-in stops it and keeps the dialog open", async () => {
     const { auth } = fakeAuth("codex");
     const ui = await open({ auth });

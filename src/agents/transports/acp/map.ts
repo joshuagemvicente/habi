@@ -402,7 +402,8 @@ export const codexSignIn = "Press F4 to sign in (or run `codex login`)";
 export const antigravitySignIn = "Press F4 to sign in (or run `agy login`)";
 export const piSignIn = "Run `pi` and `/login` in your terminal";
 export const geminiSignIn = "Run `gemini` in your terminal to sign in";
-export const opencodeSignIn = "Run `opencode auth login` in your terminal";
+export const opencodeSignIn =
+  "Press F4 to connect a provider (or run `opencode auth login`)";
 
 /** Maps a rejected ACP request (a RequestError or any thrown value) to the turn's error event. signIn: how this agent's user signs in. */
 export function errorEvent(error: unknown, signIn = claudeSignIn): AgentEvent {

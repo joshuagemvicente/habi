@@ -73,6 +73,7 @@ export type AgentMeta = {
   efforts: Model[];
   limits: Limit[];
   canSteer: boolean;
+  canRestart?: boolean; // the service knows "restart-agent"; one from before it would break on the command
 };
 
 /** Side-effectful orchestrator commands executed by the service beyond pure reducer actions. */
@@ -87,6 +88,7 @@ export type ServiceCommand =
       session: SavedSession;
     }
   | { type: "open-thread"; threadId: string }
+  | { type: "restart-agent"; agentId: AgentId; threadId?: string } // after a sign-in change; threadId: the open thread, to list its models again
   | {
       type: "respond";
       threadId: string;

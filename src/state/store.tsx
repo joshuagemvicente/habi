@@ -23,7 +23,7 @@ import {
 import { hasNotifications } from "../core/terminal";
 import type { AppState } from "./types";
 
-export type Actions = EngineActions;
+export type Actions = EngineActions & Pick<ServiceClient, "restartAgent">;
 
 const StateContext = createContext<AppState | null>(null);
 const ActionsContext = createContext<Actions | null>(null);

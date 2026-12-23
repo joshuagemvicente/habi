@@ -55,6 +55,8 @@ export type ServiceClient = EngineActions & {
   openActive: () => void;
   /** Sends a raw protocol command and resolves with the service's ack frame. */
   sendCommand: (cmd: Command, commandId?: string) => Promise<AckResult>;
+  /** Restarts an agent's process after a sign-in change. Rejects with what to do when the service cannot. */
+  restartAgent: (agentId: AgentId) => Promise<void>;
   detach: () => void;
 };
 
@@ -400,6 +402,17 @@ export function createServiceClient(
     },
     changeSettings(settings: Settings) {
       void sendCommand({ type: "settings", settings });
+    },
+    async restartAgent(agentId) {
+      const ack = agentMeta[agentId]?.canRestart
+        ? await sendCommand({
+            type: "restart-agent",
+            agentId,
+            threadId: state.activeThreadId ?? undefined,
+          })
+        : { ok: false };
+      if (!ack.ok)
+        throw new Error("Run `habi service restart` to use the new sign-in.");
     },
     togglePlan(threadId) {
       void sendCommand({ type: "plan-toggle", threadId });
