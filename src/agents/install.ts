@@ -537,7 +537,7 @@ export function availableInstallMethods(
 
 /**
  * Locates a newly installed binary on PATH or in common installer directories (such as ~/.local/bin).
- * When found in a hint directory not yet on process.env.PATH, prepends that directory for the current process
+ * When found in a hint directory not yet on process.env.PATH, adds that directory at its end for the current process
  * so auth.status() and ACP adapters pick it up immediately without restarting habi.
  */
 export function findInstalledBinary(
@@ -564,7 +564,7 @@ export function findInstalledBinary(
     if (options.mutatePath !== false) {
       const current = (process.env.PATH ?? "").split(delimiter).filter(Boolean);
       if (!current.includes(dir))
-        process.env.PATH = [dir, ...current].join(delimiter);
+        process.env.PATH = [...current, dir].join(delimiter);
     }
     return { installed: true, path: full, addedToPath: dirname(full) };
   }
