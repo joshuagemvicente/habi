@@ -624,8 +624,14 @@ export function createServiceClient(
         agentId,
         session,
       }),
-    restartAgent: (agentId, force) =>
-      whyNot({ type: "restart-agent", agentId, force }),
+    async restartAgent(agentId, force) {
+      const refused = await whyNot({ type: "restart-agent", agentId, force });
+      const shown = state.threads.find((t) => t.id === state.activeThreadId);
+      // The new process lists its models when a thread opens.
+      if (!refused && shown?.agentId === agentId)
+        void sendCommand({ type: "open-thread", threadId: shown.id });
+      return refused;
+    },
     addProvider: (instance) => whyNot({ type: "provider-add", instance }),
     removeProvider: (id) => whyNot({ type: "provider-remove", id }),
     async listSessions(agentId, cwd) {

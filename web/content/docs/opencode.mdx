@@ -28,14 +28,18 @@ You can [install OpenCode from Habi](/docs/agents#install-an-agent), or run one 
 
 ## Sign in
 
-You cannot sign in to OpenCode from Habi.
+OpenCode gets its models from many providers. Each provider has its own account or API key. OpenCode keeps the keys, not Habi.
 
-1. Open a terminal.
-2. Run `opencode auth login`.
-3. Follow the sign-in instructions.
-4. Start a thread in Habi.
+1. Open an OpenCode thread. Type `/connect` and press `Enter`. The dialog shows the connected providers.
+2. Select **Connect a provider** and press `Enter`. Habi closes its screen for a moment and starts `opencode auth login`.
+3. Follow the instructions of OpenCode. To cancel, press `Ctrl+C`. If OpenCode shows an error, read it and press `Enter`.
+4. When Habi shows again, press `Ctrl+L` to see the models of the new provider.
 
-OpenCode does not report the sign-in status to Habi. Thus Habi can show that you are not signed in, although the agent operates correctly.
+To use a different account of the same provider, select **Switch account**. To sign out of an account, press `s`.
+
+A change to your accounts starts OpenCode again. If an OpenCode turn is in progress, Habi asks you first.
+
+You can also run `opencode auth login` in a terminal. Then run `habi service restart`.
 
 ## Permission modes
 

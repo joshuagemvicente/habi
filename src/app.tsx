@@ -34,6 +34,7 @@ import { SettingsScreen } from "./screens/SettingsScreen";
 import { HelpScreen } from "./screens/HelpScreen";
 import { ImageScreen } from "./screens/ImageScreen";
 import { ProviderDialog } from "./dialogs/ProviderDialog";
+import { runInTerminal } from "./hooks/runInTerminal";
 import { AddProviderDialog } from "./dialogs/AddProviderDialog";
 import { InstallAgentDialog } from "./dialogs/InstallAgentDialog";
 import { expandHome, type AgentInstance } from "./agents/instance";
@@ -250,6 +251,7 @@ function Screens(props: ScreensProps) {
   const state = useAppState();
   const { changeSettings, restartAgent, addProvider, removeProvider } =
     useActions();
+  const renderer = useRenderer();
   const { width } = useTerminalDimensions();
   const [provider, setProvider] = useState<AgentId | null>(null);
   const [adding, setAdding] = useState(false);
@@ -410,6 +412,7 @@ function Screens(props: ScreensProps) {
             )
           }
           onRestart={(force) => restartAgent(agent.id, force)}
+          terminal={runInTerminal(renderer)}
           onInstall={activeSpec ? () => openInstall(agent.id, true) : undefined}
           docsUrl={activeSpec?.docsUrl}
           openUrl={props.openUrl ?? openInBrowser}

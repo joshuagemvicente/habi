@@ -8,14 +8,16 @@ export type AuthStatus = {
   signedIn: boolean;
   user?: string; // the account's email, when the CLI tells it
   method?: string; // how it signed in, e.g. "claude.ai", "ChatGPT · plus" or "API key"
+  providers?: string[]; // OpenCode: the model providers it is connected to
   error?: string; // why the status could not be read
 };
 
-/** link: the user opens a link (and, for a device code, types the code there); key: the user types an API key. */
+/** link: the user opens a link (and, for a device code, types the code there); key: the user types an API key;
+ * terminal: the agent's own CLI asks, with habi's screen put away. */
 export type AuthMethod = {
   id: string;
   label: string;
-  kind: "link" | "device" | "key";
+  kind: "link" | "device" | "key" | "terminal";
 };
 
 export type SignInIO = {
@@ -23,13 +25,20 @@ export type SignInIO = {
   code?: () => Promise<string>; // Claude: the one-time code the user copies from the browser page
   key?: string; // for a "key" method
   signal?: AbortSignal; // Esc: stop the sign-in
+  terminal?: RunInTerminal; // for a "terminal" method
 };
+
+/** Gives the terminal to a command until it ends; its exit code. */
+export type RunInTerminal = (
+  command: string[],
+  env?: Record<string, string>,
+) => Promise<number>;
 
 export type ProviderAuth = {
   methods: AuthMethod[];
   status(): Promise<AuthStatus>;
   signIn(method: string, io: SignInIO): Promise<void>; // throws a one-line reason when it fails
-  signOut(): Promise<void>;
+  signOut(io?: Pick<SignInIO, "terminal">): Promise<void>;
 };
 
 /** How to run the agent's CLI: the command (binary path, or a fake in tests) and its environment additions. */
@@ -468,6 +477,69 @@ export function antigravityAuth(cli: Cli): ProviderAuth {
     },
   };
   return auth;
+}
+
+// ---------- OpenCode v2 (`opencode auth …`): many providers, each with its own accounts and forms ----------
+
+export function opencodeAuth(cli: Cli, signInHint: string): ProviderAuth {
+  let empty = false; // the last status had no provider
+  // OpenCode's own screens ask for the provider, the account and the key, so habi never sees a key.
+  const ask = async (action: string, terminal?: RunInTerminal) => {
+    if (!terminal) throw new Error(signInHint);
+    if (empty && action !== "login")
+      throw new Error("Connect a provider first.");
+    const code = await terminal([...cli.command, "auth", action], cli.env);
+    if (code === 130) throw new Error("Stopped. Nothing changed."); // Ctrl+C or Esc in its picker
+    if (code !== 0)
+      throw new Error(`opencode auth ${action} ended with ${code}.`);
+  };
+  return {
+    methods: [
+      { id: "login", label: "Connect a provider …", kind: "terminal" },
+      { id: "switch", label: "Switch account …", kind: "terminal" },
+    ],
+    async status() {
+      const v = await version(cli);
+      if (!v) return { installed: false, signedIn: false };
+      // --standalone: else a check leaves OpenCode's background service running.
+      const r = await run(cli, [
+        "auth",
+        "list",
+        "--format",
+        "json",
+        "--standalone",
+      ]);
+      try {
+        const list = JSON.parse(r.stdout) as {
+          name: string;
+          connections: unknown[];
+        }[];
+        const providers = list.map(({ name, connections: { length } }) =>
+          length > 1 ? `${name} · ${length} accounts` : name,
+        );
+        const n = providers.length;
+        empty = n === 0;
+        return {
+          installed: true,
+          version: v,
+          signedIn: n > 0,
+          providers,
+          ...(n
+            ? { user: `${n} provider${n > 1 ? "s" : ""} connected` }
+            : { error: "no provider connected" }),
+        };
+      } catch {
+        return {
+          installed: true,
+          version: v,
+          signedIn: false,
+          error: firstLine(r.stderr) || "opencode auth list gave no JSON",
+        };
+      }
+    },
+    signIn: (method, io) => ask(method, io.terminal),
+    signOut: (io) => ask("logout", io?.terminal),
+  };
 }
 
 // ---------- CLI-only auth (Pi + pi-acp, Gemini CLI): no status command, terminal sign-in ----------

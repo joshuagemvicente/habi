@@ -1,5 +1,5 @@
 // OpenCode v2 (`opencode acp`) provider over ACP + token-authenticated local HTTP MCP.
-import { cliOnlyAuth } from "../../auth";
+import { opencodeAuth } from "../../auth";
 import { currentBinary, installSpecs } from "../../install";
 import type { TaskHost } from "../../mcp/habi-server";
 import { createAcpAgent } from "../../transports/acp/client";
@@ -107,9 +107,9 @@ export function createOpencodeAgent(
   });
   const cliCommand = [options?.command?.[0] ?? "opencode"];
   return Object.assign(agent, {
-    auth: cliOnlyAuth({
-      cli: { command: cliCommand, env: options?.env },
-      signInHint: opencodeSignIn,
-    }),
+    auth: opencodeAuth(
+      { command: cliCommand, env: options?.env },
+      opencodeSignIn,
+    ),
   });
 }
