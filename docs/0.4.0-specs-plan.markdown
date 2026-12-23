@@ -1,11 +1,11 @@
 # Habi v0.4 specifications and iteration plan
 
-Written: 2026-12-23. Status: **Draft**. Target: **v0.4: worktrees, orchestration tools, and the initial Habi skill**.
+Written: 2026-12-23. Status: **Implemented locally; integration review active**. Target: **v0.4: worktrees, orchestration tools, and the initial Habi skill**.
 Baseline: `f0c69f69417d21265dd2d0ad6976c9ef57419210`.
 
 This is the active iteration plan for v0.4. It combines worktree requirements with the orchestration-tool foundation and initial Habi skill. Additional v0.4 features can be added explicitly; this is not a permanent numbered-phase roadmap.
 
-Requirements below describe the proposed implementation contract. Product choices marked **Proposed** are recommendations for review, not approved policies. Section 12 collects the remaining product decisions. This change adds documentation only.
+Requirements below describe the implementation contract. The user authorized implementation using the recommended D1/D2/D4 defaults and D3's required Git context/review slice; publication actions remain deferred. Historical proposal wording is retained as design context. See [the integration handoff](0.4.0-integration-handoff.md) for implemented behavior, checks and remaining limits. Keep this spec active until the combined iteration is accepted.
 
 ## 1. Goals and boundaries
 

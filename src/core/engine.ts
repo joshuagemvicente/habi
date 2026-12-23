@@ -466,6 +466,8 @@ export function createEngine(options: EngineOptions): Engine {
     if (thread.task) {
       const task = run ? thread.task : addRun(thread.task, text, Date.now());
       const parent = state.threads.find((t) => t.id === thread!.parentId);
+      // The parent may have entered plan mode while this edit run waited for its checkout.
+      if (run && parent?.plan && thread.task.mode === "edit") return false;
       dispatch({
         type: "task-update",
         threadId,
@@ -669,6 +671,13 @@ export function createEngine(options: EngineOptions): Engine {
   const queuedRun = (t: Thread) =>
     t.task?.runs?.findIndex((r) => r.status === "queued") ?? -1;
 
+  const runError = (child: Thread) =>
+    whereIs(child.id).error ??
+    (child.task?.mode === "edit" &&
+    state.threads.some((t) => t.id === child.parentId && t.plan)
+      ? "The parent thread entered plan mode. This edit run was not started. Leave plan mode before requesting another edit run."
+      : undefined);
+
   /** Starts every queued run that may start. The parent with the fewest working children goes first, then the oldest run. */
   function startWaiting() {
     if (quitting) return;
@@ -698,9 +707,9 @@ export function createEngine(options: EngineOptions): Engine {
         .sort((a, b) => load(a) - load(b) || since(a) - since(b));
     };
     for (
-      let next = waiting().find((t) => whereIs(t.id).error || !blockedBy(t));
+      let next = waiting().find((t) => runError(t) || !blockedBy(t));
       next;
-      next = waiting().find((t) => whereIs(t.id).error || !blockedBy(t))
+      next = waiting().find((t) => runError(t) || !blockedBy(t))
     ) {
       const { id, parentId, task } = next;
       const at = queuedRun(next);
@@ -718,7 +727,7 @@ export function createEngine(options: EngineOptions): Engine {
       const report = endTask(
         id,
         "error",
-        whereIs(id).error ?? "The agent is not available.",
+        runError(next) ?? "The agent is not available.",
         "",
       );
       if (report && parentId) wake(parentId, report);

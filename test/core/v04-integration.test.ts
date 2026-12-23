@@ -209,3 +209,22 @@ for (const from of ["workspaces", "orchestration"] as const) {
     backup.close();
   });
 }
+
+test("an edit task queued before the parent enters plan mode cannot start editing afterwards", async () => {
+  const { engine, tasks, turns } = setup();
+  expect(engine.send("parent", "first")).toBe(true);
+  const task = tasks.delegate("s", {
+    requestId: "later",
+    title: "edit",
+    prompt: "change it",
+    mode: "edit",
+  }) as TaskState;
+  expect(task.status).toBe("queued");
+  engine.togglePlan("parent");
+  expect(engine.getState().threads.find((t) => t.id === "parent")!.plan).toBe(
+    true,
+  );
+  await turns[0]!.end();
+  expect(tasks.status("s", task.taskId)).toMatchObject({ status: "failed" });
+  expect(turns.filter((t) => t.threadId === task.taskId)).toHaveLength(0);
+});

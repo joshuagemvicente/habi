@@ -50,7 +50,7 @@ Tell the agent to use a worktree. For example:
 Delegate this task to Claude, in a worktree on a new branch.
 ```
 
-The first agent makes the worktree with its own Git commands and gives the path to the subagent. Habi has no tool that makes a worktree for an agent. Habi accepts only a worktree that belongs to the project. Habi does not merge the branch or remove the worktree.
+The first agent makes the worktree with its own Git commands and gives the path to the subagent. Habi has no tool that makes a worktree for an agent. Habi accepts only a worktree that belongs to the project. Habi does not merge the branch. The user can explicitly remove a clean Habi-created worktree in `/workspace`; agents have no removal tool.
 
 ## Task types
 
@@ -90,7 +90,7 @@ A task above a limit is queued. It starts when a different task ends. The thread
 | Queued tasks of one thread      | 16       |
 | Queued tasks in the service     | 64       |
 
-If the queue is full, Habi refuses the task and tells the agent to try again later. Turns that you start yourself always start immediately.
+If the queue is full, Habi refuses the task and tells the agent to try again later. Turns that you start yourself do not count toward these task limits. Editing turns still wait when another Habi turn uses the same checkout.
 
 These quantities are careful first values, not the result of measurements. Two accounts of the same agent count as two agents.
 
