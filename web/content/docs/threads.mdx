@@ -30,6 +30,23 @@ The list does not show hidden folders. To see them, type `.` after the last `/`.
 
 To start a new thread in the same workspace with the same agent, type `/clear`. The initial thread stays in the sidebar.
 
+## Read what the agent does
+
+The transcript shows each step of the agent as a short line:
+
+| Line                              | Meaning                                       |
+| --------------------------------- | --------------------------------------------- |
+| `Ran $ git status`                | The agent ran a shell command.                |
+| `Read src/app.ts`                 | The agent read a file.                        |
+| `Edited src/app.ts`               | The agent changed a file.                     |
+| `Searched for theme`              | The agent did a search in the project.        |
+| `Used playwright · browser_click` | The agent used a tool of an MCP server.       |
+| `Explored 4 files, 8 searches`    | A group of steps. Edits are never in a group. |
+
+While a step is in progress, the line starts with a word such as `Running` or `Reading`. If a step fails, the line shows `failed`.
+
+To see all the steps of a group, or the full text of a long command, press `Tab` until the transcript is active. Press `[` or `]` to select the line, and press `Enter`. You can also click the line.
+
 ## Use the sidebar
 
 Press `Ctrl+B` to show or hide the sidebar. If the terminal has fewer than 90 columns, the sidebar replaces the transcript while you use it.

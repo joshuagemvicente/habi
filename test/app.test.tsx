@@ -236,8 +236,8 @@ test("the demo thread draws every block: prompt bar, thinking, run, output, diff
   for (const part of [
     "┃ show me every block",
     "▸ Thought for 3s",
-    "▸ ✓ search",
-    "· 5 calls",
+    "▸ Explored",
+    "✓ Edited src/theme.ts and 1 more file",
     "… 12 earlier lines",
     "+3 −2",
     "… Ctrl+D full diff",
@@ -289,7 +289,9 @@ test("a short transcript (sticky to the bottom) scrolls the block under the curs
   expect(captureCharFrame()).toMatch(/▶ \S+ Thought for 3s/);
   for (let i = 0; i < 20; i++) (mockInput.pressKey("]"), await renderOnce()); // on to the last stop, at the bottom
   await renderOnce();
-  expect(captureCharFrame()).toMatch(/▶ +✓ edit +rounded corners/);
+  expect(captureCharFrame()).toMatch(
+    /▶ +✓ Edited src\/theme\.ts and 1 more file/,
+  );
   renderer.destroy();
 });
 
@@ -344,7 +346,9 @@ test("sidebar and status bar show thread status; a waiting thread shows the appr
   await renderOnce();
   frame = captureCharFrame();
   expect(frame).toContain("◆ Approval needed");
-  expect(frame).toContain("waiting for approval · 4 calls");
+  expect(frame).toMatch(
+    /◆ Edit src\/settings\/page\.tsx .*waiting for approval/,
+  );
   renderer.destroy(); // answering a live approval: the "live mock" tests
 });
 
@@ -684,7 +688,7 @@ test("in a run of calls (folded), a call's image still shows", async () => {
   );
   await renderOnce();
   const frame = captureCharFrame();
-  expect(frame).toContain("· 3 calls");
+  expect(frame).toContain("Explored 3 files");
   expect(frame).toContain("▣ image   image.png");
   renderer.destroy();
 });
@@ -2523,7 +2527,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.mockInput.typeText("subagent");
     ui.mockInput.pressEnter();
     let frame = await ui.until("All explored.");
-    expect(frame).toMatch(/▸ ✓ other\s+Explore the repo\s+· 1 call/);
+    expect(frame).toMatch(/▸ ✓ Explore the repo\s+· 1 call/);
     expect(frame).toContain("found 3 files"); // the folded row keeps the tail of the subagent's text
     expect(frame).not.toContain("src/a.ts"); // its call is folded away, not a row of the parent
     expect(

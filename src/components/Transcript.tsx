@@ -279,6 +279,8 @@ export function Transcript(props: {
                 <MessageView
                   block={block}
                   agentId={thread.agentId}
+                  root={thread.task?.worktree ?? props.projectPath}
+                  active={live && i === blocks.length - 1}
                   width={props.width}
                   folded={isFolded(block.index)}
                   selected={props.focused && cursor === block.index}
