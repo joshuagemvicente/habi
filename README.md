@@ -24,7 +24,7 @@ habi is in early alpha. Expect missing features and breaking changes.
 
 Current limits:
 
-- Threads do not have their own git worktree yet (Phase 5). Two threads in one folder change the same
+- Threads do not have their own git worktree yet. Two threads in one folder change the same
   files. Only a delegated edit task waits while another turn edits in its folder.
 - Native Windows is not tested.
 
@@ -251,12 +251,11 @@ Rules of thumb:
 - Components never hold app data: the screen or `app.tsx` passes it in as props.
 - Tests mirror `src/` under `test/`, with shared fakes in `test/fixtures/`.
 
-## Roadmap
+## Active iteration specs
 
-- **Phase 5:** A git worktree and branch for each thread (parallel edits in one repo)
-- **Phase 6:** Per-thread diff review, commit, merge, push and pull request actions
-- **Phase 7:** Native SDK/RPC adapters where ACP has a proven gap
-- More agents
+The [v0.4 specs and plan](docs/0.4.0-specs-plan.markdown) covers worktrees, orchestration tools, and the initial Habi skill. It is a draft; open product decisions are marked explicitly.
+
+We create specs for concrete iterations rather than maintaining numbered phase plans. Once an iteration is implemented, verified, and accepted, we update lasting documentation and remove the completed spec. Git history preserves the decisions.
 
 ## Contributing
 
