@@ -1,6 +1,6 @@
 # Habi skills proposal
 
-Written 2026-12-23 against Habi v0.3.0 (`f0c69f6`). Status: **design proposal for review**. No skill was created, installed or activated. The drafts below are examples, not files to copy.
+Written 2026-12-23 against Habi v0.3.0 (`f0c69f6`). Status: **historical design proposal**. The initial skill shipped in v0.4; see [the Habi skill](../../skills/habi/SKILL.md) and [Delegation](../../web/content/docs/delegation.mdx). This research did not install or activate a skill. The drafts below record the proposal, not installation instructions.
 
 Read [Orchestrator tools](orchestrator-tools.md) first. Tool names marked _proposed_ there do not exist yet.
 

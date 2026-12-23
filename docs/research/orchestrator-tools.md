@@ -1,6 +1,6 @@
 # Orchestrator tools: what Habi needs
 
-Written 2026-12-23 against Habi v0.3.0 (`f0c69f6`). Status: **research and proposal for review**. This report records the original research proposals. The seven-tool foundation and initial skill are now scoped in [the v0.4 iteration plan](../0.4.0-specs-plan.markdown); other recommendations remain unassigned. Nothing in this report is implemented merely by inclusion.
+Written 2026-12-23 against Habi v0.3.0 (`f0c69f6`). Status: **research and proposal for review**. This report records the original research proposals. The seven-tool foundation and initial skill shipped in v0.4; see [Delegation](../../web/content/docs/delegation.mdx). Other recommendations remain unassigned. Nothing in this report is implemented merely by inclusion.
 
 Companion: [Habi skills proposal](habi-skills-proposal.md).
 
@@ -277,9 +277,9 @@ Habi's limits are not a sandbox. An agent with a shell can run `git push` or sta
 
 ### 7.1 Workspaces
 
-**Owner:** the worktree requirements now consolidated in [the v0.4 iteration plan](../0.4.0-specs-plan.markdown), originally read as `SPEC-worktrees.md` at the same baseline. It defines workspace identity, creation, recovery, cleanup and the Git review UI. This report adds no competing contract.
+**Owner:** the maintained [Workspace guide](../workspaces.md) and [Worktrees and branches](../../web/content/docs/worktrees.mdx). The completed v0.4 iteration spec is preserved in Git history. This report adds no competing contract.
 
-That draft **defers** worktree creation through delegation. So the tools below are a follow-on after its first slice works, not an addition to it:
+The v0.4 implementation **defers** worktree creation through delegation. So the tools below are a follow-on after its first slice works, not an addition to it:
 
 | Tool                        | Label     | Notes                                                                                                                                     |
 | --------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -435,7 +435,7 @@ Today, step 5 needs a new agent that reads everything again.
 
 **MCP:** revision [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog) removes protocol sessions and moves Tasks out of the core into an extension. Habi should therefore keep plain tools with its own task ids and not depend on MCP Tasks.
 
-**Habi:** source at `f0c69f6`, its [documentation](../../web/content/docs), [phase 3 plan](phase3-p0-p1.md), the draft worktree spec and the New Thread prototype notes.
+**Habi:** source at `f0c69f6`, its [documentation](../../web/content/docs), [historical phase 3 plan](https://github.com/joshuagemvicente/habi/blob/v0.3.0/docs/research/phase3-p0-p1.md), the draft worktree spec and the New Thread prototype notes.
 
 **Limits**
 
