@@ -435,7 +435,7 @@ Today, step 5 needs a new agent that reads everything again.
 
 **MCP:** revision [2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog) removes protocol sessions and moves Tasks out of the core into an extension. Habi should therefore keep plain tools with its own task ids and not depend on MCP Tasks.
 
-**Habi:** source at `f0c69f6`, its [documentation](../../web/content/docs), [phase 3 plan](phase3-p0-p1.md), the draft worktree spec and the New Thread prototype notes.
+**Habi:** source at `f0c69f6`, its [documentation](../../web/content/docs), [historical phase 3 plan](https://github.com/joshuagemvicente/habi/blob/v0.3.0/docs/research/phase3-p0-p1.md), the draft worktree spec and the New Thread prototype notes.
 
 **Limits**
 
