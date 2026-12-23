@@ -752,7 +752,7 @@ test("SPEC-v2 step 3: Ctrl+L before the agent lists models preserves the default
   await renderOnce();
   mockInput.pressKey("l", { ctrl: true });
   await renderOnce();
-  expect(captureCharFrame()).toContain("Fake  default model  (now)");
+  expect(captureCharFrame()).toContain("default model  (now)");
   mockInput.pressEscape();
   await Bun.sleep(50);
   await renderOnce();
@@ -3500,7 +3500,7 @@ test("Ctrl+L lists every agent's models; a pick from another agent switches the 
   mockInput.pressKey("l", { ctrl: true });
   await renderOnce();
   expect(captureCharFrame()).toContain("Fake Deep");
-  expect(captureCharFrame()).toContain("Codex  default model");
+  expect(captureCharFrame()).toMatch(/Codex +│[^\n]*\n[^\n]*default model/);
   for (let i = 0; i < 3; i++)
     (mockInput.pressArrow("down"), await renderOnce());
   mockInput.pressEnter();
@@ -4155,6 +4155,72 @@ test("Ctrl+L opens the model picker as a dialog over the thread, as the provider
   await renderOnce();
   expect(captureCharFrame()).not.toContain("Fake Deep");
   expect(captureCharFrame()).not.toContain("zz");
+  renderer.destroy();
+});
+
+test("Ctrl+L groups OpenCode's models by provider and starts with the models the threads used last", async () => {
+  const s = sampleState();
+  const model = (provider: string, name: string) => ({
+    id: `${provider}/${name}`.toLowerCase(),
+    name: `${provider} / ${name}`,
+  });
+  const agents = [
+    {
+      ...createFakeAgent({ id: "opencode", label: "OpenCode", tickMs: 1 }),
+      models: [
+        model("Anthropic", "Opus"),
+        model("Go", "Kimi"),
+        model("Anthropic", "Haiku"),
+        model("Go", "Glm"),
+      ],
+    },
+  ];
+  const used = ["anthropic/opus", "go/kimi", "go/glm", "gone/model"];
+  const threads = used.map((id, i) => ({
+    ...s.threads[0]!,
+    id: `t${i}`,
+    agentId: "opencode" as const,
+    model: id,
+    status: "idle" as const,
+    approval: null,
+    messages: [{ role: "user" as const, text: "hi", at: i }],
+  }));
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(
+      <RealApp
+        agents={agents}
+        initialState={{
+          ...s,
+          threads,
+          activeThreadId: "t0",
+          focus: "prompt" as const,
+        }}
+        skillNames={noSkills}
+      />,
+      { width: 120, height: 40 },
+    );
+  await renderOnce();
+  mockInput.pressKey("l", { ctrl: true });
+  await Bun.sleep(30);
+  await renderOnce();
+  const frame = captureCharFrame();
+  const order = [
+    "Recent",
+    "Opus · OpenCode · Anthropic  (now)", // the thread's own first
+    "Glm · OpenCode · Go", // then the newest; a model that is gone is left out
+    "Kimi · OpenCode · Go",
+    "Opus",
+    "Haiku", // with its provider, though listed after another one's
+    "Kimi",
+    "Glm",
+  ];
+  let from = 0;
+  for (const text of order) {
+    const found = frame.indexOf(text, from);
+    expect(found, text).toBeGreaterThan(-1);
+    from = found + text.length;
+  }
+  expect(frame).not.toContain("gone/model");
   renderer.destroy();
 });
 
