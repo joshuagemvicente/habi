@@ -1,14 +1,16 @@
 // SPEC-v1 step 3: saving and loading in habi.db.
 import { describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadState, openDb, saveState } from "../../src/core/db";
+import { attachThreads, loadState, openDb, saveState } from "../../src/core/db";
 import { sampleState } from "../fixtures/sample";
 import { reducer } from "../../src/state/reducer";
 import { defaultSettings } from "../../src/core/settings";
 import type { AppState } from "../../src/state/types";
+import { placeOf } from "../../src/workspace/context";
+import { makeRepo, sh, tempDir } from "../fixtures/repo";
 
 const cwd = sampleState().projects[0]!.path;
 const fresh = () => openDb(":memory:");
@@ -453,5 +455,97 @@ test("audit finding 1: after switches before any prompt, the pending handoff and
   expect(after.agentSessions?.claude).toEqual({
     sessionId: "c-1",
     seen: first.messages.length,
+  });
+});
+
+describe("schema 8: workspaces", () => {
+  /** A database file as habi 0.3 left it. */
+  function old(state: AppState) {
+    const home = tempDir();
+    const path = join(home, "habi.db");
+    const db = openDb(path);
+    saveState(db, null, state, true);
+    db.exec(`DROP TABLE workspaces; DROP TABLE repositories; DROP TABLE workspace_operations;
+      ALTER TABLE threads DROP COLUMN workspace_id; ALTER TABLE threads DROP COLUMN subdir;
+      ALTER TABLE threads DROP COLUMN context; ALTER TABLE projects DROP COLUMN workspace;
+      PRAGMA user_version = 7;`);
+    db.close();
+    return { home, path };
+  }
+
+  test("a version 7 database keeps everything, and each thread stays in the folder it had", () => {
+    const base = tempDir();
+    const repo = makeRepo(join(base, "atlas"));
+    const tree = join(base, "tree");
+    sh(repo, "worktree", "add", "-q", "-b", "side", tree);
+    const s = sampleState();
+    const at = (id: string, path: string) => ({ ...s.projects[0]!, id, path });
+    const before: AppState = {
+      ...s,
+      projects: [
+        at("p1", repo),
+        at("sub", join(repo, "packages/api")),
+        at("gone", join(base, "gone")),
+      ],
+      queues: { t1: ["later"] },
+      threads: [
+        { ...s.threads[0]!, id: "t1", projectId: "p1" },
+        { ...s.threads[0]!, id: "t2", projectId: "sub" },
+        { ...s.threads[0]!, id: "t3", projectId: "gone" },
+        {
+          ...s.threads[0]!,
+          id: "t4",
+          projectId: "p1",
+          parentId: "t1",
+          task: { status: "done", mode: "edit", wait: false, worktree: tree },
+        } as never,
+      ],
+    };
+    const { home, path } = old(before);
+    const db = openDb(path);
+    const backup = readdirSync(home).find((f) => f.includes(".schema7-"))!;
+    expect(
+      new Database(join(home, backup), { readonly: true })
+        .query("PRAGMA user_version")
+        .get(),
+    ).toEqual({ user_version: 7 });
+
+    const loaded = loadState(db, defaultSettings, repo);
+    const { messages, sessionId } = thread(before, "t1");
+    expect(thread(loaded, "t1")).toMatchObject({ messages, sessionId });
+    expect(loaded.queues.t1).toHaveLength(1);
+    attachThreads(db, loaded);
+    const now = loadState(db, defaultSettings, repo); // as the next start reads it
+    const place = (id: string) => placeOf(now, thread(now, id));
+    expect(place("t1")).toMatchObject({ cwd: repo, root: repo });
+    expect(place("t2")).toMatchObject({
+      cwd: join(repo, "packages/api"),
+      root: repo,
+    });
+    expect(place("t4")).toMatchObject({ cwd: tree, root: tree });
+    expect(place("t3").cwd).toBe(join(base, "gone"));
+    expect(place("t3").error).toContain("not available");
+    expect(existsSync(join(base, "gone"))).toBe(false);
+    expect(now.workspaces).toHaveLength(3);
+    expect(now.repositories).toHaveLength(1);
+    expect(now.workspaces.every((w) => w.owner === "external")).toBe(true);
+    expect(attachThreads(db, now)).toBe(now); // once is enough
+    db.close();
+    for (const dir of [home, base]) rmSync(dir, { recursive: true });
+  });
+
+  test("a migration that fails changes nothing", () => {
+    const { home, path } = old(sampleState());
+    const db = new Database(path);
+    // A view with the new table's name: creating the index on it fails after the first changes.
+    db.exec("CREATE VIEW workspace_operations AS SELECT 1 AS id");
+    const schema = () =>
+      db.query("SELECT name, sql FROM sqlite_master ORDER BY name").all();
+    const before = schema();
+    expect(() => openDb(path)).toThrow();
+    expect(schema()).toEqual(before);
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 7 });
+    db.close();
+    rmSync(home, { recursive: true });
   });
 });

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { startingHost } from "../../src/agents/mcp/habi-server";
 import { createFakeAgent } from "../fixtures/fake-agent";
 import type { Agent, AgentEvent } from "../../src/agents/types";
+import { makeRepo, sh } from "../fixtures/repo";
 import { sampleState } from "../fixtures/sample";
 import { loadState, openDb, saveState } from "../../src/core/db";
 import { createEngine } from "../../src/core/engine";
@@ -120,6 +121,76 @@ describe("createEngine (headless orchestrator)", () => {
     await waitFor(() => started.some((s) => s.endsWith(":do edit")));
     finishChild();
     engine.detach();
+  });
+
+  test("top-level threads in one checkout take turns in order; another worktree works at the same time", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "habi-shared-")));
+    const repo = makeRepo(join(root, "repo"));
+    const tree = join(root, "tree");
+    sh(repo, "worktree", "add", "-q", "-b", "side", tree);
+    const started: string[] = [];
+    const finish: Record<string, () => void> = {};
+    const agent: Agent = {
+      ...createFakeAgent({ tickMs: 1 }),
+      prompt: ({ threadId, cwd }) => {
+        started.push(`${threadId} ${cwd}`);
+        return new Promise<void>((done) => (finish[threadId] = done));
+      },
+    };
+    const s = sampleState();
+    const threads = (
+      [
+        ["a", repo, false],
+        ["b", join(repo, "packages/api"), false],
+        ["c", repo, false],
+        ["plan", repo, true],
+        ["d", tree, false],
+      ] as const
+    ).map(([id, , plan]) => ({
+      ...s.threads[0]!,
+      id,
+      projectId: id,
+      status: "idle" as const,
+      approval: null,
+      messages: [],
+      plan,
+    }));
+    const paths = [repo, join(repo, "packages/api"), repo, repo, tree];
+    const engine = createEngine({
+      agents: [agent],
+      initialState: {
+        ...s,
+        projects: threads.map((t, i) => ({
+          ...s.projects[0]!,
+          id: t.id,
+          path: paths[i]!,
+        })),
+        threads,
+      },
+    });
+    const thread = (id: string) =>
+      engine.getState().threads.find((t) => t.id === id)!;
+    for (const t of threads)
+      expect(engine.send(t.id, `for ${t.id}`)).toBe(true);
+    expect(started).toEqual([`a ${repo}`, `plan ${repo}`, `d ${tree}`]);
+    expect(thread("b").waitingCheckout).toBe(true);
+    expect(engine.getState().queues.b).toEqual(["for b"]);
+    expect(engine.hold(repo)).toBeNull(); // no switch or removal under a turn
+
+    finish.a!();
+    await waitFor(() => started.length === 4);
+    expect(started[3]).toBe(`b ${join(repo, "packages/api")}`);
+    expect(thread("b").waitingCheckout).toBeUndefined();
+    expect(thread("c").waitingCheckout).toBe(true);
+
+    engine.cancel("c"); // it gives up its place, and keeps its message
+    expect(thread("c").waitingCheckout).toBeUndefined();
+    expect(engine.getState().queues.c).toHaveLength(1);
+    finish.b!();
+    await Bun.sleep(30);
+    expect(started).toHaveLength(4);
+    engine.detach();
+    rmSync(root, { recursive: true });
   });
 
   test("delegate_task passes effort and a worktree; only a worktree of the project is accepted", async () => {
