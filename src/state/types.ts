@@ -301,7 +301,13 @@ export type Action =
     }
   | { type: "thread-model"; threadId: string; model: string } // the user's pick (Ctrl+L); the next turn uses it
   | { type: "thread-effort"; threadId: string; effort: string } // the user's pick (/effort); the next turn uses it
-  | { type: "task-start"; thread: Thread; at: number } // a child thread from delegate_task (SPEC-v2 step 6); not selected; its card goes in the parent
+  | {
+      type: "task-start";
+      thread: Thread;
+      at: number;
+      repositories?: Repository[];
+      workspaces?: Workspace[];
+    } // a child thread from delegate_task (SPEC-v2 step 6), with the records of a worktree that is new to habi; not selected; its card goes in the parent
   | { type: "task-end"; threadId: string; status: TaskStatus; result: string } // the running run ended
   | {
       type: "task-update";

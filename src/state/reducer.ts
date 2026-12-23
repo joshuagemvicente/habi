@@ -295,6 +295,8 @@ function apply(state: AppState, action: Action): AppState {
       const card: Message = { role: "task", threadId: action.thread.id };
       return {
         ...state,
+        repositories: put(state.repositories, action.repositories),
+        workspaces: put(state.workspaces, action.workspaces),
         threads: [
           ...state.threads.map((t) =>
             t.id === action.thread.parentId ? add(t, action.at, card) : t,

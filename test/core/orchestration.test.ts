@@ -1,6 +1,8 @@
 // v0.4 section 13: what the task tools promise an agent. The engine with stand-in agents; no agent program runs.
 import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import {
   startingHost,
   type DelegateInput,
@@ -12,8 +14,15 @@ import { loadState, openDb, saveState } from "../../src/core/db";
 import { createEngine, type Engine } from "../../src/core/engine";
 import { defaultSettings } from "../../src/core/settings";
 import { promptBody, TASK_LIMITS } from "../../src/state/tasks";
-import type { AppState, Thread } from "../../src/state/types";
+import type {
+  Action,
+  AppState,
+  Thread,
+  Workspace,
+} from "../../src/state/types";
+import { attachmentOf } from "../../src/workspace/context";
 import { after as afterTurn, manual } from "../fixtures/manual-agent";
+import { makeRepo, sh } from "../fixtures/repo";
 import { sampleState } from "../fixtures/sample";
 
 const engines: Engine[] = [];
@@ -27,6 +36,7 @@ function setup(
     state?: AppState;
     parent?: Partial<Thread>;
     cancelTimeoutMs?: number;
+    onAction?: (action: Action) => void;
   } = {},
 ) {
   const main = manual("main");
@@ -56,6 +66,7 @@ function setup(
     initialState,
     db: opts.db,
     cancelTimeoutMs: opts.cancelTimeoutMs,
+    onAction: opts.onAction,
     quitTimeoutMs: 50,
   });
   engines.push(engine);
@@ -261,6 +272,168 @@ describe("idempotency", () => {
     expect(await delegate({ requestId: "r1" })).toMatchObject({
       status: "running",
     });
+  });
+});
+
+describe("a worktree habi has no record of", () => {
+  const roots: string[] = [];
+  afterEach(() =>
+    roots.splice(0).forEach((r) => rmSync(r, { recursive: true, force: true })),
+  );
+
+  /** p1 works in a repository; the worktree "tree" of it is new to habi. */
+  function inRepo(agents: Agent[] = []) {
+    const repo = makeRepo();
+    roots.push(dirname(repo));
+    const tree = join(dirname(repo), "tree");
+    sh(repo, "worktree", "add", "-q", "-b", "side", tree);
+    const db = openDb(":memory:");
+    const sample = sampleState(defaultSettings);
+    const at = attachmentOf(sample, repo);
+    const state: AppState = {
+      ...sample,
+      projects: sample.projects.map((p) => ({ ...p, path: repo })),
+      workspaces: [at.workspace],
+      repositories: [], // the task brings this record too
+      threads: [
+        {
+          ...sample.threads[0]!,
+          id: "p1",
+          agentId: "main",
+          sessionId: "s1",
+          status: "idle",
+          messages: [],
+          workspaceId: at.workspace.id,
+          subdir: "",
+        },
+      ],
+      activeThreadId: "p1",
+      queues: {},
+    };
+    saveState(db, null, state, true);
+    const actions: Action[] = [];
+    const saved = () =>
+      ["workspaces", "repositories", "threads", "task_requests"].map(
+        (table) => db.query(`SELECT * FROM ${table}`).all().length,
+      );
+    const s = setup({ db, state, agents, onAction: (a) => actions.push(a) });
+    return { ...s, db, repo, tree, actions, saved };
+  }
+
+  test("a full queue refuses the task and leaves no record; the same request is accepted later", async () => {
+    const { engine, tasks, turns, delegate, tree, actions, saved } = inRepo();
+    const all = await each(Array(20).fill({}), async () =>
+      ok(await delegate({ worktree: tree })),
+    );
+    const other = join(dirname(tree), "other");
+    sh(tree, "worktree", "add", "-q", "-b", "other", other);
+    const before = engine.getState();
+    const rows = saved();
+    actions.length = 0;
+    const request = { requestId: "r1", worktree: other };
+    expect(code(await delegate(request))).toBe("queue_full");
+    expect(actions).toEqual([]);
+    expect(engine.getState()).toBe(before);
+    expect(saved()).toEqual(rows);
+
+    await tasks.cancel("s1", all[19]!.taskId);
+    const { taskId } = ok(await delegate(request));
+    expect(await delegate(request)).toMatchObject({ taskId, duplicate: true });
+    expect(engine.getState().workspaces.map((w) => w.root)).toContain(other);
+    expect(turns.some((t) => t.threadId === taskId)).toBe(false); // it waits
+  });
+
+  test("a request that cannot be saved leaves no record; a retry saves all of it before the agent starts", async () => {
+    let atStart: unknown;
+    const spy = manual("spy");
+    const prompt = spy.agent.prompt;
+    spy.agent.prompt = (input, emit) => {
+      const { workspaces, repositories, threads } = restart(db);
+      const child = threads.find((t) => t.parentId)!;
+      atStart = {
+        root: workspaces.find((w) => w.id === child.workspaceId)?.root,
+        repositories: repositories.length,
+        requests: db.query("SELECT task_id FROM task_requests").all(),
+      };
+      return prompt(input, emit);
+    };
+    const { engine, delegate, db, tree, actions, saved } = inRepo([spy.agent]);
+    const before = engine.getState();
+    const rows = saved();
+    const request = {
+      requestId: "r1",
+      agent: "spy",
+      mode: "edit",
+      worktree: tree,
+    } as const;
+    db.run(
+      "CREATE TRIGGER full BEFORE INSERT ON task_requests BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    );
+    expect(code(await delegate(request))).toBe("not_saved");
+    expect(actions).toEqual([]);
+    expect(engine.getState()).toBe(before);
+    expect(saved()).toEqual(rows);
+    expect(spy.turns).toEqual([]);
+
+    db.run("DROP TRIGGER full");
+    const { taskId, folder } = ok(await delegate(request));
+    expect(folder).toBe(tree);
+    expect(actions[0]).toMatchObject({
+      type: "task-start",
+      thread: { id: taskId },
+      workspaces: [{ root: tree }],
+    });
+    expect(atStart).toEqual({
+      root: tree,
+      repositories: 1,
+      requests: [{ task_id: taskId }],
+    });
+  });
+
+  test("a folder that became a worktree is not taken over by a request that is refused", async () => {
+    const { engine, delegate, db, tree, actions } = inRepo();
+    const [known] = engine.getState().workspaces;
+    const { repositoryId, branch, head, ...plain } = known!;
+    const folder = { ...plain, id: "plain", root: tree, kind: "folder" };
+    engine.commit({ type: "workspace-put", workspaces: [folder as Workspace] });
+    const before = engine.getState();
+    actions.length = 0;
+    db.run(
+      "CREATE TRIGGER full BEFORE INSERT ON task_requests BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    );
+    expect(code(await delegate({ worktree: tree }))).toBe("not_saved");
+    expect(actions).toEqual([]);
+    expect(engine.getState()).toBe(before);
+  });
+
+  test("two requests at once for one new worktree share its record, and only one edits", async () => {
+    const { engine, turns, delegate, tree } = inRepo();
+    const edit = { mode: "edit", worktree: tree } as const;
+    await Promise.all([delegate(edit), delegate(edit)]);
+    await engine.settled();
+    const { workspaces } = engine.getState();
+    expect(workspaces.filter((w) => w.root === tree)).toHaveLength(1);
+    expect(turns).toHaveLength(1);
+  });
+
+  test("an edit waits for the turn that edits there; a branch switched since is noticed and refused", async () => {
+    const { engine, turns, delegate, tree, thread } = inRepo();
+    const edit = { mode: "edit", worktree: tree } as const;
+    const first = ok(await delegate(edit));
+    expect(await delegate(edit)).toMatchObject({ waitingFor: "folder-busy" });
+    expect(turns).toHaveLength(1);
+    sh(tree, "switch", "-q", "-c", "elsewhere");
+    const threads = engine.getState().threads.length;
+    expect(await delegate(edit)).toMatchObject({
+      code: "invalid_worktree",
+      error: expect.stringContaining("changed externally: side → elsewhere"),
+    });
+    expect(engine.getState().threads).toHaveLength(threads);
+    // The user continues on it in /workspace, so the known record keeps what changed.
+    const { workspaceId } = thread(first.taskId);
+    expect(
+      engine.getState().workspaces.find((w) => w.id === workspaceId)?.changed,
+    ).toEqual({ from: "side", to: "elsewhere" });
   });
 });
 
