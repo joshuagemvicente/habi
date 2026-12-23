@@ -68,3 +68,13 @@ Before the version changes, the database is copied with `VACUUM INTO` to `habi.d
 - Three **Fetch** buttons at most, for the first three remotes.
 - Diffs: 8 MB of patch, 512 KB per untracked file, 300 untracked files. The rest is a summary.
 - A stopping service cancels git work, waits up to 3 s, and settles the rest at the next start.
+
+- Initial folder discovery and some `/workspace` operations still run Git synchronously. Turn-start, turn-end and delegation checks use asynchronous Git.
+- Workspaces with submodules and live agent/remote authentication flows have not had full end-to-end validation. Automated tests use stand-in agents; Linux CI and macOS checks pass.
+- Ordinary immediately-started user prompts retain a crash-durability gap during their turn. Workspace operations and delegated admission have separate persistence guarantees. SQLite NORMAL does not promise power-loss durability.
+
+## Service command ownership
+
+Terminals cannot submit `workspace-put`, `checkout-wait`, `task-start`, `task-update` or `task-end`. The service generates those events and broadcasts them to windows. Delegation saves new workspace/repository records atomically with the task and its request receipt.
+
+The terminal `undo` command still restores client-provided thread snapshots. Server-owned undo records remain follow-up boundary hardening; rejecting direct service-only actions does not close that path. Review instructions and provider modes are not a filesystem sandbox.

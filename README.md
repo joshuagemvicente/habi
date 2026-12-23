@@ -256,11 +256,11 @@ Rules of thumb:
 - Components never hold app data: the screen or `app.tsx` passes it in as props.
 - Tests mirror `src/` under `test/`, with shared fakes in `test/fixtures/`.
 
-## Active iteration specs
+## Specs and documentation
 
 The optional [Habi skill](skills/habi/SKILL.md) teaches agents to use Habi's task tools; see [Delegation](web/content/docs/delegation.mdx#install-the-habi-skill) for how to install it.
 
-The [v0.4 specs and plan](docs/0.4.0-specs-plan.markdown) covers worktrees, orchestration tools, and the initial Habi skill. It is a draft; open product decisions are marked explicitly.
+The v0.4 iteration is complete. See [Worktrees and branches](web/content/docs/worktrees.mdx), [Delegation](web/content/docs/delegation.mdx), and the maintainer [Workspace guide](docs/workspaces.md) for its behavior and limits.
 
 We create specs for concrete iterations rather than maintaining numbered phase plans. Once an iteration is implemented, verified, and accepted, we update lasting documentation and remove the completed spec. Git history preserves the decisions.
 
