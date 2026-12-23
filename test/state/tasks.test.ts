@@ -15,17 +15,17 @@ const child = (result: string, extra: Partial<Thread> = {}): Thread => ({
 
 test("taskReport names the task, the agent and model, the status and the result", () => {
   expect(taskReport(child("ok", { model: "gpt-x" }))).toBe(
-    'Task "Fix it" on Codex/gpt-x finished: ok',
+    'Task "Fix it" on Codex/gpt-x finished: ok\n\n[taskId c1, run 1]',
   );
   expect(taskReport(child("ok"))).toBe(
-    'Task "Fix it" on Codex/default model finished: ok',
+    'Task "Fix it" on Codex/default model finished: ok\n\n[taskId c1, run 1]',
   );
 });
 
 test("taskReport cuts the result at 4000 characters and says where the rest is", () => {
   const report = taskReport(child("a".repeat(4001)));
   expect(report).toContain(
-    `${"a".repeat(4000)}\n[cut at 4000 characters: read the rest in the thread "child"]`,
+    `${"a".repeat(4000)}\n[cut at 4000 characters: task_status with offset 4000 gives the rest]`,
   );
   expect(report).not.toContain("a".repeat(4001));
 });

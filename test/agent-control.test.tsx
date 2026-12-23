@@ -3,6 +3,7 @@ import { afterEach, expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import type { Agent, SavedSession } from "../src/agents/types";
 import { App } from "../src/app";
+import { PROTOCOL_VERSION } from "../src/core/protocol";
 import { createServiceCore } from "../src/core/service";
 import { createFakeAgent } from "./fixtures/fake-agent";
 import { sampleState } from "./fixtures/sample";
@@ -136,7 +137,12 @@ test("an account added in one terminal can be picked for a new thread in another
   const b = await terminal();
   const client = core.connectInMemory();
   const send = (cmd: object, commandId: string) =>
-    client.send({ v: 2, type: "command", commandId, cmd: cmd as never });
+    client.send({
+      v: PROTOCOL_VERSION,
+      type: "command",
+      commandId,
+      cmd: cmd as never,
+    });
   send(
     {
       type: "provider-add",

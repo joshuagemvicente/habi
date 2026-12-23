@@ -1,6 +1,7 @@
 // Every state change of the app, as one pure function: no React, no timers, no agent (spec section 7).
 import { permissionModes, type AgentEvent } from "../agents/types";
 import { cursorGroup, cursorIndex, rowCursor, sidebarRows } from "./sidebar";
+import { endRun, interruptTask } from "./tasks";
 import type {
   Action,
   AppState,
@@ -241,12 +242,16 @@ function apply(state: AppState, action: Action): AppState {
     case "task-end":
       return update(state, action.threadId, (t) =>
         t.task
-          ? {
-              ...t,
-              task: { ...t.task, status: action.status, result: action.result },
-            }
+          ? { ...t, task: endRun(t.task, action.status, action.result) }
           : t,
       );
+    case "task-update":
+      return update(state, action.threadId, (t) => ({
+        ...t,
+        task: action.task,
+        permission: action.permission ?? t.permission,
+        plan: action.plan ?? t.plan,
+      }));
     case "thread-agent":
       return update(state, action.threadId, (t) => {
         if (
@@ -294,7 +299,9 @@ function apply(state: AppState, action: Action): AppState {
       for (const { thread, at, queue } of action.threads ?? []) {
         if (threads.some((t) => t.id === thread.id)) continue;
         const groupId = known(thread.groupId) ? thread.groupId : null;
-        threads.splice(at, 0, { ...thread, groupId });
+        // Its turn was stopped by the delete, and no scheduler knows it any more.
+        const task = thread.task && interruptTask(thread.task);
+        threads.splice(at, 0, { ...thread, groupId, ...(task && { task }) });
         if (queue) queues[thread.id] = queue;
       }
       return { ...state, groups, threads, queues };
