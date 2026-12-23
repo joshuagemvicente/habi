@@ -23,7 +23,7 @@ import {
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { TaskHost } from "./agents/mcp/habi-server";
-import type { Agent, AgentId, SlashCommand } from "./agents/types";
+import type { Agent, AgentId, Model, SlashCommand } from "./agents/types";
 import { MainScreen, sidebarFits } from "./screens/MainScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
 import { NameDialog } from "./dialogs/NameDialog";
@@ -62,7 +62,7 @@ import {
 } from "./state/store";
 import { AGENT_BUSY } from "./core/protocol";
 import type { ClientLink } from "./core/service";
-import type { Action, AppState } from "./state/types";
+import type { Action, AppState, Thread } from "./state/types";
 import { openPullRequests, type PullRequest } from "./workspace/pulls";
 import { projectFiles } from "./workspace/files";
 import { workingDiff } from "./workspace/gitdiff";
@@ -1132,27 +1132,59 @@ function Routed(
           )
         : [];
       const currentModel = target.model ?? "";
-      const ownChoices = ownModels.map((m) => ({
-        id: `${target.agentId}\n${m.id}`,
-        name: `${own?.label ?? target.agentId}  ${m.name}`,
-      }));
-      if (!ownModels.some((m) => m.id === currentModel))
-        ownChoices.unshift({
-          id: `${target.agentId}\n${currentModel}`,
-          name: `${own?.label ?? target.agentId}  ${currentModel || "default model"}`,
+      const choicesOf = (id: string, label: string, models: Model[]) =>
+        models.map((m) => {
+          // OpenCode's names start with the provider that serves the model: "Anthropic / Claude …".
+          const cut = m.name.indexOf(" / ");
+          return {
+            id: `${id}\n${m.id}`,
+            group: cut > 0 ? `${label} · ${m.name.slice(0, cut)}` : label,
+            name: cut > 0 ? m.name.slice(cut + 3) : m.name,
+          };
         });
-      const choices = [
-        ...ownChoices,
+      const ownLabel = own?.label ?? target.agentId;
+      const listed = [
+        ...(ownModels.some((m) => m.id === currentModel)
+          ? []
+          : [
+              {
+                id: `${target.agentId}\n${currentModel}`,
+                group: ownLabel,
+                name: currentModel || "default model",
+              },
+            ]),
+        ...choicesOf(target.agentId, ownLabel, ownModels),
         ...others.flatMap((a) => {
-          const models = metaOf(a.id).models;
-          return models.length
-            ? models.map((m) => ({
-                id: `${a.id}\n${m.id}`,
-                name: `${a.label}  ${m.name}`,
-              }))
-            : [{ id: `${a.id}\n`, name: `${a.label}  default model` }];
+          const { models } = metaOf(a.id);
+          return choicesOf(
+            a.id,
+            a.label,
+            models.length ? models : [{ id: "", name: "default model" }],
+          );
         }),
       ];
+      const byGroup = [...Map.groupBy(listed, (c) => c.group).values()].flat();
+      // The models of the threads used last, this thread's own first.
+      const lastUsed = (t: Thread) =>
+        t.messages.findLast((m) => m.role === "user")?.at ?? 0;
+      const recent = [
+        ...new Set([
+          `${target.agentId}\n${currentModel}`,
+          ...threads
+            .filter((t) => t.model)
+            .sort((a, b) => lastUsed(b) - lastUsed(a))
+            .map((t) => `${t.agentId}\n${t.model}`),
+        ]),
+      ]
+        .flatMap((id) => listed.find((c) => c.id === id) ?? [])
+        .slice(0, 5)
+        .map((c) => ({
+          id: c.id,
+          group: "Recent",
+          name: `${c.name} · ${c.group}`,
+          shortcut: true,
+        }));
+      const choices = recent.length > 1 ? [...recent, ...byGroup] : byGroup;
       const pick = (id: string | null) => {
         const [agentId, model] = (id ?? "").split("\n") as [string, string];
         const to = props.agents.find((a) => a.id === agentId);
@@ -1183,6 +1215,7 @@ function Routed(
               : "You can change models now. Switch providers after the current turn ends."
           }
           verb="select"
+          search="Search models…"
           choices={choices}
           current={`${target.agentId}\n${target.model ?? ""}`}
           onPick={pick}

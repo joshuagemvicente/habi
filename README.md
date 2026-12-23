@@ -160,8 +160,9 @@ The mouse works too. `Ctrl+click` opens a link in a reply (terminals without OSC
   tasks (`delegate_task` over ACP or tokenized local HTTP MCP) open in their own thread cards.
   Agents are told to use it before their own subagents or a shell command. It takes an agent, a model, an
   effort and an existing git worktree.
-- **Switch agents.** `Ctrl+L` (or `/model`) lists installed agents' models; picking another agent switches
-  the thread and hands off the conversation summary on the next prompt.
+- **Switch agents.** `Ctrl+L` (or `/model`) lists installed agents' models, by agent and provider, with the
+  ones used last on top; type to search. Picking another agent switches the thread and hands off the
+  conversation summary on the next prompt.
 - **Earlier sessions.** `/resume` lists earlier sessions of the folder (including sessions from the agent's
   own CLI) and opens them with full history via `session/resume` or `session/load`.
 - **Themes, glyphs & density.** `/theme` switches between Auto (terminal dark/light) and 10 developer
