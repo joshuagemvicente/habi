@@ -1214,24 +1214,25 @@ test("threads: deleting a thread that waits for approval cancels its turn first"
   agent.cancel = (threadId) => (cancelled.push(threadId), cancel(threadId));
   const { mockInput, renderOnce, captureCharFrame, renderer } =
     await testRender(<App agents={[agent]} />, { width: 120, height: 40 });
-  await renderOnce();
-  await mockInput.typeText("edit the settings page");
-  mockInput.pressEnter();
-  await Bun.sleep(150);
-  await renderOnce();
-  expect(captureCharFrame()).toContain("Approval needed");
+  try {
+    await renderOnce();
+    await mockInput.typeText("edit the settings page");
+    mockInput.pressEnter();
+    await shows({ mockInput, renderOnce, captureCharFrame }, "Approval needed");
 
-  mockInput.pressTab(); // prompt → threads
-  await renderOnce();
-  mockInput.pressKey("x");
-  await renderOnce();
-  mockInput.pressKey("y");
-  await Bun.sleep(50); // later events for the deleted thread change nothing
-  await renderOnce();
-  expect(cancelled).toHaveLength(1);
-  expect(captureCharFrame()).not.toContain("edit the settings page");
-  expect(captureCharFrame()).toContain("▾ ui (1)");
-  renderer.destroy();
+    mockInput.pressTab(); // prompt → threads
+    await renderOnce();
+    mockInput.pressKey("x");
+    await renderOnce();
+    mockInput.pressKey("y");
+    await Bun.sleep(50); // later events for the deleted thread change nothing
+    await renderOnce();
+    expect(cancelled).toHaveLength(1);
+    expect(captureCharFrame()).not.toContain("edit the settings page");
+    expect(captureCharFrame()).toContain("▾ ui (1)");
+  } finally {
+    renderer.destroy();
+  }
 });
 
 test("threads: deleting the only thread shows the no-threads view", async () => {
