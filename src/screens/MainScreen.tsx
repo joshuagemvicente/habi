@@ -17,6 +17,7 @@ import { Sidebar } from "../components/Sidebar";
 import { StatusBar } from "../components/StatusBar";
 import { contextPreview } from "../state/usage";
 import { Transcript } from "../components/Transcript";
+import { branchLabel, type Place } from "../workspace/context";
 import type { PullRequest } from "../workspace/pulls";
 import type { Density, FollowUp, Thinking } from "../core/settings";
 import type { Unsent } from "../core/service-client";
@@ -61,6 +62,9 @@ export function MainScreen(props: {
   density?: Density; // SPEC-phase3 step 28
   inlineImages?: boolean; // false when terminal lacks Kitty graphics and Sixel (SPEC-phase3 step 19)
   kittyKeyboard?: boolean; // false when terminal lacks Kitty keyboard protocol (SPEC-phase3 step 19)
+  place: Place; // where the thread works
+  onOpenWorkspace: () => void; // /workspace
+  onPickCompare?: () => void;
   gitPane?: GitDiffLoader; // set while the Ctrl+G pane is open
   onToggleSidebar: () => void;
   agentOff?: boolean; // the open thread's agent is off
@@ -134,14 +138,15 @@ export function MainScreen(props: {
   const sidebarWidth = wide && showSidebar ? SIDEBAR_WIDTH : 0;
   const mainWidth = props.width - sidebarWidth - gitWidth;
   const home = props.projects.find((p) => p.id === thread.projectId);
-  const worktree = thread.task?.worktree; // a subagent can work in its own folder
-  const project = home && worktree ? { ...home, path: worktree } : home;
+  const { place } = props;
+  const project = home && { ...home, path: place.cwd };
+  const cwd = place.error ? undefined : place.cwd; // a folder that is gone: nothing is read in its place
   const { pulls } = props;
   // PERF: the first thread of a project scans the skill folders (about 30 ms); later ones use the cache.
   const { skillNames } = props;
   const skills = useMemo(
-    () => (project && skillNames ? skillNames(project.path) : undefined),
-    [skillNames, project?.path],
+    () => (cwd && skillNames ? skillNames(cwd) : undefined),
+    [skillNames, cwd],
   );
   const commandNames = useMemo(
     () => props.commands.map((c) => c.name),
@@ -153,12 +158,12 @@ export function MainScreen(props: {
   );
   const { files } = props;
   const loadFiles = useMemo(
-    () => (files && project ? () => files(project.path) : undefined),
-    [files, project?.path],
+    () => (files && cwd ? () => files(cwd) : undefined),
+    [files, cwd],
   );
   const loadPulls = useMemo(
-    () => (pulls && project ? () => pulls(project.path) : undefined),
-    [pulls, project?.path],
+    () => (pulls && cwd ? () => pulls(cwd) : undefined),
+    [pulls, cwd],
   ); // stable: Composer loads when it changes
   // Enter does the setting's follow-up, Cmd/Ctrl+Enter the other; an agent that cannot steer always queues.
   const steers = (other: boolean) =>
@@ -241,7 +246,14 @@ export function MainScreen(props: {
   // Priority-ordered hints: StatusBar includes only as many whole hints as fit without truncating.
   const hints: string[] =
     props.focus === "diff"
-      ? ["[ ] file", "n p change", "r reload", `${kGit} close`, "? help"]
+      ? [
+          "[ ] file",
+          "v view",
+          "n p change",
+          "r reload",
+          `${kGit} close`,
+          "? help",
+        ]
       : props.focus === "tasks"
         ? ["↑↓ choose", "Enter open", "x stop", "X stop all", "Esc back"]
         : props.focus === "sidebar"
@@ -330,6 +342,7 @@ export function MainScreen(props: {
               thread={thread}
               projectName={project?.name ?? "?"}
               projectPath={project?.path ?? "?"}
+              branch={place.workspace ? branchLabel(place.workspace) : ""}
               width={mainWidth - 2}
               focused={props.focus === "transcript"}
               onFocus={() => props.onFocus("transcript")}
@@ -445,23 +458,26 @@ export function MainScreen(props: {
                                       props.onOpenDiff
                                     ? (props.onOpenDiff(), true)
                                     : !images.length &&
-                                        text.trim() === "/tasks" &&
-                                        props.onOpenTasks
-                                      ? (props.onOpenTasks(), true)
+                                        text.trim() === "/workspace"
+                                      ? (props.onOpenWorkspace(), true)
                                       : !images.length &&
-                                          text.trim() === "/logs" &&
-                                          props.onToggleLogs
-                                        ? (props.onToggleLogs(), true)
+                                          text.trim() === "/tasks" &&
+                                          props.onOpenTasks
+                                        ? (props.onOpenTasks(), true)
                                         : !images.length &&
-                                            text.trim() === "/clear"
-                                          ? (props.onClear(), true)
-                                          : // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
-                                            thread.status === "running"
-                                            ? !images.length &&
-                                              (steers(other)
-                                                ? props.onSteer
-                                                : props.onQueue)(text)
-                                            : props.onSend(text, images)
+                                            text.trim() === "/logs" &&
+                                            props.onToggleLogs
+                                          ? (props.onToggleLogs(), true)
+                                          : !images.length &&
+                                              text.trim() === "/clear"
+                                            ? (props.onClear(), true)
+                                            : // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
+                                              thread.status === "running"
+                                              ? !images.length &&
+                                                (steers(other)
+                                                  ? props.onSteer
+                                                  : props.onQueue)(text)
+                                              : props.onSend(text, images)
                   }
                   commands={props.commands}
                   agentCommandsPending={props.agentCommandsPending}
@@ -496,7 +512,10 @@ export function MainScreen(props: {
         )}
         {props.gitPane && project && (
           <GitDiffPane
-            cwd={project.path}
+            cwd={place.root}
+            error={place.error}
+            compare={thread.compareRef}
+            onPickCompare={props.onPickCompare}
             load={props.gitPane}
             refresh={gitRefresh}
             width={gitWidth}

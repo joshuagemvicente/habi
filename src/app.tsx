@@ -25,6 +25,7 @@ import { basename } from "node:path";
 import type { TaskHost } from "./agents/mcp/habi-server";
 import type { Agent, AgentId, Model, SlashCommand } from "./agents/types";
 import { MainScreen, sidebarFits } from "./screens/MainScreen";
+import { WorkspaceScreen } from "./screens/WorkspaceScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
 import { NameDialog } from "./dialogs/NameDialog";
 import { DeleteThreadDialog } from "./dialogs/DeleteThreadDialog";
@@ -63,8 +64,20 @@ import {
 } from "./state/store";
 import { AGENT_BUSY } from "./core/protocol";
 import type { ClientLink } from "./core/service";
-import type { Action, AppState, Route, Thread } from "./state/types";
-import { openPullRequests, type PullRequest } from "./workspace/pulls";
+import {
+  operationEnded,
+  type Action,
+  type AppState,
+  type Route,
+  type Thread,
+} from "./state/types";
+import {
+  branchPull,
+  openPullRequests,
+  type PullContext,
+  type PullRequest,
+} from "./workspace/pulls";
+import { placeOf, shortRef } from "./workspace/context";
 import { projectFiles } from "./workspace/files";
 import type { Launch } from "./workspace/launch";
 import { workingDiff } from "./workspace/gitdiff";
@@ -116,6 +129,7 @@ export function App(props: {
   openPath?: string; // the folder habi was started in
   reconnect?: () => Promise<ClientLink>;
   pulls?: (cwd: string) => Promise<PullRequest[]>;
+  pull?: (cwd: string) => Promise<PullContext>;
   files?: (cwd: string) => Promise<string[]>;
   skillNames?: (cwd: string) => Set<string>;
   gitDiff?: GitDiffLoader;
@@ -148,6 +162,7 @@ export function App(props: {
               agents={agents}
               openPath={props.openPath}
               pulls={props.pulls ?? openPullRequests}
+              pull={props.pull ?? branchPull}
               files={props.files ?? projectFiles}
               skillNames={props.skillNames ?? skillNames}
               gitDiff={props.gitDiff ?? workingDiff}
@@ -208,6 +223,11 @@ const habiCommands: SlashCommand[] = [
     name: "tasks",
     description: "List every subagent, running and ended (habi)",
   },
+  {
+    name: "workspace",
+    description:
+      "This thread's checkout: branch, git actions, worktrees (habi)",
+  },
   { name: "logs", description: "Toggle the debug log console (habi)" },
 ];
 // Always include habi's own / commands even before the agent sends its own list, so /help, /config, /model, etc. are always discoverable.
@@ -238,6 +258,7 @@ type ScreensProps = {
   openPath?: string;
   agents: AgentInfo[];
   pulls: (cwd: string) => Promise<PullRequest[]>;
+  pull: (cwd: string) => Promise<PullContext>;
   files: (cwd: string) => Promise<string[]>;
   skillNames: (cwd: string) => Set<string>;
   gitDiff: GitDiffLoader;
@@ -718,6 +739,24 @@ function Routed(
         t.parentId === (thread!.parentId ?? thread!.id) &&
         t.task?.status === "running",
     );
+  const openWorkspace = () =>
+    dispatch({
+      type: "route",
+      route: { name: "workspace", threadId: thread?.id },
+    });
+  // Reads the disk, so not on every streamed word.
+  const place = useMemo(
+    () => (thread ? placeOf(state, thread) : undefined),
+    [
+      state.projects,
+      state.workspaces,
+      thread?.projectId,
+      thread?.workspaceId,
+      thread?.subdir,
+      thread?.task?.worktree,
+      thread?.status,
+    ],
+  );
   const toggleTasks = () =>
     tasksRunning &&
     dispatch({
@@ -783,6 +822,7 @@ function Routed(
       "git-diff": toggleGitPane,
       tasks: toggleTasks,
       "task-list": () => toRoute("tasks"),
+      workspace: openWorkspace,
     };
     run[action]();
   };
@@ -924,7 +964,9 @@ function Routed(
       if (thread.approval || children.some((t) => t.approval)) return;
       // A child counts while its task runs, also when it still waits for its folder (SPEC-v2 step 10).
       const stop = [
-        ...(thread.status === "running" || thread.task?.status === "running"
+        ...(thread.status === "running" ||
+        thread.waitingCheckout ||
+        thread.task?.status === "running"
           ? [thread]
           : []),
         ...children.filter((t) => t.task?.status === "running"),
@@ -1037,6 +1079,25 @@ function Routed(
         providerValues={props.providerValues}
         onAddProvider={props.onAddProvider}
         onDeleteProvider={props.onDeleteProvider}
+      />
+    );
+  if (route.name === "workspace")
+    return (
+      <WorkspaceScreen
+        state={state}
+        thread={threads.find((t) => t.id === route.threadId)}
+        open={route.open}
+        back={screenBack}
+        workspace={workspace}
+        dispatch={dispatch}
+        pull={props.pull}
+        openUrl={props.openUrl ?? openInBrowser}
+        onShowChanges={() => {
+          setGitPane(true);
+          toRoute("main");
+          dispatch({ type: "focus", pane: "diff" });
+        }}
+        inactive={props.dialogOpen}
       />
     );
   if (route.name === "tasks") {
@@ -1288,23 +1349,25 @@ function Routed(
         />
       );
     } else if (route.name === "session-pick") {
-      const cwd =
-        target.task?.worktree ??
-        projects.find((p) => p.id === target.projectId)?.path ??
-        process.cwd();
+      const at = placeOf(state, target);
       const open = new Set(threads.map((t) => t.sessionId));
       // Sessions open in a thread already are left out: a second thread on one session would fight over it.
-      const load = async () =>
-        (await listSessions(target.agentId, cwd)).filter(
+      const load = async () => {
+        if (at.error) throw new Error(at.error);
+        return (await listSessions(target.agentId, at.cwd)).filter(
           (s) => !open.has(s.sessionId),
         );
+      };
       overlayDialog = (
         <SessionPickDialog
           key={threadId}
           dialogWidth={width}
           load={load}
           onPick={(session) =>
-            openSession(target.projectId, target.agentId, session)
+            openSession(target.projectId, target.agentId, session, {
+              workspaceId: target.workspaceId,
+              subdir: target.subdir,
+            })
           }
         />
       );
@@ -1392,6 +1455,17 @@ function Routed(
     );
   }
 
+  const changed = place?.workspace?.changed;
+  const gitWork = state.operations.findLast((o) => !operationEnded(o));
+  const checkoutAlert = thread.waitingCheckout
+    ? "Waiting for shared checkout · Esc stops waiting"
+    : place?.error
+      ? place.error
+      : changed
+        ? `Workspace branch changed externally: ${changed.from} → ${changed.to} · /workspace`
+        : gitWork
+          ? `git works: ${gitWork.kind} ${gitWork.branch ? shortRef(gitWork.branch) : ""} · /workspace`
+          : "";
   return (
     <>
       <MainScreen
@@ -1405,7 +1479,15 @@ function Routed(
         density={state.settings.density}
         inlineImages={hasInlineImages(state.capabilities)}
         kittyKeyboard={hasKittyKeyboard(state.capabilities)}
+        place={place!}
         gitPane={gitPane ? props.gitDiff : undefined}
+        onPickCompare={() =>
+          dispatch({
+            type: "route",
+            route: { name: "workspace", threadId: thread.id, open: "compare" },
+          })
+        }
+        onOpenWorkspace={openWorkspace}
         onToggleSidebar={toggleSidebar}
         focus={props.dialogOpen || overlayDialog ? null : state.focus} // a dialog over it has the keys
         agentOff={!isEnabled(state.settings, thread.agentId)}
@@ -1415,6 +1497,7 @@ function Routed(
           note ||
           (escArmed ? "Esc again to clear the prompt" : "") ||
           (undo ? `${undo.label} · u undo` : "") ||
+          checkoutAlert ||
           keymap.errors[0] ||
           muxWarnings[0] ||
           (newVersion !== announced ? updateNotice : "")

@@ -1,4 +1,5 @@
 // What New Thread holds while the user chooses, and what it asks the service for. No React.
+import { homedir } from "node:os";
 import type { AgentId } from "../agents/types";
 import type { WorkspaceMode } from "../state/types";
 import { shortRef } from "./context";
@@ -206,6 +207,7 @@ export function startRequest(
   };
 }
 
+export const shortPath = (path: string) => path.replace(homedir(), "~");
 export const branchOf = (c: CheckoutInfo) =>
   c.branch
     ? shortRef(c.branch)

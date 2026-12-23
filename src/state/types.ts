@@ -185,7 +185,7 @@ export type Route =
   | { name: "model-pick"; threadId: string } // Ctrl+L: the thread's model
   | { name: "effort-pick"; threadId: string } // /effort: the thread's reasoning effort (SPEC-phase2 step 18)
   | { name: "session-pick"; threadId: string } // /resume: the agent's earlier sessions of the thread's folder (step 13)
-  | { name: "workspace"; threadId?: string } // /workspace: the thread's checkout, git context and actions; no thread: all of them
+  | { name: "workspace"; threadId?: string; open?: "compare" } // /workspace: the thread's checkout, git context and actions; no thread: all of them
   | { name: "theme-pick" }; // /theme: live-preview theme picker (Auto + 10 developer/vibecoder themes)
 
 export type AppState = {

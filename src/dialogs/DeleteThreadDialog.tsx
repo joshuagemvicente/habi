@@ -37,6 +37,9 @@ export function DeleteThreadDialog(props: {
           ? `Delete this thread, its messages and its ${props.childCount} child thread${props.childCount > 1 ? "s" : ""}? Running children are stopped.`
           : "Delete this thread and its messages?"}
       </text>
+      <text attributes={textStyle.muted}>
+        Its files, worktree and branch stay.
+      </text>
       <box flexDirection="column" flexShrink={0} marginTop={1}>
         {choices.map((c, i) => {
           const on = i === cursor;

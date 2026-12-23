@@ -1,6 +1,5 @@
 import type { ScrollBoxRenderable } from "@opentui/core";
 import { useKeyboard, useTerminalDimensions } from "@opentui/react";
-import { homedir } from "node:os";
 import { basename } from "node:path";
 import {
   useEffect,
@@ -23,6 +22,7 @@ import {
   type PickRow,
 } from "../components/Form";
 import { Pane } from "../components/Pane";
+import { RefPicker } from "../components/RefPicker";
 import type { ServiceClient } from "../core/service-client";
 import { useTheme } from "../hooks/useTheme";
 import { shortenMiddle } from "../state/transcript";
@@ -45,6 +45,7 @@ import {
   needsDirtyOk,
   newLaunch,
   refreshed,
+  shortPath,
   startRequest,
   stateOf,
   usedAt,
@@ -53,7 +54,7 @@ import {
   type LaunchView,
 } from "../workspace/launch";
 import { listFolders, resolveFolder } from "../workspace/projects";
-import type { Discovery, WorkspaceAnswer } from "../workspace/requests";
+import type { WorkspaceAnswer } from "../workspace/requests";
 
 // New Thread in four steps: Where, Workspace, Agent, Review (docs/workspaces.md). Nothing is made, switched or
 // started before Start in the last one, and the service does that; this screen only asks.
@@ -82,7 +83,6 @@ const STEPS: Record<LaunchView, [number, string]> = {
   details: [4, "Review"],
   progress: [4, "Review"],
 };
-const short = (path: string) => path.replace(homedir(), "~");
 
 export function NewThreadScreen(props: {
   /** The choices, kept by the app: a visit to the settings does not lose them. */
@@ -117,6 +117,7 @@ export function NewThreadScreen(props: {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null); // what the service is asked now
   const [unknown, setUnknown] = useState(false); // Start was sent, and no answer came
+  const [wrong, setWrong] = useState("ref"); // the field of a new worktree to begin in
   const [fetching, setFetching] = useState<string | null>(null); // its request id
   const live = useRef(true);
   useEffect(() => () => void (live.current = false), []);
@@ -171,6 +172,8 @@ export function NewThreadScreen(props: {
     if (answer.ok || answer.unknown) return;
     const { code } = answer;
     // Back to where it can be put right, with everything chosen still there.
+    if (code === "collision" || code === "invalid")
+      setWrong(!l.use ? "name" : l.branch?.remote ? "local" : "ref");
     if (code === "agent") set({ view: "agent" });
     else if (code === "subfolder") set({ view: "subdir" });
     else if (
@@ -295,6 +298,7 @@ export function NewThreadScreen(props: {
         l={l}
         active={active && !busy}
         fetching={Boolean(fetching)}
+        first={wrong}
         onChange={(change) => (setError(null), set({ ...change, ...unagreed }))}
         onPickRef={() => go("ref")}
         onFetch={fetchRemote}
@@ -304,8 +308,10 @@ export function NewThreadScreen(props: {
       />
     ),
     ref: () => (
-      <PickRef
-        l={l}
+      <RefPicker
+        found={found!}
+        branches={l.use}
+        current={(l.use ? l.branch : l.base)?.ref}
         active={active && !busy}
         workspace={props.workspace}
         onError={setError}
@@ -564,7 +570,7 @@ function Where(props: {
             rows={projects.map((p) => ({
               id: p.id,
               label: p.name,
-              note: short(p.path), // two projects can have one name
+              note: shortPath(p.path), // two projects can have one name
             }))}
             at={project}
             room={projectRows}
@@ -622,12 +628,14 @@ function Mode(props: {
   const row = rows.find((r) => r.id === at) ?? rows[0]!;
   return (
     <>
-      <Row label="Folder">{shortenMiddle(short(found.path), width - 20)}</Row>
+      <Row label="Folder">
+        {shortenMiddle(shortPath(found.path), width - 20)}
+      </Row>
       {here && (
         <>
           <Row label="Checkout">
             {shortenMiddle(
-              `${short(here.root)}${here.kind === "linked" ? " (a linked worktree)" : ""}`,
+              `${shortPath(here.root)}${here.kind === "linked" ? " (a linked worktree)" : ""}`,
               width - 20,
             )}
           </Row>
@@ -685,7 +693,7 @@ function Existing(props: {
         rows={found.checkouts.map((c) => ({
           id: c.root,
           label: `${branchOf(c)}${c.kind === "primary" ? " (main checkout)" : ""}`,
-          note: `${stateOf(c)}${usersOf(c) ? ` · ${usersOf(c)}` : ""} · ${shortenMiddle(short(c.root), Math.floor(width / 2))}`,
+          note: `${stateOf(c)}${usersOf(c) ? ` · ${usersOf(c)}` : ""} · ${shortenMiddle(shortPath(c.root), Math.floor(width / 2))}`,
           off: c.unusable,
         }))}
         at={at}
@@ -713,6 +721,7 @@ function NewWorktree(props: {
   l: Launch;
   active: boolean;
   fetching: boolean;
+  first: string;
   onChange: (change: Partial<Launch>) => void;
   onPickRef: () => void;
   onFetch: (remote: string) => void;
@@ -735,7 +744,7 @@ function NewWorktree(props: {
       ...remotes.map((r) => `fetch ${r}`),
       "next",
     ],
-    { active: props.active, arrows: true, first: "ref" },
+    { active: props.active, arrows: true, first: props.first },
   );
   const on = (name: string) => props.active && field === name;
   const next = () => {
@@ -816,7 +825,7 @@ function NewWorktree(props: {
       {used && (
         <box flexDirection="column" flexShrink={0} marginTop={1}>
           <text fg={theme.status.warning}>
-            {`${shortRef(l.branch!.ref)} is checked out at ${short(used.root)}.`}
+            {`${shortRef(l.branch!.ref)} is checked out at ${shortPath(used.root)}.`}
           </text>
           {button("use", "Use this worktree", () =>
             used.unusable
@@ -841,107 +850,10 @@ function NewWorktree(props: {
       ))}
       <box height={1} flexShrink={0} />
       <Row label="Folder">
-        {shortenMiddle(short(found.fresh.folder), width - 20)}
+        {shortenMiddle(shortPath(found.fresh.folder), width - 20)}
       </Row>
       <box height={1} flexShrink={0} />
       <box flexDirection="row">{button("next", "Continue", next)}</box>
-    </>
-  );
-}
-
-function PickRef(props: {
-  l: Launch;
-  active: boolean;
-  workspace: ServiceClient["workspace"];
-  onBase: (base: { ref: string; commit: string }) => void;
-  onBranch: (branch: Discovery["refs"]["refs"][number]) => void;
-  onError: (error: string) => void;
-}) {
-  const { l } = props;
-  const { refs, root, path } = { ...l.found!, refs: l.found!.refs.refs };
-  const [query, setQuery] = useState("");
-  const [at, setAt] = useState<string | undefined>(
-    (l.use ? l.branch : l.base)?.ref,
-  );
-  const room = useRoom(5);
-  const head = l.found!.checkouts.find((c) => c.root === root);
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const rows: PickRow[] = [
-    ...(!l.use && head?.head
-      ? [
-          {
-            id: "HEAD",
-            label: "Current HEAD",
-            note: `${branchOf(head)} · ${head.head.slice(0, 7)}`,
-          },
-        ]
-      : []),
-    // for-each-ref gives the newest first; locals before remotes, each remote together.
-    ...refs
-      .toSorted((a, b) => (a.remote ?? "").localeCompare(b.remote ?? ""))
-      .map((r) => {
-        const where = l.found!.checkouts.find((c) => c.branch === r.ref);
-        return {
-          id: r.ref,
-          label: shortRef(r.ref),
-          note: `${r.commit.slice(0, 7)}${l.use && where ? ` · checked out at ${short(where.root)}` : ""}`,
-          group: r.remote
-            ? `Remote ${r.remote}, cached · ${freshness(l.found!, r.remote)}`
-            : "Local branches",
-        };
-      }),
-  ].filter((r) => words.every((w) => r.label.toLowerCase().includes(w)));
-  // A tag or a commit has no row of its own: the service says what the text means.
-  if (!l.use && query.trim() && !rows.some((r) => r.label === query.trim()))
-    rows.push({
-      id: "typed",
-      label: `Tag or commit "${query.trim()}"`,
-      note: "exact name or id",
-    });
-  const row = rows.find((r) => r.id === at) ?? rows[0];
-  return (
-    <>
-      <Row label={l.use ? "Branch" : "Base"}>
-        <TextField
-          value={query}
-          placeholder={
-            l.use
-              ? "Filter branches"
-              : "Filter branches, or type a tag or commit"
-          }
-          focused={props.active}
-          onFocus={() => {}}
-          onChange={(v) => (setQuery(v), setAt(undefined))}
-          onEnter={() => {}}
-        />
-      </Row>
-      <box height={1} flexShrink={0} />
-      <PickList
-        rows={rows}
-        at={row?.id}
-        room={room - 1}
-        focused={props.active}
-        empty="Nothing matches. Fetch a remote, or choose another."
-        onMove={setAt}
-        onPick={async (r) => {
-          const ref = refs.find((x) => x.ref === r.id);
-          if (ref) return l.use ? props.onBranch(ref) : props.onBase(ref);
-          if (r.id === "HEAD")
-            return props.onBase({ ref: "HEAD", commit: head!.head! });
-          const answer = await props.workspace({
-            type: "workspace-base",
-            path,
-            base: query,
-          });
-          if (answer.base) props.onBase(answer.base);
-          else props.onError(answer.error ?? "This is not known here.");
-        }}
-      />
-      {row && row.id !== "HEAD" && row.id !== "typed" && (
-        <text marginTop={1} flexShrink={0} attributes={textStyle.muted}>
-          {row.id}
-        </text>
-      )}
     </>
   );
 }
@@ -1204,7 +1116,7 @@ function Review(props: {
     <>
       {reviewRows(l, props.agent).map(([label, value]) => (
         <Row key={label} label={label}>
-          {shortenMiddle(short(value), props.width - 20)}
+          {shortenMiddle(shortPath(value), props.width - 20)}
         </Row>
       ))}
       <box height={1} flexShrink={0} />
@@ -1335,7 +1247,9 @@ function Progress(props: {
                   ? "Git makes the worktree…"
                   : "Checking the new worktree…"}
       </text>
-      {o?.error && o.stage !== "ready" && <text flexShrink={0}>{o.error}</text>}
+      {o?.error && o.stage !== "ready" && o.error !== "Cancelled." && (
+        <text flexShrink={0}>{o.error}</text>
+      )}
       {o?.path && (
         <text marginTop={1} flexShrink={0} attributes={textStyle.muted}>
           {o.path}

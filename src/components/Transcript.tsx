@@ -33,6 +33,7 @@ export function Transcript(props: {
   thread: Thread;
   projectName: string;
   projectPath: string;
+  branch?: string; // of its checkout
   version?: string; // the running habi's
   width: number; // inner width
   focused: boolean;
@@ -141,6 +142,20 @@ export function Transcript(props: {
           ? { text: `${g.error} error`, fg: theme.status.error }
           : null;
 
+  // The branch takes only the room left over, so a long one never hides the title or the agent.
+  const branchRoom =
+    props.width -
+    Bun.stringWidth(
+      `${props.focused ? `${g.focus} ` : ""}${thread.title} ${g.sep} ${thread.agentId} ${g.sep} ${props.projectName} ${g.sep} `,
+    ) -
+    (statusBadge ? Bun.stringWidth(statusBadge.text) : 0) -
+    (props.sidebarHidden ? 13 : 0) -
+    3; // the row's padding
+  const branch =
+    props.branch && branchRoom >= 8
+      ? ` ${g.sep} ${shortenMiddle(props.branch, branchRoom)}`
+      : "";
+
   return (
     <box flexDirection="column" flexGrow={1} onMouseDown={props.onFocus}>
       {/* Open, borderless conversation header with a clean bottom rule */}
@@ -165,7 +180,7 @@ export function Transcript(props: {
           </span>
           <span
             attributes={textStyle.muted}
-          >{` ${g.sep} ${thread.agentId} ${g.sep} ${props.projectName}`}</span>
+          >{` ${g.sep} ${thread.agentId} ${g.sep} ${props.projectName}${branch}`}</span>
         </text>
         {statusBadge && (
           <text flexShrink={0} fg={statusBadge.fg}>
@@ -206,6 +221,9 @@ export function Transcript(props: {
             Math.max(20, props.width - 6),
           )}
           rows={[
+            ...(props.branch
+              ? [["branch", props.branch] as [string, string]]
+              : []),
             [
               "agent",
               agentCatalog.find((a) => a.id === thread.agentId)?.label ??
