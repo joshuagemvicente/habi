@@ -76,6 +76,8 @@ Habi keeps its data in `~/.habi`, or in the folder that you set with `HABI_HOME`
 | `service-<name>.json`        | The process ID and socket of an active service.          |
 | `service-<name>.lock.sqlite` | The lock that prevents two services with the same name.  |
 | `update-check.json`          | The time and result of the last update check.            |
+| `worktrees`                  | The [worktrees](/docs/worktrees) that Habi made.         |
+| `habi.db.schema*.bak`        | A copy of the database from before an update changed it. |
 | `app`                        | The application, if you used the shell installer.        |
 
 The default service name is `default`. The database is not encrypted. It contains your prompts and the replies of the agents.

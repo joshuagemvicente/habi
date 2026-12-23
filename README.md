@@ -24,8 +24,9 @@ habi is in early alpha. Expect missing features and breaking changes.
 
 Current limits:
 
-- Threads do not have their own git worktree yet. Two threads in one folder change the same
-  files. Only a delegated edit task waits while another turn edits in its folder.
+- Threads in one checkout change the same files; New Thread can make a separate worktree. Only a
+  delegated edit task waits while another turn edits in its checkout.
+- habi makes no worktrees of bare repositories or ones with submodules, and does not commit or push.
 - Native Windows is not tested.
 
 ## Safety
@@ -153,6 +154,9 @@ The mouse works too. `Ctrl+click` opens a link in a reply (terminals without OSC
 - **Queue and steer.** Send while the agent works: habi steers the prompt into the running turn, or
   queues it for the next turn. `/config › Threads › Follow-up` chooses what `Enter` does, and `⌘/^Enter`
   (or `Ctrl+X` in any terminal) does the other.
+- **Worktrees.** New Thread (`Ctrl+N`) starts in the current checkout, an existing worktree, or a new one
+  on its own branch, after a review. `/workspace` shows a thread's checkout: fetch, switch branch, compare,
+  open its pull request, move the thread, or remove a worktree that habi made. The branch always stays.
 - **Attachments.** `Ctrl+V` attaches the clipboard's image (macOS). Dropped image files attach too.
   Pastes of 32 KiB or more become attachments rather than prompt text.
 - **Questions.** When an agent asks a question with options, habi shows an interactive form.
@@ -191,6 +195,7 @@ habi keeps its files in `~/.habi` (set `HABI_HOME` to use another folder):
 - `habi.db`: your threads, groups and queued prompts.
 - `settings.json`: your settings, including `keybindings`, `glyphs`, `density`, `notifyFallback`, and
   `serviceGraceSeconds`.
+- `worktrees/`: the worktrees that habi made (set `worktreeRoot` in the settings for another folder).
 - `service.log` & `service.json`: background service log and runtime metadata.
 
 habi never reads, stores or sends an agent's login. Each agent keeps its own login. The only secret

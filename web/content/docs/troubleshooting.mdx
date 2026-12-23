@@ -101,6 +101,22 @@ The list uses the GitHub CLI. Run `gh auth status` in the project folder and cor
 
 Habi keeps the queue after a cancelled turn, a failed turn, or a restart. Press `↑` in the empty prompt, select the prompt, and press `Enter`.
 
+## Workspaces
+
+### A message was not sent because the folder is not available
+
+The folder of the thread was moved or deleted. Type `/workspace` and refer to [A folder that is not available](/docs/worktrees#a-folder-that-is-not-available).
+
+### A message was not sent because the branch changed
+
+A different program switched the branch. Type `/workspace` and select **Continue on**.
+
+### Habi cannot make a worktree
+
+The **Workspace** step shows the cause. Refer to [Limits](/docs/worktrees#limits).
+
+If Git work stopped before it was complete, type `/workspace` and select **All workspaces**. Habi shows what is left.
+
 ## Service
 
 ### Two terminals show different threads

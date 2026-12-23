@@ -3,7 +3,7 @@ title: Delegation
 description: Let an agent give a task to a subagent in a separate thread.
 ---
 
-An agent can give a task to a second agent. The second agent is a subagent. It works in its own thread. It uses the same project folder, unless you ask for a [Git worktree](#use-a-separate-git-worktree). For example, Claude Code can do the work while Codex does a review.
+An agent can give a task to a second agent. The second agent is a subagent. It works in its own thread. It uses the same workspace as the first agent, unless you ask for a [Git worktree](#use-a-separate-git-worktree). For example, Claude Code can do the work while Codex does a review.
 
 ## Agents that can delegate
 
@@ -42,7 +42,7 @@ If you do not name an effort level, the subagent uses the level of the thread th
 
 ### Use a separate Git worktree
 
-A subagent can work in a different Git worktree of the same project. Then its changes stay apart from the files in your project folder.
+A subagent can work in a different Git worktree of the same project. Then its changes stay apart from the files of the first agent.
 
 Tell the agent to use a worktree. For example:
 
@@ -70,9 +70,9 @@ An edit task uses the permission mode of the thread that started it. If the suba
 
 ### Edit tasks in the same folder
 
-An edit task waits until no other turn edits files in the same folder. While it waits, it shows **waiting for the folder**.
+An edit task waits until no other turn edits files in the same checkout. This includes turns in a different subfolder of it. While it waits, it shows **waiting for the folder**.
 
-A task in a separate worktree does not wait for edits in the project folder.
+A task in a separate worktree does not wait for edits in a different worktree.
 
 This rule applies only to delegated edit tasks. Two threads that you start yourself can change the same files at the same time.
 

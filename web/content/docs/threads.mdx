@@ -3,30 +3,32 @@ title: Threads
 description: Start, organize, resume, and delete threads.
 ---
 
-A thread is one conversation with an agent, in one project folder. Habi saves each thread on your computer.
+A thread is one conversation with an agent, in one [workspace](/docs/worktrees): a project folder, or a Git worktree of it. Habi saves each thread on your computer.
 
 ## Start a thread
 
-1. Press `Ctrl+N`.
-2. If more than one agent is available, press `Tab` until **Agent** is active. Press `←` or `→` to select the agent.
-3. Press `Tab` until **Open folder** or **Projects** is active.
-4. Select the folder:
-   - In **Open folder**, type a path and press `Enter`.
-   - In **Projects**, select a known project and press `Enter`.
+Press `Ctrl+N`. The screen has four steps. Press `Enter` to accept a step, and `Esc` to go back. Habi keeps your selections.
 
-These keys operate in the **Open folder** field:
+1. **Where:** Select the project folder. Type a path, or press `Tab` and select a known project.
+2. **Workspace:** Select the current checkout, an existing worktree, or a [new worktree](/docs/worktrees).
+3. **Agent:** Select the agent.
+4. **Review:** Read the summary. Then select the start button and press `Enter`.
 
-| Key      | Function                                                 |
-| -------- | -------------------------------------------------------- |
-| `↓`, `↑` | Highlight a folder.                                      |
-| `→`      | Go into the highlighted folder.                          |
-| `Enter`  | Open the highlighted folder, or the path that you typed. |
-| `Tab`    | Go to the next field.                                    |
-| `Esc`    | Close the screen.                                        |
+Habi starts nothing before you accept the review.
+
+These keys operate in the path field:
+
+| Key      | Function                                                   |
+| -------- | ---------------------------------------------------------- |
+| `↓`, `↑` | Highlight a folder.                                        |
+| `→`      | Go into the highlighted folder.                            |
+| `Enter`  | Select the highlighted folder, or the path that you typed. |
+| `Tab`    | Go to the known projects.                                  |
+| `Esc`    | Close the screen.                                          |
 
 The list does not show hidden folders. To see them, type `.` after the last `/`.
 
-To start a new thread with the same folder and agent, type `/clear`. The initial thread stays in the sidebar.
+To start a new thread in the same workspace with the same agent, type `/clear`. The initial thread stays in the sidebar.
 
 ## Use the sidebar
 
@@ -63,7 +65,7 @@ Habi asks for confirmation if the thread has messages or subagents.
 <Callout type="warn" title="A confirmed deletion is permanent">
   You can undo only a deletion for which Habi did not ask for confirmation. When
   you delete a thread, Habi also stops and deletes its subagent threads. The
-  files that the agent changed stay as they are.
+  files that the agent changed, the worktree, and the branch stay as they are.
 </Callout>
 
 When you delete a group, its threads are not deleted. They move out of the group.

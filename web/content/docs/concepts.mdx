@@ -38,6 +38,7 @@ Each term has one meaning in this documentation.
 | Thread          | One conversation with an agent, in one project.                             |
 | Transcript      | The messages, tool calls, and results of a thread.                          |
 | Turn            | The work that an agent does for one prompt, from the start to the end.      |
+| Workspace       | The folder in which a thread works: a checkout, a worktree, or a folder.    |
 
 ## Who controls what
 
@@ -53,4 +54,6 @@ This difference is important. Habi sends your permission mode to the agent, but 
 
 ## Files and folders
 
-An agent works directly in the project folder. Habi does not make a copy of your files. If two threads use the same folder, each thread sees and can change the work of the other thread.
+An agent works directly in the workspace of its thread. If two threads use the same workspace, each thread sees and can change the work of the other thread.
+
+To keep the files of a thread separate, start it in a [new worktree](/docs/worktrees).
