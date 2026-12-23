@@ -936,7 +936,7 @@ function All(props: {
         id: w.id,
         group: "Workspaces",
         label: branchLabel(w) || "folder",
-        note: `${w.state === "ready" ? "" : `${w.state} · `}${users} thread${users === 1 ? "" : "s"}${w.owner === "habi" ? " · made by habi" : ""} · ${shortenMiddle(shortPath(w.root), Math.floor(width / 2))}`,
+        note: `${w.state === "ready" ? "" : `${w.state} · `}${users} thread${users === 1 ? "" : "s"}${w.owner === "habi" ? " · made by habi" : ""} · ${shortenMiddle(shortPath(w.root), Math.floor(width / 2) - (w.owner === "habi" ? 15 : 0))}`,
       };
     }),
   ];

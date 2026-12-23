@@ -97,7 +97,18 @@ async function open(
     await ui.mockInput.typeText(text);
     await ui.renderOnce();
   };
-  return { home, repo, ui, core, state, keys, type, toWorkspace };
+  /** Runs an action of /workspace. */
+  const pick = async (label: string) => {
+    for (let i = 0; i < 12; i++) await keys("up");
+    const rows = ui.captureCharFrame().split("\n");
+    const first = rows.findIndex((l) =>
+      /Choose another worktree|Switch branch/.test(l),
+    );
+    const to = rows.findIndex((l) => l.includes(label));
+    for (let i = first; i < to; i++) await keys("down");
+    await keys("enter");
+  };
+  return { home, repo, ui, core, state, keys, type, toWorkspace, pick };
 }
 const long = (text: string) => text.repeat(9);
 
@@ -290,7 +301,7 @@ test("a folder without git: only this folder, and why", async () => {
 });
 
 test("/workspace: context, an outside switch, a switch, and a pull request lookup that fails", async () => {
-  const { ui, repo, keys, type, toWorkspace, state } = await open({
+  const { ui, repo, keys, type, toWorkspace, state, pick } = await open({
     pull: async () => {
       throw new Error("gh is not signed in.");
     },
@@ -313,14 +324,6 @@ test("/workspace: context, an outside switch, a switch, and a pull request looku
   await shows(ui, "Continue on", true);
   expect(state().workspaces[0]!.changed).toBeUndefined();
 
-  const pick = async (label: string) => {
-    for (let i = 0; i < 12; i++) await keys("up");
-    const rows = ui.captureCharFrame().split("\n");
-    const first = rows.findIndex((l) => l.includes("Choose another worktree"));
-    const to = rows.findIndex((l) => l.includes(label));
-    for (let i = first; i < to; i++) await keys("down");
-    await keys("enter");
-  };
   await pick("Look up the pull request");
   await shows(ui, "gh is not signed in.");
   await pick("Switch branch");
@@ -366,4 +369,35 @@ test("a worktree that is gone: the thread stays readable, says so, and goes on i
     state().workspaces.find((w) => w.id === thread!.workspaceId)!.root,
   ).toBe(repo);
   expect(existsSync(join(home, "away", "a.txt"))).toBe(true);
+});
+
+test("a worktree habi made: its thread moves out, then it is removed after a review; the branch stays", async () => {
+  const { ui, repo, keys, type, toWorkspace, state, pick } = await open();
+  await toWorkspace();
+  await keys("down", "down", "enter", "back", "back", "enter", "enter");
+  await startReviewed(ui);
+  const made = state().workspaces[0]!;
+  await type("/workspace");
+  await keys("enter", "enter"); // the first one takes the command from the popup
+  await shows(ui, "1 thread uses it");
+  await pick("Choose another worktree");
+  await shows(ui, "(main checkout)");
+  await keys("enter");
+  await shows(ui, "Move this thread");
+  await Bun.sleep(270);
+  await keys("enter");
+  await shows(ui, "habi did not make it");
+  await pick("All workspaces");
+  await shows(ui, "made by habi");
+  await keys("up", "up", "enter"); // the first one is the oldest: the worktree
+  await shows(ui, "Worktree · made by habi");
+  await shows(ui, "clean");
+  await pick("Remove Habi worktree");
+  keep("19-remove", await shows(ui, made.branch!.slice("refs/heads/".length)));
+  expect(existsSync(made.root)).toBe(true); // not before the review is accepted
+  await Bun.sleep(270);
+  await keys("up", "enter"); // Back is first
+  for (let i = 0; i < 300 && existsSync(made.root); i++) await Bun.sleep(10);
+  expect(existsSync(made.root)).toBe(false);
+  expect(sh(repo, "branch", "--format=%(refname)")).toContain(made.branch!);
 });
