@@ -20,7 +20,7 @@ import { createEngine, type Engine } from "../../../src/core/engine";
 import { defaultSettings } from "../../../src/core/settings";
 import { TASK_LIMITS } from "../../../src/state/tasks";
 import type { AppState } from "../../../src/state/types";
-import { manual, type Turn } from "../../fixtures/manual-agent";
+import { after, manual, type Turn } from "../../fixtures/manual-agent";
 import { sampleState } from "../../fixtures/sample";
 import evals from "../../../skills/habi/evals/evals.json";
 
@@ -157,7 +157,7 @@ describe("the tools' answers", () => {
   test("a wait that is refused after the start still gives the task", async () => {
     const { call } = await toolsOf({
       ...startingHost(() => []),
-      delegate: () => task(1, { status: "running" }),
+      delegate: async () => task(1, { status: "running" }),
     });
     const args = { requestId: "r", title: "t", prompt: "p", mode: "review" };
     const answer = await call("delegate_task", { ...args, wait: true });
@@ -239,7 +239,7 @@ describe("the skill's text", () => {
     );
     const { call } = await toolsOf({
       ...startingHost(() => []),
-      delegate: () => task(1),
+      delegate: async () => task(1),
     });
     expect((await call("delegate_task", example)).refused).toBe(false);
     expect(all).not.toMatch(/\/Users\/|\/home\/|claude-[a-z]+-\d|gpt-\d/);
@@ -292,6 +292,7 @@ describe("the eval cases, played with stand-in agents", () => {
         engine = createEngine({ agents, tasks: host, initialState, db });
         const { detach } = engine;
         closers.push(detach);
+        after.turn = engine.settled;
         return toolsOf(host);
       };
       const first = {
@@ -330,7 +331,7 @@ describe("the eval cases, played with stand-in agents", () => {
           await Bun.sleep(60); // the event buffer
         } else if (step.parentIsTold)
           expect(turnOf("p1").text).toContain(step.parentIsTold);
-        else if (step.parentWorks) engine!.send("p1", prompt);
+        else if (step.parentWorks) await engine!.send("p1", prompt);
         else if (step.parentEnds) await turnOf("p1").end();
         else if (step.restart)
           tools = await boot(

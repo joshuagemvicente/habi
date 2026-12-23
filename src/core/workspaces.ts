@@ -329,7 +329,7 @@ export function createWorkspaces(options: WorkspacesOptions): Workspaces {
     const project = projectAt(realPath(input) ?? input);
     const names = fresh();
     const known = workspaceAt(root);
-    if (known) engine.observe(known.id);
+    if (known) await engine.observe(known.id);
     return {
       ok: true,
       discovery: {
@@ -1307,7 +1307,7 @@ export function createWorkspaces(options: WorkspacesOptions): Workspaces {
         );
       return no(w.error ?? `${w.root} still needs attention.`, "busy");
     }
-    engine.observe(workspaceId);
+    await engine.observe(workspaceId);
     const now = state().workspaces.find((x) => x.id === workspaceId);
     return !now || now.state === "ready"
       ? { ok: true }
@@ -1322,6 +1322,7 @@ export function createWorkspaces(options: WorkspacesOptions): Workspaces {
       const t = find();
       if (!t) return no("The thread no longer exists.", "stale");
       const works = (id: string) =>
+        engine.busy(id) ||
         state().threads.some(
           (x) =>
             x.id === id &&

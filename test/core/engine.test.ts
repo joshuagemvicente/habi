@@ -34,7 +34,7 @@ describe("createEngine (headless orchestrator)", () => {
     });
 
     // Send on background thread t4 (active is t1): should notify when done.
-    expect(engine.send("t4", "hello background")).toBe(true);
+    expect(await engine.send("t4", "hello background")).toBe(true);
     await waitFor(
       () =>
         engine.getState().threads.find((t) => t.id === "t4")?.status === "idle",
@@ -94,11 +94,11 @@ describe("createEngine (headless orchestrator)", () => {
     };
     const engine = createEngine({ agents, tasks, initialState: initial });
 
-    engine.send("t1", "parent");
+    await engine.send("t1", "parent");
     await waitFor(() => started.includes("t1:parent"));
 
     // Delegate an edit child: waits because parent is editing in the same folder.
-    const edit = tasks.delegate("sess-parent", {
+    const edit = await tasks.delegate("sess-parent", {
       requestId: "r-edit",
       title: "Edit child",
       prompt: "do edit",
@@ -110,7 +110,7 @@ describe("createEngine (headless orchestrator)", () => {
     expect(started.some((s) => s.endsWith(":do edit"))).toBe(false);
 
     // Delegate a review child: runs immediately in parallel.
-    const review = tasks.delegate("sess-parent", {
+    const review = await tasks.delegate("sess-parent", {
       requestId: "r-review",
       title: "Review child",
       prompt: "do review",
@@ -174,7 +174,7 @@ describe("createEngine (headless orchestrator)", () => {
     const thread = (id: string) =>
       engine.getState().threads.find((t) => t.id === id)!;
     for (const t of threads)
-      expect(engine.send(t.id, `for ${t.id}`)).toBe(true);
+      expect(await engine.send(t.id, `for ${t.id}`)).toBe(true);
     expect(started).toEqual([`a ${repo}`, `plan ${repo}`, `d ${tree}`]);
     expect(thread("b").waitingCheckout).toBe(true);
     expect(engine.getState().queues.b).toEqual(["for b"]);
@@ -236,12 +236,12 @@ describe("createEngine (headless orchestrator)", () => {
         requestId: worktree,
         worktree,
       } as const);
-    expect(delegate(other)).toMatchObject({
+    expect(await delegate(other)).toMatchObject({
       error: expect.stringContaining("not a git worktree"),
     });
-    expect(delegate(join(root, "missing"))).toHaveProperty("error");
+    expect(await delegate(join(root, "missing"))).toHaveProperty("error");
     expect(seen).toEqual([]);
-    const started = delegate(tree);
+    const started = await delegate(tree);
     if (!("taskId" in started)) throw new Error(started.error);
     await waitFor(() => seen.length > 0);
     expect(seen[0]).toEqual({ cwd: tree, effort: "medium" });
@@ -251,7 +251,7 @@ describe("createEngine (headless orchestrator)", () => {
         engine.getState().threads.find((t) => t.id === started.taskId)?.task
           ?.status === "done",
     );
-    expect(engine.send(started.taskId, "more")).toBe(true);
+    expect(await engine.send(started.taskId, "more")).toBe(true);
     await waitFor(() => seen.some((s, i) => i > 0 && s.cwd === tree));
     engine.detach();
     rmSync(root, { recursive: true, force: true });
@@ -297,7 +297,7 @@ describe("createEngine (headless orchestrator)", () => {
       prompt: "p",
       mode: "edit",
     } as const;
-    expect(tasks.delegate("s", task)).toHaveProperty("taskId");
+    expect(await tasks.delegate("s", task)).toHaveProperty("taskId");
     await waitFor(() => seen.length > 0);
     // The parent's own turn with the result runs there as well.
     await waitFor(() =>
@@ -305,9 +305,9 @@ describe("createEngine (headless orchestrator)", () => {
     );
     expect([...new Set(seen)]).toEqual([join(tree, "packages/api")]);
     rmSync(tree, { recursive: true });
-    expect(tasks.delegate("s", { ...task, requestId: "cwd-2" })).toHaveProperty(
-      "error",
-    );
+    expect(
+      await tasks.delegate("s", { ...task, requestId: "cwd-2" }),
+    ).toHaveProperty("error");
     engine.detach();
     rmSync(root, { recursive: true, force: true });
   });
@@ -344,13 +344,13 @@ describe("createEngine (headless orchestrator)", () => {
         model,
         effort,
       } as const);
-    expect(delegate("small", "high")).toEqual({
+    expect(await delegate("small", "high")).toEqual({
       code: "unknown_effort",
       error: 'Unknown effort "high" for small. Valid ids: low.',
     });
     expect(prompts).toEqual([]);
-    expect(delegate("small", "low")).toHaveProperty("taskId");
-    expect(delegate("big", "high")).toHaveProperty("taskId");
+    expect(await delegate("small", "low")).toHaveProperty("taskId");
+    expect(await delegate("big", "high")).toHaveProperty("taskId");
     await waitFor(() => prompts.includes("big high"));
     expect(prompts).toContain("small low");
     engine.detach();
@@ -383,7 +383,7 @@ describe("createEngine (headless orchestrator)", () => {
       agents: [agent],
       initialState: sampleState(defaultSettings),
     });
-    engine.send("t1", "first");
+    await engine.send("t1", "first");
     engine.queue("t1", "alpha");
     engine.queue("t1", "bravo");
 

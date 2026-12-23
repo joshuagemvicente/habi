@@ -875,6 +875,27 @@ describe("a thread and its checkout over time", () => {
     expect(thread().workspaceId).toBe(workspace().id);
   });
 
+  test("a thread is not moved while git is asked for the turn it starts", async () => {
+    const { client, repo, path, o, thread, workspace } = await started();
+    const main = (await discover(client, repo)).checkouts[0]!;
+    const sent = client.sendCommand({
+      type: "send",
+      threadId: o.threadId!,
+      text: "hello",
+    });
+    const moved = await client.workspace({
+      type: "workspace-reattach",
+      threadId: o.threadId!,
+      root: repo,
+      subdir: "",
+      seen: seenOf(main),
+    });
+    expect(moved).toMatchObject({ ok: false, code: "busy" });
+    expect(thread().status).toBe("idle"); // refused already before the turn runs
+    expect((await sent).ok).toBe(true);
+    expect(workspace().root).toBe(path);
+  });
+
   test("a branch switched outside habi must be seen before the next turn", async () => {
     const { client, path, o, workspace } = await started();
     sh(path, "checkout", "-qb", "elsewhere");

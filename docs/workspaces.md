@@ -44,6 +44,7 @@ The request id makes this repeatable. The same id returns the same operation; th
 - `git worktree remove` runs only for a linked worktree that has habi's record and mark, at the exact path it was made at, with no thread attached, nothing changed, untracked or ignored, not locked, and no git operation in progress.
 - Deleting a thread touches no file.
 - A branch that someone switches outside habi blocks editing turns until the user accepts it. A switch by a turn of habi itself does not.
+- Every turn asks git about its checkout before it starts and after it ends, without blocking the service. Meanwhile the thread keeps its place and the checkout: no switch, removal or second editing turn gets in. The prompt goes to the agent only after the answer, in one step with all other checks.
 - A repository's hooks do not run for git work that habi starts. An agent's own git commands are the agent's.
 
 ## Database

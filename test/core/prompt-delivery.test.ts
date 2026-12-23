@@ -112,6 +112,7 @@ describe("sending", () => {
     await c.back(service);
     expect(c.client.getConnection()).toBe("");
     expect(c.client.send(idle, "hello", [file])).toBe(true);
+    await service.engine.settled();
     expect(prompts).toEqual(["hello"]);
 
     const silent: ClientLink = {
@@ -145,6 +146,7 @@ describe("sending", () => {
     clients.push(b);
     expect(a.client.send(idle, "from a")).toBe(true);
     expect(b.send(idle, "from b", [file])).toBe(true);
+    await service.engine.settled();
     await Bun.sleep(1);
     expect(prompts).toEqual(["from a"]);
     expect(a.client.getUnsent()).toEqual([]);
@@ -171,12 +173,13 @@ describe("sending", () => {
     ]);
   });
 
-  test("a second send waits while the first has no answer yet", () => {
+  test("a second send waits while the first has no answer yet", async () => {
     const { service, prompts } = start();
     const c = connect(service);
     c.lose("acks");
     expect(c.client.send(idle, "one")).toBe(true);
     expect(c.client.send(idle, "one")).toBeString();
+    await service.engine.settled();
     expect(prompts).toEqual(["one"]);
   });
 });
@@ -193,7 +196,9 @@ describe("a link that drops before the answer", () => {
     expect(c.client.getUnsent()).toMatchObject([
       { state: "checking", text: "hello" },
     ]);
-    await c.back(service);
+    await c.back(service); // asks while git may still answer: it did come, so it is not "never sent"
+    await service.engine.settled();
+    await Bun.sleep(1);
     expect(c.client.getUnsent()).toEqual([]);
     expect(prompts).toEqual(["hello"]);
     expect(userTexts(c.client.getState()).at(-1)).toBe("hello");
@@ -226,6 +231,7 @@ describe("a link that drops before the answer", () => {
     const c = connect(service);
     c.lose("acks");
     c.client.send(idle, "hello");
+    await service.engine.settled();
     const saved = structuredClone(service.engine.getState().threads);
     c.hold();
     c.cut();
@@ -391,7 +397,7 @@ describe("queued prompts", () => {
       db,
       quitTimeoutMs: 50,
     });
-    service.engine.send(idle, "go");
+    await service.engine.send(idle, "go");
     service.engine.sendNow(idle, 1);
     expect(service.engine.getState().queues[idle]).toEqual(["first"]);
     await service.stop();

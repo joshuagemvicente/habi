@@ -125,6 +125,7 @@ describe("Phase 3 Part A, Step 2: ServiceCore (in-memory link)", () => {
     const threadId = initialState.threads[0]!.id;
     // "run" triggers an approval request in createFakeAgent
     expect(a.send(threadId, "run bun test")).toBe(true);
+    await service.engine.settled();
     await Bun.sleep(60);
 
     const approval = a

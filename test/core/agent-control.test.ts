@@ -9,6 +9,7 @@ import {
 } from "../../src/core/service-client";
 import { instances } from "../../src/core/settings";
 import { createFakeAgent } from "../fixtures/fake-agent";
+import { until } from "../fixtures/new-thread";
 import { sampleState } from "../fixtures/sample";
 
 const services: ServiceCore[] = [];
@@ -159,6 +160,7 @@ describe("accounts", () => {
       agentId: "claude_dad",
     });
     expect(b.send("dad", "hello")).toBe(true);
+    await until(() => log.length > 1);
     expect(log).toEqual(["made claude_dad", "prompt claude_dad"]);
   });
 

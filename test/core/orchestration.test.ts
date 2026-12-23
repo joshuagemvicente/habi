@@ -13,7 +13,7 @@ import { createEngine, type Engine } from "../../src/core/engine";
 import { defaultSettings } from "../../src/core/settings";
 import { promptBody, TASK_LIMITS } from "../../src/state/tasks";
 import type { AppState, Thread } from "../../src/state/types";
-import { manual } from "../fixtures/manual-agent";
+import { after as afterTurn, manual } from "../fixtures/manual-agent";
 import { sampleState } from "../fixtures/sample";
 
 const engines: Engine[] = [];
@@ -59,6 +59,7 @@ function setup(
     quitTimeoutMs: 50,
   });
   engines.push(engine);
+  afterTurn.turn = engine.settled;
   let n = 0;
   const delegate = (input: Partial<DelegateInput> = {}, session = "s1") =>
     tasks.delegate(session, {
@@ -77,6 +78,12 @@ const ok = (state: TaskState | HostError): TaskState => {
   if ("error" in state) throw new Error(state.error);
   return state;
 };
+/** One after another, as an agent's calls come. */
+const each = async <T, R>(items: T[], run: (item: T) => Promise<R>) => {
+  const out: R[] = [];
+  for (const item of items) out.push(await run(item));
+  return out;
+};
 const code = (state: object) => ("code" in state ? state.code : state);
 const restart = (db: Database) =>
   loadState(db, defaultSettings, sampleState().projects[0]!.path);
@@ -84,8 +91,8 @@ const restart = (db: Database) =>
 describe("states", () => {
   test("an edit task behind the parent's own turn says queued and why; it runs when the folder is free", async () => {
     const { engine, tasks, turns, delegate } = setup();
-    engine.send("p1", "parent work");
-    const { taskId, ...queued } = ok(delegate({ mode: "edit" }));
+    await engine.send("p1", "parent work");
+    const { taskId, ...queued } = ok(await delegate({ mode: "edit" }));
     expect(queued).toMatchObject({
       status: "queued",
       waitingFor: "folder-busy",
@@ -108,10 +115,10 @@ describe("states", () => {
 
   test("a prompt the user types into a finished child is a run too, not an old 'done'", async () => {
     const { engine, tasks, turns, delegate } = setup();
-    const { taskId } = ok(delegate());
+    const { taskId } = ok(await delegate());
     await turns[0]!.end("first");
     await turns[1]!.end(); // the parent's wake-up
-    engine.send(taskId, "and the tests?");
+    await engine.send(taskId, "and the tests?");
     expect(tasks.status("s1", taskId)).toMatchObject({
       status: "running",
       run: 2,
@@ -131,29 +138,29 @@ describe("states", () => {
       agents: [deaf.agent],
       cancelTimeoutMs: 20,
     });
-    const { taskId } = ok(delegate({ agent: "deaf" }));
+    const { taskId } = ok(await delegate({ agent: "deaf" }));
     expect(await tasks.cancel("s1", taskId)).toMatchObject({
       status: "cancelling",
     });
     const more = { requestId: "more", taskId, prompt: "go on" };
-    expect(code(tasks.send("s1", more))).toBe("task_cancelling");
+    expect(code(await tasks.send("s1", more))).toBe("task_cancelling");
     // It finished instead of stopping: the state says so, and the refused request can be sent now.
     await deaf.turns[0]!.end("finished anyway");
     expect(tasks.status("s1", taskId)).toMatchObject({ status: "done" });
-    expect(tasks.send("s1", more)).toMatchObject({ acceptedRun: 2 });
+    expect(await tasks.send("s1", more)).toMatchObject({ acceptedRun: 2 });
   });
 });
 
 describe("review instructions", () => {
-  test("every review child is told to change nothing, with or without a plan mode; the answer says what enforces it", () => {
+  test("every review child is told to change nothing, with or without a plan mode; the answer says what enforces it", async () => {
     const noPlan = manual("codexlike", { planMode: false });
     const noModes = manual("pilike", { planMode: false, permissions: [] });
     const { turns, delegate, thread } = setup({
       agents: [noPlan.agent, noModes.agent],
       parent: { permission: "full" },
     });
-    const started = ["main", "codexlike", "pilike"].map((agent) =>
-      ok(delegate({ agent, prompt: "look at a.ts" })),
+    const started = await each(["main", "codexlike", "pilike"], async (agent) =>
+      ok(await delegate({ agent, prompt: "look at a.ts" })),
     );
     expect(started.map((s) => s.reviewEnforcement)).toEqual([
       "agent-plan-mode",
@@ -182,22 +189,22 @@ describe("idempotency", () => {
   test("the same request starts one task; other input with its id is a conflict; a new id is new work", async () => {
     const { tasks, turns, delegate } = setup();
     const request = { requestId: "r1", prompt: "look" };
-    const first = ok(delegate(request));
-    expect(delegate(request)).toMatchObject({
+    const first = ok(await delegate(request));
+    expect(await delegate(request)).toMatchObject({
       taskId: first.taskId,
       duplicate: true,
     });
     // `wait` is how to answer, not what to do.
-    expect(delegate({ ...request, wait: true })).toMatchObject({
+    expect(await delegate({ ...request, wait: true })).toMatchObject({
       duplicate: true,
     });
-    expect(code(delegate({ ...request, prompt: "other" }))).toBe(
+    expect(code(await delegate({ ...request, prompt: "other" }))).toBe(
       "request_conflict",
     );
     // One id space for both tools.
     expect(
       code(
-        tasks.send("s1", {
+        await tasks.send("s1", {
           requestId: "r1",
           taskId: first.taskId,
           prompt: "look",
@@ -206,8 +213,8 @@ describe("idempotency", () => {
     ).toBe("request_conflict");
     expect(turns).toHaveLength(1);
     // Another thread's id is its own.
-    expect(ok(delegate(request, "s2")).taskId).not.toBe(first.taskId);
-    expect(ok(delegate({ ...request, requestId: "r2" })).taskId).not.toBe(
+    expect(ok(await delegate(request, "s2")).taskId).not.toBe(first.taskId);
+    expect(ok(await delegate({ ...request, requestId: "r2" })).taskId).not.toBe(
       first.taskId,
     );
     expect(turns).toHaveLength(3);
@@ -217,10 +224,10 @@ describe("idempotency", () => {
     const db = openDb(":memory:");
     const before = setup({ db });
     const request = { requestId: "r1", prompt: "look" };
-    const { taskId } = ok(before.delegate(request));
+    const { taskId } = ok(await before.delegate(request));
     // A crash: nothing more is saved.
     const after = setup({ db, state: restart(db) });
-    expect(after.delegate(request)).toMatchObject({
+    expect(await after.delegate(request)).toMatchObject({
       taskId,
       status: "interrupted",
       duplicate: true,
@@ -230,15 +237,15 @@ describe("idempotency", () => {
     expect(after.thread(taskId).messages[0]).toMatchObject({ role: "user" });
   });
 
-  test("a deleted child does not free its request", () => {
+  test("a deleted child does not free its request", async () => {
     const { engine, turns, delegate } = setup();
-    const { taskId } = ok(delegate({ requestId: "r1" }));
+    const { taskId } = ok(await delegate({ requestId: "r1" }));
     engine.deleteThread(taskId);
-    expect(code(delegate({ requestId: "r1" }))).toBe("task_deleted");
+    expect(code(await delegate({ requestId: "r1" }))).toBe("task_deleted");
     expect(turns).toHaveLength(1);
   });
 
-  test("a request that cannot be saved starts nothing, and can be repeated", () => {
+  test("a request that cannot be saved starts nothing, and can be repeated", async () => {
     const db = openDb(":memory:");
     const { engine, turns, delegate } = setup({ db });
     db.run("ALTER TABLE task_requests RENAME TO gone");
@@ -246,19 +253,21 @@ describe("idempotency", () => {
       "CREATE TABLE task_requests (parent_id, request_id, intent, task_id, run CHECK (run < 0))",
     );
     const threads = engine.getState().threads.length;
-    expect(code(delegate({ requestId: "r1" }))).toBe("not_saved");
+    expect(code(await delegate({ requestId: "r1" }))).toBe("not_saved");
     expect(turns).toEqual([]);
     expect(engine.getState().threads).toHaveLength(threads);
     db.run("DROP TABLE task_requests");
     db.run("ALTER TABLE gone RENAME TO task_requests");
-    expect(delegate({ requestId: "r1" })).toMatchObject({ status: "running" });
+    expect(await delegate({ requestId: "r1" })).toMatchObject({
+      status: "running",
+    });
   });
 });
 
 describe("limits", () => {
   test("a loop of 42 calls runs 4, queues 16 and refuses the rest with what to do", async () => {
     const { tasks, turns, delegate } = setup();
-    const all = Array.from({ length: 42 }, () => delegate());
+    const all = await each(Array(42).fill({}), () => delegate());
     const count = (status: string) =>
       all.filter((t) => "status" in t && t.status === status).length;
     expect([count("running"), count("queued")]).toEqual([
@@ -288,22 +297,27 @@ describe("limits", () => {
     const others = ["b", "c"].map((id) => manual(id));
     const { turns, delegate } = setup({ agents: others.map((o) => o.agent) });
     const four = (session: string, agent: string) =>
-      Array.from({ length: 4 }, () => ok(delegate({ agent }, session)));
-    four("s1", "b");
-    const second = four("s2", "b");
+      each(Array(4).fill({}), async () =>
+        ok(await delegate({ agent }, session)),
+      );
+    await four("s1", "b");
+    const second = await four("s2", "b");
     expect(second.map((t) => t.waitingFor)).toEqual([
       undefined,
       undefined,
       "agent-limit",
       "agent-limit",
     ]);
-    four("s3", "c");
+    await four("s3", "c");
     // 4 + 2 + 4 run. p2 may run two more, on an agent with room: then the service is full.
     expect(
-      ["c", "c"].map((agent) => ok(delegate({ agent }, "s2")).status),
+      await each(
+        ["c", "c"],
+        async (agent) => ok(await delegate({ agent }, "s2")).status,
+      ),
     ).toEqual(["running", "running"]);
     // p1 asked first, but has four children at work already.
-    const late = ok(delegate({ agent: "b" }, "s1"));
+    const late = ok(await delegate({ agent: "b" }, "s1"));
     expect(late.waitingFor).toBe("thread-limit");
     // One of p1's ends: 11 run, "b" has a free place. p1 (3) goes before p2 (4).
     await others[0]!.turns[0]!.end();
@@ -314,8 +328,8 @@ describe("limits", () => {
   test("the user's own turns are not held back, and quit starts nothing that waits", async () => {
     const db = openDb(":memory:");
     const { engine, turns, delegate } = setup({ db });
-    const all = Array.from({ length: 5 }, () => ok(delegate()));
-    expect(engine.send(all[4]!.taskId, "now, please")).toBe(true); // a fifth child turn, by the user
+    const all = await each(Array(5).fill({}), async () => ok(await delegate()));
+    expect(await engine.send(all[4]!.taskId, "now, please")).toBe(true); // a fifth child turn, by the user
     expect(turns).toHaveLength(5);
     await engine.quit();
     expect(turns).toHaveLength(5);
@@ -325,8 +339,11 @@ describe("limits", () => {
 describe("finding tasks", () => {
   test("list_tasks gives the caller's own tasks only, the newest first", async () => {
     const { tasks, turns, delegate } = setup();
-    const ids = ["a", "b"].map((title) => ok(delegate({ title })).taskId);
-    const other = ok(delegate({}, "s2")).taskId;
+    const ids = await each(
+      ["a", "b"],
+      async (title) => ok(await delegate({ title })).taskId,
+    );
+    const other = ok(await delegate({}, "s2")).taskId;
     await turns[0]!.end("found it");
     const list = tasks.list("s1") as TaskState[];
     expect(list.map((t) => [t.taskId, t.title, t.status])).toEqual([
@@ -343,22 +360,22 @@ describe("finding tasks", () => {
       tasks.status("s1", other),
       await tasks.cancel("s1", other),
       await tasks.wait("s1", other, 1),
-      tasks.send("s1", input),
-      tasks.send("s1", { ...input, taskId: "p2" }), // nor another thread itself
+      await tasks.send("s1", input),
+      await tasks.send("s1", { ...input, taskId: "p2" }), // nor another thread itself
     ])
       expect(code(answer)).toBe("unknown_task");
     expect(tasks.status("s2", other)).toMatchObject({ status: "running" });
     expect(code(tasks.list("nobody"))).toBe("unknown_caller");
   });
 
-  test("a child has no use of the tools, even with a session of its own", () => {
+  test("a child has no use of the tools, even with a session of its own", async () => {
     const { tasks, turns, delegate } = setup();
-    const { taskId } = ok(delegate());
+    const { taskId } = ok(await delegate());
     turns[0]!.emit({ type: "session", sessionId: "s-child" });
     for (const answer of [
-      delegate({}, "s-child"),
+      await delegate({}, "s-child"),
       tasks.list("s-child"),
-      tasks.send("s-child", { requestId: "x", taskId, prompt: "me" }),
+      await tasks.send("s-child", { requestId: "x", taskId, prompt: "me" }),
     ])
       expect(code(answer)).toBe("child_thread");
   });
@@ -367,18 +384,18 @@ describe("finding tasks", () => {
 describe("follow-ups", () => {
   test("a finished child goes on in its own thread; a retry sends nothing twice; the writer is named", async () => {
     const { engine, tasks, turns, delegate, thread } = setup();
-    const { taskId } = ok(delegate());
+    const { taskId } = ok(await delegate());
     turns[0]!.emit({ type: "session", sessionId: "child-session" });
     await turns[0]!.end("two findings");
     await turns[1]!.end();
     const threads = engine.getState().threads.length;
     const input = { requestId: "f1", taskId, prompt: "show finding 2" };
-    expect(tasks.send("s1", input)).toMatchObject({
+    expect(await tasks.send("s1", input)).toMatchObject({
       status: "running",
       run: 2,
       acceptedRun: 2,
     });
-    expect(tasks.send("s1", input)).toMatchObject({
+    expect(await tasks.send("s1", input)).toMatchObject({
       acceptedRun: 2,
       duplicate: true,
     });
@@ -403,7 +420,7 @@ describe("follow-ups", () => {
 
   test("a child at work gets it after its run, also while it waits for an approval, which stays open", async () => {
     const { tasks, turns, delegate, thread } = setup();
-    const { taskId } = ok(delegate());
+    const { taskId } = ok(await delegate());
     const request = { id: "q", toolCallId: "c", title: "Run rm", options: [] };
     turns[0]!.emit({ type: "approval-request", request });
     await Bun.sleep(60); // the event buffer
@@ -412,7 +429,11 @@ describe("follow-ups", () => {
       waitingOn: expect.stringContaining("user"),
     });
     const sent = ok(
-      tasks.send("s1", { requestId: "f1", taskId, prompt: "yes, allow it" }),
+      await tasks.send("s1", {
+        requestId: "f1",
+        taskId,
+        prompt: "yes, allow it",
+      }),
     );
     expect(sent.runs[1]).toMatchObject({ run: 2, status: "queued" });
     expect(thread(taskId).approval).toEqual(request);
@@ -426,8 +447,12 @@ describe("follow-ups", () => {
 
   test("a run that fails or is cancelled takes the queued follow-ups with it, and the report says so", async () => {
     const { tasks, turns, delegate } = setup();
-    const failing = ok(delegate()).taskId;
-    tasks.send("s1", { requestId: "f1", taskId: failing, prompt: "more" });
+    const failing = ok(await delegate()).taskId;
+    await tasks.send("s1", {
+      requestId: "f1",
+      taskId: failing,
+      prompt: "more",
+    });
     await turns[0]!.fail("usage limit");
     expect(tasks.status("s1", failing)).toMatchObject({
       status: "failed",
@@ -435,8 +460,12 @@ describe("follow-ups", () => {
       runs: [{ status: "failed" }, { status: "cancelled" }],
     });
     expect(turns[1]!.text).toContain("1 queued follow-up was not sent");
-    const stopped = ok(delegate()).taskId;
-    tasks.send("s1", { requestId: "f2", taskId: stopped, prompt: "more" });
+    const stopped = ok(await delegate()).taskId;
+    await tasks.send("s1", {
+      requestId: "f2",
+      taskId: stopped,
+      prompt: "more",
+    });
     expect(await tasks.cancel("s1", stopped)).toMatchObject({
       status: "cancelled",
       runs: [{ status: "cancelled" }, { status: "cancelled" }],
@@ -447,7 +476,7 @@ describe("follow-ups", () => {
       status: "cancelled",
     });
     const again = { requestId: "f3", taskId: stopped, prompt: "differently" };
-    expect(tasks.send("s1", again)).toMatchObject({
+    expect(await tasks.send("s1", again)).toMatchObject({
       status: "running",
       acceptedRun: 3,
     });
@@ -457,25 +486,25 @@ describe("follow-ups", () => {
     const { engine, tasks, turns, delegate, thread } = setup({
       parent: { permission: "full" },
     });
-    const { taskId } = ok(delegate({ mode: "edit" }));
+    const { taskId } = ok(await delegate({ mode: "edit" }));
     await turns[0]!.end();
     await turns[1]!.end();
     expect(thread(taskId).permission).toBe("full");
     engine.dispatch({ type: "permission-cycle", threadId: "p1" }); // full → supervised
     const send = (requestId: string) =>
       tasks.send("s1", { requestId, taskId, prompt: "more" });
-    expect(send("f1")).toMatchObject({ acceptedRun: 2 });
+    expect(await send("f1")).toMatchObject({ acceptedRun: 2 });
     expect(turns[2]!.permission).toBe("supervised");
     await turns[2]!.end();
     await turns[3]!.end();
     engine.togglePlan("p1");
-    expect(code(send("f2"))).toBe("plan_mode");
+    expect(code(await send("f2"))).toBe("plan_mode");
     engine.togglePlan("p1");
     engine.changeSettings({
       ...engine.getState().settings,
       providers: [{ id: "main", enabled: false }],
     });
-    expect(code(send("f3"))).toBe("agent_unavailable");
+    expect(code(await send("f3"))).toBe("agent_unavailable");
     expect(turns).toHaveLength(4);
   });
 });
@@ -484,11 +513,11 @@ describe("restart", () => {
   test("queued and running tasks are interrupted, keep their prompts, and start again only when the parent says so", async () => {
     const db = openDb(":memory:");
     const before = setup({ db });
-    before.engine.send("p1", "parent work");
+    await before.engine.send("p1", "parent work");
     const prompt = "add the flag\n\n---\n\nkeep the old name"; // a Markdown rule is not habi's mark
-    const review = ok(before.delegate({ title: "R" })).taskId;
+    const review = ok(await before.delegate({ title: "R" })).taskId;
     const edit = ok(
-      before.delegate({ title: "E", mode: "edit", prompt }),
+      await before.delegate({ title: "E", mode: "edit", prompt }),
     ).taskId;
     const state = restart(db);
     const after = setup({ db, state });
@@ -502,10 +531,14 @@ describe("restart", () => {
     ]);
     expect(state.queues.p1).toHaveLength(2); // the parent reads it when the user goes on
     // The edit child never got its task: the follow-up brings it.
-    after.tasks.send("s1", { requestId: "c1", taskId: edit, prompt: "go on" });
+    await after.tasks.send("s1", {
+      requestId: "c1",
+      taskId: edit,
+      prompt: "go on",
+    });
     expect(after.turns[0]!.text).toContain(prompt);
     expect(after.turns[0]!.text).toContain("go on");
-    after.tasks.send("s1", {
+    await after.tasks.send("s1", {
       requestId: "c2",
       taskId: review,
       prompt: "go on",
@@ -516,7 +549,7 @@ describe("restart", () => {
   test("a clean quit interrupts too, and does not call it a cancel", async () => {
     const path = `${process.env.TMPDIR ?? "/tmp"}/habi-quit-${crypto.randomUUID()}.db`;
     const { engine, delegate } = setup({ db: openDb(path) });
-    const { taskId } = ok(delegate());
+    const { taskId } = ok(await delegate());
     await engine.quit();
     const db = openDb(path);
     expect(restart(db).threads.find((t) => t.id === taskId)!.task!.status).toBe(
@@ -528,7 +561,7 @@ describe("restart", () => {
 
 test("wait: a repeated call waits for the same task, and no wake-up follows", async () => {
   const { tasks, turns, delegate } = setup();
-  const { taskId } = ok(delegate());
+  const { taskId } = ok(await delegate());
   const waits = [1, 2].map(() => tasks.wait("s1", taskId, 1000));
   await turns[0]!.end("seen");
   for (const w of waits)

@@ -7,6 +7,9 @@ export type Turn = PromptRequest & {
   fail: (message: string) => Promise<void>;
 };
 
+/** What end, fail and cancel wait for: a test sets it to its engine's settled. */
+export const after = { turn: async () => {} };
+
 /** An agent whose turns end only when the test says so. */
 export function manual(
   id: string,
@@ -24,6 +27,7 @@ export function manual(
           events.forEach(emit);
           resolve();
           await Bun.sleep(0);
+          await after.turn();
         };
         live.set(request.threadId, () =>
           finish({ type: "done", reason: "cancelled" }),

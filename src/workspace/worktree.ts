@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { cleanError, git, gitSync } from "./git";
+import { cleanError, git } from "./git";
 import { locate, realPath } from "./context";
 
 /** One entry of git's worktree list. A folder that is gone stays in it. */
@@ -57,11 +57,14 @@ export async function worktreesOf(root: string): Promise<Registered[]> {
  * The real path of `path` when it is a git worktree of the repository at `project`, else null. A child agent gets its
  * parent's permissions in that folder, so an agent must not be able to name any folder it likes.
  */
-export function worktreeOf(project: string, path: string): string | null {
+export async function worktreeOf(
+  project: string,
+  path: string,
+): Promise<string | null> {
   const wanted = realPath(path);
   if (!wanted) return null;
   if (wanted === realPath(project)) return project; // one spelling per folder
-  const list = gitSync(project, LIST);
+  const list = await git(project, LIST, { timeoutMs: 5000 });
   const known =
     list.code === 0 &&
     parseWorktrees(list.out).some((w) => !w.bare && w.path === wanted);

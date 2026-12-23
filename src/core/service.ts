@@ -124,7 +124,7 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
   let ringBytes = 0;
   const ring: RingEntry[] = [];
   const receipts = new Map<string, Receipt & { seq: number }>();
-  const running = new Set<string>(); // commands that are not answered yet
+  const running = new Map<string, Promise<void>>(); // commands that are not answered yet
   let evictedSeq = -1; // every receipt after this seq is still here
   const peers = new Map<ServicePeer, PeerState>();
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -227,7 +227,9 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
 
   const idle = (threadId: string) => {
     const t = engine.getState().threads.find((x) => x.id === threadId);
-    return t?.status === "idle" || t?.status === "error";
+    return (
+      !engine.busy(threadId) && (t?.status === "idle" || t?.status === "error")
+    );
   };
   /** Why a prompt cannot run in the thread's folder now. It can still be queued. */
   const cannotRun = (threadId: string): Receipt | null => {
@@ -409,23 +411,31 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
       case "provider-remove":
         return removeProvider(cmd.id);
       case "receipts":
-        return {
-          ok: true,
-          receipts: Object.fromEntries(
-            cmd.commands.map(({ id, seq }) => [id, receiptOf(id, seq)]),
-          ),
-        };
+        // One that still runs has no receipt yet, but it did come.
+        return Promise.all(cmd.commands.map(({ id }) => running.get(id))).then(
+          () => ({
+            ok: true,
+            receipts: Object.fromEntries(
+              cmd.commands.map(({ id, seq }) => [id, receiptOf(id, seq)]),
+            ),
+          }),
+        );
       case "send":
-        return engine.send(cmd.threadId, cmd.text, cmd.images, commandId)
-          ? { ok: true }
-          : (cannotPrompt(cmd.threadId) ??
-              cannotRun(cmd.threadId) ?? {
-                ok: false,
-                error:
-                  cmd.images?.length && idle(cmd.threadId)
-                    ? "Another turn works in this checkout. A message with images cannot wait: send it when that turn ends."
-                    : "This thread is busy.",
-              });
+        return engine
+          .send(cmd.threadId, cmd.text, cmd.images, commandId)
+          .then((sent) =>
+            sent
+              ? { ok: true }
+              : (cannotPrompt(cmd.threadId) ??
+                cannotRun(cmd.threadId) ?? {
+                  ok: false,
+                  error: !idle(cmd.threadId)
+                    ? "This thread is busy."
+                    : cmd.images?.length
+                      ? "Another turn works in this checkout. A message with images cannot wait: send it when that turn ends."
+                      : "It was stopped before it started.",
+                }),
+          );
       case "steer": {
         const refused = cannotPrompt(cmd.threadId);
         if (!refused) engine.steer(cmd.threadId, cmd.text);
@@ -599,15 +609,16 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
               ...result,
             });
         };
+        const unsaved = (error: unknown) =>
+          refuse(`habi could not save this: ${messageOf(error)}`);
         let result: Answer | Promise<Answer>;
         try {
           result = executeCommand(frame.cmd, frame.commandId);
         } catch (error) {
-          result = refuse(`habi could not save this: ${messageOf(error)}`);
+          result = unsaved(error);
         }
         if (!(result instanceof Promise)) return answer(result);
-        running.add(frame.commandId);
-        void result.then(answer);
+        running.set(frame.commandId, result.catch(unsaved).then(answer));
         return;
       }
     }

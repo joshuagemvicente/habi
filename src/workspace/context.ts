@@ -9,7 +9,7 @@ import type {
   Thread,
   Workspace,
 } from "../state/types";
-import { cleanError, gitSync } from "./git";
+import { cleanError, git, gitSync, type GitResult } from "./git";
 
 /** A git checkout as it is now. */
 export type Checkout = {
@@ -58,13 +58,18 @@ export const inside = (parent: string, path: string) => {
 
 const line = (text: string) => text.replace(/\n$/, "");
 
-export function locate(path: string): Located {
+/** What a folder is. The caller runs each git command, so the sync and the async way ask the same. */
+function* locating(
+  path: string,
+): Generator<{ cwd: string; args: string[] }, Located, GitResult> {
   const real = realPath(path);
   if (!real || !isFolder(real)) return { kind: "missing", root: path };
   const dirs = ["--show-toplevel", "--git-common-dir", "--git-dir"];
-  const ask = (...what: string[]) =>
-    gitSync(real, ["rev-parse", "--path-format=absolute", ...what]);
-  const all = ask(...dirs);
+  const ask = (...what: string[]) => ({
+    cwd: real,
+    args: ["rev-parse", "--path-format=absolute", ...what],
+  });
+  const all = yield ask(...dirs);
   if (all.code !== 0) {
     if (all.stopped === "no-git")
       return { kind: "folder", root: real, why: "no-git" };
@@ -80,14 +85,24 @@ export function locate(path: string): Located {
     };
   }
   let found = line(all.out).split("\n");
-  if (found.length !== dirs.length) found = dirs.map((d) => line(ask(d).out)); // a path can hold a newline
+  if (found.length !== dirs.length) {
+    found = []; // a path can hold a newline
+    for (const d of dirs) found.push(line((yield ask(d)).out));
+  }
   const [root, commonDir, gitDir] = found.map((p) => realPath(p) ?? p) as [
     string,
     string,
     string,
   ];
-  const branch = gitSync(real, ["symbolic-ref", "-q", "HEAD"]);
-  const head = gitSync(real, ["rev-parse", "-q", "--verify", "HEAD^{commit}"]);
+  const branch = yield { cwd: real, args: ["symbolic-ref", "-q", "HEAD"] };
+  const head = yield {
+    cwd: real,
+    args: ["rev-parse", "-q", "--verify", "HEAD^{commit}"],
+  };
+  const failed = [branch, head].find((r) => r.stopped);
+  if (failed)
+    // no answer is not "detached"
+    return { kind: "folder", root: real, why: "error", message: failed.err };
   return {
     kind: "git",
     root,
@@ -97,6 +112,25 @@ export function locate(path: string): Located {
     branch: branch.code === 0 ? line(branch.out) : null,
     head: head.code === 0 ? line(head.out) : null,
   };
+}
+
+/** Blocks the whole service while git runs: not for what happens at every turn. */
+export function locate(path: string): Located {
+  const steps = locating(path);
+  let step = steps.next();
+  while (!step.done)
+    step = steps.next(gitSync(step.value.cwd, step.value.args));
+  return step.value;
+}
+
+export async function locateAsync(path: string): Promise<Located> {
+  const steps = locating(path);
+  let step = steps.next();
+  while (!step.done) {
+    const { cwd, args } = step.value;
+    step = steps.next(await git(cwd, args, { timeoutMs: 5000 }));
+  }
+  return step.value;
 }
 
 /** Short, stable and safe in a path. */
@@ -128,8 +162,11 @@ type Known = Pick<AppState, "repositories" | "workspaces">;
  * The workspace of a path, so two threads in one checkout share it however each one's folder is written.
  * A missing path keeps its own words in an unavailable record: nothing is put in its place.
  */
-export function attachmentOf(state: Known, path: string): Attachment {
-  const at = locate(path);
+export function attachmentOf(
+  state: Known,
+  path: string,
+  at = locate(path),
+): Attachment {
   const now = Date.now();
   const live = (root: string) =>
     state.workspaces.find((w) => w.root === root && w.state !== "removed");

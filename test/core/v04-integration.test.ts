@@ -7,7 +7,7 @@ import { createEngine, type Engine } from "../../src/core/engine";
 import { loadState, openDb, saveState } from "../../src/core/db";
 import { defaultSettings } from "../../src/core/settings";
 import { attachmentOf } from "../../src/workspace/context";
-import { manual } from "../fixtures/manual-agent";
+import { after as afterTurn, manual } from "../fixtures/manual-agent";
 import { makeRepo, sh, tempDir } from "../fixtures/repo";
 import { sampleState } from "../fixtures/sample";
 
@@ -61,6 +61,7 @@ function setup() {
     initialState: state,
   });
   engines.push(engine);
+  afterTurn.turn = engine.settled;
   return {
     root,
     repo,
@@ -77,12 +78,12 @@ test("task runs honor a Git hold, inherit the parent's subfolder, and follow-ups
   const { repo, engine, tasks, turns } = setup();
   const release = engine.hold(repo)!;
   expect(release).toBeFunction();
-  const task = tasks.delegate("s", {
+  const task = (await tasks.delegate("s", {
     requestId: "one",
     title: "review",
     prompt: "look",
     mode: "review",
-  }) as TaskState;
+  })) as TaskState;
   expect(task).toMatchObject({
     status: "queued",
     waitingFor: "folder-busy",
@@ -90,6 +91,7 @@ test("task runs honor a Git hold, inherit the parent's subfolder, and follow-ups
   });
   expect(turns).toHaveLength(0);
   release();
+  await engine.settled();
   expect(turns).toHaveLength(1);
   expect(turns[0]!.cwd).toBe(join(repo, "packages/api"));
   // Claim the result so it doesn't start a parent turn.
@@ -98,7 +100,7 @@ test("task runs honor a Git hold, inherit the parent's subfolder, and follow-ups
   await ended;
   const releaseAgain = engine.hold(repo)!;
   expect(
-    tasks.send("s", {
+    await tasks.send("s", {
       requestId: "two",
       taskId: task.taskId,
       prompt: "and tests?",
@@ -106,21 +108,22 @@ test("task runs honor a Git hold, inherit the parent's subfolder, and follow-ups
   ).toMatchObject({ status: "queued", acceptedRun: 2 });
   expect(turns).toHaveLength(1);
   releaseAgain();
+  await engine.settled();
   expect(turns).toHaveLength(2);
   expect(turns[1]!.cwd).toBe(join(repo, "packages/api"));
 });
 
 test("a task in a separate worktree can run while ordinary threads share a checkout lock", async () => {
   const { repo, tree, engine, tasks, turns } = setup();
-  expect(engine.send("parent", "first")).toBe(true);
-  expect(engine.send("other", "second")).toBe(true);
-  const task = tasks.delegate("s", {
+  expect(await engine.send("parent", "first")).toBe(true);
+  expect(await engine.send("other", "second")).toBe(true);
+  const task = (await tasks.delegate("s", {
     requestId: "separate",
     title: "edit",
     prompt: "work",
     mode: "edit",
     worktree: tree,
-  }) as TaskState;
+  })) as TaskState;
   expect(task.status).toBe("running");
   expect(turns).toHaveLength(2);
   expect(turns[1]!.cwd).toBe(tree);
@@ -140,19 +143,19 @@ test("a task in a separate worktree can run while ordinary threads share a check
 
 test("a missing worktree fails the next queued run without running it in another folder", async () => {
   const { tree, engine, tasks, turns } = setup();
-  const task = tasks.delegate("s", {
+  const task = (await tasks.delegate("s", {
     requestId: "first",
     title: "edit",
     prompt: "work",
     mode: "edit",
     worktree: tree,
-  }) as TaskState;
+  })) as TaskState;
   const ended = tasks.wait("s", task.taskId, 1000);
   await turns[0]!.end();
   await ended;
   const release = engine.hold(tree)!;
   expect(
-    tasks.send("s", {
+    await tasks.send("s", {
       requestId: "follow",
       taskId: task.taskId,
       prompt: "more",
@@ -160,6 +163,7 @@ test("a missing worktree fails the next queued run without running it in another
   ).toMatchObject({ status: "queued" });
   rmSync(tree, { recursive: true, force: true });
   release();
+  await engine.settled();
   expect(tasks.status("s", task.taskId)).toMatchObject({ status: "failed" });
   expect(turns.filter((t) => t.threadId === task.taskId)).toHaveLength(1);
   expect(
@@ -212,13 +216,13 @@ for (const from of ["workspaces", "orchestration"] as const) {
 
 test("an edit task queued before the parent enters plan mode cannot start editing afterwards", async () => {
   const { engine, tasks, turns } = setup();
-  expect(engine.send("parent", "first")).toBe(true);
-  const task = tasks.delegate("s", {
+  expect(await engine.send("parent", "first")).toBe(true);
+  const task = (await tasks.delegate("s", {
     requestId: "later",
     title: "edit",
     prompt: "change it",
     mode: "edit",
-  }) as TaskState;
+  })) as TaskState;
   expect(task.status).toBe("queued");
   engine.togglePlan("parent");
   expect(engine.getState().threads.find((t) => t.id === "parent")!.plan).toBe(

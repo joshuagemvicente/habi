@@ -18,6 +18,7 @@ import {
   agentStep,
   shows,
   startReviewed,
+  until as eventually,
 } from "./fixtures/new-thread";
 import { sampleState } from "./fixtures/sample";
 import { defaultSettings } from "../src/core/settings";
@@ -109,8 +110,10 @@ test("Ctrl+N, Enter on a project starts a thread there, named after its first pr
 
   await mockInput.typeText("rename the login button");
   mockInput.pressEnter();
-  await renderOnce();
-  expect(captureCharFrame()).toContain("rename the login button · fake");
+  await shows(
+    { mockInput, renderOnce, captureCharFrame },
+    "rename the login button · fake",
+  );
   renderer.destroy();
 });
 
@@ -782,16 +785,14 @@ test("live mock: an edit prompt asks for approval; Yes finishes the turn", async
   );
   await mockInput.typeText("edit the settings page");
   mockInput.pressEnter();
-  await Bun.sleep(150);
-  await renderOnce();
-  expect(captureCharFrame()).toContain("Approval needed");
+  await shows({ mockInput, renderOnce, captureCharFrame }, "Approval needed");
 
   mockInput.pressEnter(); // "Yes" (allow once)
-  await Bun.sleep(150);
-  await renderOnce();
-  const frame = captureCharFrame();
+  const frame = await shows(
+    { mockInput, renderOnce, captureCharFrame },
+    "The toggle is in.",
+  );
   expect(frame).not.toContain("Approval needed");
-  expect(frame).toContain("The toggle is in.");
   expect(frame).toContain("✓ fake");
   expect(sent).toEqual([]); // the open thread never notifies
   renderer.destroy();
@@ -804,9 +805,8 @@ test("live mock: a fail prompt shows the error line", async () => {
   await renderOnce();
   await mockInput.typeText("fail please");
   mockInput.pressEnter();
-  await Bun.sleep(100);
-  await renderOnce();
-  expect(captureCharFrame()).toContain(
+  await shows(
+    { mockInput, renderOnce, captureCharFrame },
     "Error: The fake agent failed on purpose.",
   );
   renderer.destroy();
@@ -847,10 +847,10 @@ test("Ctrl+O turns plan mode on: an edit prompt gives a plan and no approval", a
   expect(captureCharFrame()).toContain("· plan");
   await mockInput.typeText("edit the settings");
   mockInput.pressEnter();
-  await Bun.sleep(150);
-  await renderOnce();
-  const frame = captureCharFrame();
-  expect(frame).toContain("Add a theme setting");
+  const frame = await shows(
+    { mockInput, renderOnce, captureCharFrame },
+    "Add a theme setting",
+  );
   expect(frame).not.toContain("Approval needed");
   renderer.destroy();
 });
@@ -1201,7 +1201,7 @@ test("SPEC-v2 step 5: a thread's prompt asks for habi's tools; a child thread's 
     await renderOnce();
     await mockInput.typeText("hello");
     mockInput.pressEnter();
-    await Bun.sleep(50);
+    await eventually(() => sent.length > 0);
     expect(sent).toEqual([tools]);
     renderer.destroy();
   }
@@ -1387,7 +1387,7 @@ test("Ctrl+C during a running turn stops every agent before the screen closes", 
   await renderOnce();
   await mockInput.typeText("hello");
   mockInput.pressEnter();
-  await renderOnce();
+  await shows({ mockInput, renderOnce, captureCharFrame }, "┃ hello");
   mockInput.pressKey("c", { ctrl: true });
   await Bun.sleep(20);
   await renderOnce();
@@ -1401,7 +1401,7 @@ test("Ctrl+C during a running turn stops every agent before the screen closes", 
   expect(disposeCalls).toBe(1);
   expect(renderer.isDestroyed).toBe(false); // still waiting for the agent
   stop();
-  await Bun.sleep(20);
+  await eventually(() => renderer.isDestroyed);
   expect(renderer.isDestroyed).toBe(true);
 });
 
@@ -1528,9 +1528,7 @@ test("a new thread shows a welcome: project, path, agent, mode and keys; the fir
 
   await mockInput.typeText("hello");
   mockInput.pressEnter();
-  await Bun.sleep(100);
-  await renderOnce();
-  expect(captureCharFrame()).toContain("┃ hello");
+  await shows({ mockInput, renderOnce, captureCharFrame }, "┃ hello");
   expect(captureCharFrame()).not.toContain("Ctrl+O");
   renderer.destroy();
 });
@@ -1806,11 +1804,12 @@ describe("/ commands", () => {
     });
     await ui.renderOnce();
     const show = async () => (await ui.renderOnce(), ui.captureCharFrame());
-    return { ...ui, show };
+    const sends = (text: string) => shows(ui, text);
+    return { ...ui, show, sends };
   };
 
   test("/ lists the agent's commands; typing filters; Enter picks; the next Enter sends", async () => {
-    const { mockInput, show, renderer } = await start();
+    const { mockInput, show, sends, renderer } = await start();
     await mockInput.typeText("/");
     let frame = await show();
     for (const text of [
@@ -1830,12 +1829,12 @@ describe("/ commands", () => {
     expect(frame).not.toContain("┃ /review");
     await mockInput.typeText("main");
     mockInput.pressEnter(); // sends
-    expect(await show()).toContain("┃ /review main");
+    await sends("┃ /review main");
     renderer.destroy();
   });
 
   test("a second / word opens the popup again, so one prompt names several commands", async () => {
-    const { mockInput, show, renderer } = await start();
+    const { mockInput, show, sends, renderer } = await start();
     await mockInput.typeText("/rev");
     await show();
     mockInput.pressEnter(); // picks "/review "
@@ -1846,7 +1845,7 @@ describe("/ commands", () => {
     await show();
     await mockInput.typeText("now");
     mockInput.pressEnter();
-    expect(await show()).toContain("┃ /review and /compact now");
+    await sends("┃ /review and /compact now");
     renderer.destroy();
   });
 
@@ -1877,7 +1876,7 @@ describe("/ commands", () => {
     await show();
     await ui.mockInput.typeText("main");
     ui.mockInput.pressEnter();
-    expect(await show()).toContain("┃ /review main");
+    await shows(ui, "┃ /review main");
     ui.renderer.destroy();
   });
 
@@ -1917,7 +1916,8 @@ describe("/ commands", () => {
     await show();
     await ui.mockInput.typeText("please");
     ui.mockInput.pressEnter();
-    expect(await show()).toContain(
+    await shows(
+      ui,
       "┃ see #7 (Add dark mode · https://x/7 · dark → main) please",
     );
     ui.renderer.destroy();
@@ -2111,7 +2111,10 @@ test("queue: Enter during a turn queues; the queue runs in order; Delete, Send n
   for (const text of ["first", "second", "third"]) {
     await mockInput.typeText(text);
     mockInput.pressEnter();
-    await renderOnce();
+    await shows(
+      { mockInput, renderOnce, captureCharFrame },
+      text === "first" ? "Enter queues" : `  ${text}`,
+    );
   }
   let f = await frame();
   expect(f).toContain("queued 1  second");
@@ -2165,7 +2168,7 @@ test("steer: Enter steers by default; the badge waits to be read, then says Stee
   await renderOnce();
   await mockInput.typeText("first");
   mockInput.pressEnter();
-  expect(await frame()).toContain("Enter steers");
+  await shows({ mockInput, renderOnce, captureCharFrame }, "Enter steers");
   await mockInput.typeText("use tabs");
   mockInput.pressEnter();
   // The plain reply has no tool call, so the mock reads the steer after it.
@@ -2183,7 +2186,7 @@ test("steer: Enter steers by default; the badge waits to be read, then says Stee
 
   await mockInput.typeText("second");
   mockInput.pressEnter();
-  await renderOnce();
+  await shows({ mockInput, renderOnce, captureCharFrame }, "Enter steers");
   await mockInput.typeText("later");
   mockInput.pressEnter({ ctrl: true });
   await mockInput.typeText("later too");
@@ -2215,7 +2218,7 @@ test("steer: with Follow-up set to Queue, Cmd+Enter steers and the Steer button 
   await renderOnce();
   await mockInput.typeText("first");
   mockInput.pressEnter();
-  expect(await frame()).toContain("Enter queues");
+  await shows({ mockInput, renderOnce, captureCharFrame }, "Enter queues");
   await mockInput.typeText("now");
   mockInput.pressEnter({ super: true });
   await mockInput.typeText("second");
@@ -2315,6 +2318,7 @@ test("queue keys: ↑ from an empty prompt picks the last queued row; x deletes,
   await renderOnce();
   await mockInput.typeText("first");
   await press(() => mockInput.pressEnter());
+  await shows({ mockInput, renderOnce, captureCharFrame }, "Enter queues");
   for (const text of ["one", "two", "three"]) {
     await mockInput.typeText(text);
     await press(() => mockInput.pressEnter());
@@ -2422,7 +2426,7 @@ test("SPEC-phase2 10a: a second Send now before the cancelled turn ends keeps th
   await renderOnce();
   await mockInput.typeText("long job");
   mockInput.pressEnter();
-  await frame();
+  await shows({ mockInput, renderOnce, captureCharFrame }, "Enter queues");
   for (const text of ["alpha", "bravo"])
     (await mockInput.typeText(text), mockInput.pressEnter(), await frame());
   expect(await frame()).toContain("queued 2  bravo");
@@ -2751,7 +2755,8 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
       .map((line) => line.slice(0, 30))
       .join("\n");
     expect(sidebar).not.toContain("Add the toggle");
-    frame = await ui.until("The toggle is in.");
+    await ui.until("The toggle is in.");
+    frame = await ui.until('read: Task "Add the toggle"'); // the woken parent writes no more: the rows stay
     const lines = frame.split("\n");
     const y = lines.findIndex((line) => line.includes("⧉ task"));
     expect(lines[y + 1]).toContain("✓ done"); // the card's state
@@ -2870,7 +2875,8 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     );
     ui.mockInput.pressEnter();
     await ui.until("Codex · review  Hold");
-    const frame = await tasks();
+    await tasks();
+    const frame = await ui.until("◐ running"); // queued until git has answered
     expect(frame).toContain("1 running · 1 ended");
     expect(frame).toMatch(
       /design demo · .*\n.*Hold {2}◐ running .*\n.*Quick {2}✓ done \d:\d\d .*\n.*This is the plan\./,
@@ -3433,9 +3439,7 @@ test("an agent's questionnaire shows in place of the composer; the picks reach t
   await mockInput.typeText("pick one");
   await renderOnce();
   mockInput.pressEnter();
-  await Bun.sleep(50);
-  await renderOnce();
-  expect(captureCharFrame()).toContain("( ) Node");
+  await shows({ mockInput, renderOnce, captureCharFrame }, "( ) Node");
   for (const key of ["down", "enter", "enter"] as const) {
     key === "down" ? mockInput.pressArrow("down") : mockInput.pressEnter();
     await Bun.sleep(30);
@@ -3516,7 +3520,7 @@ test("Ctrl+L lists every agent's models; a pick from another agent switches the 
   await mockInput.typeText("go on");
   await renderOnce();
   mockInput.pressEnter();
-  await Bun.sleep(100);
+  await eventually(() => got.length > 0);
   expect(got).toHaveLength(1);
   expect(got[0]!.text).toBe("go on");
   expect(got[0]!.sessionId).toBeUndefined();
@@ -3583,7 +3587,7 @@ test("a paste of 32 KiB or more becomes an attachment, not prompt text; it goes 
   await renderOnce();
   expect(captureCharFrame()).toContain("x".repeat(40)); // in the prompt box, as text
   mockInput.pressEnter();
-  await Bun.sleep(50);
+  await eventually(() => sent.length > 0);
   await renderOnce();
   expect(sent).toEqual([
     { text: small, images: [{ name: "pasted text 1", text: big }] },
@@ -4095,7 +4099,7 @@ test("/effort opens the effort picker; a pick sets the thread's effort, shown af
   expect(frame.trimEnd().split("\n").at(-1)).toContain("default model · High");
   await mockInput.typeText("hello");
   mockInput.pressEnter();
-  await Bun.sleep(100);
+  await eventually(() => sent.length > 0);
   expect(sent).toEqual(["high"]);
   renderer.destroy();
 });
@@ -4283,10 +4287,11 @@ test("a handoff stays pending until the agent sends it: a failed or cancelled tr
     (mockInput.pressArrow("down"), await renderOnce());
   mockInput.pressEnter();
   await Bun.sleep(30);
-  for (const text of ["one", "two", "three", "four"]) {
+  for (const [i, text] of ["one", "two", "three", "four"].entries()) {
     await mockInput.typeText(text);
     await renderOnce();
     mockInput.pressEnter();
+    await eventually(() => got.length > i);
     await Bun.sleep(150);
     await renderOnce();
   }
@@ -4358,7 +4363,7 @@ test("switching back to an agent with a session sends what it missed, and the fu
   await step();
   await mockInput.typeText("back");
   mockInput.pressEnter();
-  await step(150);
+  await eventually(() => got.length > 0);
   expect(got).toHaveLength(1);
   expect(got[0]!.context).toContain("codex turn");
   expect(got[0]!.context).not.toContain("REQ-1");

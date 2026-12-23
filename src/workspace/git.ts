@@ -71,7 +71,7 @@ export const cleanError = (text: string) =>
     .join(" ")
     .slice(0, 400);
 
-/** For the short reads a turn needs before it starts. */
+/** Blocks the event loop: only for short reads outside the turns, such as the first look at a folder. */
 export function gitSync(cwd: string, args: string[]): GitResult {
   try {
     const run = Bun.spawnSync(["git", ...args], {

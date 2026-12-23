@@ -38,6 +38,7 @@ import {
   type AppState,
   type QueueReason,
   type Thread,
+  type Workspace,
 } from "../state/types";
 import {
   findReceipt,
@@ -50,24 +51,25 @@ import {
   attachmentOf,
   branchLabel,
   goneText,
-  locate,
+  locateAsync,
   observed,
   placeOf,
   realPath,
   savedPath,
+  type Located,
 } from "../workspace/context";
 import { worktreeOf } from "../workspace/worktree";
 import { isEnabled, saveSettings, type Settings } from "./settings";
 
 export type EngineActions = {
   dispatch: (action: Action) => void;
-  /** user-message, then agent.prompt through bufferEvents. false if the thread cannot take a prompt now. */
+  /** Checks the checkout, then user-message and agent.prompt through bufferEvents. false if the thread cannot take a prompt now. */
   send: (
     threadId: string,
     text: string,
     images?: Attachment[],
     id?: string,
-  ) => boolean; // id: the command's, kept in the message
+  ) => Promise<boolean>; // id: the command's, kept in the message
   cancel: (threadId: string) => void;
   /** Adds the prompt to the thread's queue; it is sent when a turn ends with "end" (SPEC-v1 step 12). */
   queue: (threadId: string, text: string) => void;
@@ -119,8 +121,12 @@ export type Engine = EngineActions & {
   /** Gives the thread the workspace its folder is in, if it has none yet. */
   attach: (threadId: string) => void;
   /** Reads the checkout's branch again. own: a turn of habi just ran there, so a switch is not someone else's. */
-  observe: (workspaceId: string, own?: boolean) => void;
-  /** Threads with a turn that runs in this checkout. */
+  observe: (workspaceId: string, own?: boolean) => Promise<void>;
+  /** Resolves when no turn is between its checkout's check and its start, or its end and the check after it. */
+  settled: () => Promise<void>;
+  /** A turn of this thread runs, or is about to. */
+  busy: (threadId: string) => boolean;
+  /** Threads with a turn that runs in this checkout, or is about to. */
   turnsIn: (root: string) => string[];
   /** Keeps every turn out of the checkout until the returned function is called. Null: a turn runs there. */
   hold: (root: string) => (() => void) | null;
@@ -177,6 +183,16 @@ export function createEngine(options: EngineOptions): Engine {
 
   // One buffer per running turn. Also marks the turn live before subscribers re-render.
   const turns = new Map<string, ReturnType<typeof bufferEvents>>();
+  // Threads whose turn waits for git's word on the checkout. They hold their place, but no agent has the prompt yet.
+  const starting = new Map<
+    string,
+    { stopped: boolean; done: Promise<boolean> }
+  >();
+  // Turns the agent has ended, until git has said on which branch.
+  const ending = new Map<string, Promise<void>>();
+  const stops = new Map<string, number>(); // how often each thread was told to stop
+  const busy = (threadId: string) =>
+    turns.has(threadId) || starting.has(threadId);
   // Settings writes run sequentially so a fast second change can never be overwritten by the first.
   let saving = Promise.resolve();
   // Thread id → prompt that Send now sends once the cancelled turn finishes.
@@ -184,6 +200,7 @@ export function createEngine(options: EngineOptions): Engine {
   // Steers the agent has not answered yet: in no queue and no history, so quit puts them back.
   const steering = new Set<{ threadId: string; text: string }>();
   let quitting = false;
+  let closed = false; // the database is: nothing can be saved any more
   // Session id → thread, set as the event arrives (before a UI render).
   const sessionThreads = new Map<string, string>();
   // Waiting tool calls (wait, cancel_task) that claim a child's result instead of waking the parent.
@@ -213,7 +230,7 @@ export function createEngine(options: EngineOptions): Engine {
   const openThread = (threadId: string) => {
     const thread = state.threads.find((t) => t.id === threadId);
     const agent = agents.find((a) => a.id === thread?.agentId);
-    if (!thread || !agent || turns.has(thread.id)) return;
+    if (!thread || !agent || busy(thread.id)) return;
     attach(thread.id);
     const { cwd, error } = whereIs(thread.id);
     if (error) return; // the conversation stays readable; a send says why it cannot go on
@@ -326,15 +343,23 @@ export function createEngine(options: EngineOptions): Engine {
     });
   };
 
-  const observe = (workspaceId: string, own = false) => {
-    const known = state.workspaces.find((w) => w.id === workspaceId);
-    if (
-      !known ||
-      known.state === "removed" ||
-      known.state === "needs-attention"
-    )
-      return;
-    const at = locate(known.root);
+  const observe = async (workspaceId: string, own = false) => {
+    const record = () => state.workspaces.find((w) => w.id === workspaceId);
+    let known: Workspace | undefined;
+    let at: Located;
+    do {
+      known = record();
+      if (
+        !known ||
+        known.state === "removed" ||
+        known.state === "needs-attention"
+      )
+        return;
+      at = await locateAsync(known.root);
+    } while (record() !== known); // the answer can be older than the record
+    if (closed || held.has(known.root)) return; // a switch or removal saves what it did itself
+    // Another thread's check can be the first to see what the turn that just ended here did.
+    own ||= [...ending.keys()].some((id) => editing.get(id) === known.root);
     const same =
       at.root === known.root &&
       (known.repositoryId
@@ -359,7 +384,7 @@ export function createEngine(options: EngineOptions): Engine {
               ],
             })
           : undefined
-        : adopt(known.id, known.root);
+        : adopt(known.id, known.root, at);
     if (at.kind !== "git")
       return known.state === "ready"
         ? undefined
@@ -393,8 +418,8 @@ export function createEngine(options: EngineOptions): Engine {
   };
 
   /** A folder without git got a repository: its threads go to that checkout. */
-  const adopt = (workspaceId: string, root: string) => {
-    const { workspace, repository, subdir } = attachmentOf(state, root);
+  const adopt = (workspaceId: string, root: string, at: Located) => {
+    const { workspace, repository, subdir } = attachmentOf(state, root, at);
     dispatch({
       type: "workspace-put",
       workspaces: [workspace],
@@ -442,7 +467,42 @@ export function createEngine(options: EngineOptions): Engine {
     );
   };
 
-  const start = (
+  /**
+   * Holds the thread's place, and its checkout, until git has said what is there; then begins, with what is true by then.
+   * false: no turn began. After that the caller lets others have the place (startWaiting).
+   */
+  const start = (threadId: string, begin: () => boolean): Promise<boolean> => {
+    const { thread } = find(threadId);
+    if (!thread || busy(threadId)) return Promise.resolve(false);
+    attach(threadId);
+    const place = { stopped: false, done: Promise.resolve(false) };
+    starting.set(threadId, place);
+    if (edits(thread)) editing.set(threadId, rootOf(thread));
+    onTurnChange?.();
+    const workspaceId = () => find(threadId).thread?.workspaceId;
+    const check = async () => {
+      let seen;
+      do {
+        seen = workspaceId();
+        if (seen) await observe(seen);
+      } while (workspaceId() !== seen); // it was moved meanwhile
+      return true;
+    };
+    place.done = check()
+      .catch((error) => {
+        console.error("habi: could not check the checkout", error);
+        return false;
+      })
+      .then((checked) => {
+        starting.delete(threadId);
+        editing.delete(threadId);
+        return checked && !place.stopped && !quitting && begin();
+      });
+    return place.done;
+  };
+
+  /** Gives the prompt to the agent, in one step with the checks. Only for start: git has just been asked. */
+  const beginTurn = (
     threadId: string,
     text: string,
     images?: Attachment[],
@@ -458,11 +518,8 @@ export function createEngine(options: EngineOptions): Engine {
       turns.has(threadId)
     )
       return false;
-    attach(threadId);
-    const { workspace } = placeOf(state, find(threadId).thread ?? thread);
-    if (workspace) observe(workspace.id);
     const { cwd, error } = whereIs(threadId);
-    if (error || held.has(rootOf(thread))) return false;
+    if (error || folderBusy(thread)) return false;
     if (thread.task) {
       const task = run ? thread.task : addRun(thread.task, text, Date.now());
       const parent = state.threads.find((t) => t.id === thread!.parentId);
@@ -550,52 +607,87 @@ export function createEngine(options: EngineOptions): Engine {
         emit,
       )
       .then(() => {
-        buffer.stop();
-        turns.delete(threadId);
-        editing.delete(threadId);
-        const ranIn = find(threadId).thread?.workspaceId;
-        if (ranIn) observe(ranIn, true); // the agent may have switched the branch
-        cancelling.delete(threadId);
-        for (const claim of [...claims])
-          if (find(claim.taskId).thread?.parentId === threadId)
-            claim.take(null);
-        // A turn that the quit stopped is interrupted: the next start says so (loadState).
-        if (quitting && ended !== "end") return;
-        const report = endTask(threadId, ended, failure, reply);
-        startWaiting(); // before the parent wakes: its turn can take the folder that an edit child waits for
-        if (report) wake(thread.parentId!, report);
-        if (quitting) return; // a prompt started now would be lost with the agents
-        const next = afterCancel.get(threadId);
-        afterCancel.delete(threadId);
-        if (next !== undefined) {
-          startOrQueue(threadId, next);
-          return void onTurnChange?.();
-        }
-        const queued = state.queues[threadId]?.[0];
-        if (ended !== "end" || queued === undefined)
-          return void onTurnChange?.();
-        dispatch({ type: "queue-remove", threadId, index: 0 });
-        startOrQueue(threadId, queued);
-        onTurnChange?.();
+        const checked = Promise.resolve().then(endTurn); // in the map before it can be over
+        ending.set(threadId, checked);
+        return checked;
       });
+    const endTurn = async () => {
+      buffer.stop();
+      const ranIn = find(threadId).thread?.workspaceId;
+      // The agent may have switched the branch. Until that is known, the turn keeps its place.
+      if (ranIn)
+        await observe(ranIn, true).catch((error) =>
+          console.error("habi: could not check the checkout", error),
+        );
+      ending.delete(threadId);
+      turns.delete(threadId);
+      editing.delete(threadId);
+      if (closed) return;
+      cancelling.delete(threadId);
+      for (const claim of [...claims])
+        if (find(claim.taskId).thread?.parentId === threadId) claim.take(null);
+      // A turn that the quit stopped is interrupted: the next start says so (loadState).
+      if (quitting && ended !== "end") return;
+      const report = endTask(threadId, ended, failure, reply);
+      startWaiting(); // before the parent wakes: its turn can take the folder that an edit child waits for
+      if (report) wake(thread.parentId!, report);
+      if (quitting) return; // a prompt started now would be lost with the agents
+      const next = afterCancel.get(threadId);
+      afterCancel.delete(threadId);
+      if (next !== undefined) {
+        startOrQueue(threadId, next);
+        return void onTurnChange?.();
+      }
+      if (ended === "end" && state.queues[threadId]?.length)
+        startOrWait(threadId);
+      onTurnChange?.();
+    };
     return true;
+  };
+
+  const settled = async () => {
+    while (starting.size || ending.size)
+      await Promise.all([
+        ...[...starting.values()].map((s) => s.done),
+        ...ending.values(),
+      ]);
   };
 
   const queueFirst = (threadId: string, text: string) => {
     if (find(threadId).thread)
       dispatch({ type: "queue-add", threadId, text, front: true });
   };
-  /** A prompt already out of the queue: one that cannot start goes back in, never away. */
+  /** The prompt is first in the queue until its turn begins, so nothing that happens before can lose it. */
   function startOrQueue(threadId: string, text: string) {
-    if (mustWait(threadId) || !start(threadId, text))
-      queueFirst(threadId, text);
-    waitForCheckout(threadId);
+    queueFirst(threadId, text);
+    startOrWait(threadId);
+  }
+  function startOrWait(threadId: string) {
+    if (mustWait(threadId)) waitForCheckout(threadId);
+    else void startQueued(threadId);
+  }
+  /** Starts the thread's first queued prompt. One that cannot start stays there. */
+  async function startQueued(threadId: string) {
+    const text = state.queues[threadId]?.[0];
+    if (text === undefined) return;
+    let refused = false;
+    const started = await start(threadId, () => {
+      // The queue may have changed since; a prompt the user took out is not sent.
+      const index = state.queues[threadId]?.indexOf(text) ?? -1;
+      if (index < 0) return false;
+      refused = !beginTurn(threadId, text);
+      if (!refused) dispatch({ type: "queue-remove", threadId, index });
+      return !refused;
+    });
+    if (started) return;
+    if (refused) waitForCheckout(threadId);
+    startWaiting();
   }
 
   /** Another turn edits in the thread's checkout, or came first for it. */
   const mustWait = (threadId: string) => {
     const { thread } = find(threadId);
-    if (!thread || turns.has(threadId)) return false;
+    if (!thread || busy(threadId)) return false;
     attach(threadId);
     if (whereIs(threadId).error) return false; // it does not wait: it cannot run
     return (
@@ -641,7 +733,7 @@ export function createEngine(options: EngineOptions): Engine {
   };
 
   const activeChildren = () =>
-    state.threads.filter((t) => t.parentId && turns.has(t.id));
+    state.threads.filter((t) => t.parentId && busy(t.id));
 
   /** What keeps the child's next run from starting now. */
   const blockedBy = (child: Thread): QueueReason | undefined => {
@@ -690,11 +782,8 @@ export function createEngine(options: EngineOptions): Engine {
       if (!folderBusy(waiting.thread)) {
         forFolder = forFolder.filter((w) => w !== waiting);
         dispatch({ type: "checkout-wait", threadId: id, on: false });
-        const text = state.queues[id]?.[0];
-        if (text === undefined || turns.has(id)) continue; // the user took it out
-        if (whereIs(id).error) continue; // it stays in the queue
-        dispatch({ type: "queue-remove", threadId: id, index: 0 });
-        if (!start(id, text)) queueFirst(id, text);
+        if (busy(id) || whereIs(id).error) continue; // it stays in the queue
+        void startQueued(id);
       }
     }
     const waiting = () => {
@@ -703,7 +792,7 @@ export function createEngine(options: EngineOptions): Engine {
         active.filter((a) => a.parentId === t.parentId).length;
       const since = (t: Thread) => t.task!.runs![queuedRun(t)]!.at;
       return state.threads
-        .filter((t) => queuedRun(t) >= 0 && !turns.has(t.id))
+        .filter((t) => queuedRun(t) >= 0 && !busy(t.id))
         .sort((a, b) => load(a) - load(b) || since(a) - since(b));
     };
     for (
@@ -711,26 +800,20 @@ export function createEngine(options: EngineOptions): Engine {
       next;
       next = waiting().find((t) => runError(t) || !blockedBy(t))
     ) {
-      const { id, parentId, task } = next;
+      const { id, agentId, task } = next; // start takes its place at once, so waiting() has it no more
       const at = queuedRun(next);
       const { prompt } = task!.runs![at]!;
-      if (
-        isEnabled(state.settings, next.agentId) &&
-        start(id, prompt!, undefined, undefined, at + 1)
-      )
-        continue;
-      dispatch({
-        type: "task-update",
-        threadId: id,
-        task: startRun(task!, at + 1),
-      });
-      const report = endTask(
+      void start(
         id,
-        "error",
-        runError(next) ?? "The agent is not available.",
-        "",
-      );
-      if (report && parentId) wake(parentId, report);
+        () =>
+          state.threads.some((t) => t.id === id && queuedRun(t) === at) &&
+          isEnabled(state.settings, agentId) &&
+          beginTurn(id, prompt!, undefined, undefined, at + 1),
+      ).then((started) => {
+        if (started) return;
+        failRun(id, at);
+        startWaiting();
+      });
     }
     for (const child of waiting()) {
       const waitingFor = blockedBy(child);
@@ -743,6 +826,26 @@ export function createEngine(options: EngineOptions): Engine {
     }
     onTurnChange?.();
   }
+
+  /** Ends a queued run that did not start, unless it was dropped or only has to wait again. */
+  const failRun = (threadId: string, at: number) => {
+    const child = find(threadId).thread;
+    if (quitting || !child?.task || queuedRun(child) !== at) return;
+    const error = runError(child);
+    if (!error && blockedBy(child)) return;
+    dispatch({
+      type: "task-update",
+      threadId,
+      task: startRun(child.task, at + 1),
+    });
+    const report = endTask(
+      threadId,
+      "error",
+      error ?? "The agent is not available.",
+      "",
+    );
+    if (report) wake(child.parentId!, report);
+  };
 
   /** Cancels a child's queued runs; how many there were. */
   const dropWaiting = (threadId: string): number => {
@@ -763,6 +866,9 @@ export function createEngine(options: EngineOptions): Engine {
     dropWaiting(threadId);
     const { thread, agent } = find(threadId);
     if (thread?.task && turns.has(threadId)) cancelling.add(threadId);
+    const place = starting.get(threadId);
+    if (place) place.stopped = true;
+    stops.set(threadId, (stops.get(threadId) ?? 0) + 1);
     agent?.cancel(threadId);
   };
 
@@ -770,18 +876,24 @@ export function createEngine(options: EngineOptions): Engine {
   const steer = (threadId: string, text: string, front = false) => {
     const { agent } = find(threadId);
     if (!text.trim()) return;
-    if (!agent?.canSteer)
+    if (!agent?.canSteer || starting.has(threadId))
       return dispatch({ type: "queue-add", threadId, text, front });
     const waiting = { threadId, text };
     steering.add(waiting);
-    const answered = agent.steer(threadId, text).catch(() => false);
+    const answered = agent
+      .steer(threadId, text)
+      .catch(() => false)
+      .then(async (taken) => {
+        if (!taken) await ending.get(threadId); // the turn is over: then this can start the next one
+        return taken;
+      });
     void answered.then((taken) => {
       if (!steering.delete(waiting)) return; // quit put it back
       if (taken) {
         turns.get(threadId)?.stop(); // flush events so far so the steer shows after them
         return dispatch({ type: "user-steer", threadId, text, at: Date.now() });
       }
-      if (turns.has(threadId))
+      if (busy(threadId))
         dispatch({ type: "queue-add", threadId, text, front });
       else startOrQueue(threadId, text);
     });
@@ -790,7 +902,7 @@ export function createEngine(options: EngineOptions): Engine {
   const wake = (parentId: string, text: string) =>
     quitting
       ? queueFirst(parentId, text)
-      : turns.has(parentId)
+      : busy(parentId)
         ? steer(parentId, text)
         : startOrQueue(parentId, text);
 
@@ -1026,10 +1138,26 @@ export function createEngine(options: EngineOptions): Engine {
       const child = "error" in parent ? parent : taskOf(parent, taskId);
       if ("error" in child) return child;
       const ended = turns.has(taskId) && claim(taskId, cancelTimeoutMs);
-      if (ended || queuedRun(child) >= 0) cancelTurn(taskId);
+      if (ended || starting.has(taskId) || queuedRun(child) >= 0)
+        cancelTurn(taskId);
       return (await ended) || tasks.status(sessionId, taskId);
     };
-    tasks.delegate = (sessionId, { requestId, wait, ...input }) => {
+    tasks.delegate = async (sessionId, { requestId, wait, ...input }) => {
+      // Git is asked first. From callerOf on nothing waits until the task is saved, so two calls cannot both pass a check.
+      const asking = parentOf(sessionId);
+      let worktree: string | null | undefined;
+      let located: Located | undefined;
+      if (asking) {
+        if (input.worktree)
+          worktree = await worktreeOf(whereIs(asking.id).root, input.worktree);
+        const workspaceId = worktree
+          ? state.workspaces.find(
+              (w) => w.root === worktree && w.state !== "removed",
+            )?.id
+          : asking.workspaceId;
+        if (workspaceId) await observe(workspaceId);
+        if (worktree) located = await locateAsync(worktree);
+      }
       const parent = callerOf(sessionId);
       if ("error" in parent) return parent;
       const intent = intentOf("delegate_task", input);
@@ -1071,14 +1199,14 @@ export function createEngine(options: EngineOptions): Engine {
           "unknown_effort",
           `Unknown effort "${input.effort}" for ${model}. Valid ids: ${agent.efforts.map((e) => e.id).join(", ")}.`,
         );
-      const worktree =
-        input.worktree && worktreeOf(whereIs(parent.id).root, input.worktree);
       if (worktree === null)
         return fail(
           "invalid_worktree",
           `"${input.worktree}" is not a git worktree of this project. Make one first: git worktree add <path> -b <branch>.`,
         );
-      const there = worktree ? attachmentOf(state, worktree) : undefined;
+      const there = worktree
+        ? attachmentOf(state, worktree, located)
+        : undefined;
       if (there)
         dispatch({
           type: "workspace-put",
@@ -1126,7 +1254,6 @@ export function createEngine(options: EngineOptions): Engine {
         workspaceId: there?.workspace.id ?? parent.workspaceId,
         subdir: there?.subdir ?? parent.subdir,
       };
-      if (child.workspaceId) observe(child.workspaceId);
       const { error } = whereIs(child.id, child);
       if (error) return fail("invalid_worktree", error);
       const full = blockedBy(child) && queueFull(parent);
@@ -1140,9 +1267,10 @@ export function createEngine(options: EngineOptions): Engine {
       )
         return notSaved();
       startWaiting();
-      return stateOf(find(child.id).thread!);
+      await starting.get(child.id)?.done;
+      return stateOf(find(child.id).thread ?? child);
     };
-    tasks.send = (sessionId, { requestId, taskId, prompt }) => {
+    tasks.send = async (sessionId, { requestId, taskId, prompt }) => {
       const parent = callerOf(sessionId);
       if ("error" in parent) return parent;
       const intent = intentOf("send_to_task", { taskId, prompt });
@@ -1166,7 +1294,7 @@ export function createEngine(options: EngineOptions): Engine {
           "plan_mode",
           "This thread is in plan mode, so it cannot continue an edit task. Nothing was sent.",
         );
-      const full = (turns.has(taskId) || blockedBy(child)) && queueFull(parent);
+      const full = (busy(taskId) || blockedBy(child)) && queueFull(parent);
       if (full) return full;
       const label = agents.find((a) => a.id === parent.agentId)?.label;
       const text = taskPrompt(prompt, {
@@ -1190,7 +1318,8 @@ export function createEngine(options: EngineOptions): Engine {
       )
         return notSaved();
       startWaiting();
-      return { ...stateOf(find(taskId).thread!), acceptedRun: run };
+      await starting.get(taskId)?.done;
+      return { ...stateOf(find(taskId).thread ?? child), acceptedRun: run };
     };
   }
 
@@ -1205,10 +1334,12 @@ export function createEngine(options: EngineOptions): Engine {
     commit,
     attach,
     observe,
+    settled,
+    busy,
     whyNotHere: (threadId) =>
       find(threadId).thread ? whereIs(threadId).error : undefined,
     turnsIn: (root) =>
-      [...turns.keys()].filter((id) => {
+      [...turns.keys(), ...starting.keys()].filter((id) => {
         const { thread } = find(id);
         return thread && rootOf(thread) === root;
       }),
@@ -1221,10 +1352,13 @@ export function createEngine(options: EngineOptions): Engine {
     },
     hasActiveTurns: () =>
       turns.size > 0 ||
+      starting.size > 0 ||
       forFolder.length > 0 ||
       state.threads.some((t) => queuedRun(t) >= 0),
     agentBusy: (id) =>
-      [...turns.keys()].some((t) => find(t).agent?.id === id) ||
+      [...turns.keys(), ...starting.keys()].some(
+        (t) => find(t).agent?.id === id,
+      ) ||
       state.threads.some(
         (t) =>
           t.agentId === id &&
@@ -1248,7 +1382,11 @@ export function createEngine(options: EngineOptions): Engine {
       agentUnsubs.forEach((off) => off?.());
     },
     dispatch,
-    send(threadId, text, images, id) {
+    async send(threadId, text, images, id) {
+      const last = ending.get(threadId);
+      const stopsBefore = stops.get(threadId);
+      if (last) await last; // else the place is taken in this step, before a cancel that follows
+      if (stops.get(threadId) !== stopsBefore) return false;
       const { thread } = find(threadId);
       if (thread?.status === "running" || thread?.status === "waiting")
         return false;
@@ -1262,10 +1400,12 @@ export function createEngine(options: EngineOptions): Engine {
         waitForCheckout(threadId);
         return true;
       }
-      return (
-        !(images?.length && mustWait(threadId)) &&
-        start(threadId, text, images, id)
+      if (images?.length && mustWait(threadId)) return false;
+      const started = await start(threadId, () =>
+        beginTurn(threadId, text, images, id),
       );
+      if (!started) startWaiting();
+      return started;
     },
     queue(threadId, text) {
       dispatch({ type: "queue-add", threadId, text });
@@ -1281,6 +1421,7 @@ export function createEngine(options: EngineOptions): Engine {
       const text = state.queues[threadId]?.[index];
       if (text === undefined) return;
       dispatch({ type: "queue-remove", threadId, index });
+      if (starting.has(threadId)) return queueFirst(threadId, text); // that turn is not there to stop yet
       if (!turns.has(threadId)) return startOrQueue(threadId, text);
       const earlier = afterCancel.get(threadId);
       if (earlier !== undefined) queueFirst(threadId, earlier);
@@ -1415,10 +1556,11 @@ export function createEngine(options: EngineOptions): Engine {
       } catch (error) {
         console.error("habi: could not save the threads", error);
       }
-      const stopped = Promise.allSettled(
-        agents.map((agent) => agent.dispose()),
-      );
+      const stopped = Promise.allSettled(agents.map((agent) => agent.dispose()))
+        .then(settled) // a turn that just ended still saves its result
+        .catch(() => {});
       await Promise.race([stopped, Bun.sleep(quitTimeoutMs)]);
+      closed = true;
       db?.close();
       onQuit?.();
     },

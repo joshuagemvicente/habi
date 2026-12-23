@@ -67,7 +67,7 @@ describe("local HTTP MCP server (SPEC-phase3 step 12c, decision D5)", () => {
     const delegated: { sessionId: string; title: string }[] = [];
     const host = {
       ...startingHost(() => [createFakeAgent({ id: "codex", label: "Codex" })]),
-      delegate: (sessionId: string, input: { title: string }) => {
+      delegate: async (sessionId: string, input: { title: string }) => {
         delegated.push({ sessionId, title: input.title });
         return started;
       },
@@ -153,7 +153,7 @@ describe("local HTTP MCP server (SPEC-phase3 step 12c, decision D5)", () => {
     const delegated: string[] = [];
     const server = startLocalHttpMcpServer({
       ...startingHost(() => []),
-      delegate: (sessionId: string) => {
+      delegate: async (sessionId: string) => {
         delegated.push(sessionId);
         return started;
       },
@@ -177,7 +177,7 @@ describe("local HTTP MCP server (SPEC-phase3 step 12c, decision D5)", () => {
     let calls = 0;
     const server = startLocalHttpMcpServer({
       ...startingHost(() => []),
-      delegate: () => (calls++, started),
+      delegate: async () => (calls++, started),
     });
     servers.push(server);
     const slot = server.createSlot((id) => id === "s1");

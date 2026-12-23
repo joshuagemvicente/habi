@@ -18,6 +18,11 @@ export async function shows(ui: Ui, text: string, gone = false) {
   );
 }
 
+/** Waits for what a turn does: it starts after git has answered. */
+export async function until(ok: () => boolean) {
+  for (let i = 0; i < 300 && !ok(); i++) await Bun.sleep(10);
+}
+
 /** Review ignores an Enter that comes this soon after another one. */
 const readReview = () => Bun.sleep(270);
 

@@ -113,9 +113,12 @@ export type TaskHost = {
   agents: () => Agent[];
   context: (sessionId: string) => CallerContext | HostError;
   /** Starts or queues a child thread for the parent thread of `sessionId`, once per requestId. */
-  delegate: (sessionId: string, input: DelegateInput) => TaskState | HostError;
+  delegate: (
+    sessionId: string,
+    input: DelegateInput,
+  ) => Promise<TaskState | HostError>;
   /** Gives the thread's own child another run, once per requestId. */
-  send: (sessionId: string, input: SendInput) => TaskState | HostError;
+  send: (sessionId: string, input: SendInput) => Promise<TaskState | HostError>;
   /** The task's state when it ends, or after `ms`. A task that ends in time wakes no thread: this call has its result. */
   wait: (
     sessionId: string,
@@ -138,8 +141,8 @@ export function startingHost(
   return {
     agents,
     context: refuse,
-    delegate: refuse,
-    send: refuse,
+    delegate: async () => refuse(),
+    send: async () => refuse(),
     wait: async () => refuse(),
     status: refuse,
     list: refuse,
@@ -330,7 +333,7 @@ export function createHabiMcpServer(
       },
     },
     async (input) => {
-      const started = host.delegate(getSessionId(), input);
+      const started = await host.delegate(getSessionId(), input);
       if (!input.wait || "error" in started) return answer(started);
       const ended = await host.wait(getSessionId(), started.taskId, waitMs);
       // The task has started: a wait that is refused must not read as "nothing was started".
@@ -358,7 +361,7 @@ export function createHabiMcpServer(
         idempotentHint: true,
       },
     },
-    async (input) => answer(host.send(getSessionId(), input)),
+    async (input) => answer(await host.send(getSessionId(), input)),
   );
   server.registerTool(
     "list_tasks",

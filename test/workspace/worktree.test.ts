@@ -30,8 +30,8 @@ test("worktrees with spaces and new lines in the path, locked and missing", asyn
   expect(missing.missing).toBe(true);
   expect(missing.branch).toBeUndefined();
   expect(locate(odd)).toMatchObject({ kind: "git", root: odd });
-  expect(worktreeOf(repo, odd)).toBe(odd);
-  expect(worktreeOf(repo, home)).toBeNull();
+  expect(await worktreeOf(repo, odd)).toBe(odd);
+  expect(await worktreeOf(repo, home)).toBeNull();
 });
 
 test("an entry folder must be in the same checkout: no link out, no nested repository", () => {
