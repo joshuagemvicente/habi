@@ -1,0 +1,268 @@
+// Which checkout a folder is in, and where a thread works. The one place that turns a path into a workspace. No React.
+import { createHash } from "node:crypto";
+import { existsSync, realpathSync, statSync } from "node:fs";
+import { basename, isAbsolute, join, relative, sep } from "node:path";
+import type {
+  AppState,
+  Project,
+  Repository,
+  Thread,
+  Workspace,
+} from "../state/types";
+import { cleanError, gitSync } from "./git";
+
+/** A git checkout as it is now. */
+export type Checkout = {
+  root: string; // canonical
+  commonDir: string; // canonical: linked worktrees of one repository share it
+  gitDir: string; // the checkout's own
+  subdir: string; // the asked folder inside root; "" = root
+  branch: string | null; // refs/heads/...; null = detached
+  head: string | null; // null = no commit yet
+};
+export type Located =
+  | ({ kind: "git" } & Checkout)
+  | {
+      kind: "folder";
+      root: string;
+      why: "not-repo" | "no-git" | "bare" | "error";
+      message?: string;
+    }
+  | { kind: "missing"; root: string };
+
+/** The real path in the file system's own spelling (upper and lower case too); null when it is gone. */
+export function realPath(path: string): string | null {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return null;
+  }
+}
+
+export const isFolder = (path: string) => {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+/** Whether path is parent or in it. Both canonical. */
+export const inside = (parent: string, path: string) => {
+  const rel = relative(parent, path);
+  return (
+    rel === "" ||
+    (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
+  );
+};
+
+const line = (text: string) => text.replace(/\n$/, "");
+
+export function locate(path: string): Located {
+  const real = realPath(path);
+  if (!real || !isFolder(real)) return { kind: "missing", root: path };
+  const dirs = ["--show-toplevel", "--git-common-dir", "--git-dir"];
+  const ask = (...what: string[]) =>
+    gitSync(real, ["rev-parse", "--path-format=absolute", ...what]);
+  const all = ask(...dirs);
+  if (all.code !== 0) {
+    if (all.stopped === "no-git")
+      return { kind: "folder", root: real, why: "no-git" };
+    if (/not a git repository/i.test(all.err))
+      return { kind: "folder", root: real, why: "not-repo" };
+    if (/must be run in a work tree/i.test(all.err))
+      return { kind: "folder", root: real, why: "bare" };
+    return {
+      kind: "folder",
+      root: real,
+      why: "error",
+      message: cleanError(all.err),
+    };
+  }
+  let found = line(all.out).split("\n");
+  if (found.length !== dirs.length) found = dirs.map((d) => line(ask(d).out)); // a path can hold a newline
+  const [root, commonDir, gitDir] = found.map((p) => realPath(p) ?? p) as [
+    string,
+    string,
+    string,
+  ];
+  const branch = gitSync(real, ["symbolic-ref", "-q", "HEAD"]);
+  const head = gitSync(real, ["rev-parse", "-q", "--verify", "HEAD^{commit}"]);
+  return {
+    kind: "git",
+    root,
+    commonDir,
+    gitDir,
+    subdir: relative(root, real),
+    branch: branch.code === 0 ? line(branch.out) : null,
+    head: head.code === 0 ? line(head.out) : null,
+  };
+}
+
+/** Short, stable and safe in a path. */
+export const shortId = () =>
+  crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+/** A repository is its common git directory: the same one always gets the same id. */
+export const repositoryIdOf = (commonDir: string) =>
+  createHash("sha256").update(commonDir).digest("hex").slice(0, 12);
+
+/** What was found with a path: records to save, new or known. */
+export type Attachment = {
+  workspace: Workspace;
+  repository?: Repository;
+  subdir: string;
+};
+
+export const shortRef = (ref: string) =>
+  ref.replace(/^refs\/(heads|remotes|tags)\//, "");
+export const branchLabel = (w: Pick<Workspace, "branch" | "head">) =>
+  w.branch
+    ? shortRef(w.branch)
+    : w.branch === null
+      ? `detached at ${w.head?.slice(0, 7) ?? "no commit"}`
+      : "";
+
+type Known = Pick<AppState, "repositories" | "workspaces">;
+
+/**
+ * The workspace of a path, so two threads in one checkout share it however each one's folder is written.
+ * A missing path keeps its own words in an unavailable record: nothing is put in its place.
+ */
+export function attachmentOf(state: Known, path: string): Attachment {
+  const at = locate(path);
+  const now = Date.now();
+  const live = (root: string) =>
+    state.workspaces.find((w) => w.root === root && w.state !== "removed");
+  if (at.kind !== "git") {
+    const known = live(at.root);
+    const gone = at.kind === "missing";
+    const same =
+      known && !known.repositoryId && (known.state === "unavailable") === gone;
+    return {
+      subdir: "",
+      workspace: same
+        ? known
+        : known?.repositoryId
+          ? {
+              ...known,
+              state: "unavailable",
+              error: goneText(at.root),
+              observedAt: now,
+            }
+          : {
+              id: known?.id ?? shortId(),
+              root: at.root,
+              kind: "folder",
+              owner: "external",
+              state: gone ? "unavailable" : "ready",
+              error: gone ? goneText(at.root) : undefined,
+              observedAt: now,
+            },
+    };
+  }
+  const repository = repositoryOf(state, at);
+  const known = live(at.root);
+  const workspace: Workspace =
+    known?.repositoryId === repository.id
+      ? observed(known, at)
+      : {
+          id: known && !known.repositoryId ? known.id : shortId(), // git init in a known folder
+          repositoryId: repository.id,
+          root: at.root,
+          kind: at.gitDir === at.commonDir ? "primary" : "linked",
+          owner: "external",
+          state: "ready",
+          branch: at.branch,
+          head: at.head,
+          observedAt: now,
+        };
+  return { workspace, repository, subdir: at.subdir };
+}
+
+export function repositoryOf(state: Known, at: Checkout): Repository {
+  const known = state.repositories.find((r) => r.commonDir === at.commonDir);
+  return (
+    known ?? {
+      id: repositoryIdOf(at.commonDir),
+      commonDir: at.commonDir,
+      root: at.root,
+      health: "ok",
+    }
+  );
+}
+
+/** The record with what git says now; the same object when nothing changed. */
+export function observed(w: Workspace, at: Checkout): Workspace {
+  const ready = w.state === "unavailable" ? "ready" : w.state;
+  if (w.branch === at.branch && w.head === at.head && w.state === ready)
+    return w;
+  return {
+    ...w,
+    branch: at.branch,
+    head: at.head,
+    state: ready,
+    error: ready === "ready" ? undefined : w.error,
+    observedAt: Date.now(),
+  };
+}
+
+export const goneText = (root: string) =>
+  `The folder ${root} is not available. Open /workspace to check again or choose another worktree.`;
+
+/** The folder a thread was started in before it had a workspace, in the words it was saved with. */
+export const savedPath = (projects: Project[], thread: Thread) =>
+  thread.task?.worktree ??
+  projects.find((p) => p.id === thread.projectId)?.path;
+
+export type Place = {
+  cwd: string; // where the agent, files and skills work
+  root: string; // the whole checkout: git's diff, and what one editing turn holds
+  workspace?: Workspace;
+  error?: string; // set: no agent may work here, and nothing else takes its place
+};
+
+/** Where a thread works. Reads only the state and whether the folder is there. Never the process's own folder. */
+export function placeOf(
+  state: Pick<AppState, "projects" | "workspaces">,
+  thread: Thread,
+): Place {
+  const saved = savedPath(state.projects, thread);
+  const workspace = state.workspaces.find((w) => w.id === thread.workspaceId);
+  if (!thread.workspaceId) {
+    const cwd = saved ?? "";
+    return {
+      cwd,
+      root: cwd,
+      ...(saved ? {} : { error: "The thread's project is gone." }),
+    };
+  }
+  if (!workspace)
+    return { cwd: "", root: "", error: "The thread's workspace is gone." };
+  const dir = join(workspace.root, thread.subdir ?? "");
+  // The spelling it was saved with, when it is the same folder: agents file their sessions under it.
+  const cwd = saved && saved !== dir && realPath(saved) === dir ? saved : dir;
+  const error =
+    workspace.state === "ready"
+      ? existsSync(dir)
+        ? undefined
+        : goneText(dir)
+      : (workspace.error ?? `${workspace.root} is ${workspace.state}.`);
+  return { cwd, root: workspace.root, workspace, ...(error ? { error } : {}) };
+}
+
+/** The folder a thread's subfolder is in another checkout, or why it cannot be used there. */
+export function entryIn(
+  root: string,
+  subdir: string,
+): { cwd: string } | { error: string } {
+  const cwd = realPath(join(root, subdir));
+  if (!cwd || !isFolder(cwd))
+    return { error: `${subdir} does not exist in ${root}.` };
+  if (!inside(root, cwd)) return { error: `${subdir} leads out of ${root}.` };
+  const at = locate(cwd);
+  if (at.kind === "git" && at.root !== root)
+    return { error: `${subdir} is another repository.` };
+  return { cwd };
+}
+
+export const nameOf = (path: string) => basename(path) || path;

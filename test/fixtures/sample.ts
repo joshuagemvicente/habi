@@ -308,6 +308,9 @@ export const sampleState = (
   settings: Settings = defaultSettings,
 ): AppState => ({
   projects: seedProjects,
+  repositories: [],
+  workspaces: [],
+  operations: [],
   threads: seedThreads,
   activeThreadId: seedThreads[0]?.id ?? null,
   route: { name: "main" },

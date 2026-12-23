@@ -1,5 +1,6 @@
 // Every state change of the app, as one pure function: no React, no timers, no agent (spec section 7).
 import { permissionModes, type AgentEvent } from "../agents/types";
+import { operationEnded } from "./types";
 import { cursorGroup, cursorIndex, rowCursor, sidebarRows } from "./sidebar";
 import type {
   Action,
@@ -22,6 +23,20 @@ const closesMenu = new Set<Action["type"]>([
   "group-toggle",
   "filter",
 ]);
+
+const KEPT_OPERATIONS = 50; // ended ones a terminal still sees
+
+/** The list with these put in by id: in place when known, else at the end. */
+function put<T extends { id: string }>(list: T[], items: T[] = []): T[] {
+  if (!items.length) return list;
+  const next = [...list];
+  for (const item of items) {
+    const at = next.findIndex((x) => x.id === item.id);
+    if (at < 0) next.push(item);
+    else next[at] = item;
+  }
+  return next;
+}
 
 export function reducer(state: AppState, action: Action): AppState {
   const next = apply(state, action);
@@ -186,6 +201,52 @@ function apply(state: AppState, action: Action): AppState {
         };
       return next;
     }
+    case "workspace-put": {
+      const operations = put(state.operations, action.operations);
+      const ended = operations.filter(operationEnded);
+      const old = new Set(
+        ended.slice(0, Math.max(0, ended.length - KEPT_OPERATIONS)),
+      );
+      const attach = new Map(action.attach?.map((a) => [a.threadId, a]));
+      const known = state.threads.some((t) => t.id === action.thread?.id);
+      const threads = attach.size
+        ? state.threads.map((t) => {
+            const to = attach.get(t.id);
+            if (!to) return t;
+            const at = { ...t, workspaceId: to.workspaceId, subdir: to.subdir };
+            if (!to.move) return at;
+            // Another folder: the agent starts a new session and is told the conversation so far.
+            return {
+              ...at,
+              ...(t.task ? { task: { ...t.task, worktree: undefined } } : {}),
+              sessionId: undefined,
+              agentSessions: undefined,
+              handoffFrom: t.messages.length ? 0 : undefined,
+              pull: undefined,
+            };
+          })
+        : state.threads;
+      return {
+        ...state,
+        repositories: put(state.repositories, action.repositories),
+        workspaces: put(state.workspaces, action.workspaces),
+        operations: operations.filter((o) => !old.has(o)),
+        projects: put(state.projects, action.projects),
+        threads:
+          action.thread && !known ? [...threads, action.thread] : threads,
+      };
+    }
+    case "checkout-wait":
+      return update(state, action.threadId, (t) => ({
+        ...t,
+        waitingCheckout: action.on || undefined,
+      }));
+    case "thread-context":
+      return update(state, action.threadId, (t) => ({
+        ...t,
+        compareRef: action.compareRef ?? t.compareRef,
+        pull: action.pull ?? t.pull,
+      }));
     case "project-add":
       return { ...state, projects: [...state.projects, action.project] };
     case "thread-create": {
@@ -194,6 +255,9 @@ function apply(state: AppState, action: Action): AppState {
         title: "New thread",
         agentId: action.agentId,
         projectId: action.projectId,
+        ...(action.workspaceId
+          ? { workspaceId: action.workspaceId, subdir: action.subdir }
+          : {}),
         status: "idle",
         messages: [],
         approval: null,

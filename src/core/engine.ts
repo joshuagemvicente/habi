@@ -16,8 +16,23 @@ import {
 import { handoffText } from "../state/handoff";
 import { reducer } from "../state/reducer";
 import { taskReport } from "../state/tasks";
-import type { Action, AppState, Thread } from "../state/types";
+import {
+  operationEnded,
+  type Action,
+  type AppState,
+  type Thread,
+} from "../state/types";
 import { saveState } from "./db";
+import {
+  attachmentOf,
+  branchLabel,
+  goneText,
+  locate,
+  observed,
+  placeOf,
+  realPath,
+  savedPath,
+} from "../workspace/context";
 import { worktreeOf } from "../workspace/worktree";
 import { isEnabled, saveSettings, type Settings } from "./settings";
 
@@ -58,6 +73,7 @@ export type EngineActions = {
     agentId: AgentId,
     session: SavedSession,
     threadId?: string,
+    at?: { workspaceId?: string; subdir?: string }, // where it works; none = the project's folder
   ) => void;
   /** The single exit path: flushes the buffers, saves state, stops every agent, calls onQuit. */
   quit: () => Promise<void>;
@@ -71,8 +87,20 @@ export type Engine = EngineActions & {
   openActive: () => void;
   /** Opens a specific thread's session without a prompt (used by the background service). */
   openThread: (threadId: string) => void;
-  /** True while any turn is running/waiting or an edit child is queued for its folder. */
+  /** True while any turn is running/waiting or one waits for its checkout. */
   hasActiveTurns: () => boolean;
+  /** dispatch, but saved first: throws, and changes nothing, when it cannot be saved. */
+  commit: (action: Action) => void;
+  /** Why no agent can work in the thread's folder now; undefined: one can. */
+  whyNotHere: (threadId: string) => string | undefined;
+  /** Gives the thread the workspace its folder is in, if it has none yet. */
+  attach: (threadId: string) => void;
+  /** Reads the checkout's branch again. own: a turn of habi just ran there, so a switch is not someone else's. */
+  observe: (workspaceId: string, own?: boolean) => void;
+  /** Threads with a turn that runs in this checkout. */
+  turnsIn: (root: string) => string[];
+  /** Keeps every turn out of the checkout until the returned function is called. Null: a turn runs there. */
+  hold: (root: string) => (() => void) | null;
   /** True while a turn of this agent runs or waits, or it opens an earlier session. */
   agentBusy: (id: AgentId) => boolean;
   addAgent: (agent: Agent) => void;
@@ -136,7 +164,9 @@ export function createEngine(options: EngineOptions): Engine {
   const claims = new Map<string, (state: TaskState | null) => void>();
   // One editing turn per folder (SPEC-v2 step 10): thread id → folder, plus waiting edit children in FIFO order.
   const editing = new Map<string, string>();
-  let forFolder: { thread: Thread; prompt: string }[] = [];
+  // Without a prompt: the thread's queue has it, so a prompt that waits is saved and shown there.
+  let forFolder: { thread: Thread; prompt?: string }[] = [];
+  const held = new Set<string>(); // checkouts git is changing now
 
   const persist = (prev: AppState, next: AppState) => {
     if (!db || prev === next) return;
@@ -152,7 +182,9 @@ export function createEngine(options: EngineOptions): Engine {
     const thread = state.threads.find((t) => t.id === threadId);
     const agent = agents.find((a) => a.id === thread?.agentId);
     if (!thread || !agent || turns.has(thread.id)) return;
-    const cwd = folderOf(thread);
+    attach(thread.id);
+    const { cwd, error } = whereIs(thread.id);
+    if (error) return; // the conversation stays readable; a send says why it cannot go on
     void agent.open?.({
       threadId: thread.id,
       cwd,
@@ -181,6 +213,18 @@ export function createEngine(options: EngineOptions): Engine {
     persist(prevSaved, state);
     onAction?.(action);
     if (state.activeThreadId !== prevActive) openActive();
+    emitChange();
+  };
+
+  const commit = (action: Action) => {
+    const next = reducer(state, action);
+    if (next === state) return;
+    if (db) {
+      saveState(db, savedState, next);
+      savedState = next;
+    }
+    state = next;
+    onAction?.(action);
     emitChange();
   };
 
@@ -218,12 +262,135 @@ export function createEngine(options: EngineOptions): Engine {
     }
   };
 
-  const folderOf = (thread: Thread) =>
-    thread.task?.worktree ??
-    state.projects.find((p) => p.id === thread.projectId)?.path ??
-    process.cwd();
-  const folderBusy = (thread: Thread) =>
-    [...editing.values()].includes(folderOf(thread));
+  const attach = (threadId: string, added?: Thread) => {
+    const thread = find(threadId).thread ?? added;
+    const path =
+      thread && !thread.workspaceId && savedPath(state.projects, thread);
+    if (!path) return;
+    const { workspace, repository, subdir } = attachmentOf(state, path);
+    dispatch({
+      type: "workspace-put",
+      workspaces: [workspace],
+      ...(repository ? { repositories: [repository] } : {}),
+      attach: [{ threadId, workspaceId: workspace.id, subdir }],
+    });
+  };
+
+  const observe = (workspaceId: string, own = false) => {
+    const known = state.workspaces.find((w) => w.id === workspaceId);
+    if (
+      !known ||
+      known.state === "removed" ||
+      known.state === "needs-attention"
+    )
+      return;
+    const at = locate(known.root);
+    const same =
+      at.root === known.root &&
+      (known.repositoryId
+        ? at.kind === "git" &&
+          state.repositories.some(
+            (r) => r.id === known.repositoryId && r.commonDir === at.commonDir,
+          )
+        : at.kind === "folder");
+    // A folder that became a repository, or another one at its place, is not the workspace the threads were given.
+    if (!same)
+      return known.repositoryId || at.kind === "missing"
+        ? known.state === "ready"
+          ? dispatch({
+              type: "workspace-put",
+              workspaces: [
+                {
+                  ...known,
+                  state: "unavailable",
+                  error: goneText(known.root),
+                  observedAt: Date.now(),
+                },
+              ],
+            })
+          : undefined
+        : adopt(known.id, known.root);
+    if (at.kind !== "git")
+      return known.state === "ready"
+        ? undefined
+        : dispatch({
+            type: "workspace-put",
+            workspaces: [
+              {
+                ...known,
+                state: "ready",
+                error: undefined,
+                observedAt: Date.now(),
+              },
+            ],
+          });
+    const now = observed(known, at);
+    if (now === known) return;
+    const switched =
+      !own && known.branch !== undefined && known.branch !== at.branch;
+    const from = known.changed?.from ?? branchLabel(known);
+    const changed =
+      switched || known.changed ? { from, to: branchLabel(now) } : undefined;
+    dispatch({
+      type: "workspace-put",
+      workspaces: [
+        {
+          ...now,
+          changed: changed?.from === changed?.to ? undefined : changed,
+        },
+      ],
+    });
+  };
+
+  /** A folder without git got a repository: its threads go to that checkout. */
+  const adopt = (workspaceId: string, root: string) => {
+    const { workspace, repository, subdir } = attachmentOf(state, root);
+    dispatch({
+      type: "workspace-put",
+      workspaces: [workspace],
+      ...(repository ? { repositories: [repository] } : {}),
+      attach: state.threads
+        .filter((t) => t.workspaceId === workspaceId)
+        .map((t) => ({
+          threadId: t.id,
+          workspaceId: workspace.id,
+          subdir: [subdir, t.subdir].filter(Boolean).join("/"),
+        })),
+    });
+  };
+
+  const edits = (thread: Thread) =>
+    !thread.plan && thread.task?.mode !== "review";
+  const whereIs = (threadId: string, added?: Thread) => {
+    const thread = find(threadId).thread ?? added!;
+    const place = placeOf(state, thread);
+    const operation = state.operations.find(
+      (o) =>
+        !operationEnded(o) &&
+        o.workspaceId === thread.workspaceId &&
+        o.kind !== "fetch",
+    );
+    const changed = place.workspace?.changed;
+    const error =
+      place.error ??
+      (operation && !held.has(place.root)
+        ? "habi has not finished a change of this checkout. Open /workspace."
+        : changed && edits(thread)
+          ? `Workspace branch changed externally: ${changed.from} → ${changed.to}. Open /workspace to continue on it.`
+          : undefined);
+    return { ...place, error };
+  };
+  const rootOf = (thread: Thread) => {
+    const now = find(thread.id).thread ?? thread;
+    const { root } = placeOf(state, now);
+    return realPath(root) ?? root;
+  };
+  const folderBusy = (thread: Thread) => {
+    const root = rootOf(thread);
+    return (
+      held.has(root) || (edits(thread) && [...editing.values()].includes(root))
+    );
+  };
 
   const start = (
     threadId: string,
@@ -242,7 +409,11 @@ export function createEngine(options: EngineOptions): Engine {
       turns.has(threadId)
     )
       return false;
-    const cwd = folderOf(thread);
+    attach(threadId, added);
+    const { workspace } = placeOf(state, find(threadId).thread ?? thread);
+    if (workspace) observe(workspace.id);
+    const { cwd, error } = whereIs(threadId, added);
+    if (error || held.has(rootOf(thread))) return false;
 
     // SPEC-phase2 step 25: after a switch, carry what the new agent missed.
     let context: string | undefined;
@@ -275,8 +446,7 @@ export function createEngine(options: EngineOptions): Engine {
     });
     turns.set(threadId, buffer);
     onTurnChange?.();
-    if (!thread.plan && thread.task?.mode !== "review")
-      editing.set(threadId, cwd);
+    if (edits(thread)) editing.set(threadId, rootOf(thread));
 
     let ended: "end" | "cancelled" | "error" = "error";
     let reply = "";
@@ -321,6 +491,8 @@ export function createEngine(options: EngineOptions): Engine {
         buffer.stop();
         turns.delete(threadId);
         editing.delete(threadId);
+        const ranIn = find(threadId).thread?.workspaceId;
+        if (ranIn) observe(ranIn, true); // the agent may have switched the branch
         for (const [taskId, take] of claims)
           if (find(taskId).thread?.parentId === threadId) take(null);
         startWaiting();
@@ -372,7 +544,35 @@ export function createEngine(options: EngineOptions): Engine {
   };
   /** A prompt already out of the queue: one that cannot start goes back in, never away. */
   function startOrQueue(threadId: string, text: string) {
-    if (!start(threadId, text)) queueFirst(threadId, text);
+    if (mustWait(threadId) || !start(threadId, text))
+      queueFirst(threadId, text);
+    waitForCheckout(threadId);
+  }
+
+  /** Another turn edits in the thread's checkout, or came first for it. */
+  const mustWait = (threadId: string) => {
+    const { thread } = find(threadId);
+    if (!thread || turns.has(threadId)) return false;
+    attach(threadId);
+    if (whereIs(threadId).error) return false; // it does not wait: it cannot run
+    return (
+      folderBusy(thread) ||
+      (edits(thread) &&
+        forFolder.some(
+          (w) =>
+            w.thread.id !== threadId && rootOf(w.thread) === rootOf(thread),
+        ))
+    );
+  };
+  /** The thread's first queued prompt starts when its checkout is free. */
+  function waitForCheckout(threadId: string) {
+    const { thread } = find(threadId);
+    if (!thread || !state.queues[threadId]?.length || !mustWait(threadId))
+      return;
+    if (forFolder.some((w) => w.thread.id === threadId)) return;
+    forFolder.push({ thread });
+    dispatch({ type: "checkout-wait", threadId, on: true });
+    onTurnChange?.();
   }
 
   function startWaiting() {
@@ -380,17 +580,41 @@ export function createEngine(options: EngineOptions): Engine {
       if (!find(waiting.thread.id).thread)
         forFolder = forFolder.filter((w) => w !== waiting);
       else if (!folderBusy(waiting.thread)) {
+        const { id } = waiting.thread;
         forFolder = forFolder.filter((w) => w !== waiting);
-        start(waiting.thread.id, waiting.prompt, waiting.thread);
+        if (waiting.prompt !== undefined) {
+          if (start(id, waiting.prompt, waiting.thread)) continue;
+          const result = whereIs(id).error ?? "The task could not start.";
+          dispatch({
+            type: "task-end",
+            threadId: id,
+            status: "failed",
+            result,
+          });
+          const child = find(id).thread!;
+          if (child.parentId) wake(child.parentId, taskReport(child));
+          continue;
+        }
+        dispatch({ type: "checkout-wait", threadId: id, on: false });
+        const text = state.queues[id]?.[0];
+        if (text === undefined || turns.has(id)) continue; // the user took it out
+        if (whereIs(id).error) continue; // it stays in the queue
+        dispatch({ type: "queue-remove", threadId: id, index: 0 });
+        if (!start(id, text)) queueFirst(id, text);
       }
     }
+    onTurnChange?.();
   }
 
   const dropWaiting = (threadId: string) => {
     const waiting = forFolder.find((w) => w.thread.id === threadId);
     if (!waiting) return false;
     forFolder = forFolder.filter((w) => w !== waiting);
-    dispatch({ type: "task-end", threadId, status: "cancelled", result: "" });
+    if (waiting.prompt === undefined)
+      dispatch({ type: "checkout-wait", threadId, on: false }); // its prompt stays in the queue
+    else
+      dispatch({ type: "task-end", threadId, status: "cancelled", result: "" });
+    onTurnChange?.();
     return true;
   };
 
@@ -416,7 +640,7 @@ export function createEngine(options: EngineOptions): Engine {
   };
 
   const wake = (parentId: string, text: string) =>
-    turns.has(parentId) ? steer(parentId, text) : start(parentId, text);
+    turns.has(parentId) ? steer(parentId, text) : startOrQueue(parentId, text);
 
   const parentOf = (sessionId: string) => {
     const known = sessionThreads.get(sessionId);
@@ -521,11 +745,18 @@ export function createEngine(options: EngineOptions): Engine {
           error: `Unknown effort "${input.effort}" for ${model}. Valid ids: ${agent.efforts.map((e) => e.id).join(", ")}.`,
         };
       const worktree =
-        input.worktree && worktreeOf(folderOf(parent), input.worktree);
+        input.worktree && worktreeOf(whereIs(parent.id).root, input.worktree);
       if (worktree === null)
         return {
           error: `"${input.worktree}" is not a git worktree of this project. Make one first: git worktree add <path> -b <branch>.`,
         };
+      const there = worktree ? attachmentOf(state, worktree) : undefined;
+      if (there)
+        dispatch({
+          type: "workspace-put",
+          workspaces: [there.workspace],
+          ...(there.repository ? { repositories: [there.repository] } : {}),
+        });
       const review = input.mode === "review" || parent.plan;
       const permission =
         review && !agent.planMode
@@ -556,9 +787,15 @@ export function createEngine(options: EngineOptions): Engine {
           ...(worktree ? { worktree } : {}),
           status: "running",
         },
+        // The parent's own workspace and folder, also when that is a worktree.
+        workspaceId: there?.workspace.id ?? parent.workspaceId,
+        subdir: there?.subdir ?? parent.subdir,
       };
+      if (child.workspaceId) observe(child.workspaceId);
+      const { error } = whereIs(child.id, child);
+      if (error) return { error };
       dispatch({ type: "task-start", thread: child, at: Date.now() });
-      if (!review && folderBusy(child))
+      if (mustWait(child.id))
         forFolder.push({ thread: child, prompt: input.prompt });
       else start(child.id, input.prompt, child);
       return { taskId: child.id, status: "running" };
@@ -573,6 +810,23 @@ export function createEngine(options: EngineOptions): Engine {
     },
     openActive,
     openThread,
+    commit,
+    attach,
+    observe,
+    whyNotHere: (threadId) =>
+      find(threadId).thread ? whereIs(threadId).error : undefined,
+    turnsIn: (root) =>
+      [...turns.keys()].filter((id) => {
+        const { thread } = find(id);
+        return thread && rootOf(thread) === root;
+      }),
+    hold(root) {
+      if (held.has(root) || this.turnsIn(root).length) return null;
+      held.add(root);
+      return () => {
+        if (held.delete(root)) startWaiting();
+      };
+    },
     hasActiveTurns: () => turns.size > 0 || forFolder.length > 0,
     agentBusy: (id) =>
       [...turns.keys()].some((t) => find(t).agent?.id === id) ||
@@ -603,7 +857,20 @@ export function createEngine(options: EngineOptions): Engine {
       const { thread } = find(threadId);
       if (thread?.status === "running" || thread?.status === "waiting")
         return false;
-      return start(threadId, text, undefined, images, id);
+      if (
+        !images?.length &&
+        text.trim() &&
+        find(threadId).agent &&
+        mustWait(threadId)
+      ) {
+        commit({ type: "queue-add", threadId, text }); // accepted, so a crash must not lose it
+        waitForCheckout(threadId);
+        return true;
+      }
+      return (
+        !(images?.length && mustWait(threadId)) &&
+        start(threadId, text, undefined, images, id)
+      );
     },
     queue(threadId, text) {
       dispatch({ type: "queue-add", threadId, text });
@@ -628,10 +895,23 @@ export function createEngine(options: EngineOptions): Engine {
     cancel(threadId) {
       if (!dropWaiting(threadId)) find(threadId).agent?.cancel(threadId);
     },
-    openSession(projectId, agentId, saved, threadId = crypto.randomUUID()) {
+    openSession(
+      projectId,
+      agentId,
+      saved,
+      threadId = crypto.randomUUID(),
+      at = {},
+    ) {
       const agent = agents.find((a) => a.id === agentId);
       if (!agent?.load) return;
-      dispatch({ type: "thread-create", id: threadId, projectId, agentId });
+      dispatch({
+        type: "thread-create",
+        id: threadId,
+        projectId,
+        agentId,
+        ...at,
+      });
+      attach(threadId);
       dispatch({ type: "thread-rename", threadId, title: sessionTitle(saved) });
       dispatch({
         type: "agent-events",
@@ -640,9 +920,15 @@ export function createEngine(options: EngineOptions): Engine {
         at: Date.now(),
       });
       sessionThreads.set(saved.sessionId, threadId);
-      const { settings, projects } = state;
-      const cwd =
-        projects.find((p) => p.id === projectId)?.path ?? process.cwd();
+      const { settings } = state;
+      const { cwd, error } = whereIs(threadId);
+      if (error)
+        return dispatch({
+          type: "agent-events",
+          threadId,
+          events: [{ type: "error", message: error, kind: "other" }],
+          at: Date.now(),
+        });
       turns.set(threadId, { push: () => {}, stop: () => {} });
       onTurnChange?.();
       const events: AgentEvent[] = [];

@@ -82,6 +82,9 @@ export const emptyState = (
   cwd: string = process.cwd(),
 ): AppState => ({
   projects: [{ id: crypto.randomUUID(), name: basename(cwd), path: cwd }],
+  repositories: [],
+  workspaces: [],
+  operations: [],
   threads: [],
   activeThreadId: null,
   route: { name: "main" },

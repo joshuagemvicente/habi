@@ -25,6 +25,9 @@ const thread = (id: string, extra: Partial<Thread> = {}): Thread => ({
 
 const start = (): AppState => ({
   projects: [{ id: "p1", name: "habi", path: "/tmp/habi" }],
+  repositories: [],
+  workspaces: [],
+  operations: [],
   threads: [thread("t1"), thread("t2")],
   activeThreadId: "t1",
   route: { name: "main" },

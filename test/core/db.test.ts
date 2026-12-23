@@ -227,7 +227,7 @@ describe("E2: the queue is saved", () => {
     old.run("PRAGMA user_version = 1");
     old.close();
     const db = openDb(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 7 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 8 });
     expect(db.query("SELECT count(*) AS n FROM queue").get()).toEqual({ n: 0 });
     db.close();
   });
@@ -259,7 +259,7 @@ describe("SPEC-v2 step 3: the thread's model", () => {
       PRAGMA user_version = 2;`);
     old.close();
     const db = openDb(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 7 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 8 });
     const loaded = loadState(db, defaultSettings, cwd);
     expect(thread(loaded, "old")).toMatchObject({
       title: "Old",
@@ -364,7 +364,7 @@ describe("SPEC-v2 step 4: child threads", () => {
       PRAGMA user_version = 3;`);
     old.close();
     const db = openDb(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 7 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 8 });
     const columns = (
       db.query("PRAGMA table_info(threads)").all() as { name: string }[]
     ).map((c) => c.name);
