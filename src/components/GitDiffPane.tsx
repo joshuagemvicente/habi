@@ -3,21 +3,33 @@ import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
 import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
-import { changeRows, type GitFileDiff } from "../workspace/gitdiff";
+import {
+  changeRows,
+  gitViews,
+  type GitFileDiff,
+  type GitReview,
+  type GitView,
+} from "../workspace/gitdiff";
 import { textStyle } from "../theme";
 import { Pane } from "./Pane";
 
 export type GitDiffLoader = (
-  cwd: string,
-) => Promise<GitFileDiff[] | "not-repo">;
+  root: string,
+  view?: GitView,
+  compare?: string,
+) => Promise<GitReview | "not-repo">;
 
 /**
- * Ctrl+G (SPEC-phase2 step 27): the project's working-tree diff at the right side, each changed file whole.
- * [ ] pick the file, n p jump to the next or previous change, r reads git again, ↑↓ scroll.
+ * Ctrl+G (SPEC-phase2 step 27): the changes in the thread's whole checkout at the right side, each file whole.
+ * v V pick the view, b what commits are compared with, [ ] pick the file, n p jump to the next or previous change,
+ * r reads git again, ↑↓ scroll.
  * refresh: a value that changes when a turn ends or an edit is approved, so git is read again.
  */
 export function GitDiffPane(props: {
-  cwd: string;
+  cwd: string; // the checkout's root
+  error?: string; // the checkout is not there: nothing else is read in its place
+  compare?: string;
+  onPickCompare?: () => void;
   load: GitDiffLoader;
   refresh: string;
   width: number;
@@ -30,20 +42,28 @@ export function GitDiffPane(props: {
   const [files, setFiles] = useState<
     GitFileDiff[] | "not-repo" | string | null
   >(null); // string: why git failed
+  const [note, setNote] = useState<string | undefined>();
+  const [view, setView] = useState<GitView>("all");
   const [pick, setPick] = useState(0);
   const [reads, setReads] = useState(0); // r adds one
   const scroll = useRef<ScrollBoxRenderable>(null);
   const list = useRef<ScrollBoxRenderable>(null);
-  const { cwd, load, refresh } = props;
+  const { cwd, load, refresh, compare, error } = props;
+  const against = view === "committed" ? compare : undefined;
   useEffect(() => {
+    if (error) return;
     let live = true;
-    load(cwd).then(
-      (next) => live && setFiles(next),
+    load(cwd, view, against).then(
+      (next) => {
+        if (!live) return;
+        setFiles(next === "not-repo" ? next : next.files);
+        setNote(next === "not-repo" ? undefined : next.note);
+      },
       (e: unknown) =>
         live && setFiles(e instanceof Error ? e.message : String(e)),
     );
     return () => void (live = false);
-  }, [cwd, load, refresh, reads]);
+  }, [cwd, load, refresh, reads, view, against, error]);
   const shown = Array.isArray(files) ? files : [];
   const at = Math.min(pick, Math.max(0, shown.length - 1));
   const file = shown[at];
@@ -65,6 +85,16 @@ export function GitDiffPane(props: {
           : rows.findLast((r) => r < box.scrollTop);
       if (next !== undefined) box.scrollTop = next;
     };
+    if (key.name === "v") {
+      key.preventDefault();
+      const step = key.shift ? gitViews.length - 1 : 1;
+      const from = gitViews.findIndex((v) => v.id === view);
+      setFiles(null);
+      setPick(0);
+      return setView(gitViews[(from + step) % gitViews.length]!.id);
+    }
+    if (key.name === "b" && props.onPickCompare)
+      return (key.preventDefault(), props.onPickCompare());
     if (key.name === "r") return (key.preventDefault(), setReads((n) => n + 1));
     if (key.name === "]")
       return (
@@ -77,15 +107,18 @@ export function GitDiffPane(props: {
     if (key.name === "p") return (key.preventDefault(), jump(-1));
   });
 
-  const message =
-    files === null
+  const message = error
+    ? error
+    : files === null
       ? "Reading git…"
       : files === "not-repo"
         ? "Not a git repository"
         : typeof files === "string"
           ? `git failed: ${files}`
           : !files.length
-            ? "No changes"
+            ? view === "all"
+              ? "No changes"
+              : `Nothing ${gitViews.find((v) => v.id === view)!.label.toLowerCase()}`
             : null;
   return (
     <Pane
@@ -94,6 +127,19 @@ export function GitDiffPane(props: {
       focused={props.focused}
       onFocus={props.onFocus}
     >
+      <text
+        flexShrink={0}
+        wrapMode="none"
+        truncate
+        attributes={textStyle.muted}
+      >
+        {[
+          `${gitViews.find((v) => v.id === view)!.label} (v)`,
+          view === "committed" ? note : undefined,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </text>
       {message ? (
         <text attributes={textStyle.muted}>{message}</text>
       ) : (
@@ -118,7 +164,10 @@ export function GitDiffPane(props: {
           </scrollbox>
           {/* NOTE: no wrap, so one diff line is one row: the box height and the n p rows stay right; a long line is cut. */}
           <scrollbox ref={scroll} flexGrow={1} focused={props.focused}>
-            {file && (
+            {file?.note && (
+              <text attributes={textStyle.muted}>{file.note}</text>
+            )}
+            {file && !file.note && (
               <box height={file.rows} flexShrink={0}>
                 <diff
                   key={file.path}
