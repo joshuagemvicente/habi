@@ -15,6 +15,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { MarkdownInlineSpan, MarkdownRenderable } from "@opentui/core";
 import type { Density } from "../core/settings";
 import {
+  activity,
+  activitySummary,
+  thoughtHeading,
+  thoughtText,
+} from "../state/activity";
+import {
   clock,
   diffPreview,
   diffStat,
@@ -44,14 +50,6 @@ const colored = (text: string, spans: CommandSpan[]) =>
 // One transcript block (docs/DESIGN-transcript.md section 3). Every block but your prompt has a
 // 2-column gutter, where the block cursor ▶ shows.
 
-const KIND: Record<ToolCall["kind"], string> = {
-  read: "read",
-  edit: "edit",
-  search: "search",
-  execute: "run",
-  fetch: "fetch",
-  other: "other",
-};
 const DIM = textStyle.muted;
 
 // As T3 Code's steer badge; a steer waiting to be read shows above the composer (QueueList), not here.
@@ -60,6 +58,8 @@ const steerLabel = { read: "Steer", unread: "Steer · not read" } as const;
 export function MessageView(props: {
   block: Block;
   agentId: string;
+  root: string; // the folder the thread works in: paths inside it show without it
+  active?: boolean; // the last block of a running turn
   width: number; // inner width of the transcript; under 80 the short forms are used
   folded: boolean;
   selected: boolean;
@@ -84,26 +84,50 @@ export function MessageView(props: {
   const row = { ...props, theme, g, wide };
 
   if (block.kind === "run") {
-    const newest = block.calls.at(-1)!;
-    const failed = block.calls.filter((c) => c.status === "failed").length;
-    const count = ` ${g.sep} ${block.calls.length} calls${failed ? ` ${g.sep} ${failed} failed` : ""}`;
+    const { calls } = block;
+    const live = calls.some(
+      (c) => c.status === "pending" || c.status === "running",
+    );
+    const failed = calls.filter((c) => c.status === "failed").length;
+    const rejected = calls.filter((c) => c.status === "rejected").length;
+    // Folded: the step that waits or runs, and between two steps of a live turn the last one, so the row does not jump.
+    const current =
+      calls.find((c) => c.id === props.waitingToolId) ??
+      (live || props.active ? calls.at(-1) : undefined);
+    const bad = [
+      failed && ` ${g.sep} ${failed} failed`,
+      rejected && ` ${g.sep} ${rejected} rejected`,
+    ]
+      .filter(Boolean)
+      .join("");
+    const all = activitySummary(calls, props.root, live || props.active);
+    const room = Math.max(8, props.width - 5 - bad.length); // gutter, fold, right padding
+    const text = all.length > room ? `${all.slice(0, room - 1)}…` : all;
+    const verb = text.split(" ", 1)[0]!;
     return (
       <Gutter {...row}>
-        {folded ? (
-          <ToolRow {...row} call={newest} fold={g.folded} extra={count} />
-        ) : (
-          block.calls.map((call, i) => (
-            <ToolRow
-              key={call.id}
-              {...row}
-              call={call}
-              fold={i === 0 ? g.unfolded : ""}
-              extra={i === 0 ? count : ""}
-            />
-          ))
+        <text wrapMode="none" truncate>
+          {(folded ? g.folded : g.unfolded).padEnd(2)}
+          {verb}
+          <span fg={theme.text.muted}>{text.slice(verb.length)}</span>
+          <span fg={theme.status.error}>{bad}</span>
+        </text>
+        {folded
+          ? current && <ToolRow {...row} call={current} fold="" extra="" />
+          : calls.map((call) => (
+              <ToolRow
+                key={call.id}
+                {...row}
+                call={call}
+                fold=""
+                extra=""
+                open
+              />
+            ))}
+        {(current || !folded) && (
+          <Preview {...row} call={current ?? calls.at(-1)!} folded />
         )}
-        <Preview {...row} call={newest} folded />
-        {block.calls
+        {calls
           .flatMap((c) => c.images ?? [])
           .map((image, i) => (
             <ImageView key={i} {...row} image={image} />
@@ -157,23 +181,25 @@ export function MessageView(props: {
       );
     case "thought": {
       // Streaming: folded shows the newest line, open shows it all as it grows (SPEC-phase2 step 30b).
+      const heading = thoughtHeading(m.text);
+      const newest = tail(m.text.trimEnd(), 1).lines.join("");
       const body = !folded
-        ? m.text
-        : m.streaming
-          ? tail(m.text, 1).lines.join("")
+        ? thoughtText(m.text)
+        : m.streaming && !thoughtHeading(newest) // the label shows it already
+          ? newest
           : null;
       return (
         <Gutter {...row}>
           {m.streaming ? (
             <Working
-              label="Thinking"
+              label={heading ?? "Thinking"}
               since={m.at}
               reduceMotion={Boolean(props.reduceMotion)}
             />
           ) : (
             <text
               attributes={DIM}
-            >{`${folded ? g.folded : g.unfolded} Thought for ${seconds(m.ms ?? 0)}`}</text>
+            >{`${folded ? g.folded : g.unfolded} ${heading ? `${heading} ${g.sep}` : "Thought for"} ${seconds(m.ms ?? 0)}`}</text>
           )}
           {body && (
             <text attributes={DIM} paddingLeft={2}>
@@ -206,6 +232,7 @@ export function MessageView(props: {
             call={m.call}
             fold={nested.length ? (folded ? g.folded : g.unfolded) : ""}
             extra={extra}
+            open={!folded}
           />
           {!folded && nested.length > 0 && (
             <box paddingLeft={2} flexDirection="column">
@@ -334,6 +361,7 @@ type RowProps = {
   theme: AppTheme;
   g: GlyphSet;
   wide: boolean;
+  root: string;
   width: number;
   selected: boolean;
   waitingToolId: string | null;
@@ -430,9 +458,14 @@ function ImageView(props: RowProps & { image: AgentImage }) {
   );
 }
 
-/** One tool call: fold glyph, status glyph, kind word, target (shortened in the middle), summary. */
+/** One tool call: fold glyph, status glyph, what it did, target (shortened in the middle), summary. open: a cut command shows whole. */
 function ToolRow(
-  props: RowProps & { call: ToolCall; fold: string; extra: string },
+  props: RowProps & {
+    call: ToolCall;
+    fold: string;
+    extra: string;
+    open?: boolean;
+  },
 ) {
   const { call, theme, g, wide } = props;
   const s = status(call, props.waitingToolId, theme, g, wide);
@@ -440,20 +473,34 @@ function ToolRow(
   const summary =
     [stat, call.summary, s.word].filter(Boolean).join(` ${g.sep} `) +
     props.extra;
-  const left = 2 + 2 + 8; // fold, status, kind
+  const { verb, target, group, full } = activity(call, props.root);
+  const left = 2 + 2 + (target ? verb.length + 1 : 0); // fold, status, verb
   const room = props.width - 2 - 1 - left - summary.length - 2; // gutter, right padding
-  return (
+  const max = Math.max(8, room);
+  const whole =
+    group === "command" ? (full ?? (target.length > max && call.title)) : null;
+  const line = (
     <box flexDirection="row">
       <text flexShrink={0}>
         {props.fold.padEnd(2)}
-        <span fg={s.fg}>{s.g}</span> {KIND[call.kind].padEnd(8)}
+        <span fg={s.fg}>{s.g}</span>{" "}
+        {target ? `${verb} ` : shortenMiddle(verb, max)}
       </text>
-      <text flexGrow={1} fg={theme.text.primary}>
-        {shortenMiddle(call.title, Math.max(8, room))}
+      <text flexGrow={1} fg={theme.text.muted}>
+        {shortenMiddle(target.replace(/\s+/g, " "), max)}
       </text>
       <text flexShrink={0} attributes={DIM}>
         {"  "}
         {summary}
+      </text>
+    </box>
+  );
+  if (!props.open || !whole) return line;
+  return (
+    <box flexDirection="column">
+      {line}
+      <text paddingLeft={4} fg={theme.text.muted}>
+        {whole}
       </text>
     </box>
   );

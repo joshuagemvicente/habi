@@ -6,10 +6,11 @@ import type { Message, Thread } from "./types";
 /** One block of the transcript. index: the first message's index, a stable key for folding. */
 export type Block =
   | { kind: "message"; index: number; message: Message; nested?: ToolCall[] } // nested: a subagent's calls, under its Task call
-  | { kind: "run"; index: number; calls: ToolCall[] }; // 2 or more tool calls in a row, shown as one live row
+  | { kind: "run"; index: number; calls: ToolCall[] }; // 2 or more tool calls in a row, no edits, shown as one summary
 
 /**
- * Groups consecutive tool messages into runs; everything else is one block per message. A call whose parentId
+ * Groups consecutive tool messages into runs; everything else is one block per message. An edit is never in a run,
+ * so what changed always shows. A call whose parentId
  * names a call of the thread (Claude's own subagent, PLAN-inline-subagents phase 3) is no block: it nests under
  * that call, which keeps a block of its own, so parallel subagents each keep their row.
  */
@@ -31,10 +32,13 @@ export function transcriptBlocks(messages: Message[]): Block[] {
     const own = nested.get(message.call.id);
     if (own)
       return blocks.push({ kind: "message", index, message, nested: own });
+    if (message.call.kind === "edit")
+      return blocks.push({ kind: "message", index, message });
     if (last?.kind === "run") return last.calls.push(message.call);
     if (
       last?.kind === "message" &&
       last.message.role === "tool" &&
+      last.message.call.kind !== "edit" &&
       !hasNested(last)
     ) {
       blocks[blocks.length - 1] = {
@@ -65,13 +69,15 @@ export const blockImages = (block: Block): AgentImage[] =>
             )
           : [];
 
-/** Blocks that fold: thinking, runs, and a tool call with output or a diff. */
+/** Blocks that fold: thinking, runs, and a tool call with output, a diff or a long command. */
 export function isFoldable(block: Block): boolean {
   if (block.kind === "run") return true;
   const m = block.message;
   return (
     m.role === "thought" ||
-    (m.role === "tool" && Boolean(m.call.output || m.call.diff || block.nested))
+    (m.role === "tool" &&
+      (Boolean(m.call.output || m.call.diff || block.nested) ||
+        (m.call.kind === "execute" && /\n|.{60}/.test(m.call.title))))
   );
 }
 
