@@ -66,7 +66,7 @@ export const cleanError = (text: string) =>
     .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]*@/gi, "$1")
     .split("\n")
     .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith("hint:"))
+    .filter((l) => l && !/^(hint:|Preparing worktree|HEAD is now at)/.test(l))
     .slice(0, 4)
     .join(" ")
     .slice(0, 400);

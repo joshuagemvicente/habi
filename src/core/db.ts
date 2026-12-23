@@ -5,6 +5,7 @@ import { basename, dirname, join } from "node:path";
 import { habiHome, type Settings } from "./settings";
 import { reducer } from "../state/reducer";
 import { taskReport } from "../state/tasks";
+import { attachmentOf, savedPath } from "../workspace/context";
 import {
   operationEnded,
   type AppState,
@@ -107,6 +108,35 @@ function migrateWorkspaces(db: Database) {
   };
   add("threads", ["workspace_id", "subdir", "context"]);
   add("projects", ["workspace"]);
+}
+
+/**
+ * Gives threads from before schema 8 the workspace of the folder they already work in. Nothing moves and git changes
+ * nothing; a folder that is gone stays named, as unavailable. All or nothing, and a thread that has one is left alone.
+ */
+export function attachThreads(db: Database, state: AppState): AppState {
+  const attachments = new Map<string, ReturnType<typeof attachmentOf>>(); // git is asked once per folder
+  let next = state;
+  for (const thread of state.threads) {
+    const path = !thread.workspaceId && savedPath(state.projects, thread);
+    if (!path) continue;
+    const found = attachments.get(path) ?? attachmentOf(next, path);
+    attachments.set(path, found);
+    next = reducer(next, {
+      type: "workspace-put",
+      workspaces: [found.workspace],
+      ...(found.repository ? { repositories: [found.repository] } : {}),
+      attach: [
+        {
+          threadId: thread.id,
+          workspaceId: found.workspace.id,
+          subdir: found.subdir,
+        },
+      ],
+    });
+  }
+  if (next !== state) saveState(db, state, next);
+  return next;
 }
 
 /** An operation the running state no longer lists. */

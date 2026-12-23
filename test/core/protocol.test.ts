@@ -33,7 +33,7 @@ const makeRange = (from: number, to: number): SequencedEvent[] => {
 
 describe("protocol constants", () => {
   test("exports version 1 and confirmed ring/grace defaults", () => {
-    expect(PROTOCOL_VERSION).toBe(2);
+    expect(PROTOCOL_VERSION).toBe(3);
     expect(DEFAULT_RING_MAX_EVENTS).toBe(128);
     expect(DEFAULT_RING_MAX_BYTES).toBe(1024 * 1024);
     expect(DEFAULT_IDLE_GRACE_SECONDS).toBe(60);
@@ -112,11 +112,14 @@ describe("action and state classification", () => {
     const domain = toDomainState(full);
     expect(Object.keys(domain).sort()).toEqual([
       "groups",
+      "operations",
       "projects",
       "queues",
+      "repositories",
       "settings",
       "threads",
       "ungroupedCollapsed",
+      "workspaces",
     ]);
     expect(domain.projects).toBe(full.projects);
     expect(domain.threads).toBe(full.threads);
@@ -398,7 +401,7 @@ describe("frame encoding and decoding", () => {
       ok: false,
       reason: "version-mismatch",
       found: 1,
-      expected: 2,
+      expected: 3,
     });
     expect(
       decodeFrame(JSON.stringify({ type: "hello", clientId: "c1" })),

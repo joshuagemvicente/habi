@@ -164,7 +164,9 @@ export function attachmentOf(state: Known, path: string): Attachment {
   const known = live(at.root);
   const workspace: Workspace =
     known?.repositoryId === repository.id
-      ? observed(known, at)
+      ? known.state === "unavailable"
+        ? { ...known, state: "ready", error: undefined }
+        : known // a branch someone switched is for observe() to notice
       : {
           id: known && !known.repositoryId ? known.id : shortId(), // git init in a known folder
           repositoryId: repository.id,

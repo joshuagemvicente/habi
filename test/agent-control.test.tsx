@@ -136,7 +136,7 @@ test("an account added in one terminal can be picked for a new thread in another
   const b = await terminal();
   const client = core.connectInMemory();
   const send = (cmd: object, commandId: string) =>
-    client.send({ v: 2, type: "command", commandId, cmd: cmd as never });
+    client.send({ v: 3, type: "command", commandId, cmd: cmd as never });
   send(
     {
       type: "provider-add",
