@@ -1,3 +1,4 @@
+import { AGENT_BUSY } from "../../src/core/protocol";
 import { testRender } from "@opentui/react/test-utils";
 import { describe, expect, test } from "bun:test";
 import type { AuthStatus, ProviderAuth, SignInIO } from "../../src/agents/auth";
@@ -70,7 +71,6 @@ async function open(
     label: "Codex",
     enabled: true,
     onToggle: () => log.push("toggle"),
-    busy: false,
     onRestart: async () => void log.push("restart"),
     openUrl: (url) => log.push(`open ${url}`),
     onClose: () => log.push("close"),
@@ -185,10 +185,12 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
   test("Claude's API key goes to the keychain; s signs out and deletes it; a running turn asks before the restart", async () => {
     const { auth, calls } = fakeAuth("claude");
     const saved: string[] = [];
+    const restarts: string[] = [];
     const ui = await open({
       auth,
       label: "Claude Code",
-      busy: true,
+      onRestart: async (force) =>
+        force ? void restarts.push("forced") : AGENT_BUSY,
       apiKey: {
         save: async (k) => void saved.push(k),
         remove: async () => saved.push("removed"),
@@ -211,14 +213,25 @@ describe("ProviderDialog (SPEC-providers step 4)", () => {
     ui.mockInput.pressKey("n");
     frame = await ui.frame();
     expect(frame).toContain("uses the new sign-in after its next start");
-    expect(ui.log).not.toContain("restart");
+    expect(restarts).toEqual([]);
     ui.mockInput.pressKey("s");
     frame = await ui.frame();
     expect(calls).toContain("signOut");
     expect(saved).toEqual(["sk-ant", "removed"]);
     ui.mockInput.pressKey("y");
     await ui.frame();
-    expect(ui.log).toContain("restart");
+    expect(restarts).toEqual(["forced"]);
+    ui.renderer.destroy();
+  });
+
+  test("a restart that fails shows why", async () => {
+    const ui = await open({
+      auth: fakeAuth("claude").auth,
+      onRestart: async () => "Could not restart Codex: spawn EACCES",
+    });
+    await ui.frame();
+    ui.mockInput.pressKey("s");
+    expect(await ui.frame()).toContain("Could not restart Codex: spawn EACCES");
     ui.renderer.destroy();
   });
 

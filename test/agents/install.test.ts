@@ -6,6 +6,7 @@ import {
   ACP_REGISTRY_URL,
   allInstallSpecs,
   availableInstallMethods,
+  checkInstall,
   findInstalledBinary,
   findInstallSpec,
   installSpecs,
@@ -89,6 +90,58 @@ describe("availableInstallMethods", () => {
       () => null,
     );
     expect(fallback.map((m) => m.id)).toEqual(["codex-npm", "codex-script"]);
+  });
+});
+
+describe("Pi needs both pi and its adapter pi-acp", () => {
+  const has =
+    (...bins: string[]) =>
+    (bin: string) =>
+      bins.includes(bin) ? `/bin/${bin}` : null;
+  const none = () => false;
+  const ids = (platform: NodeJS.Platform, ...bins: string[]) =>
+    availableInstallMethods(installSpecs.pi!, platform, has(...bins), none).map(
+      (m) => m.id,
+    );
+
+  test("npm, which installs both, comes first; the pi-only installer is for machines without npm", () => {
+    expect(ids("darwin", "npm", "curl")).toEqual(["pi-npm", "pi-script"]);
+    expect(ids("linux", "curl")).toEqual(["pi-script"]);
+    expect(ids("win32", "npm")).toEqual(["pi-npm", "pi-win-ps"]);
+    expect(ids("win32")).toEqual(["pi-win-ps"]);
+  });
+
+  test("with pi installed only the adapter is offered, also when npm is missing", () => {
+    expect(ids("darwin", "pi", "npm", "curl")).toEqual(["pi-adapter-npm"]);
+    expect(ids("darwin", "pi", "curl")).toEqual(["pi-adapter-npm"]);
+  });
+
+  test("the shown command is the one that runs, and says what it leaves out", () => {
+    for (const m of installSpecs.pi!.methods)
+      if (m.args[0] === "npm") expect(m.args.join(" ")).toBe(m.command);
+      else expect(m.args.at(-1)).toBe(m.command);
+    const label = (id: string) =>
+      installSpecs.pi!.methods.find((m) => m.id === id)!.label;
+    expect(label("pi-npm")).toContain("Recommended");
+    expect(label("pi-script")).toContain("pi only");
+    expect(label("pi-win-ps")).toContain("pi only");
+  });
+
+  test("checkInstall: ready only with both", () => {
+    const check = (...bins: string[]) =>
+      checkInstall(installSpecs.pi!, {
+        which: has(...bins),
+        exists: none,
+        mutatePath: false,
+      });
+    expect(check()).toEqual({ installed: false });
+    expect(check("pi-acp")).toEqual({ installed: false });
+    expect(check("pi")).toEqual({
+      installed: false,
+      path: "/bin/pi",
+      missing: "pi-acp",
+    });
+    expect(check("pi", "pi-acp")).toEqual({ installed: true, path: "/bin/pi" });
   });
 });
 

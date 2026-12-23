@@ -24,7 +24,12 @@ import { isEnabled, saveSettings, type Settings } from "./settings";
 export type EngineActions = {
   dispatch: (action: Action) => void;
   /** user-message, then agent.prompt through bufferEvents. false if the thread cannot take a prompt now. */
-  send: (threadId: string, text: string, images?: Attachment[]) => boolean;
+  send: (
+    threadId: string,
+    text: string,
+    images?: Attachment[],
+    id?: string,
+  ) => boolean; // id: the command's, kept in the message
   cancel: (threadId: string) => void;
   /** Adds the prompt to the thread's queue; it is sent when a turn ends with "end" (SPEC-v1 step 12). */
   queue: (threadId: string, text: string) => void;
@@ -32,6 +37,8 @@ export type EngineActions = {
   steer: (threadId: string, text: string) => void;
   /** Takes a queued prompt out and sends it: at once when idle, else it cancels the turn and sends it after. */
   sendNow: (threadId: string, index: number) => void;
+  /** Takes a queued prompt out and steers it; not taken: back to the front of the queue, or sent when idle. */
+  steerQueued: (threadId: string, index: number) => void;
   /** Cancels the thread's turn if one runs or waits, then thread-delete. Later events for it change nothing. */
   deleteThread: (threadId: string) => void;
   /** Plan mode on or off; does nothing for an agent without a plan mode (T3 Code: never fake a mode). */
@@ -50,6 +57,7 @@ export type EngineActions = {
     projectId: string,
     agentId: AgentId,
     session: SavedSession,
+    threadId?: string,
   ) => void;
   /** The single exit path: flushes the buffers, saves state, stops every agent, calls onQuit. */
   quit: () => Promise<void>;
@@ -65,6 +73,11 @@ export type Engine = EngineActions & {
   openThread: (threadId: string) => void;
   /** True while any turn is running/waiting or an edit child is queued for its folder. */
   hasActiveTurns: () => boolean;
+  /** True while a turn of this agent runs or waits, or it opens an earlier session. */
+  agentBusy: (id: AgentId) => boolean;
+  addAgent: (agent: Agent) => void;
+  /** Disposes the agent; the caller has checked that no thread uses it. */
+  removeAgent: (id: AgentId) => void;
   /** Detaches agent onChange listeners (called when a UI provider unmounts). */
   detach: () => void;
 };
@@ -79,6 +92,8 @@ export type EngineOptions = {
   onAction?: (action: Action) => void;
   /** Called whenever a turn starts or finishes (used by ServiceCore for idle grace shutdown). */
   onTurnChange?: () => void;
+  /** Called when the agents, or what they offer (commands, models, limits), change. */
+  onAgentsChange?: () => void;
   /** Called for background thread notifications (e.g. OSC 9/777 in the TUI). */
   onNotify?: (message: string) => void;
   /** Called at the end of quit() after buffers flush, db closes, and agents dispose. */
@@ -94,6 +109,7 @@ export function createEngine(options: EngineOptions): Engine {
     db = null,
     onAction,
     onTurnChange,
+    onAgentsChange,
     onNotify,
     onQuit,
     quitTimeoutMs = 2000,
@@ -111,6 +127,9 @@ export function createEngine(options: EngineOptions): Engine {
   let saving = Promise.resolve();
   // Thread id → prompt that Send now sends once the cancelled turn finishes.
   const afterCancel = new Map<string, string>();
+  // Steers the agent has not answered yet: in no queue and no history, so quit puts them back.
+  const steering = new Set<{ threadId: string; text: string }>();
+  let quitting = false;
   // Session id → thread, set as the event arrives (before a UI render).
   const sessionThreads = new Map<string, string>();
   // Task id → a waiting tool call (wait, cancel_task) that claims the child's result instead of waking the parent.
@@ -166,12 +185,15 @@ export function createEngine(options: EngineOptions): Engine {
   };
 
   // Subscribe to agent command/model/limit updates; shallow-clone state so selectors re-read agent getters.
-  const agentUnsubs = agents.map((agent) =>
-    agent.onChange?.(() => {
-      state = { ...state };
-      emitChange();
-    }),
-  );
+  const agentUnsubs = new Map<AgentId, (() => void) | undefined>();
+  const agentChanged = () => {
+    state = { ...state };
+    onAgentsChange?.();
+    emitChange();
+  };
+  const watch = (agent: Agent) =>
+    agentUnsubs.set(agent.id, agent.onChange?.(agentChanged));
+  agents.forEach(watch);
 
   const find = (threadId: string) => {
     const thread = state.threads.find((t) => t.id === threadId);
@@ -208,6 +230,7 @@ export function createEngine(options: EngineOptions): Engine {
     text: string,
     added?: Thread,
     images?: Attachment[],
+    id?: string,
   ): boolean => {
     const found = find(threadId);
     const thread = found.thread ?? added;
@@ -238,7 +261,14 @@ export function createEngine(options: EngineOptions): Engine {
         fullContext = handoffText(thread.messages, opts) ?? undefined;
     }
 
-    dispatch({ type: "user-message", threadId, text, at: Date.now(), images });
+    dispatch({
+      type: "user-message",
+      id,
+      threadId,
+      text,
+      at: Date.now(),
+      images,
+    });
     const buffer = bufferEvents((events) => {
       notify(threadId, events);
       dispatch({ type: "agent-events", threadId, events, at: Date.now() });
@@ -319,18 +349,31 @@ export function createEngine(options: EngineOptions): Engine {
               }),
             );
         }
+        if (quitting) return; // a prompt started now would be lost with the agents
         const next = afterCancel.get(threadId);
         afterCancel.delete(threadId);
-        if (next !== undefined) return void start(threadId, next);
+        if (next !== undefined) {
+          startOrQueue(threadId, next);
+          return void onTurnChange?.();
+        }
         const queued = state.queues[threadId]?.[0];
         if (ended !== "end" || queued === undefined)
           return void onTurnChange?.();
         dispatch({ type: "queue-remove", threadId, index: 0 });
-        start(threadId, queued);
+        startOrQueue(threadId, queued);
         onTurnChange?.();
       });
     return true;
   };
+
+  const queueFirst = (threadId: string, text: string) => {
+    if (find(threadId).thread)
+      dispatch({ type: "queue-add", threadId, text, front: true });
+  };
+  /** A prompt already out of the queue: one that cannot start goes back in, never away. */
+  function startOrQueue(threadId: string, text: string) {
+    if (!start(threadId, text)) queueFirst(threadId, text);
+  }
 
   function startWaiting() {
     for (const waiting of [...forFolder]) {
@@ -351,18 +394,24 @@ export function createEngine(options: EngineOptions): Engine {
     return true;
   };
 
-  const steer = (threadId: string, text: string) => {
+  // front: it came out of the queue, so it goes back where it was next.
+  const steer = (threadId: string, text: string, front = false) => {
     const { agent } = find(threadId);
     if (!text.trim()) return;
     if (!agent?.canSteer)
-      return dispatch({ type: "queue-add", threadId, text });
-    void agent.steer(threadId, text).then((taken) => {
+      return dispatch({ type: "queue-add", threadId, text, front });
+    const waiting = { threadId, text };
+    steering.add(waiting);
+    const answered = agent.steer(threadId, text).catch(() => false);
+    void answered.then((taken) => {
+      if (!steering.delete(waiting)) return; // quit put it back
       if (taken) {
         turns.get(threadId)?.stop(); // flush events so far so the steer shows after them
         return dispatch({ type: "user-steer", threadId, text, at: Date.now() });
       }
-      if (turns.has(threadId)) dispatch({ type: "queue-add", threadId, text });
-      else start(threadId, text);
+      if (turns.has(threadId))
+        dispatch({ type: "queue-add", threadId, text, front });
+      else startOrQueue(threadId, text);
     });
   };
 
@@ -525,38 +574,63 @@ export function createEngine(options: EngineOptions): Engine {
     openActive,
     openThread,
     hasActiveTurns: () => turns.size > 0 || forFolder.length > 0,
+    agentBusy: (id) =>
+      [...turns.keys()].some((t) => find(t).agent?.id === id) ||
+      state.threads.some(
+        (t) =>
+          t.agentId === id &&
+          (t.status === "running" || t.status === "waiting"),
+      ),
+    addAgent(agent) {
+      agents.push(agent);
+      watch(agent);
+      agentChanged();
+    },
+    removeAgent(id) {
+      const at = agents.findIndex((a) => a.id === id);
+      if (at < 0) return;
+      const [gone] = agents.splice(at, 1);
+      agentUnsubs.get(id)?.();
+      agentUnsubs.delete(id);
+      void gone!.dispose();
+      agentChanged();
+    },
     detach() {
       agentUnsubs.forEach((off) => off?.());
     },
     dispatch,
-    send(threadId, text, images) {
+    send(threadId, text, images, id) {
       const { thread } = find(threadId);
       if (thread?.status === "running" || thread?.status === "waiting")
         return false;
-      return start(threadId, text, undefined, images);
+      return start(threadId, text, undefined, images, id);
     },
     queue(threadId, text) {
       dispatch({ type: "queue-add", threadId, text });
     },
-    steer,
+    steer: (threadId, text) => steer(threadId, text),
+    steerQueued(threadId, index) {
+      const text = state.queues[threadId]?.[index];
+      if (text === undefined) return;
+      dispatch({ type: "queue-remove", threadId, index });
+      steer(threadId, text, true);
+    },
     sendNow(threadId, index) {
       const text = state.queues[threadId]?.[index];
       if (text === undefined) return;
       dispatch({ type: "queue-remove", threadId, index });
-      if (!turns.has(threadId)) return void start(threadId, text);
+      if (!turns.has(threadId)) return startOrQueue(threadId, text);
       const earlier = afterCancel.get(threadId);
-      if (earlier !== undefined)
-        dispatch({ type: "queue-add", threadId, text: earlier, front: true });
+      if (earlier !== undefined) queueFirst(threadId, earlier);
       afterCancel.set(threadId, text);
       find(threadId).agent?.cancel(threadId);
     },
     cancel(threadId) {
       if (!dropWaiting(threadId)) find(threadId).agent?.cancel(threadId);
     },
-    openSession(projectId, agentId, saved) {
+    openSession(projectId, agentId, saved, threadId = crypto.randomUUID()) {
       const agent = agents.find((a) => a.id === agentId);
       if (!agent?.load) return;
-      const threadId = crypto.randomUUID();
       dispatch({ type: "thread-create", id: threadId, projectId, agentId });
       dispatch({ type: "thread-rename", threadId, title: sessionTitle(saved) });
       dispatch({
@@ -570,6 +644,7 @@ export function createEngine(options: EngineOptions): Engine {
       const cwd =
         projects.find((p) => p.id === projectId)?.path ?? process.cwd();
       turns.set(threadId, { push: () => {}, stop: () => {} });
+      onTurnChange?.();
       const events: AgentEvent[] = [];
       void agent
         .load(
@@ -583,8 +658,17 @@ export function createEngine(options: EngineOptions): Engine {
           },
           (e) => events.push(e),
         )
+        .catch((error: unknown) =>
+          events.push({
+            type: "error",
+            message: `Could not open the earlier session: ${error instanceof Error ? error.message : String(error)}`,
+            kind: "other",
+          }),
+        )
         .then(() => {
           turns.delete(threadId);
+          onTurnChange?.();
+          if (!find(threadId).thread) return agent.forget(threadId); // deleted during the load
           const failed = events.some((e) => e.type === "error");
           if (!failed)
             events.push({
@@ -638,6 +722,12 @@ export function createEngine(options: EngineOptions): Engine {
       return true;
     },
     async quit() {
+      quitting = true;
+      // Prompts that wait for a cancel or for the agent's answer are in no saved list yet.
+      for (const { threadId, text } of steering) queueFirst(threadId, text);
+      steering.clear();
+      for (const [threadId, text] of afterCancel) queueFirst(threadId, text);
+      afterCancel.clear();
       for (const id of turns.keys()) find(id).agent?.cancel(id);
       for (const buffer of turns.values()) buffer.stop();
       try {

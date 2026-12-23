@@ -52,6 +52,21 @@ export const instances = (settings: Settings) =>
 export const instanceIdOk = (id: string) =>
   /^[a-z][a-z0-9_]*$/.test(id) && !agentCatalog.some((a) => a.id === id);
 
+/** A terminal's settings change: accounts come and go only through provider-add and -remove, so an old list revives none. */
+export const keepInstances = (now: Settings, change: Settings): Settings => ({
+  ...change,
+  providers: [
+    ...now.providers.map((p) => ({
+      ...p,
+      enabled:
+        change.providers.find((c) => c.id === p.id)?.enabled ?? p.enabled,
+    })),
+    ...change.providers.filter(
+      (c) => !(c.agent && c.name) && !now.providers.some((p) => p.id === c.id),
+    ),
+  ],
+});
+
 export const isEnabled = (settings: Settings, id: string) =>
   settings.providers.find((p) => p.id === id)?.enabled ?? true;
 export const withEnabled = (

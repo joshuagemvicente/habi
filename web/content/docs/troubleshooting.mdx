@@ -39,17 +39,12 @@ curl -fsSL https://habicli.cc/install.sh | bash
 2. If the agent is not installed, [install it](/docs/agents#install-an-agent).
 3. Open **Settings → Providers**. Make sure that the agent is not off.
 4. If you use Pi, make sure that [`pi-acp`](/docs/pi#install) is installed.
-5. If you installed the agent while Habi was open, close Habi. Run `habi service restart` and start Habi again.
 
 ### The agent says that you are not signed in
 
 1. Type `/connect` in the thread and sign in.
 2. For Gemini CLI, OpenCode, or Pi, sign in with the program of the agent in a terminal.
-3. If the problem continues, close Habi and run `habi service restart`. This command stops all active turns.
-
-### A new account does not reply
-
-The service does not know the account until it starts again. Close Habi, run `habi service restart`, and start Habi again.
+3. If a turn of the agent was in progress, Habi asked before the restart of the agent. If you pressed `n`, the agent uses the new sign-in after its next start.
 
 ### The model list is empty or not complete
 
@@ -86,6 +81,14 @@ Your terminal does not let Habi write to the clipboard. Hold `Shift` and drag to
 
 ## Prompts
 
+### A prompt was not sent
+
+The text above the prompt shows the cause, for example **This thread is busy.** The prompt and its files are in the prompt box. If you typed a newer draft, the old prompt stays above it. Press `↑` or click **Put back**. Your newer draft stays available with `↑`.
+
+### "This message is … MiB when sent"
+
+A prompt can be 32 MiB at most, for the text and all files together. A file becomes one third larger when Habi sends it. Remove a file, or send the files in more than one prompt.
+
 ### Habi does not send a prompt with an image
 
 You cannot send an image during a turn. Wait for the turn to end, and press `Enter` again.
@@ -107,6 +110,10 @@ The terminals use different services.
 1. Run `habi service status` in each terminal.
 2. Compare the socket paths.
 3. Make sure that `HABI_HOME`, `HABI_SERVICE`, and `--service-name` are the same.
+
+### "Protocol version mismatch"
+
+The window and the service have different versions, usually after an update. Do the step that the message shows: run `habi service restart`, or close the window and start Habi again.
 
 ### The service does not start or does not reply
 

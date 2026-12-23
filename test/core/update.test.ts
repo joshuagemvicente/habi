@@ -60,7 +60,10 @@ describe("runUpdate", () => {
       latest: async () => "v0.2.0",
       runInstaller: async (tag) => (log.push(`install ${tag}`), true),
       busy: async () => 0,
-      stop: async () => log.push("stop"),
+      stop: async () => (
+        log.push("stop"),
+        { ok: true, stopped: true, message: "" }
+      ),
       confirm: () => (log.push("asked"), yes),
       say: () => {},
       ...over,
@@ -90,6 +93,16 @@ describe("runUpdate", () => {
       { install: { kind: "checkout", dir: "/repo" } as const },
     ])
       expect(await run(over)).toEqual({ code: 0, log: [] });
+  });
+  test("an old service that does not stop is an error the user sees", async () => {
+    const said: string[] = [];
+    const { code } = await run({
+      stop: async () => ({ ok: false, stopped: false, message: "Timed out." }),
+      say: (line) => said.push(line),
+    });
+    expect(code).toBe(1);
+    expect(said.at(-1)).toContain("Timed out.");
+    expect(said.at(-1)).toContain("habi service restart");
   });
   test("a failed check or install fails, and leaves the service alone", async () => {
     const offline = () => Promise.reject(new Error("offline"));

@@ -29,6 +29,7 @@ export type SidebarCursor =
 export type Message =
   | {
       role: "user";
+      id?: string; // the command that sent it: a terminal that lost the answer finds its prompt by this
       text: string;
       at: number;
       steer?: SteerStatus;
@@ -172,15 +173,22 @@ export type Action =
     } // from, to: the agents' labels; only while idle
   | { type: "handoff-sent"; threadId: string }
   | { type: "thread-pin"; threadId: string } // toggles the pin
-  // SPEC-phase2 step 21: puts back the groups and threads named in ids as they were in before (a deleted thread with its
-  // children and queue; a thread's group). Everything else keeps its changes since then.
-  | { type: "undo"; before: AppState; ids: string[] }
+  // SPEC-phase2 step 21: puts back deleted groups and threads (at: the place in their list; queue: the thread's) and
+  // moves threads back. It carries only that, so another terminal's changes since then stay: what exists again is
+  // left as it is, and a thread that has moved on (no longer in "to") is not moved.
+  | {
+      type: "undo";
+      groups?: { group: Group; at: number }[];
+      threads?: { thread: Thread; at: number; queue?: string[] }[];
+      moves?: { threadId: string; from: string | null; to: string | null }[];
+    }
   | { type: "thread-model"; threadId: string; model: string } // the user's pick (Ctrl+L); the next turn uses it
   | { type: "thread-effort"; threadId: string; effort: string } // the user's pick (/effort); the next turn uses it
   | { type: "task-start"; thread: Thread; at: number } // a child thread from delegate_task (SPEC-v2 step 6); not selected; its card goes in the parent
   | { type: "task-end"; threadId: string; status: TaskStatus; result: string }
   | {
       type: "user-message";
+      id?: string;
       threadId: string;
       text: string;
       at: number;
@@ -189,7 +197,7 @@ export type Action =
   | { type: "user-steer"; threadId: string; text: string; at: number } // a prompt the agent took into the running turn; the turn goes on
   | { type: "approval-resolved"; threadId: string }
   | { type: "queue-add"; threadId: string; text: string; front?: boolean } // front: an earlier Send now's prompt goes back first
-  | { type: "queue-remove"; threadId: string; index: number }
+  | { type: "queue-remove"; threadId: string; index: number; text?: string } // text: the prompt the user saw there; the service refuses another
   | { type: "settings"; settings: Settings } // the store also saves them to the file
   | {
       type: "agent-events";

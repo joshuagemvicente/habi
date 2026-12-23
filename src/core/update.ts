@@ -120,7 +120,7 @@ export async function runUpdate(options: {
   latest?: () => Promise<string | null>;
   runInstaller?: typeof runInstaller;
   busy?: (paths: ServicePaths) => Promise<number>;
-  stop?: (paths: ServicePaths) => Promise<unknown>;
+  stop?: typeof stopRunningService;
 }): Promise<number> {
   const say = options.say ?? console.log;
   const install = options.install ?? installOf();
@@ -171,7 +171,13 @@ export async function runUpdate(options: {
     say(`Update failed: ${(err as Error).message}`);
     return 1;
   }
-  await (options.stop ?? stopRunningService)(paths);
+  const stopped = await (options.stop ?? stopRunningService)(paths);
+  if (!stopped.ok) {
+    say(
+      `habi ${nameOf(tag)} is installed, but the old background service still runs: ${stopped.message}\nRun: habi service restart`,
+    );
+    return 1;
+  }
   say("Done. Close and reopen any habi window to use the new version.");
   return 0;
 }

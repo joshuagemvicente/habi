@@ -20,7 +20,7 @@ async function open(taken: string[] = ["claude", "codex"]) {
   const ui = await testRender(
     <AddProviderDialog
       taken={taken}
-      onAdd={(i, s) => added.push([i, s])}
+      onAdd={async (i, s) => void added.push([i, s])}
       onClose={() => log.push("close")}
       width={100}
     />,

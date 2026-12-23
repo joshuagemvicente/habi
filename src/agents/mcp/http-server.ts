@@ -95,16 +95,36 @@ export function startLocalHttpMcpServer(
             headers: { "content-type": "application/json" },
           });
         }
+        // One message per POST. A batch would hide its calls from the session check below: MCP 2025-06-18 removed
+        // batches, and habi refuses them for the older versions the SDK still negotiates too.
+        if (
+          typeof parsedBody !== "object" ||
+          parsedBody === null ||
+          Array.isArray(parsedBody)
+        ) {
+          return new Response(
+            JSON.stringify({
+              jsonrpc: "2.0",
+              id: null,
+              error: {
+                code: -32600,
+                message:
+                  "Invalid Request: send one JSON-RPC message, not a batch.",
+              },
+            }),
+            { status: 400, headers: { "content-type": "application/json" } },
+          );
+        }
         const rpc = parsedBody as {
           id?: unknown;
           method?: string;
           params?: { _meta?: Record<string, unknown> };
-        } | null;
-        const named = rpc?.params?._meta?.["ai.opencode/sessionID"];
+        };
+        const named = rpc.params?._meta?.["ai.opencode/sessionID"];
         const sessionId = typeof named === "string" ? named : slot.sessionId;
         if (sessionId) callers.set(request, sessionId);
         if (
-          rpc?.method === "tools/call" &&
+          rpc.method === "tools/call" &&
           (!sessionId || !slot.isAdmitted(sessionId))
         ) {
           return new Response(

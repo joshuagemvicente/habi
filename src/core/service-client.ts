@@ -1,4 +1,4 @@
-// Phase 3 Part A (Step 4): client-side store adapter speaking the v1 service protocol over a ClientLink.
+// Phase 3 Part A (Step 4): client-side store adapter speaking the v2 service protocol over a ClientLink.
 // UI actions stay local per terminal (focus, route, sidebarCursor, filters, capabilities);
 // domain actions and orchestrator commands go to the service as `command` frames;
 // incoming `snapshot` and `event` frames advance local state through the same pure reducer.
@@ -14,15 +14,19 @@ import { reducer } from "../state/reducer";
 import type { Action, AppState, SidebarCursor } from "../state/types";
 import type { EngineActions } from "./engine";
 import {
+  encodeFrame,
   isUiAction,
+  MAX_CLIENT_FRAME_BYTES,
   PROTOCOL_VERSION,
   type AgentMeta,
   type Command,
   type DomainAction,
   type DomainState,
+  type Receipt,
   type ServiceFrame,
 } from "./protocol";
 import type { ClientLink } from "./service";
+import type { AgentInstance } from "../agents/instance";
 import type { Settings } from "./settings";
 
 export type ServiceClientOptions = {
@@ -39,13 +43,84 @@ export type ServiceClientOptions = {
   onQuit?: () => void;
   /** Optional teardown hook for an owned in-memory service (tests). Not set for external daemon links. */
   stopOwnedService?: () => Promise<void>;
+  /** The folder habi was started in: after the first sync, its latest thread opens, else none. */
+  openPath?: string;
   /** Reconnects (or restarts) the background service after the link drops. Not set: a dropped link stays dropped. */
   reconnect?: () => Promise<ClientLink>;
 };
 
-export type AckResult = { commandId: string; ok: boolean; error?: string };
+/** lost: the link closed before the answer, so the service may or may not have run the command. */
+export type AckResult = {
+  commandId: string;
+  ok: boolean;
+  error?: string;
+  lost?: boolean;
+  receipts?: Record<string, Receipt | null>;
+  sessions?: SavedSession[];
+  projectId?: string;
+};
 
-export type ServiceClient = EngineActions & {
+/** Why the service would refuse a frame of this prompt's size; undefined: it fits. */
+function tooLarge(cmd: Command, commandId: string, files: number) {
+  const bytes = Buffer.byteLength(
+    encodeFrame({ v: PROTOCOL_VERSION, type: "command", commandId, cmd }),
+  );
+  if (bytes <= MAX_CLIENT_FRAME_BYTES) return;
+  const MiB = 1024 * 1024;
+  const size = (Math.ceil((bytes / MiB) * 10) / 10).toFixed(1); // up: never "32.0" for one byte over
+  const limit = `This message is ${size} MiB when sent; the limit is ${MAX_CLIENT_FRAME_BYTES / MiB} MiB`;
+  return files
+    ? `${limit} for the text and all files together. Remove a file (click × or Backspace) or use a smaller one.`
+    : `${limit}. Shorten the text.`;
+}
+
+/** A prompt that left the composer and is not known to be accepted. It is never sent again by itself. */
+export type Unsent = {
+  id: string; // its command's id
+  threadId: string;
+  text: string;
+  images?: Attachment[];
+  /** taken: a queued prompt the user asked to edit, now out of the queue. */
+  state: "sending" | "checking" | "not-sent" | "unknown" | "taken";
+  note: string;
+};
+type Tracked = Unsent & { take: boolean; seq: number; serviceId?: string };
+
+const RECONNECTING = "Reconnecting… Your draft is safe.";
+const UNKNOWN =
+  "Connection lost before confirmation. Check the conversation before retrying.";
+
+export type ServiceClient = Omit<
+  EngineActions,
+  "send" | "queue" | "steer" | "openSession"
+> & {
+  /** true: it left the composer (getUnsent has it until the service answers). false or why not: keep it there. */
+  send: (
+    threadId: string,
+    text: string,
+    images?: Attachment[],
+  ) => boolean | string;
+  queue: (threadId: string, text: string) => boolean | string;
+  steer: (threadId: string, text: string) => boolean | string;
+  /** Takes a queued prompt out to edit it: it comes back through getUnsent once the service agrees. */
+  takeQueued: (threadId: string, index: number) => void;
+  getUnsent: () => readonly Unsent[];
+  // Agent control: the service does it, these resolve with why it did not (undefined: done).
+  openSession: (
+    projectId: string,
+    agentId: AgentId,
+    session: SavedSession,
+  ) => Promise<string | undefined>;
+  /** AGENT_BUSY: a turn runs; force stops it. */
+  restartAgent: (id: AgentId, force?: boolean) => Promise<string | undefined>;
+  addProvider: (instance: AgentInstance) => Promise<string | undefined>;
+  removeProvider: (id: string) => Promise<string | undefined>;
+  /** Rejects with why the agent could not list them. */
+  listSessions: (agentId: AgentId, cwd: string) => Promise<SavedSession[]>;
+  /** The user has the prompt back, or does not want it. */
+  dismiss: (id: string) => void;
+  /** Why prompts cannot be sent now; empty while connected. */
+  getConnection: () => string;
   readonly clientId: string;
   getState: () => AppState;
   getAgentMeta: () => Readonly<Record<AgentId, AgentMeta>>;
@@ -83,9 +158,11 @@ function mergeSnapshot(prev: AppState, domain: DomainState): AppState {
   const activeStillExists =
     prev.activeThreadId !== null &&
     domain.threads.some((t) => t.id === prev.activeThreadId);
-  const activeThreadId = activeStillExists
-    ? prev.activeThreadId
-    : (domain.threads[0]?.id ?? null);
+  // No thread open is a choice too (the start page): another folder's thread must not take its place.
+  const activeThreadId =
+    activeStillExists || prev.activeThreadId === null
+      ? prev.activeThreadId
+      : (domain.threads[0]?.id ?? null);
   const merged: AppState = {
     ...prev,
     ...domain,
@@ -108,6 +185,7 @@ export function createServiceClient(
     stopOwnedService,
     reconnect,
   } = options;
+  let { openPath } = options;
   let link = options.link;
   let quitting = false;
   let down = false; // the link closed and no new one is attached yet: a command sent now would never be acked
@@ -118,13 +196,109 @@ export function createServiceClient(
   let lastSeq: number | undefined;
   let synced = false;
   let lastOpenedThreadId: string | null = null;
-  let expectingSessionThread = false;
 
   const listeners = new Set<() => void>();
   const ownCreatedThreads = new Set<string>();
   const pendingAcks = new Map<string, (ack: AckResult) => void>();
+  let serviceId: string | undefined;
+  let closed = ""; // the link will not come back: why
+  let unsent: readonly Tracked[] = [];
 
   const emitChange = () => listeners.forEach((l) => l());
+
+  const settle = (id: string, to: Partial<Unsent> | null) => {
+    unsent = to
+      ? unsent.map((u) => (u.id === id ? { ...u, ...to } : u))
+      : unsent.filter((u) => u.id !== id);
+    emitChange();
+  };
+  const settleReceipt = (u: Tracked, receipt: Receipt) => {
+    // A refused take leaves the prompt in the queue, or with whoever took it first.
+    if (u.take) return settle(u.id, receipt.ok ? { state: "taken" } : null);
+    if (receipt.ok) return settle(u.id, null);
+    settle(u.id, {
+      state: "not-sent",
+      note: `Message was not sent. ${receipt.error ?? ""}`.trim(),
+    });
+  };
+  const inQueue = (u: Unsent) => state.queues[u.threadId]?.includes(u.text);
+  const settleUnknown = (u: Tracked) =>
+    settle(
+      u.id,
+      u.take && inQueue(u) ? null : { state: "unknown", note: UNKNOWN },
+    );
+
+  const openLaunchFolder = async () => {
+    if (!openPath) return;
+    const ack = await sendCommand({ type: "open-folder", path: openPath });
+    if (ack.lost || !openPath) return; // the next sync asks again
+    openPath = undefined;
+    if (!ack.ok) return onNotify?.(ack.error ?? "The folder did not open.");
+    const latest = state.threads.findLast(
+      (t) => t.projectId === ack.projectId && !t.parentId,
+    );
+    if (latest && state.activeThreadId === null)
+      dispatch({ type: "thread-select", threadId: latest.id });
+  };
+
+  /** Sends a command that carries the user's words, and keeps them until the service has answered. */
+  const submit = (
+    cmd: Extract<
+      Command,
+      { type: "send" | "queue-add" | "steer" | "queue-remove" }
+    >,
+    text: string,
+    images?: Attachment[],
+  ) => {
+    const id = crypto.randomUUID();
+    const refused = tooLarge(cmd, id, images?.length ?? 0);
+    if (refused) return refused;
+    const u: Tracked = {
+      id,
+      threadId: cmd.threadId,
+      text,
+      images,
+      state: "sending",
+      note: "",
+      take: cmd.type === "queue-remove",
+      seq: lastSeq ?? 0,
+      serviceId,
+    };
+    unsent = [...unsent, u];
+    void sendCommand(cmd, u.id).then((ack) => {
+      if (!ack.lost) return settleReceipt(u, ack);
+      if (closed || quitting) return settleUnknown(u);
+      settle(u.id, { state: "checking" });
+    });
+    return true;
+  };
+
+  /** After a reconnect: which prompts without an answer did a service accept? Nothing is sent again. */
+  const reconcile = async () => {
+    const checking = unsent.filter((u) => u.state === "checking");
+    if (!checking.length) return;
+    const inHistory = new Set(
+      state.threads.flatMap((t) =>
+        t.messages.flatMap((m) => (m.role === "user" && m.id ? [m.id] : [])),
+      ),
+    );
+    const ask: Tracked[] = [];
+    for (const u of checking)
+      if (inHistory.has(u.id)) settle(u.id, null);
+      else if (u.serviceId === serviceId) ask.push(u);
+      else settleUnknown(u); // another service process: it never saw this one's commands
+    if (!ask.length) return;
+    const ack = await sendCommand({
+      type: "receipts",
+      commands: ask.map(({ id, seq }) => ({ id, seq })),
+    });
+    if (ack.lost) return; // the next reconnect asks again
+    for (const u of ask) {
+      const receipt = ack.receipts?.[u.id];
+      if (receipt) settleReceipt(u, receipt);
+      else settleUnknown(u);
+    }
+  };
 
   const openActive = () => {
     const activeId = state.activeThreadId;
@@ -167,16 +341,14 @@ export function createServiceClient(
     if (next === prev) return;
 
     const isOwnCreate =
-      action.type === "thread-create" &&
-      (ownCreatedThreads.delete(action.id) ||
-        (expectingSessionThread && ((expectingSessionThread = false), true)));
+      action.type === "thread-create" && ownCreatedThreads.delete(action.id);
 
     if (isOwnCreate) {
       state = next;
     } else {
       // Preserve this terminal's local UI state when domain events arrive (especially from other terminals).
       const prevActiveStillExists =
-        prev.activeThreadId !== null &&
+        prev.activeThreadId === null ||
         next.threads.some((t) => t.id === prev.activeThreadId);
       const activeThreadId = prevActiveStillExists
         ? prev.activeThreadId
@@ -204,6 +376,7 @@ export function createServiceClient(
   const handleServiceFrame = (frame: ServiceFrame) => {
     switch (frame.type) {
       case "welcome":
+        serviceId = frame.serviceId;
         if (frame.agents) {
           const next: Record<AgentId, AgentMeta> = {};
           for (const a of frame.agents) next[a.id] = a;
@@ -237,6 +410,9 @@ export function createServiceClient(
       case "synced":
         synced = true;
         openActive();
+        emitChange();
+        void reconcile();
+        void openLaunchFolder();
         return;
 
       case "agent-meta": {
@@ -255,6 +431,9 @@ export function createServiceClient(
             commandId: frame.commandId,
             ok: frame.ok,
             error: frame.error,
+            receipts: frame.receipts,
+            sessions: frame.sessions,
+            projectId: frame.projectId,
           });
         }
         return;
@@ -271,18 +450,19 @@ export function createServiceClient(
     if (quitting) return;
     synced = false;
     down = true;
+    // A version mismatch would close every new link too: say so once instead of looping.
+    if (!reconnect || reason?.includes("version mismatch"))
+      closed = `habi service disconnected: ${reason ?? "closed"}`;
     for (const [id, resolve] of pendingAcks)
       resolve({
         commandId: id,
         ok: false,
+        lost: true,
         error: `Service disconnected (${reason ?? "closed"}).`,
       });
     pendingAcks.clear();
-    // A version mismatch would close every new link too: say so once instead of looping.
-    if (!reconnect || reason?.includes("version mismatch"))
-      return void onNotify?.(
-        `habi service disconnected: ${reason ?? "closed"}`,
-      );
+    emitChange();
+    if (closed || !reconnect) return void onNotify?.(closed);
     onNotify?.("habi service disconnected; reconnecting");
     void (async () => {
       for (let wait = 250; !quitting; wait = Math.min(wait * 2, 5000)) {
@@ -325,10 +505,19 @@ export function createServiceClient(
         error: "Service disconnected.",
       });
     if (cmd.type === "thread-create") ownCreatedThreads.add(cmd.id);
-    if (cmd.type === "open-session") expectingSessionThread = true;
+    if (cmd.type === "open-session") ownCreatedThreads.add(cmd.threadId);
     return new Promise<AckResult>((resolve) => {
       pendingAcks.set(commandId, resolve);
-      link.send({ v: PROTOCOL_VERSION, type: "command", commandId, cmd });
+      try {
+        link.send({ v: PROTOCOL_VERSION, type: "command", commandId, cmd });
+      } catch {
+        pendingAcks.delete(commandId);
+        resolve({
+          commandId,
+          ok: false,
+          error: "The habi service is not connected.",
+        });
+      }
     });
   };
 
@@ -349,8 +538,20 @@ export function createServiceClient(
     void sendCommand(action);
   };
 
+  const whyNot = async (cmd: Command) => {
+    const ack = await sendCommand(cmd);
+    return ack.ok ? undefined : (ack.error ?? "The habi service refused it.");
+  };
+
+  const ready = () => synced && !down && !quitting;
+
   return {
     clientId,
+    getUnsent: () => unsent,
+    dismiss: (id) => settle(id, null),
+    getConnection: () =>
+      closed ||
+      (down ? RECONNECTING : synced ? "" : "Connecting to the habi service…"),
     getState: () => state,
     getAgentMeta: () => agentMeta,
     getLastSeq: () => lastSeq,
@@ -367,7 +568,12 @@ export function createServiceClient(
       unsubClose?.();
       agentUnsubs.forEach((off) => off?.());
       for (const [id, resolve] of pendingAcks)
-        resolve({ commandId: id, ok: false, error: "Client detached." });
+        resolve({
+          commandId: id,
+          ok: false,
+          lost: true,
+          error: "Client detached.",
+        });
       pendingAcks.clear();
     },
     dispatch,
@@ -375,25 +581,57 @@ export function createServiceClient(
       const thread = state.threads.find((t) => t.id === threadId);
       if (!thread || thread.status === "running" || thread.status === "waiting")
         return false;
-      if (!text.trim() && !images?.length) return false;
-      void sendCommand({ type: "send", threadId, text, images });
-      return true;
+      if (!ready() || (!text.trim() && !images?.length)) return false;
+      if (
+        unsent.some(
+          (u) =>
+            u.threadId === threadId &&
+            (u.state === "sending" || u.state === "checking"),
+        )
+      )
+        return "The last message is still being sent.";
+      return submit({ type: "send", threadId, text, images }, text, images);
     },
     queue(threadId, text) {
-      void sendCommand({ type: "queue-add", threadId, text });
+      if (!ready() || !text.trim()) return false;
+      return submit({ type: "queue-add", threadId, text }, text);
     },
     steer(threadId, text) {
-      if (!text.trim()) return;
-      void sendCommand({ type: "steer", threadId, text });
+      if (!ready() || !text.trim()) return false;
+      return submit({ type: "steer", threadId, text }, text);
+    },
+    takeQueued(threadId, index) {
+      const text = state.queues[threadId]?.[index];
+      if (!ready() || text === undefined) return;
+      submit({ type: "queue-remove", threadId, index, text }, text);
     },
     sendNow(threadId, index) {
-      void sendCommand({ type: "send-now", threadId, index });
+      const text = state.queues[threadId]?.[index];
+      void sendCommand({ type: "send-now", threadId, index, text });
+    },
+    steerQueued(threadId, index) {
+      const text = state.queues[threadId]?.[index];
+      void sendCommand({ type: "steer-queued", threadId, index, text });
     },
     cancel(threadId) {
       void sendCommand({ type: "cancel", threadId });
     },
-    openSession(projectId, agentId, session) {
-      void sendCommand({ type: "open-session", projectId, agentId, session });
+    openSession: (projectId, agentId, session) =>
+      whyNot({
+        type: "open-session",
+        threadId: crypto.randomUUID(),
+        projectId,
+        agentId,
+        session,
+      }),
+    restartAgent: (agentId, force) =>
+      whyNot({ type: "restart-agent", agentId, force }),
+    addProvider: (instance) => whyNot({ type: "provider-add", instance }),
+    removeProvider: (id) => whyNot({ type: "provider-remove", id }),
+    async listSessions(agentId, cwd) {
+      const ack = await sendCommand({ type: "list-sessions", agentId, cwd });
+      if (!ack.ok) throw new Error(ack.error);
+      return ack.sessions ?? [];
     },
     deleteThread(threadId) {
       void sendCommand({ type: "thread-delete", threadId });
