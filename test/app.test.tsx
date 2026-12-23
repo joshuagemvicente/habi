@@ -2451,6 +2451,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     waitMs = 45_000,
     permission = "auto" as const as "auto" | "supervised",
     settings = defaultSettings,
+    width = 180,
   } = {}) {
     const agents: Agent[] = [];
     const tasks = startingHost(() => agents, "not ready");
@@ -2483,7 +2484,7 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     };
     const ui = await testRender(
       <RealApp agents={agents} tasks={tasks} initialState={initial} />,
-      { width: 180, height: 50, kittyKeyboard: true },
+      { width, height: 50, kittyKeyboard: true },
     ); // kitty: Ctrl+Enter is its own key
     await ui.renderOnce();
     ui.renderer.triggerNotification = () => true; // a child ends in a thread that is not open: habi notifies
@@ -2496,12 +2497,12 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
         return (await Bun.sleep(10), captureCharFrame());
       }
     };
-    const until = async (text: string) => {
-      for (
-        let i = 0;
-        i < 100 && !(await captureCharFrame()).includes(text);
-        i++
-      )
+    const until = async (text: string | RegExp) => {
+      const matches = (frame: string) =>
+        typeof text === "string"
+          ? frame.includes(text)
+          : text.test(flat(frame));
+      for (let i = 0; i < 100 && !matches(await captureCharFrame()); i++)
         await Bun.sleep(30);
       return captureCharFrame();
     };
@@ -2644,17 +2645,24 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
     await ui.done();
   });
 
-  test("wait: a child that ends after the limit, while the parent's turn still runs, is steered into that turn", async () => {
-    const ui = await delegating({ waitMs: 5 });
-    await ui.mockInput.typeText(
-      'delegate:{"agent":"fake","title":"Slow","prompt":"demo","mode":"review","wait":true};hold',
-    );
-    ui.mockInput.pressEnter();
-    expect(await ui.until('steered: Task "Slow"')).toContain(
-      'steered: Task "Slow" on fake/default model finished',
-    );
-    await ui.done();
-  });
+  test.each([120, 180])(
+    "wait: a child that ends after the limit, while the parent's turn still runs, is steered into that turn at %d columns",
+    async (width) => {
+      const ui = await delegating({ waitMs: 5, width });
+      try {
+        await ui.mockInput.typeText(
+          'delegate:{"agent":"fake","title":"Slow","prompt":"demo","mode":"review","wait":true};hold',
+        );
+        ui.mockInput.pressEnter();
+        // A completion can wrap after the preceding JSON; assert its content, not its screen row.
+        const report =
+          /steered:\s*Task\s*"Slow"\s*on\s*fake\/default\s*model\s*finished/;
+        expect(flat(await ui.until(report))).toMatch(report);
+      } finally {
+        await ui.done();
+      }
+    },
+  );
 
   test("wait: when the parent's turn ends during the wait (Send now), the child's later end wakes it", async () => {
     const ui = await delegating();
