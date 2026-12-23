@@ -411,9 +411,10 @@ export function createEngine(options: EngineOptions): Engine {
 
   const edits = (thread: Thread) =>
     !thread.plan && thread.task?.mode !== "review";
-  const whereIs = (threadId: string, added?: Thread) => {
+  // from: the state a task that is not accepted yet would give; its worktree can be new to habi.
+  const whereIs = (threadId: string, added?: Thread, from = state) => {
     const thread = find(threadId).thread ?? added!;
-    const place = placeOf(state, thread);
+    const place = placeOf(from, thread);
     const operation = state.operations.find(
       (o) =>
         !operationEnded(o) &&
@@ -430,13 +431,13 @@ export function createEngine(options: EngineOptions): Engine {
           : undefined);
     return { ...place, error };
   };
-  const rootOf = (thread: Thread) => {
+  const rootOf = (thread: Thread, from = state) => {
     const now = find(thread.id).thread ?? thread;
-    const { root } = placeOf(state, now);
+    const { root } = placeOf(from, now);
     return realPath(root) ?? root;
   };
-  const folderBusy = (thread: Thread) => {
-    const root = rootOf(thread);
+  const folderBusy = (thread: Thread, from = state) => {
+    const root = rootOf(thread, from);
     return (
       held.has(root) || (edits(thread) && [...editing.values()].includes(root))
     );
@@ -644,12 +645,12 @@ export function createEngine(options: EngineOptions): Engine {
     state.threads.filter((t) => t.parentId && turns.has(t.id));
 
   /** What keeps the child's next run from starting now. */
-  const blockedBy = (child: Thread): QueueReason | undefined => {
+  const blockedBy = (child: Thread, from = state): QueueReason | undefined => {
     if (
-      held.has(rootOf(child)) ||
+      held.has(rootOf(child, from)) ||
       (child.task!.mode === "edit" &&
-        (folderBusy(child) ||
-          forFolder.some((w) => rootOf(w.thread) === rootOf(child))))
+        (folderBusy(child, from) ||
+          forFolder.some((w) => rootOf(w.thread) === rootOf(child, from))))
     )
       return "folder-busy";
     const active = activeChildren();
@@ -1079,12 +1080,14 @@ export function createEngine(options: EngineOptions): Engine {
           `"${input.worktree}" is not a git worktree of this project. Make one first: git worktree add <path> -b <branch>.`,
         );
       const there = worktree ? attachmentOf(state, worktree) : undefined;
-      if (there)
-        dispatch({
-          type: "workspace-put",
-          workspaces: [there.workspace],
-          ...(there.repository ? { repositories: [there.repository] } : {}),
-        });
+      const workspaceId = there?.workspace.id ?? parent.workspaceId;
+      const recorded = () =>
+        state.workspaces.some(
+          (w) =>
+            w.id === workspaceId &&
+            (!there || w.repositoryId === there.workspace.repositoryId),
+        );
+      if (recorded()) observe(workspaceId!);
       const review = input.mode === "review" || parent.plan;
       const mode = review ? ("review" as const) : ("edit" as const);
       const title = input.title.slice(0, 60);
@@ -1123,21 +1126,28 @@ export function createEngine(options: EngineOptions): Engine {
           ],
         },
         // The parent's own workspace and folder, also when that is a worktree.
-        workspaceId: there?.workspace.id ?? parent.workspaceId,
+        workspaceId,
         subdir: there?.subdir ?? parent.subdir,
       };
-      if (child.workspaceId) observe(child.workspaceId);
-      const { error } = whereIs(child.id, child);
+      // Records that are new are saved with the task, so a refused call leaves none.
+      const action: Action = {
+        type: "task-start",
+        thread: child,
+        at,
+        ...(there && !recorded()
+          ? {
+              workspaces: [there.workspace],
+              repositories: there.repository && [there.repository],
+            }
+          : {}),
+      };
+      const accepted = reducer(state, action);
+      const { error } = whereIs(child.id, child, accepted);
       if (error) return fail("invalid_worktree", error);
-      const full = blockedBy(child) && queueFull(parent);
+      const full = blockedBy(child, accepted) && queueFull(parent);
       if (full) return full;
       const receipt = { parentId: parent.id, requestId, intent };
-      if (
-        !admit(
-          { type: "task-start", thread: child, at },
-          { ...receipt, taskId: child.id, run: 1 },
-        )
-      )
+      if (!admit(action, { ...receipt, taskId: child.id, run: 1 }))
         return notSaved();
       startWaiting();
       return stateOf(find(child.id).thread!);
