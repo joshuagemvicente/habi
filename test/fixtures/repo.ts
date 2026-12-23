@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 
 /** Runs git in a test repository; throws when it fails. The user's own git config is not read. */
@@ -28,14 +34,20 @@ export function put(root: string, path: string, text: string) {
   writeFileSync(join(root, path), text);
 }
 
+let template = ""; // made once per test file: git is slow to start, a copy is not
+
 /** A repository on main with one commit: a.txt and packages/api/b.txt; build/ is ignored. */
-export function makeRepo(root = join(tempDir(), "atlas"), ...init: string[]) {
+export function makeRepo(root = join(tempDir(), "atlas")) {
+  if (!template) {
+    template = tempDir("habi-template-");
+    sh(template, "init", "-q", "-b", "main");
+    put(template, "a.txt", "one\n");
+    put(template, "packages/api/b.txt", "two\n");
+    put(template, ".gitignore", "build/\n");
+    sh(template, "add", "-A");
+    sh(template, "commit", "-qm", "first");
+  }
   mkdirSync(root, { recursive: true });
-  sh(root, "init", "-q", "-b", "main", ...init);
-  put(root, "a.txt", "one\n");
-  put(root, "packages/api/b.txt", "two\n");
-  put(root, ".gitignore", "build/\n");
-  sh(root, "add", "-A");
-  sh(root, "commit", "-qm", "first");
+  cpSync(template, root, { recursive: true, preserveTimestamps: true });
   return root;
 }

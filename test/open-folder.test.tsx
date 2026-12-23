@@ -9,6 +9,7 @@ import { createServiceClient } from "../src/core/service-client";
 import { defaultSettings } from "../src/core/settings";
 import { createFakeAgent } from "./fixtures/fake-agent";
 import { cuttable } from "./fixtures/links";
+import { acceptSteps } from "./fixtures/new-thread";
 import { sampleState } from "./fixtures/sample";
 
 const cleanups: (() => unknown)[] = [];
@@ -136,7 +137,7 @@ test("the start page shows the folder; Ctrl+N offers it first; Ctrl+B goes to th
   ui.mockInput.pressTab();
   await frame();
   ui.mockInput.pressEnter();
-  f = await frame();
+  f = await acceptSteps(ui);
   expect(f).toContain("New thread · fake · habi-open-");
 });
 

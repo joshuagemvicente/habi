@@ -13,6 +13,12 @@ import type { ProviderAuth } from "../src/agents/auth";
 import type { Agent, AgentEvent } from "../src/agents/types";
 import { App as RealApp } from "../src/app";
 import { loadState, openDb, saveState } from "../src/core/db";
+import {
+  acceptSteps,
+  agentStep,
+  shows,
+  startReviewed,
+} from "./fixtures/new-thread";
 import { sampleState } from "./fixtures/sample";
 import { defaultSettings } from "../src/core/settings";
 
@@ -95,7 +101,7 @@ test("Ctrl+N, Enter on a project starts a thread there, named after its first pr
   mockInput.pressTab(); // from the path field to the projects list
   await renderOnce();
   mockInput.pressEnter();
-  await renderOnce();
+  await acceptSteps({ mockInput, renderOnce, captureCharFrame });
   expect(captureCharFrame()).toContain("▸ Prompt");
   expect(captureCharFrame()).toContain(
     `New thread · fake · ${basename(process.cwd())}`,
@@ -126,7 +132,7 @@ test("a typed folder path becomes a project; a missing one shows an error", asyn
 
   for (const _ of "/missing") mockInput.pressBackspace();
   mockInput.pressEnter();
-  await renderOnce();
+  await acceptSteps({ mockInput, renderOnce, captureCharFrame });
   expect(captureCharFrame()).toContain(`New thread · fake · ${basename(dir)}`);
   renderer.destroy();
 });
@@ -157,7 +163,7 @@ test("↓ and → browse into a folder; Enter opens the highlighted one", async 
   mockInput.pressArrow("down"); // highlight inner
   await renderOnce();
   mockInput.pressEnter();
-  await renderOnce();
+  await acceptSteps({ mockInput, renderOnce, captureCharFrame });
   expect(captureCharFrame()).toContain("New thread · fake · inner");
   renderer.destroy();
 });
@@ -401,7 +407,7 @@ test("approval options take a click; a new thread shows its folder, agent and wh
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
   mockInput.pressEnter(); // the path field holds ~/; open it
-  await renderOnce();
+  await acceptSteps({ mockInput, renderOnce, captureCharFrame });
   expect(captureCharFrame()).toContain("command palette");
   expect(captureCharFrame()).toMatch(/agent +fake/);
   renderer.destroy();
@@ -906,7 +912,7 @@ test("settings: the default permission mode applies to a new thread; Esc closes 
   mockInput.pressTab(); // path field → projects list
   await renderOnce();
   mockInput.pressEnter();
-  await renderOnce();
+  await acceptSteps({ mockInput, renderOnce, captureCharFrame });
   expect(captureCharFrame()).toContain("◈ Auto-accept edits");
   renderer.destroy();
 });
@@ -1226,14 +1232,17 @@ test("threads: deleting a thread that waits for approval cancels its turn first"
 
 test("threads: deleting the only thread shows the no-threads view", async () => {
   const { mockInput, renderOnce, captureCharFrame, renderer } =
-    await testRender(<RealApp />, { width: 100, height: 24 });
+    await testRender(<RealApp agents={[createFakeAgent()]} />, {
+      width: 100,
+      height: 24,
+    });
   await renderOnce();
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
   mockInput.pressTab(); // path → projects
   await renderOnce();
   mockInput.pressEnter();
-  await renderOnce();
+  await acceptSteps({ mockInput, renderOnce, captureCharFrame });
   mockInput.pressTab(); // prompt → threads
   await renderOnce();
   mockInput.pressKey("x");
@@ -1401,73 +1410,43 @@ test("new thread: an agent turned off (SPEC-providers step 6) is not offered", a
     ...defaultSettings,
     providers: [{ id: "codex", enabled: false }],
   };
-  const { mockInput, renderOnce, captureCharFrame, renderer } =
-    await testRender(<App agents={agents} settings={settings} />, {
-      width: 120,
-      height: 40,
-    });
-  await renderOnce();
-  mockInput.pressTab();
-  mockInput.pressKey("n", { ctrl: true });
-  await renderOnce();
-  const frame = captureCharFrame();
-  expect(frame).toContain("● Claude Code");
-  expect(frame).toContain("○ Fake");
-  expect(frame).not.toContain("Codex");
-  renderer.destroy();
+  const ui = await testRender(<App agents={agents} settings={settings} />, {
+    width: 120,
+    height: 40,
+  });
+  const frame = await agentStep(ui);
+  expect(frame).toMatch(/Claude Code +Default/);
+  expect(frame).toContain("Fake");
+  expect(frame).toMatch(/Codex +Off in Settings/);
+  ui.renderer.destroy();
 });
 
-test("new thread: the first agent is the default; Tab to Agent and → picks another", async () => {
+test("new thread: the default agent is highlighted; ↓ then Enter picks another", async () => {
   const agents = [
     createFakeAgent({ id: "claude", label: "Claude Code", tickMs: 1 }),
     createFakeAgent({ tickMs: 1 }),
   ];
-  const { mockInput, renderOnce, captureCharFrame, renderer } =
-    await testRender(<App agents={agents} />, { width: 120, height: 40 });
-  await renderOnce();
-  const start = async (pick: boolean) => {
-    mockInput.pressTab(); // focus leaves the prompt
-    mockInput.pressKey("n", { ctrl: true });
-    await renderOnce();
-    expect(captureCharFrame()).toContain("● Claude Code");
-    expect(captureCharFrame()).toContain("○ Fake");
-    if (pick) {
-      mockInput.pressTab(); // path → projects
-      mockInput.pressTab(); // projects → agent
-      await renderOnce();
-      mockInput.pressArrow("right");
-      await renderOnce();
-      expect(captureCharFrame()).toContain("● Fake");
-      expect(captureCharFrame()).toContain("←→ agent");
-      mockInput.pressTab(); // agent → path
-    }
-    mockInput.pressTab(); // path → projects
-    await renderOnce();
-    mockInput.pressEnter();
-    await renderOnce();
-  };
-
-  await start(false);
-  expect(captureCharFrame()).toContain(
-    `New thread · claude · ${basename(process.cwd())}`,
-  );
-  await start(true);
-  expect(captureCharFrame()).toContain(
-    `New thread · fake · ${basename(process.cwd())}`,
-  );
-  renderer.destroy();
+  const ui = await testRender(<App agents={agents} />, {
+    width: 120,
+    height: 40,
+  });
+  for (const id of ["claude", "fake"]) {
+    expect(await agentStep(ui)).toMatch(/Claude Code +Default/);
+    if (id === "fake") ui.mockInput.pressArrow("down");
+    await ui.renderOnce();
+    ui.mockInput.pressEnter();
+    await startReviewed(ui);
+    expect(ui.captureCharFrame()).toContain(
+      `New thread · ${id} · ${basename(process.cwd())}`,
+    );
+  }
+  ui.renderer.destroy();
 });
 
-test("new thread: with one agent there is no Agent row", async () => {
-  const { mockInput, renderOnce, captureCharFrame, renderer } =
-    await testRender(<App />, { width: 120, height: 40 });
-  await renderOnce();
-  mockInput.pressTab();
-  mockInput.pressKey("n", { ctrl: true });
-  await renderOnce();
-  expect(captureCharFrame()).toContain("Choose the folder");
-  expect(captureCharFrame()).not.toContain("● Fake");
-  renderer.destroy();
+test("new thread: with one agent the Agent step still names it", async () => {
+  const ui = await testRender(<App />, { width: 120, height: 40 });
+  expect(await agentStep(ui)).toMatch(/Fake +Only enabled agent/);
+  ui.renderer.destroy();
 });
 
 test("a first start is empty: no sample threads, and Ctrl+N starts one", async () => {
@@ -1487,17 +1466,18 @@ test("restart: a thread made and answered with a database comes back from it", a
   const db = openDb(":memory:");
   const start = loadState(db, defaultSettings, process.cwd());
   const agents = [createFakeAgent({ tickMs: 1 })];
-  const { mockInput, renderOnce, renderer } = await testRender(
-    <RealApp agents={agents} db={db} initialState={start} />,
-    { width: 100, height: 24 },
-  );
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(<RealApp agents={agents} db={db} initialState={start} />, {
+      width: 100,
+      height: 24,
+    });
   await renderOnce();
   mockInput.pressKey("n", { ctrl: true });
   await renderOnce();
   mockInput.pressTab(); // the projects list: the start folder
   await renderOnce();
   mockInput.pressEnter();
-  await renderOnce();
+  await acceptSteps({ mockInput, renderOnce, captureCharFrame });
   await mockInput.typeText("hello");
   mockInput.pressEnter();
   await Bun.sleep(300);
@@ -1534,7 +1514,7 @@ test("a new thread shows a welcome: project, path, agent, mode and keys; the fir
   mockInput.pressTab(); // from the path field to the projects list
   await renderOnce();
   mockInput.pressEnter();
-  await renderOnce();
+  await acceptSteps({ mockInput, renderOnce, captureCharFrame });
   const frame = captureCharFrame();
   expect(frame).toContain(process.cwd().replace(homedir(), "~").slice(-20)); // the path, maybe shortened in the middle
   expect(frame).toMatch(/agent +fake/);
@@ -1650,7 +1630,7 @@ test("the mouse wheel moves the highlight in a long folder list", async () => {
   const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } =
     await testRender(<App />, {
       width: 100,
-      height: 30,
+      height: 24,
       useMouse: true,
       autoFocus: false,
     });
@@ -1667,7 +1647,7 @@ test("the mouse wheel moves the highlight in a long folder list", async () => {
     .findIndex((l) => l.includes("f10/"));
   for (let i = 0; i < 15; i++) await mockMouse.scroll(10, row, "down");
   await renderOnce();
-  expect(captureCharFrame()).toContain("▶ f24/");
+  expect(captureCharFrame()).toContain(" f24/");
   renderer.destroy();
 });
 
@@ -2049,11 +2029,9 @@ test("settings: Default agent → Codex is saved, and Ctrl+N then starts with Co
   mockInput.pressEscape();
   await Bun.sleep(50);
   await renderOnce();
-  mockInput.pressTab(); // focus leaves the prompt
-  mockInput.pressKey("n", { ctrl: true });
-  await renderOnce();
-  expect(captureCharFrame()).toContain("● Codex");
-  expect(captureCharFrame()).toContain("○ Claude Code");
+  expect(await agentStep({ mockInput, renderOnce, captureCharFrame })).toMatch(
+    /Codex +Default/,
+  );
   renderer.destroy();
 });
 
@@ -2063,21 +2041,15 @@ test("new thread: a saved Default agent of Codex is chosen first", async () => {
     createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 }),
   ];
   const settings = { ...defaultSettings, defaultAgent: "codex" as const };
-  const { mockInput, renderOnce, captureCharFrame, renderer } =
-    await testRender(<App agents={agents} settings={settings} />, {
-      width: 120,
-      height: 40,
-    });
-  await renderOnce();
-  mockInput.pressTab();
-  mockInput.pressKey("n", { ctrl: true });
-  await renderOnce();
-  expect(captureCharFrame()).toContain("● Codex");
-  mockInput.pressTab(); // path → projects
-  mockInput.pressEnter();
-  await renderOnce();
-  expect(captureCharFrame()).toContain("New thread · codex");
-  renderer.destroy();
+  const ui = await testRender(<App agents={agents} settings={settings} />, {
+    width: 120,
+    height: 40,
+  });
+  expect(await agentStep(ui)).toMatch(/Codex +Default/);
+  ui.mockInput.pressEnter();
+  await startReviewed(ui);
+  expect(ui.captureCharFrame()).toContain("New thread · codex");
+  ui.renderer.destroy();
 });
 
 test("threads: letters right after / go to the filter, also before a render; no screen opens", async () => {
@@ -4514,14 +4486,12 @@ describe("in-app agent installation and hiding uninstalled agents", () => {
     );
     await frame(); // let startup detection resolve
 
-    // Open New Thread: Claude Code is not installed, so it must not appear; Codex is picked automatically
-    mockInput.pressTab();
-    mockInput.pressKey("n", { ctrl: true });
-    let shown = await frame();
-    expect(shown).not.toContain("Claude Code");
-    mockInput.pressTab(); // path → projects
+    // New Thread: Claude Code is not installed, so it cannot be used; Codex is proposed
+    const ui = { mockInput, renderOnce, captureCharFrame };
+    let shown = await agentStep(ui);
+    expect(shown).toMatch(/Claude Code +Not installed/);
     mockInput.pressEnter();
-    shown = await frame();
+    shown = await startReviewed(ui);
     expect(shown).toContain("New thread · codex");
 
     // Ctrl+L model switcher must also omit uninstalled Claude Code

@@ -778,8 +778,8 @@ describe("cleanup", () => {
     expect(client.getState().workspaces).toMatchObject([{ state: "removed" }]);
   });
 
-  test("changed, ignored, locked and replaced worktrees stay, and so does what habi did not make", async () => {
-    const { client, repo, path, remove, forget, home } = await made();
+  test("changed, ignored, locked and replaced worktrees stay", async () => {
+    const { repo, path, remove, forget } = await made();
     await forget();
     put(path, "new.txt", "x\n");
     expect((await remove("e1")).error).toContain("1 untracked");
@@ -795,7 +795,10 @@ describe("cleanup", () => {
     sh(repo, "worktree", "add", "-q", path, "feature/x");
     expect((await remove("e4")).error).toContain("Another worktree");
     expect(existsSync(path)).toBe(true);
+  });
 
+  test("a worktree habi did not make is not removed", async () => {
+    const { client, repo, remove, home } = await made();
     const linked = join(home, "linked");
     sh(repo, "worktree", "add", "-q", "-b", "side", linked);
     const d = await discover(client, linked);
@@ -900,10 +903,10 @@ describe("a thread and its checkout over time", () => {
     const o = await start(client, request(d, { mode: "current" }));
     const to = join(home, "moved");
     renameSync(repo, to);
-    const stranger = makeRepo(join(home, "stranger"));
-    put(stranger, "z", "z");
-    sh(stranger, "add", "-A");
-    sh(stranger, "commit", "-q", "--amend", "-m", "other");
+    const stranger = join(home, "stranger");
+    mkdirSync(stranger);
+    sh(stranger, "init", "-q");
+    sh(stranger, "commit", "-q", "--allow-empty", "-m", "other");
     const ask = async (root: string, moved?: boolean) =>
       client.workspace({
         type: "workspace-reattach",
