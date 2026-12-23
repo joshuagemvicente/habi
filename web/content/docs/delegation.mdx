@@ -50,22 +50,24 @@ Tell the agent to use a worktree. For example:
 Delegate this task to Claude, in a worktree on a new branch.
 ```
 
-The first agent makes the worktree and gives its path to the subagent. Habi accepts only a worktree that belongs to the project. Habi does not merge the branch or remove the worktree.
+The first agent makes the worktree with its own Git commands and gives the path to the subagent. Habi has no tool that makes a worktree for an agent. Habi accepts only a worktree that belongs to the project. Habi does not merge the branch or remove the worktree.
 
 ## Task types
 
-| Type   | Function                                                                    |
-| ------ | --------------------------------------------------------------------------- |
-| Review | The subagent examines the project. It is told to work without file changes. |
-| Edit   | The subagent can change files.                                              |
+| Type   | Function                                                         |
+| ------ | ---------------------------------------------------------------- |
+| Review | The subagent examines the project. It is told to change nothing. |
+| Edit   | The subagent can change files.                                   |
 
-A review task uses plan mode if the subagent has it. If not, the task uses Supervised mode.
+Habi puts the same instruction before each review prompt, for all agents: read and report, change nothing. You can see it in the thread of the subagent. A review task also uses plan mode if the subagent has it. If not, the task uses Supervised mode.
+
+These modes are rules of the agents. Habi does not put a subagent in a sandbox, so a review task has no hard protection against file changes.
 
 An edit task uses the permission mode of the thread that started it. If the subagent does not support that mode, the task uses Supervised mode. If the first thread is in plan mode, all its tasks are review tasks.
 
 <Callout type="warn" title="Pi uses its own approval rules">
   Habi cannot apply plan mode or Supervised mode to Pi. A review task on Pi has
-  only the limits that Pi itself applies.
+  only the instruction and the limits that Pi itself applies.
 </Callout>
 
 ### Edit tasks in the same folder
@@ -75,6 +77,38 @@ An edit task waits until no other turn edits files in the same folder. While it 
 A task in a separate worktree does not wait for edits in the project folder.
 
 This rule applies only to delegated edit tasks. Two threads that you start yourself can change the same files at the same time.
+
+### Limits
+
+A task above a limit is queued. It starts when a different task ends. The thread with the fewest active subagents goes first.
+
+| Limit                           | Quantity |
+| ------------------------------- | -------- |
+| Active subagents of one thread  | 4        |
+| Active subagents on one agent   | 6        |
+| Active subagents in the service | 12       |
+| Queued tasks of one thread      | 16       |
+| Queued tasks in the service     | 64       |
+
+If the queue is full, Habi refuses the task and tells the agent to try again later. Turns that you start yourself always start immediately.
+
+These quantities are careful first values, not the result of measurements. Two accounts of the same agent count as two agents.
+
+## Send a follow-up to a subagent
+
+You can ask the first agent to correct a subagent or to ask it a question. For example:
+
+```text
+Ask the reviewer to explain its second finding.
+```
+
+The subagent continues in the same thread with the same task type.
+
+- If the subagent has ended, it starts again immediately.
+- If the subagent works, it gets the follow-up after its current turn. If that turn fails or is cancelled, Habi does not send the follow-up.
+- The text tells the subagent that an agent wrote it, not you.
+
+An agent can send follow-ups only to its own subagents. You can also type a prompt in the thread of a subagent yourself.
 
 ## Watch active subagents
 
@@ -96,11 +130,38 @@ To see all subagents of all threads, type `/tasks`. This screen includes the sub
 
 A request from a subagent shows in its own thread and in the parent thread. The title gives the agent and the task. Answer it in one of these threads.
 
+Only you can answer. Habi gives the agents no tool for this.
+
 ## Results
 
 The first agent receives a maximum of 4,000 characters of the result. The full result stays in the thread of the subagent.
 
-If the service stops during a task, the task fails with the result **stopped by quit**.
+## If the service stops
+
+Queued and active tasks show **interrupted** after the service starts again. Habi does not start them again automatically, because a subagent can have changed some files already. Habi keeps the prompts, and the first agent gets a report with its next turn. To continue, tell the first agent to look at the changes and to continue the task.
+
+If an agent repeats a request because the answer was lost, Habi does not start a second subagent. This also applies after a restart.
+
+## Install the Habi skill
+
+The tools of Habi operate without a skill. The [Habi skill](https://github.com/joshuagemvicente/habi/tree/main/skills/habi) is optional. It tells an agent when to use the tools and how to use them well. Habi does not install it for you.
+
+To install the skill, copy the folder `skills/habi` from the Habi repository to the skills folder of your agent:
+
+| Agent                                    | Folder             |
+| ---------------------------------------- | ------------------ |
+| Claude Code                              | `~/.claude/skills` |
+| Codex, Antigravity, Gemini CLI, OpenCode | `~/.agents/skills` |
+
+If you have Node.js, this command can copy it for you. It is a tool of a different project, and it can send usage data to that project:
+
+```bash
+npx skills add joshuagemvicente/habi --skill habi
+```
+
+Start a new thread after you install the skill. For an agent account with its own configuration folder, copy the skill to the skills folder in that configuration folder.
+
+The skill reads its detailed guides from the Habi that is in operation. Thus the guides always agree with your version of Habi. To remove the skill, delete the folder.
 
 ## Subagents of Claude Code
 

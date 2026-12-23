@@ -367,6 +367,8 @@ Approval of this spec should record these choices explicitly. An exploration rec
 
 The user added these capabilities to the v0.4 iteration. The detailed research remains evidence, not blanket approval of every recommendation: [orchestrator tools](research/orchestrator-tools.md) and [Habi skill proposal](research/habi-skills-proposal.md). The seven-tool foundation and initial core skill are included below; broader ideas remain deferred. Sections 1 and 8 describe worktree boundaries, not exclusions of this added tool/skill scope.
 
+**Implementation status (2026-12-23):** sections 13.1 to 13.3 are implemented on `feat/v0.4-orchestration`, not yet integrated with the worktree work and not accepted. Evidence, chosen values and limits: [orchestration handoff](0.4.0-orchestration-handoff.md). Open: gate 3 (shared workspace identity), gate 6 and any live trial.
+
 ### 13.1 Correct the existing four tools first
 
 `list_agents`, `delegate_task`, `task_status`, and `cancel_task` remain the core. Before adding tools:
