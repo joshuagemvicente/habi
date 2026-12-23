@@ -111,6 +111,15 @@ const realPath = (path: string) => {
 };
 const refuse = (error: string): Answer => ({ ok: false, error });
 
+/** Events of the service, never commands: a terminal could forge who owns a folder, or what a child task may do. */
+const serviceOnly = new Set<Command["type"]>([
+  "workspace-put",
+  "checkout-wait",
+  "task-start",
+  "task-update",
+  "task-end",
+]);
+
 const DEFAULT_MAX_RECEIPTS = 512;
 
 export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
@@ -387,6 +396,7 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     cmd: Command,
     commandId: string,
   ): Answer | Promise<Answer> => {
+    if (serviceOnly.has(cmd.type)) return refuse("Not a command.");
     // What goes to git is checked here, field by field, whatever the terminal is.
     if (cmd.type.startsWith("workspace-")) {
       const parsed = workspaceCommand.safeParse(cmd);
@@ -498,8 +508,6 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
         engine.togglePlan(cmd.threadId);
         return { ok: true };
       default:
-        // These come from the service only: a terminal must not write a record git was not asked about.
-        if (cmd.type === "checkout-wait") return refuse("Not a command.");
         engine.dispatch(cmd as DomainAction);
         return { ok: true };
     }
