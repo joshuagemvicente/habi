@@ -752,6 +752,7 @@ describe("SPEC-v2 step 5: the habi MCP server over ACP", () => {
     {
       id: "fake",
       label: "Fake",
+      modelsKnown: true,
       models: [
         { id: "fake-fast", name: "Fake Fast" },
         { id: "fake-deep", name: "Fake Deep" },
@@ -759,12 +760,16 @@ describe("SPEC-v2 step 5: the habi MCP server over ACP", () => {
       efforts: [],
       permissionModes: ["supervised", "auto-edits", "auto", "full"],
       planMode: true,
+      reviewEnforcement: "agent-plan-mode",
+      usageLimits: [],
     },
   ]);
+  const tools =
+    "get_context,list_agents,delegate_task,send_to_task,list_tasks,task_status,cancel_task";
 
   test("a session with tools lists them and calls list_agents", async () => {
     expect(said(await turn(withServer(), "tools?", { tools: true }))).toBe(
-      `list_agents,delegate_task,task_status,cancel_task | ${listAgents}`,
+      `${tools} | ${listAgents}`,
     );
   });
 
@@ -779,7 +784,7 @@ describe("SPEC-v2 step 5: the habi MCP server over ACP", () => {
       said(
         await turn(withServer(), "tools?", { tools: true, sessionId: "s-old" }),
       ),
-    ).toBe(`list_agents,delegate_task,task_status,cancel_task | ${listAgents}`);
+    ).toBe(`${tools} | ${listAgents}`);
   });
 
   test("a tool call that names no session, or a session not declared the server, is rejected", async () => {

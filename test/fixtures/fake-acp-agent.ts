@@ -287,7 +287,8 @@ const app = agent()
     const texts = params.prompt.flatMap((b) =>
       b.type === "text" ? [b.text] : [],
     );
-    const text = texts.at(-1) ?? ""; // an earlier text block is context (a handoff, SPEC-phase2 step 25)
+    // An earlier text block is context (a handoff, SPEC-phase2 step 25); before the mark are the lines habi adds to a child's task.
+    const text = (texts.at(-1) ?? "").split("\n\n---\n\n").at(-1)!;
     const cancelled = new Promise<"cancelled">((resolve) =>
       cancels.set(sessionId, () => resolve("cancelled")),
     );
@@ -570,11 +571,15 @@ const app = agent()
           ? `${result.isError ? "error: " : ""}${result.content[0]!.text}`
           : JSON.stringify(call);
       };
+      const delegation = () => ({
+        requestId: crypto.randomUUID(),
+        ...JSON.parse(delegated![1]!),
+      });
       // A cancel ends the turn while a tool call waits, as Claude Code does.
       const first = await Promise.race([
         named
           ? callTool(named[1]!, JSON.parse(named[2]!))
-          : callTool("delegate_task", JSON.parse(delegated![1]!)),
+          : callTool("delegate_task", delegation()),
         cancelled,
       ]);
       if (first === "cancelled") return { stopReason: "cancelled" };
@@ -582,7 +587,7 @@ const app = agent()
       const then = delegated?.[2];
       if (delegated?.[3]) await Bun.sleep(Number(delegated[3]));
       if (then === "again")
-        said.push(await callTool("delegate_task", JSON.parse(delegated![1]!)));
+        said.push(await callTool("delegate_task", delegation()));
       if (then === "status" || then === "cancel")
         said.push(
           await callTool(then === "status" ? "task_status" : "cancel_task", {

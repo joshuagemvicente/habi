@@ -6,6 +6,7 @@ import { servicePaths, type ServicePaths } from "./service-paths";
 import { connectSocketClient } from "./service-server";
 import { PROTOCOL_VERSION } from "./protocol";
 import { habiHome } from "./settings";
+import { taskActive } from "../state/tasks";
 
 const REPO = "joshuagemvicente/habi";
 const HOUR = 60 * 60 * 1000;
@@ -72,9 +73,7 @@ export async function busyThreads(paths: ServicePaths): Promise<number> {
         done(
           frame.state.threads.filter(
             (t) =>
-              t.status === "running" ||
-              t.status === "waiting" ||
-              t.task?.status === "running",
+              t.status === "running" || t.status === "waiting" || taskActive(t),
           ).length,
         );
       });
