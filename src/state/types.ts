@@ -125,13 +125,27 @@ export type SteerStatus = "read" | "unread";
 
 export type ThreadStatus = "idle" | "running" | "waiting" | "error"; // waiting = approval pending
 
-/** The task a parent thread gave a child thread (SPEC-v2 step 4). The task's prompt is the child's first message. */
+/** What a queued run waits for; the engine keeps it current. */
+export type QueueReason =
+  "folder-busy" | "thread-limit" | "agent-limit" | "service-limit";
+
+/** One prompt a task got. Run 1 is the delegated prompt; a follow-up, or a prompt the user types in the child, adds one. */
+export type TaskRun = {
+  status: TaskStatus;
+  at: number; // when habi accepted it
+  prompt?: string; // until the run starts, then it is in the transcript; a run that never started keeps it
+};
+
+/** The task a parent thread gave a child thread (SPEC-v2 step 4). state/tasks.ts makes every change to it. */
 export type Task = {
   title: string;
   mode: "review" | "edit";
   worktree?: string; // the folder it works in; none = its project's
-  status: TaskStatus;
-  result?: string;
+  status: TaskStatus; // follows the runs
+  result?: string; // of run `run`
+  run?: number; // the run that status and result are about, counted from 1
+  runs?: TaskRun[]; // run n is runs[n - 1]; none in a task that habi 0.3 saved
+  waitingFor?: QueueReason; // only while queued
 };
 
 export type Thread = {
@@ -288,7 +302,14 @@ export type Action =
   | { type: "thread-model"; threadId: string; model: string } // the user's pick (Ctrl+L); the next turn uses it
   | { type: "thread-effort"; threadId: string; effort: string } // the user's pick (/effort); the next turn uses it
   | { type: "task-start"; thread: Thread; at: number } // a child thread from delegate_task (SPEC-v2 step 6); not selected; its card goes in the parent
-  | { type: "task-end"; threadId: string; status: TaskStatus; result: string }
+  | { type: "task-end"; threadId: string; status: TaskStatus; result: string } // the running run ended
+  | {
+      type: "task-update";
+      threadId: string;
+      task: Task;
+      permission?: PermissionMode;
+      plan?: boolean;
+    } // the task's runs changed; permission and plan: what a run its parent asked for may do
   | {
       type: "user-message";
       id?: string;

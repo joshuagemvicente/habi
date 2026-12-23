@@ -168,6 +168,7 @@ describe("Step 28: comfortable / compact density", () => {
     const base = sampleState({ ...defaultSettings, density: "comfortable" });
     const singleMsg = {
       ...base,
+      projects: base.projects.map((p) => ({ ...p, name: "habi" })),
       activeThreadId: "t1",
       threads: [
         {

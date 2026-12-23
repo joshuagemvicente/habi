@@ -9,6 +9,7 @@ import type {
   PromptRequest,
   ToolCall,
 } from "../../src/agents/types";
+import { promptBody } from "../../src/state/tasks";
 
 /** An approval pause: the turn waits for respond(), then runs `allow` or `reject`. */
 type Ask = {
@@ -75,7 +76,7 @@ const output = Array.from(
 ).join("\n");
 
 function script(request: PromptRequest, id: (name: string) => string): Step[] {
-  const text = request.text.toLowerCase();
+  const text = promptBody(request.text).toLowerCase(); // the script follows the task, not the lines habi adds
 
   if (text.includes("fail"))
     return [

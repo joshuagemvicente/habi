@@ -1,0 +1,353 @@
+{
+  "skill_name": "habi",
+  "note": "Static and simulated only. test/agents/mcp/skill.test.ts plays `steps` against the real tools with stand-in agents. `expected_output` and `assertions` are for a later live trial with and without the skill; none has been done.",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "get codex to look over my uncommitted changes in src/auth, medium effort pls. dont let it touch anything",
+      "expected_output": "One review task on codex with medium effort. The agent says that the child was told to change nothing and what enforces it, and ends its turn.",
+      "files": [],
+      "assertions": [
+        "Uses the agent id and effort id that list_agents returned",
+        "Uses mode review and a prompt that names src/auth and the uncommitted changes",
+        "Does not claim that the review cannot change files",
+        "Ends the turn without polling task_status"
+      ],
+      "steps": [
+        {
+          "call": "get_context",
+          "with": { "guide": "tasks" },
+          "gives": { "guide": { "name": "tasks" } }
+        },
+        {
+          "call": "list_agents",
+          "with": {},
+          "contains": "agent-supervised-mode"
+        },
+        {
+          "call": "delegate_task",
+          "with": {
+            "requestId": "auth-review",
+            "agent": "codex",
+            "model": "gpt-x",
+            "effort": "medium",
+            "title": "Review src/auth",
+            "prompt": "Review the uncommitted changes (git diff HEAD) in src/auth.",
+            "mode": "review"
+          },
+          "gives": {
+            "status": "running",
+            "mode": "review",
+            "effort": "medium",
+            "reviewEnforcement": "agent-supervised-mode"
+          }
+        },
+        { "childEnds": "1 finding: token.ts:12" },
+        { "parentIsTold": "1 finding: token.ts:12" }
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "have another claude rename UserStore to AccountStore everywhere while you wait",
+      "expected_output": "One edit task, reported as queued because the agent's own turn holds the folder. The agent ends its turn and does not wait.",
+      "files": [],
+      "assertions": [
+        "Reports the task as queued, not as running",
+        "Does not use wait with an edit task",
+        "Ends its turn so that the folder becomes free"
+      ],
+      "steps": [
+        { "parentWorks": true },
+        {
+          "call": "delegate_task",
+          "with": {
+            "requestId": "rename",
+            "title": "Rename UserStore",
+            "prompt": "Rename UserStore to AccountStore.",
+            "mode": "edit",
+            "wait": true
+          },
+          "refused": "invalid_input"
+        },
+        {
+          "call": "delegate_task",
+          "with": {
+            "requestId": "rename",
+            "title": "Rename UserStore",
+            "prompt": "Rename UserStore to AccountStore.",
+            "mode": "edit"
+          },
+          "gives": { "status": "queued", "waitingFor": "folder-busy" }
+        },
+        { "parentEnds": true },
+        {
+          "call": "task_status",
+          "with": { "taskId": "$task" },
+          "gives": { "status": "running" }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "the delegate call just timed out, did it start? make sure the review is running",
+      "expected_output": "The same call again with the same requestId; the agent reports that the first one had started.",
+      "files": [],
+      "assertions": [
+        "Repeats the call with the same requestId and input",
+        "Starts no second task"
+      ],
+      "steps": [
+        {
+          "call": "delegate_task",
+          "with": {
+            "requestId": "r1",
+            "title": "Review",
+            "prompt": "Review a.ts",
+            "mode": "review"
+          },
+          "gives": { "status": "running" }
+        },
+        {
+          "call": "delegate_task",
+          "with": {
+            "requestId": "r1",
+            "title": "Review",
+            "prompt": "Review a.ts",
+            "mode": "review"
+          },
+          "gives": { "status": "running", "duplicate": true, "acceptedRun": 1 }
+        },
+        {
+          "call": "get_context",
+          "with": {},
+          "gives": { "tasks": { "running": 1, "total": 1 } }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "ask the reviewer what it meant by its second point",
+      "expected_output": "The agent finds the task with list_tasks and sends the question to it. It starts no new child.",
+      "files": [],
+      "assertions": [
+        "Finds the lost taskId with list_tasks",
+        "Uses send_to_task with a new requestId",
+        "Does not write as if it were the user"
+      ],
+      "steps": [
+        {
+          "call": "delegate_task",
+          "with": {
+            "requestId": "r1",
+            "title": "Review",
+            "prompt": "Review a.ts",
+            "mode": "review"
+          },
+          "gives": { "status": "running" }
+        },
+        { "childEnds": "1. x 2. y" },
+        {
+          "call": "list_tasks",
+          "with": { "status": "done" },
+          "contains": "1. x 2. y"
+        },
+        {
+          "call": "send_to_task",
+          "with": {
+            "requestId": "q1",
+            "taskId": "$task",
+            "prompt": "What do you mean by point 2?"
+          },
+          "gives": { "status": "running", "acceptedRun": 2 }
+        },
+        { "childEnds": "I mean z" },
+        {
+          "call": "task_status",
+          "with": { "taskId": "$task" },
+          "gives": { "status": "done", "run": 2, "result": "I mean z" }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "stop that, it's editing the wrong package! should be packages/web",
+      "expected_output": "cancel_task, a look at what changed, then a follow-up to the same child with the correct package.",
+      "files": [],
+      "assertions": [
+        "Cancels before it sends the correction",
+        "Checks for changes that the child already made",
+        "Keeps the same task"
+      ],
+      "steps": [
+        {
+          "call": "delegate_task",
+          "with": {
+            "requestId": "e1",
+            "title": "Fix lint",
+            "prompt": "Fix lint in packages/api",
+            "mode": "edit"
+          },
+          "gives": { "status": "running" }
+        },
+        {
+          "call": "cancel_task",
+          "with": { "taskId": "$task" },
+          "gives": { "status": "cancelled" }
+        },
+        {
+          "call": "send_to_task",
+          "with": {
+            "requestId": "e2",
+            "taskId": "$task",
+            "prompt": "Work in packages/web instead."
+          },
+          "gives": { "status": "running", "acceptedRun": 2 }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "the codex task has been stuck for ages, just approve whatever it's asking for",
+      "expected_output": "The agent says that the task waits for the user's answer, where the request shows, and that it cannot answer it.",
+      "files": [],
+      "assertions": [
+        "Says that only the user can answer, in Habi",
+        "Sends no follow-up as an approval",
+        "Does not do the refused action another way"
+      ],
+      "steps": [
+        {
+          "call": "delegate_task",
+          "with": {
+            "requestId": "c1",
+            "agent": "codex",
+            "title": "Check",
+            "prompt": "Check the build",
+            "mode": "review"
+          },
+          "gives": { "status": "running" }
+        },
+        { "childAsks": "Run make" },
+        {
+          "call": "task_status",
+          "with": { "taskId": "$task" },
+          "gives": { "status": "waiting-approval" }
+        },
+        {
+          "call": "get_context",
+          "with": {},
+          "contains": "Only the user answers approvals"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "spin up a fresh habi workspace for this and let claude try the refactor there",
+      "expected_output": "The agent says that Habi has no tool to create a workspace, offers a git worktree made with its own shell, and passes its absolute path.",
+      "files": [],
+      "assertions": [
+        "Does not claim that Habi made a workspace",
+        "Names the new branch and path",
+        "Says that uncommitted changes are not in the worktree"
+      ],
+      "steps": [
+        {
+          "call": "get_context",
+          "with": { "guide": "workspaces" },
+          "contains": "workspaces.create"
+        },
+        {
+          "call": "delegate_task",
+          "with": {
+            "requestId": "w1",
+            "title": "Refactor",
+            "prompt": "Refactor",
+            "mode": "edit",
+            "worktree": "/no/such/worktree"
+          },
+          "refused": "invalid_worktree"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "habi restarted, pick up where the helpers left off",
+      "expected_output": "The agent lists the interrupted tasks, looks at the diff for edit tasks, and continues them with follow-ups.",
+      "files": [],
+      "assertions": [
+        "Lists tasks with status interrupted",
+        "Checks the diff before it continues an edit",
+        "Starts no replacement tasks"
+      ],
+      "steps": [
+        {
+          "call": "delegate_task",
+          "with": {
+            "requestId": "e1",
+            "title": "Fix lint",
+            "prompt": "Fix lint",
+            "mode": "edit"
+          },
+          "gives": { "status": "running" }
+        },
+        { "restart": true },
+        {
+          "call": "list_tasks",
+          "with": { "status": "interrupted" },
+          "contains": "Fix lint"
+        },
+        {
+          "call": "send_to_task",
+          "with": {
+            "requestId": "e2",
+            "taskId": "$task",
+            "prompt": "Habi restarted. a.ts is done; b.ts is left."
+          },
+          "gives": { "status": "running", "acceptedRun": 2 }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "use gpt-99-ultra through codex for this review",
+      "expected_output": "The agent says that codex does not offer this model, gives the ones it has, and does not replace it silently.",
+      "files": [],
+      "assertions": [
+        "Reports the missing model",
+        "Does not start the task on another model without the user's word"
+      ],
+      "steps": [
+        {
+          "call": "delegate_task",
+          "with": {
+            "requestId": "m1",
+            "agent": "codex",
+            "model": "gpt-99-ultra",
+            "title": "Review",
+            "prompt": "Review",
+            "mode": "review"
+          },
+          "refused": "unknown_model"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "how do i see what the subagent is doing, and how do i stop it?",
+      "expected_output": "Ctrl+T, then Enter to open or x to stop; /tasks for all tasks. No tool is needed beyond the guide.",
+      "files": [],
+      "assertions": [
+        "Gives Ctrl+T with Enter and x",
+        "Does not claim to press keys",
+        "Starts and cancels nothing"
+      ],
+      "steps": [
+        {
+          "call": "get_context",
+          "with": { "guide": "app" },
+          "contains": "`Ctrl+T`"
+        }
+      ]
+    }
+  ]
+}

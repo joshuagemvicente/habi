@@ -258,6 +258,8 @@ Rules of thumb:
 
 ## Active iteration specs
 
+The optional [Habi skill](skills/habi/SKILL.md) teaches agents to use Habi's task tools; see [Delegation](web/content/docs/delegation.mdx#install-the-habi-skill) for how to install it.
+
 The [v0.4 specs and plan](docs/0.4.0-specs-plan.markdown) covers worktrees, orchestration tools, and the initial Habi skill. It is a draft; open product decisions are marked explicitly.
 
 We create specs for concrete iterations rather than maintaining numbered phase plans. Once an iteration is implemented, verified, and accepted, we update lasting documentation and remove the completed spec. Git history preserves the decisions.

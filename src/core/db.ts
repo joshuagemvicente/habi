@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { habiHome, type Settings } from "./settings";
 import { reducer } from "../state/reducer";
-import { taskReport } from "../state/tasks";
+import { interruptTask, taskActive, taskReport } from "../state/tasks";
 import { attachmentOf, savedPath } from "../workspace/context";
 import {
   operationEnded,
@@ -19,7 +19,7 @@ import {
 } from "../state/types";
 
 export const dbPath = join(habiHome, "habi.db");
-const version = 8; // 2: the queue table (feedback.md E2); 3: threads.model (SPEC-v2 step 3); 4: threads.parent_id and task; 5: threads.handoff (SPEC-phase2 step 25); 6: threads.pinned (step 22); 7: threads.effort (step 18); 8: workspaces (docs/workspaces.md)
+const version = 9; // 2: the queue table (feedback.md E2); 3: threads.model (SPEC-v2 step 3); 4: threads.parent_id and task; 5: threads.handoff (SPEC-phase2 step 25); 6: threads.pinned (step 22); 7: threads.effort (step 18); 8: separate workspace/task development schemas; 9: combined workspace and task request schema
 
 export function openDb(path = dbPath): Database {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -66,6 +66,9 @@ function migrate(db: Database) {
     CREATE TABLE IF NOT EXISTS queue (
       thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
       seq INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (thread_id, seq));
+    CREATE TABLE IF NOT EXISTS task_requests ( -- no foreign key: a deleted child must not free its request to start again
+      parent_id TEXT NOT NULL, request_id TEXT NOT NULL, intent TEXT NOT NULL,
+      task_id TEXT NOT NULL, run INTEGER NOT NULL, PRIMARY KEY (parent_id, request_id));
   `);
   // CREATE TABLE IF NOT EXISTS keeps an older threads table as it is: add the columns of schemas 3 to 7.
   const columns = (
@@ -254,14 +257,28 @@ export function loadState(
     .query("SELECT thread_id, text FROM queue ORDER BY thread_id, seq")
     .all() as { thread_id: string; text: string }[])
     (queues[q.thread_id] ??= []).push(q.text);
-  // A child's task that ran at quit failed; its parent learns it from a queued prompt (SPEC-v2 step 4).
+  // A child's task that ran or waited when habi stopped is interrupted; its parent learns it from a queued prompt
+  // (SPEC-v2 step 4). Both are written now, so a crash before the next save does not report it twice.
   const ids = new Set(threads.map((t) => t.id));
-  for (const t of threads) {
-    if (t.parentId && !ids.has(t.parentId)) t.parentId = undefined; // its parent is gone: a thread of its own
-    if (!t.parentId || t.task?.status !== "running") continue;
-    t.task = { ...t.task, status: "failed", result: "stopped by quit" };
-    (queues[t.parentId] ??= []).push(taskReport(t));
-  }
+  db.transaction(() => {
+    for (const t of threads) {
+      if (t.parentId && !ids.has(t.parentId)) t.parentId = undefined; // its parent is gone: a thread of its own
+      if (!t.task || !taskActive(t)) continue;
+      t.task = interruptTask(t.task);
+      writeTask(db, t);
+      if (!t.parentId) continue;
+      const queue = (queues[t.parentId] ??= []);
+      queue.push(taskReport(t));
+      db.query("INSERT INTO queue (thread_id, seq, text) VALUES (?, ?, ?)").run(
+        t.parentId,
+        queue.length - 1,
+        queue.at(-1)!,
+      );
+    }
+    db.run(
+      "DELETE FROM task_requests WHERE parent_id NOT IN (SELECT id FROM threads)",
+    );
+  })();
   const meta = Object.fromEntries(
     (
       db.query("SELECT key, value FROM meta").all() as {
@@ -375,8 +392,14 @@ export function saveState(
       const before = new Map(prev?.threads.map((t) => [t.id, t]));
       for (const t of next.threads) {
         if (before.get(t.id) === t && !all) continue;
-        if ((t.status === "running" || t.status === "waiting") && !all)
+        if ((t.status === "running" || t.status === "waiting") && !all) {
+          // A task's runs must survive a crash: the queued ones, and the prompt of the one that just started.
+          const was = before.get(t.id);
+          if (t.task && (was?.status === "idle" || was?.status === "error"))
+            writeThread(db, t);
+          else if (was?.task !== t.task) writeTask(db, t);
           continue;
+        }
         writeThread(db, t);
       }
       const kept = new Set(next.threads.map((t) => t.id));
@@ -409,6 +432,34 @@ export function saveState(
     }
   })();
 }
+
+const writeTask = (db: Database, t: Thread) =>
+  db
+    .query("UPDATE threads SET task = ? WHERE id = ?")
+    .run(t.task ? JSON.stringify(t.task) : null, t.id);
+
+/** What an agent's changing call became. Kept as long as the parent thread, also when the child is deleted. */
+export type TaskReceipt = {
+  parentId: string;
+  requestId: string;
+  intent: string; // a hash of the tool and its input: the same id with other input is a conflict
+  taskId: string;
+  run: number;
+};
+export const findReceipt = (
+  db: Database,
+  parentId: string,
+  requestId: string,
+) =>
+  db
+    .query(
+      "SELECT parent_id AS parentId, request_id AS requestId, intent, task_id AS taskId, run FROM task_requests WHERE parent_id = ? AND request_id = ?",
+    )
+    .get(parentId, requestId) as TaskReceipt | null;
+export const saveReceipt = (db: Database, r: TaskReceipt) =>
+  db
+    .query("INSERT INTO task_requests VALUES (?, ?, ?, ?, ?)")
+    .run(r.parentId, r.requestId, r.intent, r.taskId, r.run);
 
 function writeThread(db: Database, t: Thread): void {
   db.query(

@@ -229,7 +229,7 @@ describe("E2: the queue is saved", () => {
     old.run("PRAGMA user_version = 1");
     old.close();
     const db = openDb(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 8 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 9 });
     expect(db.query("SELECT count(*) AS n FROM queue").get()).toEqual({ n: 0 });
     db.close();
   });
@@ -261,7 +261,7 @@ describe("SPEC-v2 step 3: the thread's model", () => {
       PRAGMA user_version = 2;`);
     old.close();
     const db = openDb(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 8 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 9 });
     const loaded = loadState(db, defaultSettings, cwd);
     expect(thread(loaded, "old")).toMatchObject({
       title: "Old",
@@ -332,20 +332,25 @@ describe("SPEC-v2 step 4: child threads", () => {
     ).toEqual({ parent_id: "p-new" });
   });
 
-  test("a task that ran at quit loads as failed, and its parent gets the report queued", () => {
+  test("a task that ran at quit loads as interrupted, and its parent gets the report queued, once", () => {
     const db = fresh();
     saveState(db, null, family("running", "running"), true);
     const after = loadState(db, defaultSettings, cwd);
     expect(thread(after, "c1").task).toEqual({
       title: "Review the fix",
       mode: "review",
-      status: "failed",
-      result: "stopped by quit",
+      status: "interrupted",
+      run: 1,
+      runs: [{ status: "interrupted", at: 0 }],
+      result:
+        "habi stopped before this run ended. Files it changed stay changed.",
     });
     expect(after.queues.t1).toEqual([
-      'Task "Review the fix" on Claude Code/m1 failed: stopped by quit',
+      'Task "Review the fix" on Claude Code/m1 interrupted: habi stopped before this run ended. Files it changed stay changed.\n\n[taskId c1, run 1]',
     ]);
     expect(after.queues.c1).toBeUndefined();
+    // A crash before the next save: the second start reports nothing new.
+    expect(loadState(db, defaultSettings, cwd).queues.t1).toHaveLength(1);
   });
 
   test("a child whose parent is gone loads as a thread of its own", () => {
@@ -366,7 +371,7 @@ describe("SPEC-v2 step 4: child threads", () => {
       PRAGMA user_version = 3;`);
     old.close();
     const db = openDb(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 8 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 9 });
     const columns = (
       db.query("PRAGMA table_info(threads)").all() as { name: string }[]
     ).map((c) => c.name);

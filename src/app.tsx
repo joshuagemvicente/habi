@@ -54,6 +54,7 @@ import {
   type Settings,
 } from "./core/settings";
 import { cursorGroup, sidebarRows } from "./state/sidebar";
+import { taskActive } from "./state/tasks";
 import { ThemeProvider } from "./hooks/useTheme";
 import {
   AppProvider,
@@ -735,9 +736,7 @@ function Routed(
   const tasksRunning =
     Boolean(thread) &&
     threads.some(
-      (t) =>
-        t.parentId === (thread!.parentId ?? thread!.id) &&
-        t.task?.status === "running",
+      (t) => t.parentId === (thread!.parentId ?? thread!.id) && taskActive(t),
     );
   const openWorkspace = () =>
     dispatch({
@@ -966,10 +965,10 @@ function Routed(
       const stop = [
         ...(thread.status === "running" ||
         thread.waitingCheckout ||
-        thread.task?.status === "running"
+        taskActive(thread)
           ? [thread]
           : []),
-        ...children.filter((t) => t.task?.status === "running"),
+        ...children.filter(taskActive),
       ];
       if (stop.length) return (handled(), stop.forEach((t) => cancel(t.id)));
       // Nothing to stop in a subagent's thread: Esc goes back to its parent (PLAN-inline-subagents phase 2).

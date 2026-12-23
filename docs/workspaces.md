@@ -48,7 +48,7 @@ The request id makes this repeatable. The same id returns the same operation; th
 
 ## Database
 
-Schema 8 only adds. `migrateWorkspaces` in `src/core/db.ts` runs at every start and can run again, so it does not depend on the number.
+Schema 9 only adds. `migrateWorkspaces` in `src/core/db.ts` runs at every start and can run again, so it does not depend on the number.
 
 | Added                                                                           | Holds                                                        |
 | ------------------------------------------------------------------------------- | ------------------------------------------------------------ |

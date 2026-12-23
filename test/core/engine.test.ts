@@ -99,6 +99,7 @@ describe("createEngine (headless orchestrator)", () => {
 
     // Delegate an edit child: waits because parent is editing in the same folder.
     const edit = tasks.delegate("sess-parent", {
+      requestId: "r-edit",
       title: "Edit child",
       prompt: "do edit",
       mode: "edit",
@@ -110,12 +111,13 @@ describe("createEngine (headless orchestrator)", () => {
 
     // Delegate a review child: runs immediately in parallel.
     const review = tasks.delegate("sess-parent", {
+      requestId: "r-review",
       title: "Review child",
       prompt: "do review",
       mode: "review",
     });
     expect("taskId" in review).toBe(true);
-    await waitFor(() => started.some((s) => s.endsWith(":do review")));
+    await waitFor(() => started.some((s) => s.endsWith("do review")));
 
     // Finish parent: edit child now starts automatically.
     finishParent();
@@ -231,6 +233,7 @@ describe("createEngine (headless orchestrator)", () => {
     const delegate = (worktree: string) =>
       tasks.delegate("s", {
         ...{ title: "T", prompt: "p", mode: "edit", effort: "medium" },
+        requestId: worktree,
         worktree,
       } as const);
     expect(delegate(other)).toMatchObject({
@@ -288,7 +291,12 @@ describe("createEngine (headless orchestrator)", () => {
         ],
       },
     });
-    const task = { title: "T", prompt: "p", mode: "edit" } as const;
+    const task = {
+      requestId: "cwd-1",
+      title: "T",
+      prompt: "p",
+      mode: "edit",
+    } as const;
     expect(tasks.delegate("s", task)).toHaveProperty("taskId");
     await waitFor(() => seen.length > 0);
     // The parent's own turn with the result runs there as well.
@@ -297,7 +305,9 @@ describe("createEngine (headless orchestrator)", () => {
     );
     expect([...new Set(seen)]).toEqual([join(tree, "packages/api")]);
     rmSync(tree, { recursive: true });
-    expect(tasks.delegate("s", task)).toHaveProperty("error");
+    expect(tasks.delegate("s", { ...task, requestId: "cwd-2" })).toHaveProperty(
+      "error",
+    );
     engine.detach();
     rmSync(root, { recursive: true, force: true });
   });
@@ -330,10 +340,12 @@ describe("createEngine (headless orchestrator)", () => {
     const delegate = (model: string, effort: string) =>
       tasks.delegate("s", {
         ...{ title: "T", prompt: "p", mode: "review" },
+        requestId: `${model} ${effort}`,
         model,
         effort,
       } as const);
     expect(delegate("small", "high")).toEqual({
+      code: "unknown_effort",
       error: 'Unknown effort "high" for small. Valid ids: low.',
     });
     expect(prompts).toEqual([]);
