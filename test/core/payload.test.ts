@@ -137,7 +137,7 @@ test("a client that ignores the limit is cut off, and the service goes on", asyn
     ws.onopen = () => ws.send("x".repeat(MAX_CLIENT_FRAME_BYTES + 1));
     ws.onclose = (e) => resolve(e.code);
   });
-  expect(code).toBe(1006); // Bun ends the connection without a close frame
+  expect([1009, 1006]).toContain(code); // 1006: the client did not get the close frame (seen on macOS)
   const { client, until } = await connect(paths);
   client.send("t1", "still here");
   await until(() => sent.length === 1);
