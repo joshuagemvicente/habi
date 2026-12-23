@@ -10,6 +10,7 @@ import { makeRepo, sh } from "../fixtures/repo";
 import { sampleState } from "../fixtures/sample";
 import { loadState, openDb, saveState } from "../../src/core/db";
 import { createEngine } from "../../src/core/engine";
+import { attachmentOf } from "../../src/workspace/context";
 import { defaultSettings } from "../../src/core/settings";
 
 const waitFor = async (ok: () => boolean, ms = 1500) => {
@@ -249,6 +250,54 @@ describe("createEngine (headless orchestrator)", () => {
     );
     expect(engine.send(started.taskId, "more")).toBe(true);
     await waitFor(() => seen.some((s, i) => i > 0 && s.cwd === tree));
+    engine.detach();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  test("a subagent of a thread in a worktree works there too, in the same subfolder; not when it is gone", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "habi-wt-")));
+    const repo = makeRepo(join(root, "repo"));
+    const tree = join(root, "tree");
+    sh(repo, "worktree", "add", "-q", "-b", "side", tree);
+    const seen: string[] = [];
+    const agent: Agent = {
+      ...createFakeAgent({ tickMs: 1 }),
+      async prompt({ cwd }, emit) {
+        seen.push(cwd);
+        emit({ type: "done", reason: "end" });
+      },
+    };
+    const sample = sampleState(defaultSettings);
+    const at = attachmentOf(sample, join(tree, "packages/api"));
+    const tasks = startingHost(() => [agent]);
+    const engine = createEngine({
+      agents: [agent],
+      tasks,
+      initialState: {
+        ...sample,
+        projects: sample.projects.map((p) => ({ ...p, path: repo })),
+        workspaces: [at.workspace],
+        repositories: [at.repository!],
+        threads: [
+          {
+            ...sample.threads[0]!,
+            sessionId: "s",
+            workspaceId: at.workspace.id,
+            subdir: at.subdir,
+          },
+        ],
+      },
+    });
+    const task = { title: "T", prompt: "p", mode: "edit" } as const;
+    expect(tasks.delegate("s", task)).toHaveProperty("taskId");
+    await waitFor(() => seen.length > 0);
+    // The parent's own turn with the result runs there as well.
+    await waitFor(() =>
+      engine.getState().threads.every((t) => t.status === "idle"),
+    );
+    expect([...new Set(seen)]).toEqual([join(tree, "packages/api")]);
+    rmSync(tree, { recursive: true });
+    expect(tasks.delegate("s", task)).toHaveProperty("error");
     engine.detach();
     rmSync(root, { recursive: true, force: true });
   });

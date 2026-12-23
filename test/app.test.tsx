@@ -1812,13 +1812,13 @@ describe("/ commands", () => {
       "/compact",
       "Summarise the conversation",
       "/review [branch]",
-      "15 of 15",
+      "16 of 16",
     ])
       expect(frame).toContain(text);
     await mockInput.typeText("rev");
     frame = await show();
     expect(frame).not.toContain("/compact");
-    expect(frame).toContain("1 of 15");
+    expect(frame).toContain("1 of 16");
     mockInput.pressEnter(); // picks: the prompt holds "/review "
     frame = await show();
     expect(frame).not.toContain("Tab or Enter pick");
@@ -1836,7 +1836,7 @@ describe("/ commands", () => {
     mockInput.pressEnter(); // picks "/review "
     await show();
     await mockInput.typeText("and /comp");
-    expect(await show()).toContain("1 of 15");
+    expect(await show()).toContain("1 of 16");
     mockInput.pressEnter(); // picks: "/review and /compact "
     await show();
     await mockInput.typeText("now");
@@ -1867,7 +1867,7 @@ describe("/ commands", () => {
     expect(frame).toContain("/plugin:tools:lint");
     await ui.mockInput.typeText("skill");
     frame = await show();
-    expect(frame).toContain("1 of 16");
+    expect(frame).toContain("1 of 17");
     ui.mockInput.pressEnter(); // picks
     await show();
     await ui.mockInput.typeText("main");
@@ -4343,7 +4343,10 @@ test("Ctrl+G opens the git diff pane at the right with each file whole; n jumps 
     stat: "+1 −1",
   };
   let reads = 0;
-  const gitDiff = async () => (reads++, [file, { ...file, path: "b.ts" }]);
+  const gitDiff = async () => (
+    reads++,
+    { files: [file, { ...file, path: "b.ts" }] }
+  );
   const { mockInput, renderOnce, captureCharFrame, renderer } =
     await testRender(<App gitDiff={gitDiff} />, { width: 120, height: 28 });
   await renderOnce();
@@ -4381,6 +4384,38 @@ test("Ctrl+G opens the git diff pane at the right with each file whole; n jumps 
   expect(frame).not.toContain("Git diff");
   expect(frame).toContain("▸ Prompt"); // the focus goes back to the prompt
   expect(frame).toContain("Threads");
+  renderer.destroy();
+});
+
+test("the git diff pane: v and V change what is compared, b opens the choice of the base", async () => {
+  const asked: (string | undefined)[] = [];
+  const { mockInput, renderOnce, captureCharFrame, renderer } =
+    await testRender(
+      <App
+        gitDiff={async (_root, view) => (asked.push(view), { files: [] })}
+      />,
+      { width: 120, height: 28 },
+    );
+  await renderOnce();
+  mockInput.pressKey("g", { ctrl: true });
+  for (const key of ["v", "v", "V"]) {
+    await Bun.sleep(30);
+    await renderOnce();
+    mockInput.pressKey(key, { shift: key === "V" });
+  }
+  await Bun.sleep(30);
+  await renderOnce();
+  expect(asked).toEqual(["all", "staged", "unstaged", "staged"]);
+  mockInput.pressKey("b");
+  for (
+    let i = 0;
+    i < 100 && !captureCharFrame().includes("Comparison base");
+    i++
+  ) {
+    await Bun.sleep(10);
+    await renderOnce();
+  }
+  expect(captureCharFrame()).toContain("Comparison base");
   renderer.destroy();
 });
 

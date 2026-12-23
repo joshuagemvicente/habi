@@ -7,7 +7,7 @@ type Ui = Pick<
 
 /** Renders until the frame has the text (or, with gone, no longer has it). */
 export async function shows(ui: Ui, text: string, gone = false) {
-  for (let i = 0; i < 400; i++) {
+  for (let i = 0; i < 200; i++) {
     await ui.renderOnce();
     const frame = ui.captureCharFrame();
     if (frame.includes(text) !== gone) return frame;

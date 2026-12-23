@@ -922,6 +922,31 @@ describe("a thread and its checkout over time", () => {
   });
 });
 
+test("a request whose answer is lost is not called failed; the same request again finds its worktree", async () => {
+  const { service, client, settings, repo } = setup();
+  const d = await discover(client, repo);
+  const link = service.connectInMemory({ serialize: true });
+  const deaf = createServiceClient({
+    link: {
+      ...link,
+      onFrame: (listener) =>
+        link.onFrame((f) => {
+          if (f.type !== "ack") listener(f);
+        }),
+    },
+    initialState: emptyState(settings),
+  });
+  const r = newOne(d);
+  expect(await deaf.workspace(r, 50)).toMatchObject({
+    ok: false,
+    unknown: true,
+  });
+  expect(await start(client, r)).toMatchObject({ stage: "ready" });
+  expect(client.getState().operations).toHaveLength(1);
+  expect(sh(repo, "worktree", "list").split("\n")).toHaveLength(2);
+  deaf.detach();
+});
+
 test("a request that is not well formed never reaches git", async () => {
   const { client, repo } = setup();
   const d = await discover(client, repo);

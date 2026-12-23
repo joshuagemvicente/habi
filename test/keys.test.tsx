@@ -219,7 +219,7 @@ describe("Step 23: user keybindings with conflict checks", () => {
           skillNames={noSkills}
           gitDiff={async () => {
             gitLoads++;
-            return [];
+            return { files: [] };
           }}
         />,
         { width: 100, height: 24 },
@@ -265,7 +265,7 @@ describe("Step 23: user keybindings with conflict checks", () => {
           skillNames={noSkills}
           gitDiff={async () => {
             gitLoads++;
-            return [];
+            return { files: [] };
           }}
         />,
         { width: 120, height: 24 },
