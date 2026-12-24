@@ -1,6 +1,6 @@
 # Specs after v0.4.0
 
-Built so far: the file list of spec 2, all of spec 3, and the two shared helpers. The rest are drafts for review. They replace the feature list in the v0.4.0 user feedback spec. As with earlier iterations, a spec is removed once its feature has shipped and the lasting docs are updated.
+Built so far: the file list of spec 2, all of specs 3 and 5, and the two shared helpers. The rest are drafts for review. They replace the feature list in the v0.4.0 user feedback spec. As with earlier iterations, a spec is removed once its feature has shipped and the lasting docs are updated.
 
 | Spec                                                         | Priority | Size                      | Needs                              |
 | ------------------------------------------------------------ | -------- | ------------------------- | ---------------------------------- |
@@ -8,7 +8,7 @@ Built so far: the file list of spec 2, all of spec 3, and the two shared helpers
 | [2. Better diff review](2-better-diff-review.md)             | High     | Medium, three parts       | 1a for the `This thread` view only |
 | [3. Handoff file](3-handoff-file.md)                         | Medium   | Medium                    | None: built                        |
 | [4. Catch up](4-catch-up.md)                                 | Medium   | Medium                    | The helpers                        |
-| [5. Discover agent switching](5-discover-agent-switching.md) | Low      | Small                     | None                               |
+| [5. Discover agent switching](5-discover-agent-switching.md) | Low      | Small                     | None: built                        |
 
 ## Order
 
@@ -18,7 +18,7 @@ Built so far: the file list of spec 2, all of spec 3, and the two shared helpers
 4. Spec 1b and the rest of spec 2, which both change `ApprovalBar`. Do them one after the other.
 5. Spec 4.
 
-Spec 5 can go in at any time.
+Spec 5 is built.
 
 ## Shared helpers
 

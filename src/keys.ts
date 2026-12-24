@@ -469,7 +469,7 @@ const DEFAULT_BINDINGS: readonly BindingSpec[] = [
     id: "model",
     scope: "Prompt",
     chords: ["ctrl+l"],
-    label: "the thread's model (or type /model)",
+    label: "the thread's agent or model (or type /model)",
     palette: "switch model or agent",
     action: "model",
     rebindable: true,

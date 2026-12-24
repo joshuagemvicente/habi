@@ -1025,6 +1025,7 @@ test("settings: Providers previews the agents; its rows do not change or save an
     "Gemini CLI",
     "OpenCode",
     "Enter: sign in",
+    "In a thread, use /model to switch agents.",
     "Default agent",
     "‹ Claude Code ›",
   ])
@@ -3532,6 +3533,41 @@ test("Ctrl+L lists every agent's models; a pick from another agent switches the 
   );
   expect(got[0]!.context).toContain("[Switched agent: Fake -> Codex]");
   renderer.destroy();
+});
+
+test("Ctrl+L says how to switch agents, when to wait, and what to do when there is no other", async () => {
+  const s = sampleState();
+  const two = [
+    createFakeAgent({ tickMs: 1 }),
+    createFakeAgent({ id: "codex", label: "Codex", tickMs: 1 }),
+  ];
+  for (const [status, agents, text] of [
+    ["idle", two, "Pick a model under another agent to switch this thread."],
+    ["running", two, "Switch agents after the current turn ends."],
+    ["idle", two.slice(0, 1), "Install or enable another agent in Settings"],
+  ] as const) {
+    const ui = await testRender(
+      <RealApp
+        agents={[...agents]}
+        initialState={{
+          ...s,
+          threads: s.threads.map((t) => ({ ...t, status, approval: null })),
+        }}
+        skillNames={noSkills}
+      />,
+      { width: 80, height: 24 },
+    );
+    await ui.renderOnce();
+    ui.mockInput.pressKey("l", { ctrl: true });
+    await ui.renderOnce();
+    const frame = ui.captureCharFrame();
+    expect(frame).toContain("Agent and model");
+    expect(frame.replace(/[\s│┃]+/g, " ")).toContain(text);
+    expect(frame).toContain("Search models…");
+    expect(frame).toContain("(now)");
+    if (process.env.SHOW) console.log(frame);
+    ui.renderer.destroy();
+  }
 });
 
 test("@ lists the project's files; typing filters; Tab puts @path in the prompt (SPEC-phase2 step 17)", async () => {

@@ -1,6 +1,6 @@
 # 5. Discover agent switching
 
-Status: draft for review · Target: after v0.4.0 · Priority: Low · Depends on: None
+Status: built · Target: after v0.4.0 · Priority: Low · Depends on: None
 
 ## Problem
 
@@ -41,6 +41,7 @@ The PR changes copy and layout using existing types and actions. It needs no sch
 | Doctor, after the agent rows                      | `In a thread, use Ctrl+L or /model to switch agents.`                                                     |
 | Settings › Providers                              | `In a thread, use /model to switch agents.`                                                               |
 | `/model` command description                      | `Pick the thread's agent or model (habi)`                                                                 |
+| `Ctrl+L` in the help screen                       | `the thread's agent or model (or type /model)`                                                            |
 | Picker title                                      | `Agent and model`                                                                                         |
 | Picker, another agent available                   | `Pick a model under another agent to switch this thread. Your next message includes recent chat history.` |
 | Picker, turn running or waiting                   | `Change models now. Switch agents after the current turn ends.`                                           |
@@ -70,7 +71,7 @@ Picker excerpt on an 80-column terminal:
 - A running turn or approval wait gets the busy copy. The current agent’s model choices remain available through the existing picker.
 - The existing installation and enabled-state filters govern the alternatives. An installation check can still be pending, and an installed agent may still require sign-in in its own CLI. The hints make no readiness claim.
 - If Pi is missing its adapter, Doctor and the Pi provider dialog already show the adapter error. The Providers list retains its short installation status.
-- The docs describe the current text handoff and its limits. Mention of a handoff file belongs in the docs for Spec 3 once it ships.
+- The docs describe the text handoff, its limits, and the handoff file of Spec 3.
 
 ## Changes from the original spec
 
@@ -81,11 +82,11 @@ Picker excerpt on an 80-column terminal:
 
 ## Implementation steps
 
-- [ ] Add the keymap-aware hint after the agent rows in Doctor.
-- [ ] Add the Providers hint above the scrollbox.
-- [ ] Update the `/model` label, picker title, and three picker descriptions.
-- [ ] Add the conditional Agent-step hint and account for its row.
-- [ ] Update the switching instructions in Threads and verify the two provider links.
+- [x] Add the keymap-aware hint after the agent rows in Doctor.
+- [x] Add the Providers hint above the scrollbox.
+- [x] Update the `/model` label, picker title, and three picker descriptions.
+- [x] Add the conditional Agent-step hint and account for its row.
+- [x] Update the switching instructions in Threads and verify the two provider links.
 
 ## Tests
 

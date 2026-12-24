@@ -204,7 +204,7 @@ const habiCommands: SlashCommand[] = [
     name: "clear",
     description: "Start a fresh thread on this folder and agent (habi)",
   },
-  { name: "model", description: "Pick the thread's model (habi)" },
+  { name: "model", description: "Pick the thread's agent or model (habi)" },
   { name: "effort", description: "Pick the thread's reasoning effort (habi)" },
   {
     name: "resume",
@@ -1295,12 +1295,14 @@ function Routed(
         <PickDialog
           dialogWidth={width}
           empty="The agent has not listed its models yet (they come with the first turn)."
-          title="Provider and model"
+          title="Agent and model"
           highlightOnly
           description={
-            idle
-              ? "Switching providers keeps this conversation and shares its history on your next message."
-              : "You can change models now. Switch providers after the current turn ends."
+            !idle
+              ? "Change models now. Switch agents after the current turn ends."
+              : others.length
+                ? "Pick a model under another agent to switch this thread. Your next message includes recent chat history."
+                : "Install or enable another agent in Settings › Providers to switch."
           }
           verb="select"
           search="Search models…"

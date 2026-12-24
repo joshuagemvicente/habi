@@ -123,6 +123,9 @@ export function formatDoctorReport(input: DoctorInput): string {
       lines.push(`  ${icon} ${pad(`${a.label} (${a.binary})`)}${status}`);
     }
   }
+  lines.push(
+    `  In a thread, use ${keymap.displayKeys("model")} or /model to switch agents.`,
+  );
 
   lines.push("");
   lines.push("Service");

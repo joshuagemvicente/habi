@@ -24,6 +24,7 @@ import {
 import { Pane } from "../components/Pane";
 import { RefPicker } from "../components/RefPicker";
 import type { ServiceClient } from "../core/service-client";
+import { useKeymap } from "../hooks/useKeymap";
 import { useTheme } from "../hooks/useTheme";
 import { shortenMiddle } from "../state/transcript";
 import {
@@ -920,8 +921,10 @@ function Agents(props: {
   onPick: (agent: AgentChoice) => void;
 }) {
   const [at, setAt] = useState<string | undefined>(props.chosen);
+  const keymap = useKeymap();
   const usable = props.agents.filter((a) => !a.off);
-  const room = useRoom(4);
+  const canSwitch = usable.length > 1;
+  const room = useRoom(canSwitch ? 5 : 4);
   return (
     <>
       <text attributes={textStyle.muted}>
@@ -952,6 +955,11 @@ function Agents(props: {
       <text marginTop={1} attributes={textStyle.muted}>
         Model and effort: the agent's default. Change them in the thread.
       </text>
+      {canSwitch && (
+        <text attributes={textStyle.muted}>
+          {`After starting, use ${keymap.displayKeys("model")} to switch agents.`}
+        </text>
+      )}
     </>
   );
 }
