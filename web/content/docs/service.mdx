@@ -68,17 +68,18 @@ If the service stops while a window is open, Habi starts it again and connects a
 
 Habi keeps its data in `~/.habi`, or in the folder that you set with `HABI_HOME`.
 
-| File                         | Contents                                                 |
-| ---------------------------- | -------------------------------------------------------- |
-| `habi.db`                    | Projects, threads, messages, groups, and queued prompts. |
-| `settings.json`              | Your [settings](/docs/configuration).                    |
-| `service.log`                | The log of the service.                                  |
-| `service-<name>.json`        | The process ID and socket of an active service.          |
-| `service-<name>.lock.sqlite` | The lock that prevents two services with the same name.  |
-| `update-check.json`          | The time and result of the last update check.            |
-| `worktrees`                  | The [worktrees](/docs/worktrees) that Habi made.         |
-| `habi.db.schema*.bak`        | A copy of the database from before an update changed it. |
-| `app`                        | The application, if you used the shell installer.        |
+| File                         | Contents                                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| `habi.db`                    | Projects, threads, messages, groups, and queued prompts.                                    |
+| `settings.json`              | Your [settings](/docs/configuration).                                                       |
+| `service.log`                | The log of the service.                                                                     |
+| `service-<name>.json`        | The process ID and socket of an active service.                                             |
+| `service-<name>.lock.sqlite` | The lock that prevents two services with the same name.                                     |
+| `update-check.json`          | The time and result of the last update check.                                               |
+| `worktrees`                  | The [worktrees](/docs/worktrees) that Habi made.                                            |
+| `handoffs`                   | The [handoff files](/docs/threads#change-the-agent-or-model) of threads that changed agent. |
+| `habi.db.schema*.bak`        | A copy of the database from before an update changed it.                                    |
+| `app`                        | The application, if you used the shell installer.                                           |
 
 The default service name is `default`. The database is not encrypted. It contains your prompts and the replies of the agents.
 

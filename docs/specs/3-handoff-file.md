@@ -1,6 +1,17 @@
 # 3. Handoff file on agent switch
 
-Status: draft for review · Target: after v0.4.0 · Priority: Medium · Depends on: Spec 1 for `editedPaths` and `changedFiles`
+Status: built · Target: after v0.4.0 · Priority: Medium · Depends on: `editedPaths` and `changedFiles` from spec 1, built with it
+
+## As built
+
+The design below holds, with these differences:
+
+- The file is prepared before the turn begins, in the step where the engine already asks Git about the checkout. Stopping, deleting and quitting in that step were handled there, so the send path has no new cancellation logic. If the agent changes meanwhile, the file is written again.
+- No file is written when the target agent missed no user or assistant message, such as after a switch there and back.
+- The service does not wait for a deletion before it acknowledges the command. Writes and deletions run in order, and quitting waits for them.
+- Attachments are counted in the conversation, without their names. The approval flag is left out: no turn starts while an approval is open.
+- The original task and the plan have about 6,000 bytes each, and a tool title at most 8,192.
+- Command output stays out. This was the open question.
 
 ## Problem
 
@@ -140,11 +151,11 @@ The receiving agent gets this text, with `<absolute path>` replaced by the actua
 
 ## Implementation steps
 
-1. [ ] Add the pure Markdown renderer and enforce the field allowlist and UTF-8 budgets.
-2. [ ] Add private atomic file publication and per-thread cleanup in `src/core/handoff-file.ts`.
-3. [ ] In `beginTurn`, capture the pre-prompt snapshot, collect paths, and attach the fresh reference to both context variants after publication.
-4. [ ] Wire cancellation and deletion through the send-time preparation and cleanup paths.
-5. [ ] Document file location, caps, contents, read permissions, and deletion under “Change the agent or model” and “Delete a thread.”
+1. [x] Add the pure Markdown renderer and enforce the field allowlist and UTF-8 budgets.
+2. [x] Add private atomic file publication and per-thread cleanup in `src/core/handoff-file.ts`.
+3. [x] In `beginTurn`, capture the pre-prompt snapshot, collect paths, and attach the fresh reference to both context variants after publication.
+4. [x] Wire cancellation and deletion through the send-time preparation and cleanup paths.
+5. [x] Document file location, caps, contents, read permissions, and deletion under “Change the agent or model” and “Delete a thread.”
 
 ## Tests
 
@@ -165,4 +176,4 @@ The receiving agent gets this text, with `<absolute path>` replaced by the actua
 
 ## Open questions
 
-1. **Should the file include the end of each command's output?** The original spec asks for it. It helps the next agent see test failures, but output is where secrets are most often printed, and the next agent can belong to another provider. Recommendation: leave it out, as designed here. The next agent can run the command again.
+None.

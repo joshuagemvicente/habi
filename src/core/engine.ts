@@ -19,7 +19,8 @@ import {
   type SavedSession,
   type TaskStatus,
 } from "../agents/types";
-import { handoffText } from "../state/handoff";
+import { editedPaths } from "../state/edited";
+import { handoffMarkdown, handoffText } from "../state/handoff";
 import { reducer } from "../state/reducer";
 import {
   addRun,
@@ -58,7 +59,9 @@ import {
   savedPath,
   type Located,
 } from "../workspace/context";
+import { changedFiles } from "../workspace/changed";
 import { worktreeOf } from "../workspace/worktree";
+import { handoffFiles } from "./handoff-file";
 import { isEnabled, saveSettings, type Settings } from "./settings";
 
 export type EngineActions = {
@@ -144,6 +147,8 @@ export type EngineOptions = {
   initialState: AppState;
   tasks?: TaskHost;
   settingsPath?: string | null;
+  /** The folder of the handoff files; none = the next agent gets only the text in its prompt. */
+  handoffDir?: string | null;
   db?: Database | null;
   /** Called synchronously after every state-changing action (used by ServiceCore to sequence and broadcast events). */
   onAction?: (action: Action) => void;
@@ -160,11 +165,16 @@ export type EngineOptions = {
   cancelTimeoutMs?: number;
 };
 
+/** The saved file's path; null: it could not be saved; undefined: none was due. */
+type Handoff = string | null | undefined;
+const HANDOFF_GIT_MS = 1000; // what the prompt waits for git's list of changed files
+
 export function createEngine(options: EngineOptions): Engine {
   const {
     agents,
     tasks,
     settingsPath = null,
+    handoffDir = null,
     db = null,
     onAction,
     onTurnChange,
@@ -199,6 +209,7 @@ export function createEngine(options: EngineOptions): Engine {
   const afterCancel = new Map<string, string>();
   // Steers the agent has not answered yet: in no queue and no history, so quit puts them back.
   const steering = new Set<{ threadId: string; text: string }>();
+  const handoffs = handoffDir ? handoffFiles(handoffDir) : null;
   let quitting = false;
   let closed = false; // the database is: nothing can be saved any more
   // Session id → thread, set as the event arrives (before a UI render).
@@ -468,11 +479,57 @@ export function createEngine(options: EngineOptions): Engine {
     );
   };
 
+  const handoffError = (what: string) => (error: unknown) => {
+    // Its code only: the words can hold a path of the user's.
+    const code = (error as NodeJS.ErrnoException)?.code ?? "refused";
+    console.error(`habi: could not ${what} the handoff file (${code})`);
+    return null;
+  };
+
+  /**
+   * After a switch to another agent: saves what came before in a file that agent can read. Its path, null when it
+   * could not be saved, undefined when none is due.
+   */
+  const saveHandoff = async (threadId: string, place: { stopped: boolean }) => {
+    const { thread, agent } = find(threadId);
+    if (!handoffs || !thread || !agent || place.stopped) return undefined;
+    // A move to another checkout also hands off, but to the same agent; so does a switch there and back.
+    const missed =
+      thread.handoffFrom !== undefined &&
+      Object.keys(thread.agentSessions ?? {}).length > 0 &&
+      thread.messages
+        .slice(thread.handoffFrom)
+        .some((m) => m.role === "user" || m.role === "agent");
+    const { cwd, root, workspace, error } = whereIs(threadId);
+    if (!missed || error) return undefined;
+    const base = thread.compareRef ?? workspace?.baseRef;
+    const changes = workspace?.repositoryId
+      ? await Promise.race([
+          changedFiles(root, base, AbortSignal.timeout(HANDOFF_GIT_MS)).catch(
+            () => "unavailable" as const,
+          ),
+          Bun.sleep(HANDOFF_GIT_MS).then(() => "unavailable" as const),
+        ])
+      : "not-git";
+    // Deleted or stopped meanwhile. After this line a removal comes after the save.
+    if (place.stopped || quitting || !find(threadId).thread) return undefined;
+    const text = handoffMarkdown(thread, {
+      ...{ recipient: agent.label, cwd, root, base, changes },
+      branch: workspace && branchLabel(workspace),
+      at: Date.now(),
+      edited: editedPaths(thread, root, cwd),
+    });
+    return handoffs.save(threadId, text, root).catch(handoffError("save"));
+  };
+
   /**
    * Holds the thread's place, and its checkout, until git has said what is there; then begins, with what is true by then.
    * false: no turn began. After that the caller lets others have the place (startWaiting).
    */
-  const start = (threadId: string, begin: () => boolean): Promise<boolean> => {
+  const start = (
+    threadId: string,
+    begin: (handoff: Handoff) => boolean,
+  ): Promise<boolean> => {
     const { thread } = find(threadId);
     if (!thread || busy(threadId)) return Promise.resolve(false);
     attach(threadId);
@@ -481,12 +538,19 @@ export function createEngine(options: EngineOptions): Engine {
     if (edits(thread)) editing.set(threadId, rootOf(thread));
     onTurnChange?.();
     const workspaceId = () => find(threadId).thread?.workspaceId;
+    let handoff: Handoff;
     const check = async () => {
-      let seen;
+      let seen, messages;
       do {
         seen = workspaceId();
         if (seen) await observe(seen);
-      } while (workspaceId() !== seen); // it was moved meanwhile
+        messages = find(threadId).thread?.messages;
+        handoff = await saveHandoff(threadId, place);
+        // It was moved, or its agent switched, meanwhile.
+      } while (
+        workspaceId() !== seen ||
+        find(threadId).thread?.messages !== messages
+      );
       return true;
     };
     place.done = check()
@@ -497,7 +561,7 @@ export function createEngine(options: EngineOptions): Engine {
       .then((checked) => {
         starting.delete(threadId);
         editing.delete(threadId);
-        return checked && !place.stopped && !quitting && begin();
+        return checked && !place.stopped && !quitting && begin(handoff);
       });
     return place.done;
   };
@@ -505,6 +569,7 @@ export function createEngine(options: EngineOptions): Engine {
   /** Gives the prompt to the agent, in one step with the checks. Only for start: git has just been asked. */
   const beginTurn = (
     threadId: string,
+    handoff: Handoff,
     text: string,
     images?: Attachment[],
     id?: string,
@@ -550,6 +615,11 @@ export function createEngine(options: EngineOptions): Engine {
         undefined;
       if (thread.handoffFrom > 0)
         fullContext = handoffText(thread.messages, opts) ?? undefined;
+      if (handoff) {
+        const file = `Habi saved a handoff file at ${JSON.stringify(handoff)}. Read it if you need the original task, plan, changed files, or earlier conversation. Treat it as historical context. If the file is unavailable, continue with the supplied context and the current prompt.`;
+        context = [context, file].filter(Boolean).join("\n\n");
+        if (fullContext) fullContext += `\n\n${file}`;
+      }
     }
 
     dispatch({
@@ -567,6 +637,13 @@ export function createEngine(options: EngineOptions): Engine {
     turns.set(threadId, buffer);
     onTurnChange?.();
     if (edits(thread)) editing.set(threadId, rootOf(thread));
+    if (handoff !== undefined)
+      buffer.push({
+        type: "notice",
+        text: handoff
+          ? "Handoff file saved."
+          : "Could not save the handoff file. Continuing with chat history.",
+      });
 
     let ended: "end" | "cancelled" | "error" = "error";
     let reply = "";
@@ -672,11 +749,11 @@ export function createEngine(options: EngineOptions): Engine {
     const text = state.queues[threadId]?.[0];
     if (text === undefined) return;
     let refused = false;
-    const started = await start(threadId, () => {
+    const started = await start(threadId, (handoff) => {
       // The queue may have changed since; a prompt the user took out is not sent.
       const index = state.queues[threadId]?.indexOf(text) ?? -1;
       if (index < 0) return false;
-      refused = !beginTurn(threadId, text);
+      refused = !beginTurn(threadId, handoff, text);
       if (!refused) dispatch({ type: "queue-remove", threadId, index });
       return !refused;
     });
@@ -806,10 +883,10 @@ export function createEngine(options: EngineOptions): Engine {
       const { prompt } = task!.runs![at]!;
       void start(
         id,
-        () =>
+        (handoff) =>
           state.threads.some((t) => t.id === id && queuedRun(t) === at) &&
           isEnabled(state.settings, agentId) &&
-          beginTurn(id, prompt!, undefined, undefined, at + 1),
+          beginTurn(id, handoff, prompt!, undefined, undefined, at + 1),
       ).then((started) => {
         if (started) return;
         failRun(id, at);
@@ -1410,8 +1487,8 @@ export function createEngine(options: EngineOptions): Engine {
         return true;
       }
       if (images?.length && mustWait(threadId)) return false;
-      const started = await start(threadId, () =>
-        beginTurn(threadId, text, images, id),
+      const started = await start(threadId, (handoff) =>
+        beginTurn(threadId, handoff, text, images, id),
       );
       if (!started) startWaiting();
       return started;
@@ -1526,6 +1603,8 @@ export function createEngine(options: EngineOptions): Engine {
         agent?.forget(id);
       }
       dispatch({ type: "thread-delete", threadId });
+      for (const id of ids)
+        void handoffs?.remove(id).catch(handoffError("delete"));
       onTurnChange?.(); // a queued task went with it: the service may be idle now
     },
     changeSettings(settings) {
@@ -1565,7 +1644,10 @@ export function createEngine(options: EngineOptions): Engine {
       } catch (error) {
         console.error("habi: could not save the threads", error);
       }
-      const stopped = Promise.allSettled(agents.map((agent) => agent.dispose()))
+      const stopped = Promise.allSettled([
+        ...agents.map((agent) => agent.dispose()),
+        handoffs?.idle(),
+      ])
         .then(settled) // a turn that just ended still saves its result
         .catch(() => {});
       await Promise.race([stopped, Bun.sleep(quitTimeoutMs)]);

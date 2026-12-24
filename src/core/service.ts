@@ -58,6 +58,7 @@ export type ServiceCoreOptions = {
   /** How long an agent may take to list its earlier sessions. */
   listTimeoutMs?: number;
   settingsPath?: string | null;
+  handoffDir?: string | null;
   db?: Database | null;
   serviceId?: string;
   maxRingEvents?: number;
@@ -289,6 +290,7 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     initialState: options.initialState,
     tasks: options.tasks,
     settingsPath: options.settingsPath,
+    handoffDir: options.handoffDir,
     db: options.db,
     quitTimeoutMs: options.quitTimeoutMs,
     onAction: (action) => {

@@ -116,6 +116,22 @@ When you change the agent, Habi sends the conversation to the new agent with you
 
 If the new agent must know a detail, write it in your next prompt.
 
+Habi also saves a handoff file for the new agent, and gives it the location. The agent can read the file when it needs more. The file contains:
+
+- The first prompt, the latest plan, and the result of the last turn.
+- The files that changed in the checkout, and the latest edits of the agent's edit tools.
+- The conversation. The maximum size of the file is 400,000 bytes. If the thread is larger, Habi keeps the newest messages.
+
+The file does not contain the output of commands, attachments, or thinking blocks. A change of only the model does not make a file.
+
+Each thread has one file, `~/.habi/handoffs/<thread>.md`. The next change of agent replaces it. Habi deletes it when you delete the thread. If Habi cannot save the file, the thread shows a message, and the new agent gets only the text in the prompt.
+
+<Callout type="warn" title="The file can contain private data">
+  Messages, command lines, and edits can contain secrets. Only your user account
+  can read the file, but agents run with your user account. An agent with
+  limited access can ask for permission to read it.
+</Callout>
+
 ## Watch a thread in two terminals
 
 1. Open a second terminal.
