@@ -21,8 +21,10 @@ export function DiffScreen(props: { call: ToolCall | undefined }) {
   const [view, setView] = useState<(typeof views)[number]>("unified");
   const [pick, setPick] = useState(0);
   const list = useRef<ScrollBoxRenderable>(null);
-  // A diff that does not parse gives one file without a name.
-  const files = fileDiffs(props.call?.diff ?? "").filter((f) => f.path);
+  // A diff that does not parse gives one file with no name and no rows; a patch without file headers has only rows.
+  const files = fileDiffs(props.call?.diff ?? "")
+    .filter((f) => f.path || f.rows)
+    .map((f) => ({ ...f, path: f.path || "Unnamed file" }));
   const at = Math.min(pick, Math.max(0, files.length - 1));
   const file = files[at];
   const beside = width >= 100;

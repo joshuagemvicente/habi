@@ -108,6 +108,11 @@ test("F3: one file has no list; a file without text and a broken diff say so", a
   expect(frame).toContain("i.png");
   expect(frame).toContain("No text changes to display.");
   image.renderer.destroy();
+  const unnamed = await render("@@ -1 +1 @@\n-before\n+after\n");
+  frame = await settle(unnamed);
+  expect(frame).toContain("Unnamed file");
+  expect(frame).toContain("+ after");
+  unnamed.renderer.destroy();
   for (const broken of ["", "garbage"]) {
     const ui = await render(broken);
     expect(await settle(ui)).toContain("This tool call has no diff");
