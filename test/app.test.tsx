@@ -1709,10 +1709,13 @@ test("F3 opens the latest edit with each of its files; ←→ switches to split;
       "src/theme.ts",
       "export const rounded = true;",
       "src/glyphs.ts",
-      'export const corner = "╭";',
       "Ctrl+D or Esc close",
     ])
       expect(frame).toContain(text);
+    mockInput.pressKey("]");
+    await renderOnce();
+    expect(captureCharFrame()).toContain('export const corner = "╭";');
+    mockInput.pressKey("[");
     mockInput.pressArrow("right");
     await renderOnce();
     frame = captureCharFrame();
