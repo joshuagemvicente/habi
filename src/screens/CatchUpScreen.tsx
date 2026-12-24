@@ -28,6 +28,7 @@ export function CatchUpScreen(props: {
   inactive: boolean; // a dialog over it has the keys
 }) {
   const { state, thread, load } = props;
+  const [reads, setReads] = useState(0); // r adds one
   const g = useGlyphs();
   const theme = useTheme();
   // Reads the disk, so not on every streamed word.
@@ -40,6 +41,7 @@ export function CatchUpScreen(props: {
       thread?.workspaceId,
       thread?.subdir,
       thread?.task?.worktree,
+      reads,
     ],
   );
   const { root = "", cwd, error, workspace } = place ?? {};
@@ -53,7 +55,6 @@ export function CatchUpScreen(props: {
     git: CatchUpGit | string; // string: why git failed
     at: number;
   } | null>(null);
-  const [reads, setReads] = useState(0); // r adds one
   const [reading, setReading] = useState(false);
   useEffect(() => {
     if (!root || error) return;
@@ -67,7 +68,10 @@ export function CatchUpScreen(props: {
     load(root, base).then(done, (e: unknown) =>
       done(e instanceof Error ? e.message : String(e)),
     );
-    return () => void (live = false);
+    return () => {
+      live = false;
+      setReading(false); // the next run may have nothing to read
+    };
   }, [of, load, reads]);
   useKeyboard((key) => {
     if (props.inactive || key.ctrl || key.meta || key.super) return;

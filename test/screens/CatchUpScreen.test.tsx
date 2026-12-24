@@ -1,11 +1,15 @@
 // /catchup: opened from the prompt and the palette, read again with r, left with Esc and Ctrl+G.
 import { testRender } from "@opentui/react/test-utils";
 import { expect, test } from "bun:test";
+import { mkdirSync, rmSync } from "node:fs";
+import { act, useState } from "react";
 import { App } from "../../src/app";
 import { defaultSettings } from "../../src/core/settings";
-import type { Thread } from "../../src/state/types";
+import { CatchUpScreen } from "../../src/screens/CatchUpScreen";
+import type { Thread, Workspace } from "../../src/state/types";
 import type { CatchUpGit, CatchUpLoader } from "../../src/workspace/conflicts";
 import { createFakeAgent } from "../fixtures/fake-agent";
+import { tempDir } from "../fixtures/repo";
 import { sampleState } from "../fixtures/sample";
 
 const T = Date.now() - 3 * 3_600_000;
@@ -148,4 +152,52 @@ test("without git the thread's part stays; Esc answers no approval", async () =>
   expect(shown).not.toContain("Catch up ·");
   expect(shown).toContain("No way"); // still asks
   ui.renderer.destroy();
+});
+
+test("a checkout that goes away during a read ends the read; r finds it when it is back", async () => {
+  const root = tempDir();
+  const sample = sampleState(defaultSettings);
+  const workspace: Workspace = {
+    ...{ id: "w", root, kind: "folder", owner: "external" },
+    ...{ state: "ready", observedAt: 0 },
+  };
+  const thread = { ...sample.threads[0]!, workspaceId: "w", subdir: undefined };
+  const answers: ((git: CatchUpGit) => void)[] = [];
+  const load = () => new Promise<CatchUpGit>((done) => void answers.push(done));
+  let look!: () => void;
+  function Host() {
+    const [workspaces, set] = useState([workspace]);
+    look = () => set([{ ...workspace }]);
+    return (
+      <CatchUpScreen
+        state={{ ...sample, workspaces }}
+        {...{ thread, load, gitDiffKey: "Ctrl+G", width: 100, inactive: false }}
+      />
+    );
+  }
+  const ui = await testRender(<Host />, { width: 100, height: 30 });
+  const frame = async () => {
+    await Bun.sleep(40);
+    await ui.renderOnce();
+    return ui.captureCharFrame();
+  };
+  try {
+    expect(await frame()).toContain("r reading…");
+    rmSync(root, { recursive: true });
+    act(() => look());
+    let shown = await frame();
+    expect(shown).toContain("is not available");
+    expect(shown).toContain("r refresh");
+    mkdirSync(root);
+    ui.mockInput.pressKey("r");
+    await frame();
+    expect(answers).toHaveLength(2);
+    answers[1]!(found);
+    shown = await frame();
+    expect(shown).toContain("3 ahead");
+    expect(shown).not.toContain("is not available");
+  } finally {
+    ui.renderer.destroy();
+    rmSync(root, { recursive: true, force: true });
+  }
 });
