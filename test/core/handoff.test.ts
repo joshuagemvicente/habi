@@ -87,7 +87,7 @@ function setup(over: Partial<Thread> = {}, git = true) {
     // Only the list of changed files is slow.
     writeFileSync(
       join(bin, "git"),
-      `#!/bin/sh\ncase "$1" in status) touch "${root}/asked"; sleep ${seconds};; esac\nexec "${realGit}" "$@"\n`,
+      `#!/bin/sh\ncase "$1" in status) echo $$ > "${root}/asked"; sleep ${seconds};; esac\nexec "${realGit}" "$@"\n`,
     );
     chmodSync(join(bin, "git"), 0o755);
     process.env.PATH = `${bin}:${PATH}`;
@@ -216,14 +216,23 @@ test("a file that cannot be saved: the prompt goes with its history, and no path
   await turns[0]!.end();
 });
 
-test("a git that takes too long is not waited for", async () => {
-  const { path, engine, turns, switchTo, slowGit } = setup();
+test("a git that takes too long is ended", async () => {
+  const { root, path, engine, turns, switchTo, slowGit } = setup();
   switchTo("two");
-  slowGit(3);
+  slowGit(30);
   const from = Date.now();
   expect(await engine.send("t", "Go on")).toBe(true);
-  expect(Date.now() - from).toBeLessThan(2500);
+  expect(Date.now() - from).toBeLessThan(5000);
   expect(readFileSync(path, "utf8")).toContain("Checkout changes unavailable.");
+  const pid = Number(readFileSync(join(root, "asked"), "utf8"));
+  // Left alone it would run until git's own limit of 10 s.
+  await waitFor(() => {
+    try {
+      return !process.kill(pid, 0);
+    } catch {
+      return true;
+    }
+  });
   await turns[0]!.end();
 });
 

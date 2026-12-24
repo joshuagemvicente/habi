@@ -505,7 +505,9 @@ export function createEngine(options: EngineOptions): Engine {
     const base = thread.compareRef ?? workspace?.baseRef;
     const changes = workspace?.repositoryId
       ? await Promise.race([
-          changedFiles(root, base).catch(() => "unavailable" as const),
+          changedFiles(root, base, AbortSignal.timeout(HANDOFF_GIT_MS)).catch(
+            () => "unavailable" as const,
+          ),
           Bun.sleep(HANDOFF_GIT_MS).then(() => "unavailable" as const),
         ])
       : "not-git";

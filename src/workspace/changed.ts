@@ -16,9 +16,10 @@ export type ChangedFile = {
 export async function changedFiles(
   root: string,
   base?: string,
+  signal?: AbortSignal, // ends git, and so the call, when the answer is no longer wanted
 ): Promise<ChangedFile[]> {
   const run = async (...args: string[]) => {
-    const { code, out, err } = await git(root, args);
+    const { code, out, err } = await git(root, args, { signal });
     if (code !== 0) throw new Error(cleanError(err) || `git ${args[0]} failed`);
     return out;
   };
