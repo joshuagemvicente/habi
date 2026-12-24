@@ -8,7 +8,7 @@ import {
   realpathSync,
   rmSync,
 } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { createAgentForInstance, providerRegistry } from "../agents/catalog";
 import { startingHost } from "../agents/mcp/habi-server";
 import type { Agent } from "../agents/types";
@@ -30,6 +30,7 @@ import {
   startSocketServer,
 } from "./service-server";
 import {
+  habiHome,
   instances,
   loadSettings,
   moveOldSettings,
@@ -383,6 +384,7 @@ export async function runServiceDaemon(options?: {
     createAgent: (instance) => createAgentForInstance(instance, tasks),
     initialState,
     settingsPath,
+    handoffDir: join(habiHome, "handoffs"),
     db,
     idleGraceMs,
     onIdleShutdown: () => {

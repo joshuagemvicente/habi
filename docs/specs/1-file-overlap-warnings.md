@@ -128,8 +128,8 @@ Ship this as two pull requests. The original estimate was "small"; the refresh a
 - **1a:** both helpers, the scan, and the warning above the composer. This covers Full access and unblocks specs 2, 3, and 4.
 - **1b:** the warning inside `ApprovalBar`, with known and unknown targets.
 
-- [ ] Add `editedPaths` and the shared diff-header parsing in `src/state/edited.ts`.
-- [ ] Add `changedFiles` and cover the Git output and failure cases.
+- [x] Add `editedPaths` and the shared diff-header parsing in `src/state/edited.ts`.
+- [x] Add `changedFiles` and cover the Git output and failure cases.
 - [ ] Wire engine refresh, attribution, and expiry into existing turn, workspace, and approval paths.
 - [ ] Publish bounded summaries with the existing workspace event and snapshot flow.
 - [ ] Render thread and approval warnings. Document timing and attribution in `web/content/docs/worktrees.mdx` and `web/content/docs/permissions.mdx`. Correct the README's current limits: it says only delegated edit tasks wait for a busy checkout, but ordinary edit prompts wait too.

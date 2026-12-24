@@ -195,6 +195,7 @@ habi keeps its files in `~/.habi` (set `HABI_HOME` to use another folder):
 - `habi.db`: your threads, groups and queued prompts.
 - `settings.json`: your settings, including `keybindings`, `glyphs`, `density`, `notifyFallback`, and
   `serviceGraceSeconds`.
+- `handoffs/`: what came before in a thread, for the next agent after a switch.
 - `worktrees/`: the worktrees that habi made (set `worktreeRoot` in the settings for another folder).
 - `service.log` & `service.json`: background service log and runtime metadata.
 
