@@ -4510,13 +4510,14 @@ test("the git diff pane: v and V change what is compared, b opens the choice of 
     );
   await renderOnce();
   mockInput.pressKey("g", { ctrl: true });
-  for (const key of ["v", "v", "V"]) {
+  for (const key of ["v", "v", "v", "V"]) {
     await Bun.sleep(30);
     await renderOnce();
     mockInput.pressKey(key, { shift: key === "V" });
   }
   await Bun.sleep(30);
   await renderOnce();
+  // "This thread" comes after "All changes" and is made of it: git is not asked again.
   expect(asked).toEqual(["all", "staged", "unstaged", "staged"]);
   mockInput.pressKey("b");
   for (

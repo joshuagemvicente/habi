@@ -1,6 +1,6 @@
 # Specs after v0.4.0
 
-Built so far: spec 1a, the file list of spec 2, all of specs 3 and 5, and the two shared helpers. The rest are drafts for review. They replace the feature list in the v0.4.0 user feedback spec. As with earlier iterations, a spec is removed once its feature has shipped and the lasting docs are updated.
+Built so far: spec 1a, the file list and the `This thread` view of spec 2, all of specs 3 and 5, and the two shared helpers. The rest are drafts for review. They replace the feature list in the v0.4.0 user feedback spec. As with earlier iterations, a spec is removed once its feature has shipped and the lasting docs are updated.
 
 | Spec                                                         | Priority | Size                      | Needs                              |
 | ------------------------------------------------------------ | -------- | ------------------------- | ---------------------------------- |
@@ -15,8 +15,9 @@ Built so far: spec 1a, the file list of spec 2, all of specs 3 and 5, and the tw
 1. Spec 2, file list in `Ctrl+D`: built.
 2. Spec 3, with the shared helpers: built.
 3. Spec 1a, the warning in the thread: built.
-4. Spec 1b and the rest of spec 2, which both change `ApprovalBar`. Do them one after the other.
+4. Spec 2, the `This thread` view in `Ctrl+G`: built.
 5. Spec 4.
+6. Spec 1b and the approval diff of spec 2, which both change `ApprovalBar`. Do them one after the other.
 
 Spec 5 is built.
 
