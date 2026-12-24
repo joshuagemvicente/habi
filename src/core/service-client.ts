@@ -173,6 +173,7 @@ function mergeSnapshot(prev: AppState, domain: DomainState): AppState {
       : (domain.threads[0]?.id ?? null);
   const merged: AppState = {
     ...prev,
+    overlapWarnings: undefined, // a snapshot without them has none
     ...domain,
     activeThreadId,
   };

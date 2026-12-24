@@ -78,6 +78,14 @@ export type WorkspaceOperation = {
   error?: string;
   at: number;
 };
+/** A file of a thread's checkout that another thread changed too. */
+export type OverlapRow = {
+  path: string; // from the checkout's root
+  branch?: string; // set: changed in another worktree, on this branch
+  threadId?: string; // in the same checkout: the one that changed it, when only one can have
+};
+export type OverlapSummary = { rows: OverlapRow[]; moreFiles: number };
+
 /** Its git work has ended, one way or another. */
 export const operationEnded = (o: WorkspaceOperation) =>
   o.stage !== "reserved" && o.stage !== "running" && o.stage !== "verifying";
@@ -207,6 +215,7 @@ export type AppState = {
   repositories: Repository[];
   workspaces: Workspace[];
   operations: WorkspaceOperation[]; // running, and the last ended ones; the database keeps them all
+  overlapWarnings?: Record<string, OverlapSummary>; // by thread id; from the service, not saved
   threads: Thread[];
   activeThreadId: string | null;
   route: Route;
@@ -241,6 +250,7 @@ export type Action =
       repositories?: Repository[];
       workspaces?: Workspace[];
       operations?: WorkspaceOperation[];
+      overlapWarnings?: Record<string, OverlapSummary>; // all of them, in place of the last
       projects?: Project[];
       thread?: Thread;
       attach?: {

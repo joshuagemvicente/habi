@@ -12,6 +12,7 @@ import {
   type PromptControl,
 } from "../components/Composer";
 import { GitDiffPane, type GitDiffLoader } from "../components/GitDiffPane";
+import { OverlapWarnings } from "../components/OverlapWarnings";
 import { QueueList } from "../components/QueueList";
 import { Sidebar } from "../components/Sidebar";
 import { StatusBar } from "../components/StatusBar";
@@ -29,6 +30,7 @@ import { commandSpans } from "../workspace/skills";
 import type {
   Action,
   FocusPane,
+  OverlapSummary,
   Project,
   SidebarCursor,
   Thread,
@@ -95,6 +97,7 @@ export function MainScreen(props: {
   unsent?: readonly Unsent[]; // prompts sent from this terminal and not known to be accepted
   onDismissUnsent?: (id: string) => void;
   queue: string[]; // the active thread's queued prompts
+  overlaps?: OverlapSummary; // its files that other threads changed too
   onSidebarAction: (action: Action) => void;
   onFocus: (pane: FocusPane) => void;
   onCursorDiff: (toolCallId: string | undefined) => void; // the edit under the transcript's block cursor, for F3
@@ -395,6 +398,11 @@ export function MainScreen(props: {
               />
             ) : (
               <>
+                <OverlapWarnings
+                  overlaps={props.overlaps}
+                  threads={props.threads}
+                  width={mainWidth}
+                />
                 <QueueList
                   steers={thread.steers?.map((s) => s.text)}
                   tasks={unsentPrompts(thread.task)}
