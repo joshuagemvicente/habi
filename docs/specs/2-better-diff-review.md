@@ -36,12 +36,12 @@ The file list should ship first. It improves review in every permission mode and
 ### A. File list and navigation in Ctrl+D
 
 - Keep `DiffScreen({ call }: { call: ToolCall | undefined })`. Build the rows from `fileDiffs(call.diff)` in patch order. Use `diffStat(file.diff)` on each list row and keep the aggregate stat in the title.
-- Keep a selected index in `DiffScreen`. Start at the first file and clamp the index to the current list. In `app.tsx`, key the screen by the route’s thread ID and tool call ID so a different target starts fresh.
+- Keep a selected index in `DiffScreen`. Start at the first file and clamp the index to the current list. The screen opens only from another route, so a different target always starts fresh.
 - Render the selected patch with the existing `<diff>` settings and its `rows` or `splitRows`. File selection resets the patch scroll to the top and preserves the current Unified or Split setting. Ordinary vertical scrolling stays within the selected file.
 - At widths of 100 columns and up, put the list in a 32-column left pane. Below 100, put it above the patch with up to four visible rows. On short terminals, shrink the top list before the patch viewport. A single-file patch uses the full width.
 - Give the list its own scrollbox and stable row IDs. Use `scrollChildIntoView` to keep the selected row visible. Show the selection with a glyph and colour. Keep the stat visible when a long path needs truncation. Use the list index in row IDs and keys so duplicate patch headers remain selectable.
 - Bind plain `[` and `]` to previous and next file, stopping at the ends. Clicking a row selects it. Keep vertical scroll, Unified/Split, and close keys. Only show the file-navigation hint when there is a choice.
-- Leave the route shape and target order in place. In `openDiff`, pass the transcript cursor only when the transcript has focus so the approval’s shortcut opens the displayed request when the bar has focus.
+- Leave the route shape, target order, and `openDiff` in place. The transcript already reports its cursor only while it has focus, so the approval’s shortcut opens the displayed request. `src/components/Transcript.tsx:104`
 
 ### B. Inline diff in the approval bar
 
@@ -127,7 +127,7 @@ At 80 columns, the Ctrl+G pane gets 40 columns. Its attribution copy fits on two
 
 ## Implementation steps
 
-1. [ ] Add the file list, selection, navigation, and responsive layouts in `src/screens/DiffScreen.tsx`. Key the screen by its route target in `src/app.tsx`. Finish this as the first independently shippable part.
+1. [x] Add the file list, selection, navigation, and responsive layouts in `src/screens/DiffScreen.tsx`. Finish this as the first independently shippable part.
 2. [ ] Pass the requesting call’s diff through `src/screens/MainScreen.tsx`. Add the preview and row budget in `src/components/ApprovalBar.tsx`, and verify the transcript can shrink around the bar and task strip.
 3. [ ] Wire `editedPaths` into `src/components/GitDiffPane.tsx` through the active thread prop. Add the pane view, scope async results, and mark untracked overflow in `src/workspace/gitdiff.ts`.
 4. [ ] Update `web/content/docs/changes.mdx` and `web/content/docs/keybindings.mdx` alongside each part. Document bracket navigation, full patch review from an approval, and the scope of `This thread`.
