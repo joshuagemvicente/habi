@@ -99,6 +99,9 @@ const no = (error: string, code: WorkspaceErrorCode = "invalid"): Refusal => ({
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const isRefusal = (x: object): x is Refusal => "ok" in x && x.ok === false;
 
+const NOT_REPO =
+  "This project has no Git repository, so it cannot have worktrees. To add them, run git init in it and make a first commit.";
+
 export function createWorkspaces(options: WorkspacesOptions): Workspaces {
   const { engine, db, timeoutMs = 120_000, write = gitWrite } = options;
   const running = new Map<
@@ -304,12 +307,12 @@ export function createWorkspaces(options: WorkspacesOptions): Workspaces {
           git: at.why,
           message:
             at.why === "no-git"
-              ? "Git is not installed. Worktrees require Git and a repository."
+              ? "Git is not installed, so this project cannot have worktrees."
               : at.why === "bare"
                 ? "This is a bare repository: it has no files to work on. Choose a checkout of it."
                 : at.why === "error"
                   ? `Git cannot read this folder: ${at.message}`
-                  : "Worktrees require Git and a repository.",
+                  : NOT_REPO,
           fresh: { ...fresh(), folder: "" },
         },
       };
@@ -574,7 +577,7 @@ export function createWorkspaces(options: WorkspacesOptions): Workspaces {
     if (choice.mode === "new")
       return at.kind === "git"
         ? reserve(request, choice.branch, at, base)
-        : no("Worktrees require Git and a repository.", "unsupported");
+        : no(NOT_REPO, "unsupported");
 
     if (at.kind === "folder") {
       if (choice.mode === "existing" || at.why === "bare")
