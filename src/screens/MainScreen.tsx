@@ -315,7 +315,7 @@ export function MainScreen(props: {
   };
 
   // Git is read again when a turn ends or a tool call (an approved edit) finishes.
-  const gitRefresh = `${thread.status}:${thread.messages.filter((m) => m.role === "tool" && m.call.status === "done").length}`;
+  const gitRefresh = `${thread.id}:${thread.status}:${thread.messages.filter((m) => m.role === "tool" && m.call.status === "done").length}`;
   const ctx = contextPreview(thread.usage, mainWidth - 4);
 
   return (
@@ -523,6 +523,8 @@ export function MainScreen(props: {
         {props.gitPane && project && (
           <GitDiffPane
             cwd={place.root}
+            agentCwd={place.cwd}
+            thread={thread}
             error={place.error}
             compare={thread.compareRef}
             onPickCompare={props.onPickCompare}

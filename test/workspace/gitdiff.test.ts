@@ -1,14 +1,24 @@
 import { expect, test } from "bun:test";
 import { $ } from "bun";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  unlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   changeRows,
+  threadFiles,
   workingDiff,
   type GitView,
 } from "../../src/workspace/gitdiff";
+import { defaultSettings } from "../../src/core/settings";
+import type { Thread } from "../../src/state/types";
 import { put, sh } from "../fixtures/repo";
+import { sampleState } from "../fixtures/sample";
 
 const review = async (dir: string, view?: GitView, compare?: string) => {
   const found = await workingDiff(dir, view, compare);
@@ -145,4 +155,71 @@ test("a SHA-256 repository with no commit has its own empty tree", async () => {
   expect(await filesOf(dir, "staged")).toMatchObject([
     { path: "a.txt", stat: "+1 −0" },
   ]);
+});
+
+test("this thread: files last written during its turns, by a command too, and those its edit tool named", async () => {
+  const names = ["shell", "other", "hand", "edited", "gone", "gone-too"];
+  const dir = folder(Object.fromEntries(names.map((n) => [n, "one\n"])));
+  sh(dir, "init", "-q", "-b", "main");
+  await git(dir);
+  const T = Date.now() - 1_000_000;
+  const write = (path: string, at: number) => {
+    put(dir, path, `${at}\n`);
+    utimesSync(join(dir, path), (T + at) / 1000, (T + at) / 1000);
+  };
+  write("shell", 5000); // no edit call: only its time tells
+  write("new", 6000); // untracked
+  write("hand", 50_000); // between the turns
+  write("other", 105_000);
+  write("edited", 106_000); // this thread edited it, another wrote it later
+  unlinkSync(join(dir, "gone")); // by the edit tool
+  unlinkSync(join(dir, "gone-too")); // by a command: nothing tells who
+  const patch = (from: string, to: string) =>
+    `--- ${from}\n+++ ${to}\n@@ -1 +1 @@\n-one\n+two\n`;
+  const edit = (id: string, diff: string) => ({
+    ...{ role: "tool" as const },
+    call: {
+      ...{ id, title: "Edit", kind: "edit" as const },
+      ...{ status: "done" as const, diff },
+    },
+  });
+  const thread = (at: number, over: Partial<Thread> = {}): Thread => ({
+    ...sampleState(defaultSettings).threads[0]!,
+    ...{ id: String(at), subdir: undefined, task: undefined },
+    ...{ status: "idle", turnStartedAt: null },
+    messages: [
+      { role: "user", text: "go", at: T + at },
+      { role: "turn-end", reason: "end", ms: 10_000 },
+    ],
+    ...over,
+  });
+  const files = await filesOf(dir);
+  const of = (t: Thread) => threadFiles(files, t, dir).map((f) => f.path);
+  const a = thread(0);
+  expect(of(a)).toEqual(["shell", "new"]);
+  a.messages.push(
+    edit("1", patch(`${dir}/edited`, `${dir}/edited`)),
+    edit("2", patch("a/gone", "/dev/null")),
+  );
+  expect(of(a)).toEqual(["edited", "gone", "shell", "new"]);
+  expect(of(thread(100_000))).toEqual(["edited", "other"]);
+  expect(of(thread(0, { messages: [] }))).toEqual([]);
+  const task = { mode: "review" } as Thread["task"];
+  expect(of(thread(0, { task }))).toEqual([]);
+});
+
+test("the row for the untracked files left out is marked, and is no thread's file", async () => {
+  const dir = folder(
+    Object.fromEntries(Array.from({ length: 301 }, (_, i) => [`f${i}`, "x\n"])),
+  );
+  sh(dir, "init", "-q", "-b", "main");
+  const files = await filesOf(dir);
+  expect(files.filter((f) => f.more).map((f) => f.path)).toEqual([
+    "… and 1 more",
+  ]);
+  const running: Thread = {
+    ...sampleState(defaultSettings).threads[0]!,
+    ...{ messages: [], task: undefined, turnStartedAt: Date.now() - 60_000 },
+  };
+  expect(threadFiles(files, running, dir)).toHaveLength(300);
 });

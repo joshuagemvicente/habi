@@ -33,7 +33,7 @@ The view shows one file at a time. When the edit changes more than one file, a l
 
 Press `Ctrl+G` to open the Git diff pane. The pane shows the full checkout of the thread, also when the thread works in a subfolder. It does not include ignored files.
 
-The pane starts with all changes that are not committed. Press `v` to see only the staged, unstaged, or untracked files, or the commits of the branch.
+The pane starts with all changes that are not committed. Press `v` to see only the files that this thread changed. Press it again for the staged, unstaged, or untracked files, or the commits of the branch.
 
 | Key      | Function                           |
 | -------- | ---------------------------------- |
@@ -51,7 +51,14 @@ For binary files and very large files, the pane shows a summary.
 
 Habi reads the changes again when a turn ends or a tool call is complete. If you change a file in a different program, press `r`.
 
-The pane shows the changes of all threads in the checkout, and also your own changes. It cannot show which thread made a change.
+**All changes** shows the changes of all threads in the checkout, and also your own changes.
+
+**This thread** shows a file when one of these is true:
+
+- The file was last written during a turn of this thread. This includes changes that a shell command made.
+- The edit tool of the agent changed the file in this thread.
+
+The view selects files, not lines. If another thread also changed a file, the diff includes those lines. If you save a file while the agent works, the file is in the view too. A file that a shell command deleted is only in **All changes**.
 
 If the project is not a Git repository, the pane shows **Not a git repository**. You can still use `Ctrl+D`.
 

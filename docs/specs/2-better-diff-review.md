@@ -125,11 +125,17 @@ At 80 columns, the Ctrl+G pane gets 40 columns. Its attribution copy fits on two
 - `This thread` is a view over current uncommitted Git changes matched by edit-tool path. Its copy spells out the scope and the possibility of changes from others.
 - The first two parts depend only on existing patch data. Spec 1 is needed for the filter’s shared path helper.
 
+## As built (part C)
+
+- A file is in `This thread` when its last write falls in one of the thread's turns (`workedAt`, as in spec 1a) or the thread's edit tool named it. Paths alone would leave the view empty for agents that work with shell commands.
+- The view comes right after `All changes`, one `v` away, and is made from the same read: `workingDiff` gives each file of `all` its `savedAt`, and `threadFiles` filters. The row for left-out untracked files is marked `more`.
+- One empty state: `No uncommitted changes from this thread`.
+
 ## Implementation steps
 
 1. [x] Add the file list, selection, navigation, and responsive layouts in `src/screens/DiffScreen.tsx`. Finish this as the first independently shippable part.
 2. [ ] Pass the requesting call’s diff through `src/screens/MainScreen.tsx`. Add the preview and row budget in `src/components/ApprovalBar.tsx`, and verify the transcript can shrink around the bar and task strip.
-3. [ ] Wire `editedPaths` into `src/components/GitDiffPane.tsx` through the active thread prop. Add the pane view, scope async results, and mark untracked overflow in `src/workspace/gitdiff.ts`.
+3. [x] Wire `editedPaths` into `src/components/GitDiffPane.tsx` through the active thread prop. Add the pane view, scope async results, and mark untracked overflow in `src/workspace/gitdiff.ts`.
 4. [ ] Update `web/content/docs/changes.mdx` and `web/content/docs/keybindings.mdx` alongside each part. Document bracket navigation, full patch review from an approval, and the scope of `This thread`.
 
 ## Tests

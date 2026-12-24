@@ -122,7 +122,7 @@ work as aliases. Every rebindable action can be customized in `~/.habi/settings.
 |             | `Ctrl+,` or `/config` (`/settings`) | Settings                                                                                  |
 |             | `/connect` (`/login`)               | Sign in or manage agent providers                                                         |
 |             | `Ctrl+D` or `/diff`                 | Full diff of the edit at cursor, waiting approval, or latest (`[` `]` file)               |
-|             | `Ctrl+G`                            | Project git diff pane (`[` `]` file, `n` `p` change, `r` reload)                          |
+|             | `Ctrl+G`                            | Project git diff pane (`v` view, `[` `]` file, `n` `p` change, `r` reload)                |
 |             | `Ctrl+T`                            | Running subagents under the prompt (`↑` `↓` choose, `Enter` open, `x` stop, `X` stop all) |
 |             | `/tasks`                            | Every subagent of every thread, running and ended (`Enter` open, `x` stop)                |
 |             | `Ctrl+\` or `/logs`                 | Toggle debug log console                                                                  |

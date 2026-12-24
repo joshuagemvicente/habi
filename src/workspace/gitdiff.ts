@@ -1,10 +1,14 @@
 // The Ctrl+G pane's data (SPEC-phase2 step 27): a checkout's changes, each file whole. No React.
 import { createTwoFilesPatch } from "diff";
 import { lstatSync, readlinkSync } from "node:fs";
+import { lstat } from "node:fs/promises";
 import { join } from "node:path";
+import { editedPaths } from "../state/edited";
 import { diffStat, fileDiffs } from "../state/transcript";
+import type { Thread } from "../state/types";
 import { shortRef } from "./context";
 import { cleanError, git } from "./git";
+import { workedAt } from "./overlap";
 import { resolveBase } from "./refs";
 
 export type GitFileDiff = {
@@ -13,6 +17,8 @@ export type GitFileDiff = {
   rows: number;
   stat: string;
   note?: string; // why there is no diff to show: binary, too large
+  savedAt?: number; // when the file was last written ("all" only); a deleted file has no time
+  more?: true; // no file: the row that counts the untracked files left out
 };
 export type GitView = "all" | "staged" | "unstaged" | "untracked" | "committed";
 export const gitViews: { id: GitView; label: string }[] = [
@@ -75,7 +81,34 @@ export async function workingDiff(
   }
   if (view === "all" || view === "untracked")
     files.push(...(await untracked(root)));
+  if (view === "all")
+    await Promise.all(
+      files.map(async (f) => {
+        const at = await lstat(join(root, f.path)).catch(() => null);
+        if (at) f.savedAt = at.mtimeMs;
+      }),
+    );
   return { files };
+}
+
+/**
+ * The files this thread changed, out of "all": last written during one of its turns, or named by its edit tool.
+ * Whole files: when others changed them too, their lines are in the diff as well.
+ */
+export function threadFiles(
+  files: GitFileDiff[],
+  thread: Thread,
+  root: string,
+  cwd?: string,
+): GitFileDiff[] {
+  const edited = editedPaths(thread, root, cwd);
+  const now = Date.now();
+  const reads = thread.task?.mode === "review"; // it cannot have written them
+  return files.filter(
+    (f) =>
+      edited.has(f.path) ||
+      (!reads && f.savedAt !== undefined && workedAt(thread, f.savedAt, now)),
+  );
 }
 
 async function changed(root: string, what: string[]): Promise<GitFileDiff[]> {
@@ -183,6 +216,7 @@ async function untracked(root: string): Promise<GitFileDiff[]> {
       rows: 0,
       stat: "",
       note: "Too many untracked files to show them all.",
+      more: true,
     });
   return files;
 }
