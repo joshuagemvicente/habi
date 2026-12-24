@@ -51,6 +51,23 @@ Select **Current checkout** or **Existing worktree**. Habi does not switch the b
 
 If the checkout has changes that are not committed, or has no branch, the review asks you to agree first.
 
+## See when two threads change the same file
+
+Habi shows a warning above the prompt when a different thread also changed files of your checkout:
+
+| Warning           | Meaning                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| `Shared checkout` | A thread in the same checkout changed the file, and the change is not committed.                |
+| `Other worktree`  | The file changed in your checkout and also in a different worktree. A later merge can conflict. |
+
+A warning stops nothing. It goes away at the next check after the change is committed, removed, or merged into the comparison base. A thread and its subagents do not cause warnings for each other.
+
+Habi compares the names of files, not the lines. It checks when you open a thread, when a turn starts or ends, and after an edit or a command. To find the thread that changed a file in a shared checkout, Habi compares the time of the file with the times of the turns. Thus:
+
+- Habi shows no `Shared checkout` warning for a file that you changed in a different program between turns, or for a deleted file.
+- If you change a file in a different program during a turn, Habi can name the thread of that turn.
+- For `Other worktree`, Habi includes committed changes only if it knows the comparison base of the worktree.
+
 ## See and change the workspace of a thread
 
 Type `/workspace`. The screen shows the path, the branch, the changes, and the threads that use the workspace. Select an action and press `Enter`:

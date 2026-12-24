@@ -24,8 +24,8 @@ habi is in early alpha. Expect missing features and breaking changes.
 
 Current limits:
 
-- Threads in one checkout change the same files; New Thread can make a separate worktree. Only a
-  delegated edit task waits while another turn edits in its checkout.
+- Threads in one checkout change the same files; New Thread can make a separate worktree. A prompt
+  that can edit waits while another turn edits in its checkout.
 - habi makes no worktrees of bare repositories or ones with submodules, and does not commit or push.
 - Native Windows is not tested.
 

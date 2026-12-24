@@ -60,6 +60,7 @@ import {
   type Located,
 } from "../workspace/context";
 import { changedFiles } from "../workspace/changed";
+import { overlapsIn, type Overlaps } from "../workspace/overlap";
 import { worktreeOf } from "../workspace/worktree";
 import { handoffFiles } from "./handoff-file";
 import { isEnabled, saveSettings, type Settings } from "./settings";
@@ -167,6 +168,7 @@ export type EngineOptions = {
 
 /** The saved file's path; null: it could not be saved; undefined: none was due. */
 type Handoff = string | null | undefined;
+const OVERLAP_GAP_MS = 1000; // between two looks at one repository
 const HANDOFF_GIT_MS = 1000; // what the prompt waits for git's list of changed files
 
 export function createEngine(options: EngineOptions): Engine {
@@ -211,6 +213,7 @@ export function createEngine(options: EngineOptions): Engine {
   const steering = new Set<{ threadId: string; text: string }>();
   const handoffs = handoffDir ? handoffFiles(handoffDir) : null;
   let quitting = false;
+  let detached = false;
   let closed = false; // the database is: nothing can be saved any more
   // Session id → thread, set as the event arrives (before a UI render).
   const sessionThreads = new Map<string, string>();
@@ -241,6 +244,7 @@ export function createEngine(options: EngineOptions): Engine {
   const openThread = (threadId: string) => {
     const thread = state.threads.find((t) => t.id === threadId);
     const agent = agents.find((a) => a.id === thread?.agentId);
+    if (thread) scanOverlaps(thread.workspaceId); // also what was changed outside habi
     if (!thread || !agent || busy(thread.id)) return;
     attach(thread.id);
     const { cwd, error } = whereIs(thread.id);
@@ -264,11 +268,75 @@ export function createEngine(options: EngineOptions): Engine {
     openThread(activeId);
   };
 
+  // Files that other threads changed too, by repository. Git is asked beside the turns: nothing waits for it.
+  const overlaps = new Map<string, Overlaps>();
+  const scans = new Map<string, { again: boolean }>();
+  const scanOverlaps = (workspaceId?: string) => {
+    const id = state.workspaces.find((w) => w.id === workspaceId)?.repositoryId;
+    if (id) scanRepository(id);
+  };
+  const scanRepository = (id: string) => {
+    if (closed || detached || quitting) return;
+    const running = scans.get(id);
+    if (running) return void (running.again = true);
+    const scan = { again: false };
+    scans.set(id, scan);
+    void overlapsIn(state, id)
+      .catch((): Overlaps => ({}))
+      .then(async (found) => {
+        if (closed || detached || quitting) return;
+        if (!Bun.deepEquals(found, overlaps.get(id) ?? {})) {
+          overlaps.set(id, found);
+          dispatch({
+            type: "workspace-put",
+            overlapWarnings: Object.assign({}, ...overlaps.values()),
+          });
+        }
+        await Bun.sleep(OVERLAP_GAP_MS);
+        scans.delete(id);
+        if (scan.again) scanRepository(id);
+      });
+  };
+  /** After every action: did it change files, or who works where? */
+  const watchOverlaps = (action: Action, prev: AppState) => {
+    const placeOfThread = (from: AppState, threadId: string) =>
+      from.threads.find((t) => t.id === threadId)?.workspaceId;
+    if (action.type === "workspace-put" || action.type === "task-start") {
+      const attached = "attach" in action ? action.attach : undefined;
+      for (const id of new Set([
+        ...(action.workspaces ?? []).map((w) => w.id),
+        ...(attached ?? []).flatMap((a) => [
+          placeOfThread(prev, a.threadId), // the repository it left
+          a.workspaceId,
+        ]),
+        action.thread?.workspaceId,
+      ]))
+        scanOverlaps(id);
+    } else if (action.type === "thread-delete")
+      scanOverlaps(placeOfThread(prev, action.threadId));
+    else if (
+      action.type === "thread-context" ||
+      action.type === "user-message" ||
+      (action.type === "agent-events" &&
+        action.events.some(
+          (e) =>
+            e.type === "done" ||
+            e.type === "error" ||
+            (e.type === "tool-call" &&
+              (e.call.kind === "edit" || e.call.kind === "execute") &&
+              (e.call.status === "done" || e.call.status === "failed")),
+        ))
+    )
+      scanOverlaps(placeOfThread(state, action.threadId));
+  };
+
   const apply = (action: Action, next: AppState) => {
+    const prev = state;
     const prevActive = state.activeThreadId;
     state = next;
     persist(savedState, state);
     onAction?.(action);
+    watchOverlaps(action, prev);
     if (state.activeThreadId !== prevActive) openActive();
     emitChange();
   };
@@ -301,8 +369,10 @@ export function createEngine(options: EngineOptions): Engine {
       saveState(db, savedState, next);
       savedState = next;
     }
+    const prev = state;
     state = next;
     onAction?.(action);
+    watchOverlaps(action, prev);
     emitChange();
   };
 
@@ -1465,6 +1535,7 @@ export function createEngine(options: EngineOptions): Engine {
       agentChanged();
     },
     detach() {
+      detached = true;
       agentUnsubs.forEach((off) => off?.());
     },
     dispatch,

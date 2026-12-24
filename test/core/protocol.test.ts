@@ -113,6 +113,7 @@ describe("action and state classification", () => {
     expect(Object.keys(domain).sort()).toEqual([
       "groups",
       "operations",
+      "overlapWarnings",
       "projects",
       "queues",
       "repositories",

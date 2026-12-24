@@ -322,6 +322,7 @@ export type GlyphSet = {
   bar: string;
   ellipsis: string;
   close: string;
+  warning: string;
   spinner: readonly string[];
   borderChars?: BorderCharacters;
 };
@@ -352,6 +353,7 @@ export const glyphSets: Record<GlyphMode, GlyphSet> = {
     bar: "│",
     ellipsis: "…",
     close: "×",
+    warning: "⚠",
     spinner: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
   },
   ascii: {
@@ -378,6 +380,7 @@ export const glyphSets: Record<GlyphMode, GlyphSet> = {
     bar: "|",
     ellipsis: "...",
     close: "x",
+    warning: "!",
     spinner: ["-", "\\", "|", "/"],
     borderChars: asciiBorderChars,
   },

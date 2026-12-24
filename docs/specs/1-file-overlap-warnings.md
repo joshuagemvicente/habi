@@ -1,6 +1,17 @@
 # 1. File overlap warnings between threads
 
-Status: draft for review · Target: after v0.4.0 · Priority: high · Depends on: none
+Status: 1a built, 1b draft · Target: after v0.4.0 · Priority: high · Depends on: none
+
+## As built (1a)
+
+Where this differs from the design below, this is what holds:
+
+- **Who changed a file** comes from its modification time and the times of the saved turns, not from recorded edits. That includes shell commands and works after a restart, so there are no attribution boundaries to keep. The last writer counts: once a thread writes to the file itself, its warning for it goes away.
+- **Shared checkout** warnings are only for files that another thread last wrote. The design listed every uncommitted file as soon as two threads shared a checkout, which would warn about a thread's own edits. Files changed outside a turn and deleted files give no warning.
+- A thread and its subagents do not warn each other.
+- One base per checkout: the comparison branch of a thread in it, else the worktree's own base.
+- The rows have no `thread active` note, and worktree rows name the branch only.
+- Checks follow the engine's actions, at most one per repository at a time and one second apart.
 
 ## Problem
 
@@ -130,9 +141,9 @@ Ship this as two pull requests. The original estimate was "small"; the refresh a
 
 - [x] Add `editedPaths` and the shared diff-header parsing in `src/state/edited.ts`.
 - [x] Add `changedFiles` and cover the Git output and failure cases.
-- [ ] Wire engine refresh, attribution, and expiry into existing turn, workspace, and approval paths.
-- [ ] Publish bounded summaries with the existing workspace event and snapshot flow.
-- [ ] Render thread and approval warnings. Document timing and attribution in `web/content/docs/worktrees.mdx` and `web/content/docs/permissions.mdx`. Correct the README's current limits: it says only delegated edit tasks wait for a busy checkout, but ordinary edit prompts wait too.
+- [x] Wire engine refresh, attribution, and expiry into existing turn and workspace paths. Approval paths: 1b.
+- [x] Publish bounded summaries with the existing workspace event and snapshot flow.
+- [ ] Render thread (built) and approval (1b) warnings. Document timing and attribution in `web/content/docs/worktrees.mdx` and `web/content/docs/permissions.mdx`. Correct the README's current limits: it says only delegated edit tasks wait for a busy checkout, but ordinary edit prompts wait too.
 
 ## Tests
 

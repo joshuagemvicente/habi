@@ -3570,6 +3570,40 @@ test("Ctrl+L says how to switch agents, when to wait, and what to do when there 
   }
 });
 
+test("files that another thread changed too show above the prompt, in Full access and at 80 columns", async () => {
+  const s = sampleState();
+  const threads = s.threads.map((t) => ({
+    ...t,
+    ...{ status: "idle" as const, approval: null, permission: "full" as const },
+  }));
+  const [mine, other] = threads;
+  const ui = await testRender(
+    <App
+      initialState={{
+        ...s,
+        threads,
+        activeThreadId: mine!.id,
+        overlapWarnings: {
+          [mine!.id]: {
+            rows: [{ path: "src/export.ts", threadId: other!.id }],
+            moreFiles: 2,
+          },
+        },
+      }}
+    />,
+    { width: 80, height: 24 },
+  );
+  await ui.renderOnce();
+  const lines = ui.captureCharFrame().split("\n");
+  const at = lines.findIndex((l) =>
+    l.includes(`Shared checkout: src/export.ts changed by "${other!.title}"`),
+  );
+  expect(at).toBeGreaterThan(0);
+  expect(lines[at + 1]).toContain("+2 more files");
+  expect(lines.findIndex((l) => l.includes("Prompt"))).toBeGreaterThan(at);
+  ui.renderer.destroy();
+});
+
 test("@ lists the project's files; typing filters; Tab puts @path in the prompt (SPEC-phase2 step 17)", async () => {
   let asked = "";
   const files = async (cwd: string) => (

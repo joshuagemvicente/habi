@@ -1511,6 +1511,7 @@ function Routed(
         unsent={unsent}
         onDismissUnsent={dismiss}
         queue={state.queues[thread.id] ?? []}
+        overlaps={state.overlapWarnings?.[thread.id]}
         sidebarRows={sidebarRows(state)}
         sidebarCursor={state.sidebarCursor}
         sidebarFilter={state.sidebarFilter}

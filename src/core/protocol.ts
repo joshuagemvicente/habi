@@ -62,6 +62,7 @@ export type DomainState = Pick<
   | "repositories"
   | "workspaces"
   | "operations"
+  | "overlapWarnings"
   | "threads"
   | "settings"
   | "groups"
@@ -75,6 +76,7 @@ export function toDomainState(state: AppState): DomainState {
     repositories: state.repositories,
     workspaces: state.workspaces,
     operations: state.operations,
+    overlapWarnings: state.overlapWarnings,
     threads: state.threads,
     settings: state.settings,
     groups: state.groups,

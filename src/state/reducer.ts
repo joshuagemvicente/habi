@@ -232,6 +232,7 @@ function apply(state: AppState, action: Action): AppState {
         repositories: put(state.repositories, action.repositories),
         workspaces: put(state.workspaces, action.workspaces),
         operations: operations.filter((o) => !old.has(o)),
+        overlapWarnings: action.overlapWarnings ?? state.overlapWarnings,
         projects: put(state.projects, action.projects),
         threads:
           action.thread && !known ? [...threads, action.thread] : threads,
