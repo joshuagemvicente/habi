@@ -73,6 +73,16 @@ describe("habi doctor (Step 20)", () => {
     expect(out).toContain("not installed");
     expect(out).toContain("not running");
     expect(out).not.toContain("Warnings");
+    expect(out).toContain(
+      "In a thread, use Ctrl+L or /model to switch agents.",
+    );
+    const remapped = formatDoctorReport({
+      capabilities,
+      agents: [{ ...agents[2]!, detail: "pi-acp is missing" }],
+      keybindings: { model: "ctrl+y" },
+    });
+    expect(remapped).toContain("use Ctrl+Y or /model to switch agents.");
+    expect(remapped).toContain("pi-acp is missing");
   });
 
   test("lists fallback behaviour and multiplexer warnings when features are missing", () => {

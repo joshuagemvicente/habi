@@ -264,7 +264,17 @@ export function SettingsScreen(props: {
               · Esc close
             </text>
           </box>
-          <box flexGrow={1} paddingLeft={1} paddingRight={1}>
+          <box
+            flexDirection="column"
+            flexGrow={1}
+            paddingLeft={1}
+            paddingRight={1}
+          >
+            {section === "Providers" && !search.trim() && (
+              <text flexShrink={0} attributes={DIM}>
+                {" In a thread, use /model to switch agents."}
+              </text>
+            )}
             <scrollbox ref={scroll} flexGrow={1}>
               {defs.length === 0 && (
                 <text attributes={DIM}>No setting matches.</text>

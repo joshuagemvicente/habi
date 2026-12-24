@@ -128,7 +128,9 @@ test("a new branch in a new worktree, with keys only; Enter held down does not g
   await type("feature/search");
   keep("3-new-worktree", ui.captureCharFrame());
   await keys("enter", "enter");
-  keep("4-agent", await shows(ui, "Step 3/4"));
+  const agentStep = await shows(ui, "Step 3/4");
+  keep("4-agent", agentStep);
+  expect(agentStep).toContain("After starting, use Ctrl+L to switch agents.");
   // Held: many Enters without a pause.
   for (let i = 0; i < 12; i++) await keys("enter");
   const review = await shows(ui, "Step 4/4");
@@ -233,6 +235,7 @@ test("an agent that is off is dim and leads to the settings; the click only high
   await toWorkspace();
   await keys("enter");
   const frame = await shows(ui, "Off in Settings");
+  expect(frame).not.toContain("to switch agents"); // there is only one
   const row = frame.split("\n").findIndex((l) => l.includes("Codex"));
   await ui.mockMouse.click(5, row);
   await ui.renderOnce();
