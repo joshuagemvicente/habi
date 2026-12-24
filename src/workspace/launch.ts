@@ -233,17 +233,21 @@ export const usersOf = (c: CheckoutInfo) =>
     .join(", ");
 
 /** How old what git has cached of a remote is, as far as habi knows. */
-export function freshness(found: Discovery, remote: string): string {
+export function freshness(
+  found: Pick<Discovery, "fetched">,
+  remote: string,
+): string {
   const at = found.fetched[remote];
-  if (!at) return "freshness unknown";
+  return at ? `last Habi fetch ${ago(at)}` : "freshness unknown";
+}
+
+export function ago(at: number): string {
   const minutes = Math.floor((Date.now() - at) / 60_000);
-  return `last Habi fetch ${
-    minutes < 1
-      ? "just now"
-      : minutes < 60
-        ? `${minutes}m ago`
-        : minutes < 1440
-          ? `${Math.floor(minutes / 60)}h ago`
-          : `${Math.floor(minutes / 1440)}d ago`
-  }`;
+  return minutes < 1
+    ? "just now"
+    : minutes < 60
+      ? `${minutes}m ago`
+      : minutes < 1440
+        ? `${Math.floor(minutes / 60)}h ago`
+        : `${Math.floor(minutes / 1440)}d ago`;
 }

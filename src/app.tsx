@@ -42,6 +42,7 @@ import { expandHome, type AgentInstance } from "./agents/instance";
 import { agentCatalog, findProvider, installSpecFor } from "./agents/catalog";
 import type { BinaryCheck, InstallRunner, InstallSpec } from "./agents/install";
 import { mkdirSync } from "node:fs";
+import { CatchUpScreen } from "./screens/CatchUpScreen";
 import { DiffScreen } from "./screens/DiffScreen";
 import { Welcome } from "./components/Welcome";
 import type { Draft, PromptControl } from "./components/Composer";
@@ -81,6 +82,7 @@ import {
 import { placeOf, shortRef } from "./workspace/context";
 import { projectFiles } from "./workspace/files";
 import type { Launch } from "./workspace/launch";
+import { catchUpGit, type CatchUpLoader } from "./workspace/conflicts";
 import { workingDiff } from "./workspace/gitdiff";
 import {
   copyFallbackMessage,
@@ -134,6 +136,7 @@ export function App(props: {
   files?: (cwd: string) => Promise<string[]>;
   skillNames?: (cwd: string) => Set<string>;
   gitDiff?: GitDiffLoader;
+  catchUpGit?: CatchUpLoader;
   openUrl?: (url: string) => void;
   makeAgent?: (instance: AgentInstance) => Agent;
   installRunner?: InstallRunner;
@@ -167,6 +170,7 @@ export function App(props: {
               files={props.files ?? projectFiles}
               skillNames={props.skillNames ?? skillNames}
               gitDiff={props.gitDiff ?? workingDiff}
+              catchUpGit={props.catchUpGit ?? catchUpGit}
               openUrl={props.openUrl}
               makeAgent={props.makeAgent}
               installRunner={props.installRunner}
@@ -229,6 +233,10 @@ const habiCommands: SlashCommand[] = [
     description:
       "This thread's checkout: branch, git actions, worktrees (habi)",
   },
+  {
+    name: "catchup",
+    description: "Where this thread stands: goal, last turn, conflicts (habi)",
+  },
   { name: "logs", description: "Toggle the debug log console (habi)" },
 ];
 // Always include habi's own / commands even before the agent sends its own list, so /help, /config, /model, etc. are always discoverable.
@@ -263,6 +271,7 @@ type ScreensProps = {
   files: (cwd: string) => Promise<string[]>;
   skillNames: (cwd: string) => Set<string>;
   gitDiff: GitDiffLoader;
+  catchUpGit: CatchUpLoader;
   openUrl?: (url: string) => void;
   makeAgent?: (instance: AgentInstance) => AgentInfo; // an added provider instance (SPEC-providers step 8)
   installRunner?: InstallRunner;
@@ -743,6 +752,17 @@ function Routed(
       type: "route",
       route: { name: "workspace", threadId: thread?.id },
     });
+  const openCatchUp = () =>
+    thread &&
+    dispatch({
+      type: "route",
+      route: { name: "catchup", threadId: thread.id },
+    });
+  const showChanges = () => {
+    setGitPane(true);
+    toRoute("main");
+    dispatch({ type: "focus", pane: "diff" });
+  };
   // Reads the disk, so not on every streamed word.
   const place = useMemo(
     () => (thread ? placeOf(state, thread) : undefined),
@@ -822,6 +842,7 @@ function Routed(
       tasks: toggleTasks,
       "task-list": () => toRoute("tasks"),
       workspace: openWorkspace,
+      catchup: openCatchUp,
     };
     run[action]();
   };
@@ -934,6 +955,8 @@ function Routed(
         })
       );
     // Every route other than main goes back to main on Esc (spec section 5.4, rule 1); one with steps, a step first.
+    if (keymap.matches(key, "git-diff") && route.name === "catchup")
+      return (handled(), showChanges());
     if (route.name !== "main") {
       if (!keymap.matches(key, "back")) return;
       handled();
@@ -1091,11 +1114,18 @@ function Routed(
         dispatch={dispatch}
         pull={props.pull}
         openUrl={props.openUrl ?? openInBrowser}
-        onShowChanges={() => {
-          setGitPane(true);
-          toRoute("main");
-          dispatch({ type: "focus", pane: "diff" });
-        }}
+        onShowChanges={showChanges}
+        inactive={props.dialogOpen}
+      />
+    );
+  if (route.name === "catchup")
+    return (
+      <CatchUpScreen
+        state={state}
+        thread={threads.find((t) => t.id === route.threadId)}
+        load={props.catchUpGit}
+        gitDiffKey={keymap.displayKeys("git-diff")}
+        width={width}
         inactive={props.dialogOpen}
       />
     );
@@ -1489,6 +1519,7 @@ function Routed(
           })
         }
         onOpenWorkspace={openWorkspace}
+        onCatchUp={openCatchUp}
         onToggleSidebar={toggleSidebar}
         focus={props.dialogOpen || overlayDialog ? null : state.focus} // a dialog over it has the keys
         agentOff={!isEnabled(state.settings, thread.agentId)}

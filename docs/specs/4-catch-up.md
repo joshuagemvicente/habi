@@ -1,6 +1,6 @@
 # 4. Catch up and conflict status
 
-Status: draft for review · Target: after v0.4.0 · Priority: Medium · Depends on: Spec 1 (`editedPaths` and `changedFiles`)
+Status: built · Target: after v0.4.0 · Priority: Medium · Depends on: Spec 1 (`editedPaths` and `changedFiles`)
 
 ## Problem
 
@@ -173,13 +173,21 @@ Clip the goal and last ask to two display lines each and the last reply to eight
 - The PR row uses saved metadata. Opening or refreshing the screen stays local, and current PR state and checks remain available through the explicit lookup in `/workspace`.
 - The merge result names its base, qualifies dirty checkouts, and shows how fresh a cached remote base is.
 
+## As built
+
+- Files that belong to the thread are marked with the rule of the `This thread` view (`threadFiles`), not by edit paths alone, so changes made by shell commands count. They come first.
+- `Base activity` was left out: the conflict result and the "behind" count cover most of it.
+- A worktree made from `HEAD` is compared with one fixed commit. While the branch is not behind it, the screen asks for a branch in place of a "no conflicts" that could never say anything else.
+- The loader gives up its whole result when the checkout changes during the read. There is no comparison of saved and found repository ids: a workspace that is gone has its error from `placeOf`.
+- Times are short (`3h ago`), as in `/workspace`.
+
 ## Implementation steps
 
-- [ ] Add the pure summary and stage rules in `src/state/catchup.ts`.
-- [ ] Add the bounded Git loader in `src/workspace/conflicts.ts` using the Spec 1 helpers and existing checkout and ref resolution.
-- [ ] Add the route, slash command, palette entry, refresh, and review transition in `types.ts`, `app.tsx`, `MainScreen.tsx`, and `keys.ts`.
-- [ ] Render `CatchUpScreen.tsx`, including loading, partial results, and failures.
-- [ ] Document `/catchup`, the comparison base, and the scope of the conflict result in `web/content/docs/threads.mdx`.
+- [x] Add the pure summary and stage rules in `src/state/catchup.ts`.
+- [x] Add the bounded Git loader in `src/workspace/conflicts.ts` using the Spec 1 helpers and existing checkout and ref resolution.
+- [x] Add the route, slash command, palette entry, refresh, and review transition in `types.ts`, `app.tsx`, `MainScreen.tsx`, and `keys.ts`.
+- [x] Render `CatchUpScreen.tsx`, including loading, partial results, and failures.
+- [x] Document `/catchup`, the comparison base, and the scope of the conflict result in `web/content/docs/threads.mdx`.
 
 ## Tests
 

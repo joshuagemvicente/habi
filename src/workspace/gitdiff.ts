@@ -95,12 +95,12 @@ export async function workingDiff(
  * The files this thread changed, out of "all": last written during one of its turns, or named by its edit tool.
  * Whole files: when others changed them too, their lines are in the diff as well.
  */
-export function threadFiles(
-  files: GitFileDiff[],
+export function threadFiles<F extends { path: string; savedAt?: number }>(
+  files: F[],
   thread: Thread,
   root: string,
   cwd?: string,
-): GitFileDiff[] {
+): F[] {
   const edited = editedPaths(thread, root, cwd);
   const now = Date.now();
   const reads = thread.task?.mode === "review"; // it cannot have written them
