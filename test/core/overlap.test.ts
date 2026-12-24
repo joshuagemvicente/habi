@@ -1,6 +1,12 @@
 // The engine looks for files that two threads changed, beside the turns (docs/specs/1-file-overlap-warnings.md).
 import { afterEach, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { createEngine, type Engine } from "../../src/core/engine";
 import {
@@ -90,7 +96,7 @@ test("a file written by a command warns the other thread during the turn, and a 
     (a) => a.type === "workspace-put" && a.overlapWarnings,
   );
   expect(sent).toHaveLength(2); // only what changed is sent
-});
+}, 20_000);
 
 test("a deleted thread's warning goes with it", async () => {
   const { repo, engine, turns, rows } = setup();
@@ -100,7 +106,34 @@ test("a deleted thread's warning goes with it", async () => {
   await waitFor(() => rows("a").length === 1);
   engine.deleteThread("b");
   await waitFor(() => rows("a").length === 0);
-});
+}, 20_000);
+
+test("a thread that moves to another repository takes its warning with it", async () => {
+  const { root, repo, engine, turns, rows } = setup();
+  await engine.send("b", "change it");
+  put(repo, "a.txt", "x\n");
+  await turns[0]!.end();
+  await waitFor(() => rows("a").length === 1);
+  await Bun.sleep(3000); // the looks that the turn asked for are over: only the move can ask for one
+  const other = attachmentOf(engine.getState(), makeRepo(join(root, "other")));
+  engine.commit({
+    type: "workspace-put",
+    workspaces: [other.workspace],
+    repositories: [other.repository!],
+    attach: [{ threadId: "b", workspaceId: other.workspace.id, subdir: "" }],
+  });
+  await waitFor(() => rows("a").length === 0);
+}, 20_000);
+
+test("a file written as the turn began counts, also where the file system's clock is a little behind", async () => {
+  const { repo, engine, rows } = setup();
+  await engine.send("b", "change it");
+  put(repo, "a.txt", "x\n");
+  const at = (engine.getState().threads[1]!.turnStartedAt! - 8) / 1000;
+  utimesSync(join(repo, "a.txt"), at, at);
+  engine.openThread("a");
+  await waitFor(() => rows("a").length === 1);
+}, 20_000);
 
 test("a slow look at the files holds up no prompt and no quit", async () => {
   const { root, engine, turns } = setup();

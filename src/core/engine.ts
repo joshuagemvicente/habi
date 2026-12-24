@@ -305,7 +305,10 @@ export function createEngine(options: EngineOptions): Engine {
       const attached = "attach" in action ? action.attach : undefined;
       for (const id of new Set([
         ...(action.workspaces ?? []).map((w) => w.id),
-        ...(attached ?? []).map((a) => a.workspaceId),
+        ...(attached ?? []).flatMap((a) => [
+          placeOfThread(prev, a.threadId), // the repository it left
+          a.workspaceId,
+        ]),
         action.thread?.workspaceId,
       ]))
         scanOverlaps(id);
