@@ -439,6 +439,9 @@ export function createEngine(options: EngineOptions): Engine {
       at = await locateAsync(known.root);
     } while (record() !== known); // the answer can be older than the record
     if (closed || held.has(known.root)) return; // a switch or removal saves what it did itself
+    // Git was slow or failed: that says nothing about a folder that is there.
+    if (known.repositoryId && at.kind === "folder" && at.why === "error")
+      return;
     // Another thread's check can be the first to see what the turn that just ended here did.
     own ||= [...ending.keys()].some((id) => editing.get(id) === known.root);
     const same =

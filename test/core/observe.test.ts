@@ -153,6 +153,18 @@ test("a branch switched outside, and a folder that is gone, still stop a start",
   expect(turns).toEqual([]);
 });
 
+test("a git that fails does not mark a folder that is there as gone", async () => {
+  const { repo, engine, id } = setup();
+  const state = () => engine.getState().workspaces.find((w) => w.id === id)!;
+  sh(repo, "config", "core.repositoryFormatVersion", "99"); // git refuses to answer
+  await engine.observe(id);
+  expect(state().state).toBe("ready");
+  expect(engine.whyNotHere("a")).toBeUndefined();
+  rmSync(repo, { recursive: true });
+  await engine.observe(id);
+  expect(state().state).toBe("unavailable");
+});
+
 test("a switch seen while git still answers is not taken for the state after it", async () => {
   const { engine, turns, slow, id } = setup();
   slow(0.05);
