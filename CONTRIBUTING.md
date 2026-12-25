@@ -76,4 +76,4 @@ Versions follow [semver](https://semver.org): `v0.2.0` adds features, `v0.1.1` o
    gh release create v0.2.0 --target main --generate-notes
    ```
 
-habi then offers it to everyone. For a beta, use a version such as `0.5.0-beta.1` and add `--prerelease`: `habi update` does not offer those.
+habi then offers it to everyone. For a beta, use a version such as `0.6.0-beta.1` and add `--prerelease`: `habi update` does not offer those.
