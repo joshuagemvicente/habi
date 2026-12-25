@@ -295,7 +295,10 @@ test("a folder without git: only this folder, and why", async () => {
   const frame = await toWorkspace();
   keep("13-no-git", frame);
   expect(frame).toContain("Current folder");
-  expect(frame).toContain("Worktrees require Git and a repository.");
+  // The message wraps, so compare it without line breaks and borders.
+  expect(frame.replace(/[\s┃]+/g, " ")).toContain(
+    "This project has no Git repository, so it cannot have worktrees. To add them, run git init in it and make a first commit.",
+  );
   expect(frame).not.toContain("New worktree");
   await keys("enter", "enter");
   expect(await shows(ui, "Step 4/4")).toContain("[ Start in current folder ]");

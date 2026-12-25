@@ -176,6 +176,7 @@ describe("discovery", () => {
       }),
     );
     expect(asNew.code).toBe("unsupported");
+    expect(asNew.error).toContain("run git init");
   });
 
   test("a linked checkout, a link to it and a subfolder are one repository", async () => {
@@ -218,6 +219,14 @@ describe("discovery", () => {
     expect((await client.workspace(request(b, { mode: "current" }))).code).toBe(
       "unsupported",
     );
+    // It has a repository: git init is no advice here.
+    const branch = {
+      ...{ kind: "create" as const, name: "x", base: "HEAD" },
+      commit: "0".repeat(40),
+    };
+    expect(
+      (await client.workspace(request(b, { mode: "new", branch }))).error,
+    ).toBe(b.message);
 
     sh(
       repo,
