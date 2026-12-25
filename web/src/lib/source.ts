@@ -4,6 +4,9 @@ import { docsRoute } from "./shared";
 
 const docs = defineDocs({
   dir: "content/docs",
+  docs: {
+    lastModified: true,
+  },
 });
 
 export const docsClient = docs.client();

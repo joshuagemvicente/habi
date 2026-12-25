@@ -23,9 +23,13 @@ export const Route = createFileRoute("/docs/$")({
     return data;
   },
   head: ({ loaderData }) => ({
-    meta: loaderData
-      ? pageMeta({ ...loaderData, title: `${loaderData.title} — ${appName}` })
-      : [],
+    ...(loaderData
+      ? pageMeta({
+          ...loaderData,
+          title: `${loaderData.title} — ${appName}`,
+          path: loaderData.url,
+        })
+      : {}),
   }),
 });
 
@@ -40,6 +44,7 @@ const loader = createServerFn({
 
     return {
       path: page.path,
+      url: page.url,
       title: page.data.title,
       description: page.data.description,
       markdownUrl: `${page.url}.md`,
