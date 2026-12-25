@@ -44,6 +44,7 @@ import type { BinaryCheck, InstallRunner, InstallSpec } from "./agents/install";
 import { mkdirSync } from "node:fs";
 import { CatchUpScreen } from "./screens/CatchUpScreen";
 import { DiffScreen } from "./screens/DiffScreen";
+import { Toast } from "./components/Toast";
 import { Welcome } from "./components/Welcome";
 import type { Draft, PromptControl } from "./components/Composer";
 import { diffTarget, shortenMiddle, toolCalls } from "./state/transcript";
@@ -1488,12 +1489,18 @@ function Routed(
 
   const changed = place?.workspace?.changed;
   const gitWork = state.operations.findLast((o) => !operationEnded(o));
+  // The bar has one line, so the toast says it in full.
+  const toast =
+    place?.error ??
+    (changed
+      ? `Workspace branch changed externally: ${changed.from} → ${changed.to}. Open /workspace to continue on it.`
+      : "");
   const checkoutAlert = thread.waitingCheckout
     ? "Waiting for shared checkout · Esc stops waiting"
     : place?.error
-      ? place.error
+      ? "Folder problem · /workspace"
       : changed
-        ? `Workspace branch changed externally: ${changed.from} → ${changed.to} · /workspace`
+        ? "Branch changed · /workspace"
         : gitWork
           ? `git works: ${gitWork.kind} ${gitWork.branch ? shortRef(gitWork.branch) : ""} · /workspace`
           : "";
@@ -1615,6 +1622,7 @@ function Routed(
           })
         }
       />
+      {toast && <Toast key={`${thread.id} ${toast}`} text={toast} />}
       {overlayDialog}
     </>
   );
