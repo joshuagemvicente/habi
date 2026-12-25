@@ -67,6 +67,7 @@ export function MainScreen(props: {
   kittyKeyboard?: boolean; // false when terminal lacks Kitty keyboard protocol (SPEC-phase3 step 19)
   place: Place; // where the thread works
   onOpenWorkspace: () => void; // /workspace
+  onCatchUp: () => void; // /catchup
   onPickCompare?: () => void;
   gitPane?: GitDiffLoader; // set while the Ctrl+G pane is open
   onToggleSidebar: () => void;
@@ -471,23 +472,26 @@ export function MainScreen(props: {
                                         text.trim() === "/workspace"
                                       ? (props.onOpenWorkspace(), true)
                                       : !images.length &&
-                                          text.trim() === "/tasks" &&
-                                          props.onOpenTasks
-                                        ? (props.onOpenTasks(), true)
+                                          text.trim() === "/catchup"
+                                        ? (props.onCatchUp(), true)
                                         : !images.length &&
-                                            text.trim() === "/logs" &&
-                                            props.onToggleLogs
-                                          ? (props.onToggleLogs(), true)
+                                            text.trim() === "/tasks" &&
+                                            props.onOpenTasks
+                                          ? (props.onOpenTasks(), true)
                                           : !images.length &&
-                                              text.trim() === "/clear"
-                                            ? (props.onClear(), true)
-                                            : // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
-                                              thread.status === "running"
-                                              ? !images.length &&
-                                                (steers(other)
-                                                  ? props.onSteer
-                                                  : props.onQueue)(text)
-                                              : props.onSend(text, images)
+                                              text.trim() === "/logs" &&
+                                              props.onToggleLogs
+                                            ? (props.onToggleLogs(), true)
+                                            : !images.length &&
+                                                text.trim() === "/clear"
+                                              ? (props.onClear(), true)
+                                              : // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
+                                                thread.status === "running"
+                                                ? !images.length &&
+                                                  (steers(other)
+                                                    ? props.onSteer
+                                                    : props.onQueue)(text)
+                                                : props.onSend(text, images)
                   }
                   commands={props.commands}
                   agentCommandsPending={props.agentCommandsPending}

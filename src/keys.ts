@@ -20,7 +20,8 @@ export type PaletteAction =
   | "git-diff"
   | "tasks"
   | "task-list"
-  | "workspace";
+  | "workspace"
+  | "catchup";
 
 export type KeyScope =
   "Global" | "Prompt" | "Threads" | "Transcript" | "Approval";
@@ -377,6 +378,15 @@ const DEFAULT_BINDINGS: readonly BindingSpec[] = [
     label: "branch, worktrees, fetch, pull request",
     palette: "workspace and git",
     action: "workspace",
+  },
+  {
+    id: "catchup",
+    scope: "Global",
+    chords: [],
+    display: "/catchup",
+    label: "where this thread stands",
+    palette: "catch up on this thread",
+    action: "catchup",
   },
   {
     id: "logs",

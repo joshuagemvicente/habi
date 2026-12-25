@@ -208,6 +208,7 @@ export type Route =
   | { name: "effort-pick"; threadId: string } // /effort: the thread's reasoning effort (SPEC-phase2 step 18)
   | { name: "session-pick"; threadId: string } // /resume: the agent's earlier sessions of the thread's folder (step 13)
   | { name: "workspace"; threadId?: string; open?: "compare" } // /workspace: the thread's checkout, git context and actions; no thread: all of them
+  | { name: "catchup"; threadId: string } // /catchup: where the thread stands, and its branch
   | { name: "theme-pick" }; // /theme: live-preview theme picker (Auto + 10 developer/vibecoder themes)
 
 export type AppState = {

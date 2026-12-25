@@ -47,6 +47,25 @@ While a step is in progress, the line starts with a word such as `Running` or `R
 
 To see all the steps of a group, or the full text of a long command, press `Tab` until the transcript is active. Press `[` or `]` to select the line, and press `Enter`. You can also click the line.
 
+## Catch up on a thread
+
+Type `/catchup`, or select **Catch up on this thread** in the command palette (`Ctrl+K`). The screen shows where the thread stands:
+
+- The state of the thread, your first and your latest prompt, the latest answer, and the latest plan. These come from the saved thread. Habi does not use a model for them.
+- The branch, the changed files, and how many commits the branch is ahead of and behind its [comparison base](/docs/worktrees). `this thread` marks the files that this thread changed.
+- If the commits of the branch conflict with the commits of the base.
+
+| Key      | Function                 |
+| -------- | ------------------------ |
+| `↑`, `↓` | Move through the screen. |
+| `r`      | Read Git again.          |
+| `Ctrl+G` | Open the Git diff pane.  |
+| `Esc`    | Go back to the thread.   |
+
+The conflict check changes no files and no branches. It needs Git 2.38 or later. It uses only commits, so it does not include changes that are not committed.
+
+Habi compares with the copy of the base on your computer. To get new commits from the remote, use **Fetch** in `/workspace`. If the thread has no comparison base, or its base is one commit, select a branch in `/workspace`.
+
 ## Use the sidebar
 
 Press `Ctrl+B` to show or hide the sidebar. If the terminal has fewer than 90 columns, the sidebar replaces the transcript while you use it.

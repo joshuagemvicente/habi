@@ -1820,13 +1820,13 @@ describe("/ commands", () => {
       "/compact",
       "Summarise the conversation",
       "/review [branch]",
-      "16 of 16",
+      "17 of 17",
     ])
       expect(frame).toContain(text);
     await mockInput.typeText("rev");
     frame = await show();
     expect(frame).not.toContain("/compact");
-    expect(frame).toContain("1 of 16");
+    expect(frame).toContain("1 of 17");
     mockInput.pressEnter(); // picks: the prompt holds "/review "
     frame = await show();
     expect(frame).not.toContain("Tab or Enter pick");
@@ -1844,7 +1844,7 @@ describe("/ commands", () => {
     mockInput.pressEnter(); // picks "/review "
     await show();
     await mockInput.typeText("and /comp");
-    expect(await show()).toContain("1 of 16");
+    expect(await show()).toContain("1 of 17");
     mockInput.pressEnter(); // picks: "/review and /compact "
     await show();
     await mockInput.typeText("now");
@@ -1875,7 +1875,7 @@ describe("/ commands", () => {
     expect(frame).toContain("/plugin:tools:lint");
     await ui.mockInput.typeText("skill");
     frame = await show();
-    expect(frame).toContain("1 of 17");
+    expect(frame).toContain("1 of 18");
     ui.mockInput.pressEnter(); // picks
     await show();
     await ui.mockInput.typeText("main");
