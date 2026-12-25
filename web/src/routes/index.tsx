@@ -2,16 +2,23 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { AmbientVideo, TerminalBackdrop } from "@/components/landing-media";
 import { HabiMark } from "@/components/habi-mark";
-import { habiRepoUrl, homeImageUrl, pageMeta } from "@/lib/shared";
+import { habiRepoUrl, homeImageUrl, homeJsonLd, pageMeta } from "@/lib/shared";
 import "@/styles/landing.css";
 
 export const Route = createFileRoute("/")({
   component: Home,
   head: () => ({
-    meta: pageMeta({
+    ...pageMeta({
       title: "Habi — Terminal orchestration for coding agents",
       imageUrl: homeImageUrl,
+      path: "/",
     }),
+    scripts: [
+      {
+        type: "application/ld+json",
+        children: JSON.stringify(homeJsonLd),
+      },
+    ],
   }),
 });
 

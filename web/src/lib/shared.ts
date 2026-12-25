@@ -20,16 +20,64 @@ export function getPageImageUrl(page: { slugs: string[]; locale?: string }) {
   return { segments, url: getImageUrl(segments, page.locale) };
 }
 
+/** Absolute URL for a site path. Home keeps a trailing slash. */
+export function absoluteUrl(path: string) {
+  if (path === "/" || path === "") return `${siteUrl}/`;
+  return `${siteUrl}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
 /** The head tags of a page and its link preview. Previews need an absolute image URL. */
 export const pageMeta = (page: {
   title: string;
   description?: string;
   imageUrl: string;
-}) => [
-  { title: page.title },
-  { name: "description", content: page.description ?? siteDescription },
-  { property: "og:title", content: page.title },
-  { property: "og:description", content: page.description ?? siteDescription },
-  { property: "og:image", content: siteUrl + page.imageUrl },
-  { name: "twitter:card", content: "summary_large_image" },
-];
+  path: string;
+}) => {
+  const url = absoluteUrl(page.path);
+
+  return {
+    meta: [
+      { title: page.title },
+      { name: "description", content: page.description ?? siteDescription },
+      { property: "og:title", content: page.title },
+      {
+        property: "og:description",
+        content: page.description ?? siteDescription,
+      },
+      { property: "og:url", content: url },
+      { property: "og:image", content: siteUrl + page.imageUrl },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+    links: [{ rel: "canonical", href: url }],
+  };
+};
+
+/** JSON-LD for the home page. Facts are limited to the repo, docs, and site. */
+export const homeJsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${siteUrl}/#organization`,
+      name: appName,
+      url: `${siteUrl}/`,
+      sameAs: [habiRepoUrl],
+    },
+    {
+      "@type": "SoftwareSourceCode",
+      "@id": `${siteUrl}/#software`,
+      name: appName,
+      description: siteDescription,
+      url: `${siteUrl}/`,
+      codeRepository: habiRepoUrl,
+      programmingLanguage: "TypeScript",
+      runtimePlatform: "macOS, Linux",
+      license: "https://opensource.org/licenses/MIT",
+      author: {
+        "@type": "Person",
+        name: "Joshua Gem Vicente",
+      },
+      publisher: { "@id": `${siteUrl}/#organization` },
+    },
+  ],
+};

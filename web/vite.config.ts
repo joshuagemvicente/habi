@@ -21,6 +21,7 @@ const { docsLlms } = (
   })
 ).module;
 nitroRoutes.push(...(await docsLlms.files()));
+nitroRoutes.push("/robots.txt", "/sitemap.xml");
 
 export default defineConfig({
   server: {
@@ -42,6 +43,12 @@ export default defineConfig({
         },
         {
           path: "/api/search",
+        },
+        {
+          path: "/robots.txt",
+        },
+        {
+          path: "/sitemap.xml",
         },
       ],
     }),
