@@ -1,11 +1,22 @@
 import { execFileSync } from "node:child_process";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { docsLlms, source } from "@/lib/source";
 import { absoluteUrl } from "@/lib/shared";
 
-const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const repoRoot = resolve(webRoot, "..");
+function findRepoRoot() {
+  try {
+    const top = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+      cwd: process.cwd(),
+      encoding: "utf8",
+    }).trim();
+    if (top) return top;
+  } catch {
+    // The static build still runs from the website or repo directory.
+  }
+
+  return process.cwd();
+}
+
+const repoRoot = findRepoRoot();
 
 export const llmsSummary = `# Habi
 
