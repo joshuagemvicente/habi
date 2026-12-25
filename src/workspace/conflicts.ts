@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { changedFiles, type ChangedFile } from "./changed";
 import { branchLabel, locateAsync, shortRef } from "./context";
 import { cleanError, git, gitVersion } from "./git";
-import { resolveBase } from "./refs";
+import { refsOf, resolveBase } from "./refs";
 import { isPartialClone } from "./worktree";
 
 export type CatchUpFile = ChangedFile & { savedAt?: number };
@@ -17,6 +17,7 @@ export type CatchUpGit = {
   filesError?: string;
   uncommittedOnly?: true; // the branch's own commits could not be read
   base?: string; // its short name
+  auto?: true; // habi took the main branch: nobody chose a base
   remote?: string; // whose cached branch the base is
   baseError?: string; // why nothing is compared
   apart?: { ahead: number; behind: number };
@@ -25,14 +26,19 @@ export type CatchUpGit = {
 export type CatchUpLoader = (
   root: string,
   base?: string,
+  madeAt?: string,
 ) => Promise<CatchUpGit>;
 
 const MAX_DATED = 1000; // files whose time is read
 
-/** Throws the reason when there is no checkout to read. */
+/**
+ * chosen: the base someone picked. Without one it is the main branch, and without that madeAt, the commit the branch
+ * began at. Throws the reason when there is no checkout to read.
+ */
 export async function catchUpGit(
   root: string,
-  compare?: string,
+  chosen?: string,
+  madeAt?: string,
 ): Promise<CatchUpGit> {
   const at = await locateAsync(root);
   if (at.kind === "missing") throw new Error("The folder is not available.");
@@ -45,6 +51,9 @@ export async function catchUpGit(
           : "No Git checkout for this thread.",
     );
   const found: CatchUpGit = { branch: branchLabel(at) };
+  const main = chosen ? undefined : await mainBranch(at.root, at.branch);
+  if (main) found.auto = true;
+  const compare = chosen ?? main ?? madeAt;
   const base = compare ? await resolveBase(at.root, compare) : undefined;
   const commit = base && "commit" in base ? base.commit : undefined;
   if (!at.head) found.baseError = "This checkout has no commit yet.";
@@ -115,6 +124,23 @@ export async function catchUpGit(
 const isCommit = (base: string) => /^[0-9a-f]{40,64}$/i.test(base);
 const nameOf = (base: string) =>
   isCommit(base) ? base.slice(0, 7) : shortRef(base);
+
+/** The remote's default branch, else main or master. Not the branch that is checked out: it is always equal to itself. */
+async function mainBranch(root: string, current: string | null) {
+  const found = await refsOf(root).catch(() => null);
+  if (!found) return undefined;
+  const { refs, remotes, defaults } = found;
+  const known = Object.values(defaults);
+  if (known.length === 1) return known[0];
+  const names = ["main", "master"];
+  return [
+    // With several remotes nothing says which one counts.
+    ...(remotes.length === 1
+      ? names.map((n) => `refs/remotes/${remotes[0]}/${n}`)
+      : []),
+    ...names.map((n) => `refs/heads/${n}`),
+  ].find((ref) => ref !== current && refs.some((r) => r.ref === ref));
+}
 
 /** The longest name that fits: a remote can be called a/b. */
 async function remoteOf(root: string, ref: string) {

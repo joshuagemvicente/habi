@@ -88,12 +88,42 @@ test("commits that conflict: git's names, also odd ones, and nothing in the chec
 test("one commit as the base: no promise about conflicts until a branch is chosen", async () => {
   const { repo } = setup();
   const start = sh(repo, "rev-parse", "side~1");
-  const found = await catchUpGit(repo, start);
+  sh(repo, "branch", "-qm", "main", "trunk"); // no name that habi knows
+  expect((await catchUpGit(repo, start)).apart).toEqual({
+    ahead: 1,
+    behind: 0,
+  });
+  const found = await catchUpGit(repo, undefined, start);
+  expect(found.auto).toBeUndefined();
   expect(found).toMatchObject({
     base: start.slice(0, 7),
     apart: { ahead: 1, behind: 0 },
     conflicts: { unavailable: expect.stringContaining("Choose a branch") },
   });
+});
+
+test("nobody chose a base: the remote's default branch, else main, but never the branch itself", async () => {
+  const { repo } = setup();
+  const start = sh(repo, "rev-parse", "side~1");
+  const baseOf = async (chosen?: string) => {
+    const { base, auto, baseError } = await catchUpGit(repo, chosen, start);
+    return [base ?? baseError, auto];
+  };
+  expect(await baseOf()).toEqual(["main", true]); // before the commit it was made from
+  expect(await baseOf("refs/heads/side")).toEqual(["side", undefined]);
+  sh(repo, "checkout", "-q", "main");
+  expect(await baseOf()).toEqual([start.slice(0, 7), undefined]);
+  sh(repo, "remote", "add", "origin", "https://example.invalid/x");
+  sh(repo, "update-ref", "refs/remotes/origin/main", "main~1");
+  expect(await baseOf()).toEqual(["origin/main", true]);
+  sh(repo, "update-ref", "refs/remotes/origin/dev", "side");
+  sh(
+    repo,
+    "symbolic-ref",
+    "refs/remotes/origin/HEAD",
+    "refs/remotes/origin/dev",
+  );
+  expect(await baseOf()).toEqual(["origin/dev", true]);
 });
 
 test("a remote's cached branch names its remote", async () => {
@@ -107,6 +137,7 @@ test("a remote's cached branch names its remote", async () => {
 
 test("no base, a base that is gone, no commit, no common commit: the reason, and still the files", async () => {
   const { dir, repo } = setup();
+  sh(repo, "branch", "-qm", "main", "trunk");
   put(repo, "a.txt", "x\n");
   const paths = async (root: string, base?: string) => {
     const found = await catchUpGit(root, base);
@@ -130,7 +161,7 @@ test("no base, a base that is gone, no commit, no common commit: the reason, and
   sh(repo, "checkout", "-q", "--orphan", "alone");
   sh(repo, "commit", "-qm", "alone");
   put(repo, "a.txt", "y\n");
-  const alone = await catchUpGit(repo, MAIN);
+  const alone = await catchUpGit(repo, "refs/heads/trunk");
   expect(alone.uncommittedOnly).toBe(true);
   expect(alone.files!.map((f) => f.path)).toEqual(["a.txt"]);
   expect(alone.conflicts).toEqual({

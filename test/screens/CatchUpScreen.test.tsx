@@ -110,8 +110,9 @@ test("/catchup shows the thread at once, then git's part; r reads again, Ctrl+G 
   shown = await ui.frame();
   expect(answers).toHaveLength(2); // the second r waits for the first
   expect(shown).toContain("3 ahead"); // what was read stays until the answer
-  answers[1]!({ ...found, conflicts: "none", files: [] });
+  answers[1]!({ ...found, conflicts: "none", files: [], auto: true });
   shown = await ui.frame();
+  expect(shown).toContain("origin/main · chosen by Habi · freshness unknown");
   expect(shown).toContain("No conflicts found with origin/main ");
   expect(shown).not.toContain("committed changes only");
   expect(shown).toContain("No changes");
@@ -159,11 +160,18 @@ test("a checkout that goes away during a read ends the read; r finds it when it 
   const sample = sampleState(defaultSettings);
   const workspace: Workspace = {
     ...{ id: "w", root, kind: "folder", owner: "external" },
-    ...{ state: "ready", observedAt: 0 },
+    ...{ state: "ready", observedAt: 0, baseRef: "HEAD", baseCommit: "abc" },
   };
-  const thread = { ...sample.threads[0]!, workspaceId: "w", subdir: undefined };
+  const thread = {
+    ...sample.threads[0]!,
+    ...{ workspaceId: "w", subdir: undefined, compareRef: "abc" },
+  };
+  const asked: unknown[] = [];
   const answers: ((git: CatchUpGit) => void)[] = [];
-  const load = () => new Promise<CatchUpGit>((done) => void answers.push(done));
+  const load: CatchUpLoader = (...args) => (
+    asked.push(args),
+    new Promise((done) => void answers.push(done))
+  );
   let look!: () => void;
   function Host() {
     const [workspaces, set] = useState([workspace]);
@@ -183,6 +191,7 @@ test("a checkout that goes away during a read ends the read; r finds it when it 
   };
   try {
     expect(await frame()).toContain("r reading…");
+    expect(asked).toEqual([[root, undefined, "abc"]]); // the commit it was made from is no choice
     rmSync(root, { recursive: true });
     act(() => look());
     let shown = await frame();

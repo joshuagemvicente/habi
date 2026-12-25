@@ -177,7 +177,8 @@ Clip the goal and last ask to two display lines each and the last reply to eight
 
 - Files that belong to the thread are marked with the rule of the `This thread` view (`threadFiles`), not by edit paths alone, so changes made by shell commands count. They come first.
 - `Base activity` was left out: the conflict result and the "behind" count cover most of it.
-- A worktree made from `HEAD` is compared with one fixed commit. While the branch is not behind it, the screen asks for a branch in place of a "no conflicts" that could never say anything else.
+- Without a chosen base the main branch is used: the remote's default, else `main` or `master`, never the branch that is checked out. The commit a worktree was made from counts as not chosen.
+- With only that commit to compare with, and a branch that is not behind it, the screen asks for a branch in place of a "no conflicts" that could never say anything else.
 - The loader gives up its whole result when the checkout changes during the read. There is no comparison of saved and found repository ids: a workspace that is gone has its error from `placeOf`.
 - Times are short (`3h ago`), as in `/workspace`.
 
