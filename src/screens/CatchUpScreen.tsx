@@ -45,11 +45,12 @@ export function CatchUpScreen(props: {
     ],
   );
   const { root = "", cwd, error, workspace } = place ?? {};
-  // A worktree made from HEAD has no branch as its base, only the commit.
-  const base =
-    thread?.compareRef ??
-    (workspace?.baseRef === "HEAD" ? workspace.baseCommit : workspace?.baseRef);
-  const of = JSON.stringify([root, base, error]);
+  // A worktree made from HEAD starts with that commit as its base: nobody chose it, and nothing new can come from it.
+  const madeAt = workspace?.baseCommit;
+  const base = [thread?.compareRef, workspace?.baseRef].find(
+    (ref) => ref && ref !== "HEAD" && ref !== madeAt,
+  );
+  const of = JSON.stringify([root, base, madeAt, error]);
   const [read, setRead] = useState<{
     of: string; // what was read: the answer about another checkout or base is never shown
     git: CatchUpGit | string; // string: why git failed
@@ -65,7 +66,7 @@ export function CatchUpScreen(props: {
       setReading(false);
     };
     setReading(true);
-    load(root, base).then(done, (e: unknown) =>
+    load(root, base, madeAt).then(done, (e: unknown) =>
       done(e instanceof Error ? e.message : String(e)),
     );
     return () => {
@@ -163,8 +164,18 @@ export function CatchUpScreen(props: {
                   {row(
                     "Base",
                     git.baseError ??
-                      (git.remote &&
-                        `${git.base} · ${freshness({ fetched: fetched ?? {} }, git.remote)} · fetch in /workspace`),
+                      ((git.remote || git.auto) &&
+                        [
+                          git.base,
+                          git.auto && "chosen by Habi",
+                          git.remote &&
+                            freshness({ fetched: fetched ?? {} }, git.remote),
+                          [git.remote && "fetch", git.auto && "change"]
+                            .filter(Boolean)
+                            .join(" or ") + " it in /workspace",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")),
                   )}
                   {row("Conflicts", ...conflictRow(git, dirty, theme.status))}
                 </>
