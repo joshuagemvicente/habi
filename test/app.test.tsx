@@ -337,7 +337,8 @@ test("sidebar and status bar show thread status; a waiting thread shows the appr
   await renderOnce();
   let frame = captureCharFrame();
   expect(frame).toContain("◆ add dark mode");
-  expect(frame).toContain("◐ fix login bug •");
+  expect(frame).toMatch(/[⠋⠙⠹] fix login bug/);
+  expect(frame).toContain("Working · habi");
   expect(frame).toContain("✕ bump deps");
   expect(frame).toContain("◐ 1 running · ◆ 1 waiting");
 

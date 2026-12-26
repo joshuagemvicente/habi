@@ -358,7 +358,7 @@ export const glyphSets: Record<GlyphMode, GlyphSet> = {
     error: "✕",
     done: "✓",
     rejected: "⊘",
-    unread: "•",
+    unread: "●",
     user: "┃",
     focus: "▸",
     image: "▣",

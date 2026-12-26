@@ -373,6 +373,7 @@ export function MainScreen(props: {
             onAction={props.onSidebarAction}
             onNew={props.onNewThread}
             density={props.density}
+            reduceMotion={props.reduceMotion}
           />
         )}
         {showMain && (

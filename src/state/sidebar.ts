@@ -12,6 +12,20 @@ export type SidebarRow =
     } // null = Ungrouped
   | { kind: "thread"; thread: Thread };
 
+/** What a thread's row says; the first that is true, in this order. A subagent that waits counts for its parent. */
+export type ThreadState = "needs-you" | "working" | "failed" | "new" | "ready";
+export const threadState = (t: Thread, threads: Thread[]): ThreadState =>
+  t.status === "waiting" ||
+  threads.some((c) => c.parentId === t.id && c.status === "waiting")
+    ? "needs-you"
+    : t.status === "running"
+      ? "working"
+      : t.status === "error"
+        ? "failed"
+        : t.unread
+          ? "new"
+          : "ready";
+
 /** Groups in order, then ungrouped threads without a header. A collapsed group gives only its header row,
  * which still counts its running and waiting threads, so an approval is never hidden.
  * With filter text (E-05), only threads whose title or project name contains it show, every group is

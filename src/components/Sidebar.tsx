@@ -4,32 +4,41 @@ import {
   type ScrollBoxRenderable,
 } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { agentLabel } from "../agents/catalog";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { useKeymap } from "../hooks/useKeymap";
 import type { Density } from "../core/settings";
-import { cursorIndex, type SidebarRow } from "../state/sidebar";
+import {
+  cursorIndex,
+  threadState,
+  type SidebarRow,
+  type ThreadState,
+} from "../state/sidebar";
 import { taskActive } from "../state/tasks";
-import type {
-  Action,
-  Project,
-  SidebarCursor,
-  Thread,
-  ThreadStatus,
-} from "../state/types";
+import type { Action, Project, SidebarCursor, Thread } from "../state/types";
 import { type AppTheme, textStyle } from "../theme";
 import { Clickable } from "./Clickable";
+import { Spinner } from "./Working";
 
-function statusColor(status: ThreadStatus, theme: AppTheme): string {
-  switch (status) {
-    case "waiting":
+const WORDS: Record<ThreadState, string> = {
+  "needs-you": "Needs you",
+  working: "Working",
+  failed: "Failed",
+  new: "New reply",
+  ready: "Ready",
+};
+
+function stateColor(state: ThreadState, theme: AppTheme): string {
+  switch (state) {
+    case "needs-you":
       return theme.status.warning;
-    case "running":
+    case "working":
+    case "new":
       return theme.text.accent;
-    case "error":
+    case "failed":
       return theme.status.error;
-    case "idle":
+    case "ready":
       return theme.text.muted;
   }
 }
@@ -86,14 +95,16 @@ export function Sidebar(props: {
   onAction: (action: Action) => void;
   onNew: () => void;
   density?: Density;
+  reduceMotion?: boolean; // the spinner of a working thread stands still
 }) {
   const theme = useTheme();
   const g = useGlyphs();
-  const STATUS: Record<ThreadStatus, string> = {
-    idle: g.idle,
-    running: g.running,
-    waiting: g.waiting,
-    error: g.error,
+  const MARKS: Record<ThreadState, ReactNode> = {
+    "needs-you": g.waiting,
+    working: <Spinner reduceMotion={Boolean(props.reduceMotion)} />,
+    failed: g.error,
+    new: g.unread,
+    ready: g.idle,
   };
   const compact = props.density === "compact";
   const keymap = useKeymap();
@@ -223,7 +234,6 @@ export function Sidebar(props: {
   const totalWaiting = props.threads.filter(
     (t) => t.status === "waiting",
   ).length;
-  const multiProject = new Set(props.threads.map((t) => t.projectId)).size > 1;
 
   return (
     <box
@@ -391,13 +401,10 @@ export function Sidebar(props: {
               (c) => c.parentId === t.id && taskActive(c),
             );
             const childWaiting = children.some((c) => c.status === "waiting");
-            const effectiveStatus: ThreadStatus =
-              t.status === "waiting" || childWaiting ? "waiting" : t.status;
+            const status = threadState(t, props.threads);
+            const statusColor = stateColor(status, theme);
             const projectName =
               props.projects.find((p) => p.id === t.projectId)?.name ?? "?";
-            const meta = multiProject
-              ? `${projectName} ${g.sep} ${agentLabel(t.agentId)}`
-              : `${projectName} ${g.sep} ${agentLabel(t.agentId)}`;
             return (
               <Clickable
                 key={t.id}
@@ -413,9 +420,7 @@ export function Sidebar(props: {
               >
                 <text wrapMode="none" truncate>
                   {t.groupId === null ? "" : "  "}
-                  <span fg={statusColor(effectiveStatus, theme)}>
-                    {STATUS[effectiveStatus]}
-                  </span>{" "}
+                  <span fg={statusColor}>{MARKS[status]}</span>{" "}
                   <span
                     fg={on ? theme.text.accent : theme.text.primary}
                     attributes={on ? textStyle.heading : 0}
@@ -424,9 +429,6 @@ export function Sidebar(props: {
                   </span>
                   {t.pinned && (
                     <span attributes={textStyle.muted}>{` ${g.pinned}`}</span>
-                  )}
-                  {t.unread && (
-                    <span fg={theme.text.accent}>{` ${g.unread}`}</span>
                   )}
                   {compact && children.length > 0 && (
                     <span
@@ -437,8 +439,10 @@ export function Sidebar(props: {
                   )}
                 </text>
                 {!compact && (
-                  <text wrapMode="none" truncate attributes={textStyle.muted}>
-                    {`${t.groupId === null ? "  " : "    "}${meta}`}
+                  <text wrapMode="none" truncate fg={theme.text.muted}>
+                    {t.groupId === null ? "  " : "    "}
+                    <span fg={statusColor}>{WORDS[status]}</span>
+                    {` ${g.sep} ${projectName} ${g.sep} ${agentLabel(t.agentId)}`}
                     {children.length > 0 && (
                       <span
                         fg={

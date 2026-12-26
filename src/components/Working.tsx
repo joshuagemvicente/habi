@@ -12,6 +12,18 @@ export const spinnerFrame = (frame: number) => FRAMES[frame % FRAMES.length]!;
 /** The index of the bright character of the shimmer over n characters; n or more: none, between sweeps. */
 export const shimmerAt = (frame: number, n: number) => frame % (n + PAUSE);
 
+/** Only the turning glyph, for a <text>; it redraws alone. With Reduce motion it stands still. */
+export function Spinner(props: { reduceMotion: boolean }) {
+  const g = useGlyphs();
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    if (props.reduceMotion) return;
+    const timer = setInterval(() => setFrame((f) => f + 1), 100);
+    return () => clearInterval(timer);
+  }, [props.reduceMotion]);
+  return props.reduceMotion ? g.running : g.spinner[frame % g.spinner.length]!;
+}
+
 export function Working(props: {
   label: string;
   since: number;
