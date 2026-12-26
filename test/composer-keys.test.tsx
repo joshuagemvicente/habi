@@ -56,8 +56,10 @@ test("promptHistory: user prompts oldest first, no empty ones or adjacent repeat
     user("b"),
     user("a"),
   ];
-  expect(promptHistory(messages, false)).toEqual(["task", "a", "b", "a"]);
-  expect(promptHistory(messages, true)).toEqual(["a", "b", "a"]);
+  const texts = (child: boolean) =>
+    promptHistory(messages, child).map((e) => e.text);
+  expect(texts(false)).toEqual(["task", "a", "b", "a"]);
+  expect(texts(true)).toEqual(["a", "b", "a"]);
 });
 
 test("↑ recalls older prompts, ↓ newer ones, and ↓ past the newest gives the draft back", async () => {

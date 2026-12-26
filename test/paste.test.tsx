@@ -59,7 +59,7 @@ test("a dropped image file attaches from the conversation too", async () => {
     `${process.cwd()}/test/fixtures/sample.png`,
   );
   await Bun.sleep(50);
-  expect(await prompt()).toContain("sample.png");
+  expect(await prompt()).toContain("[Image #1]");
   renderer.destroy();
 });
 
@@ -105,6 +105,6 @@ test("an empty paste attaches the clipboard's image; without one nothing happens
   expect(await frame()).toBe(empty);
   clipboard = { name: "pasted.png", source: new Uint8Array([1]) };
   await r.mockInput.pasteBracketedText("");
-  expect(await frame()).toContain("pasted.png");
+  expect(await frame()).toContain("[Image #1]");
   r.renderer.destroy();
 });

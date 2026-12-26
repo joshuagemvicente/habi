@@ -61,6 +61,7 @@ export type AgentImage = {
   source: string | Uint8Array;
   width?: number;
   height?: number;
+  at?: number; // where its "[Image #1]" starts in the prompt's text (state/image-blocks.ts)
 };
 /** A paste of 32 KiB or more (SPEC-phase2 step 19): an attachment, sent as an embedded text resource. */
 export type PastedText = { name: string; text: string };

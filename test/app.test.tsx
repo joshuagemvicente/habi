@@ -581,25 +581,24 @@ test("a pasted image file path becomes an attachment, not text; it goes with the
   );
   (await Bun.sleep(50), await renderOnce());
   let frame = captureCharFrame();
-  expect(frame).toContain("▣ sample.png ×");
+  expect(frame).toContain("[Image #1]");
   expect(frame).not.toContain("fixtures/sample.png"); // not inserted as text
   const lines = frame.split("\n");
-  const at = lines.findIndex((l) => l.includes("▣ sample.png ×"));
+  const at = lines.findIndex((l) => l.includes("[Image #1]"));
   expect(lines[at - 1]).toContain("Prompt"); // inside the prompt box: its title row is just above
   expect(lines[at]!.slice(28).trimStart()[0]).toMatch(/[┃│]/); // and its border is on the left
-  await mockInput.typeText("what is this");
+  await mockInput.typeText(" what is this");
   mockInput.pressEnter();
-  (await Bun.sleep(100), await renderOnce());
-  expect(sent).toHaveLength(1);
-  expect(sent[0]!.text).toBe("what is this");
+  await eventually(() => sent.length > 0);
+  await renderOnce();
+  expect(sent[0]!.text).toBe("[Image #1] what is this");
   expect(sent[0]!.images).toHaveLength(1);
   frame = captureCharFrame();
-  expect(frame).not.toContain("▣ sample.png ×"); // the attachment row is empty again
   expect(frame).toContain("▣ image   sample.png"); // in your prompt in the transcript
   renderer.destroy();
 });
 
-test("Backspace in an empty prompt removes the last attachment; pasted text stays text", async () => {
+test("one Backspace removes an image's block; pasted text stays text", async () => {
   const { mockInput, renderOnce, captureCharFrame, renderer } =
     await testRender(<App />, { width: 120, height: 40 });
   await renderOnce();
@@ -607,10 +606,10 @@ test("Backspace in an empty prompt removes the last attachment; pasted text stay
     `${process.cwd()}/test/fixtures/sample.png`,
   );
   (await Bun.sleep(50), await renderOnce());
-  expect(captureCharFrame()).toContain("▣ sample.png ×");
+  expect(captureCharFrame()).toContain("[Image #1]");
   mockInput.pressBackspace();
   await renderOnce();
-  expect(captureCharFrame()).not.toContain("▣ sample.png ×");
+  expect(captureCharFrame()).not.toContain("[Image");
   await mockInput.pasteBracketedText("just words");
   await renderOnce();
   expect(captureCharFrame()).toContain("just words");

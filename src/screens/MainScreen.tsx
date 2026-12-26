@@ -495,10 +495,11 @@ export function MainScreen(props: {
                                               ? (props.onClear(), true)
                                               : // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
                                                 thread.status === "running"
-                                                ? !images.length &&
-                                                  (steers(other)
-                                                    ? props.onSteer
-                                                    : props.onQueue)(text)
+                                                ? images.length
+                                                  ? "A prompt with an image or a long pasted text waits here until the turn ends."
+                                                  : (steers(other)
+                                                      ? props.onSteer
+                                                      : props.onQueue)(text)
                                                 : props.onSend(text, images)
                   }
                   commands={props.commands}

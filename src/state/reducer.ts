@@ -1,5 +1,6 @@
 // Every state change of the app, as one pure function: no React, no timers, no agent (spec section 7).
 import { permissionModes, type AgentEvent } from "../agents/types";
+import { withoutBlocks } from "./image-blocks";
 import { operationEnded } from "./types";
 import { cursorGroup, cursorIndex, rowCursor, sidebarRows } from "./sidebar";
 import { endRun, interruptTask } from "./tasks";
@@ -407,8 +408,8 @@ function apply(state: AppState, action: Action): AppState {
           title:
             t.messages.length === 0 &&
             t.title === "New thread" &&
-            action.text.trim()
-              ? action.text.slice(0, 40)
+            withoutBlocks(action.text, action.images).trim()
+              ? withoutBlocks(action.text, action.images).slice(0, 40)
               : t.title, // a renamed thread keeps its name
           status: "running",
           turnStartedAt: action.at,
