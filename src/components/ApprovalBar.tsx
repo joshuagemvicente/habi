@@ -120,7 +120,7 @@ function Approval(props: Parameters<typeof ApprovalBar>[0]) {
 }
 
 // SPEC-phase2 step 14: an agent's questionnaire (Claude's AskUserQuestion). Rows: each question's header, then its
-// options or a text input; a Send row last. Enter picks (a single pick then goes to the next question) or toggles.
+// options or a text input; a Send row last. Enter or a click picks (a single pick then goes to the next question) or toggles.
 // The questions scroll in at most half the screen; the Send row stays below them.
 type Item = { field: FormField; option?: number } | { send: true };
 
@@ -169,13 +169,39 @@ function QuestionForm(
       ),
     );
   };
-  const nextField = () => {
-    const next = items.findIndex(
-      (it, i) =>
-        i > cursor &&
-        ("send" in it || it.field !== (at as { field: FormField }).field),
+  /** The first row of the next question; the question's own "Other" text row is skipped, ↓ still reaches it. */
+  const next = (from: number) => {
+    const { field } = items[from] as { field: FormField };
+    setCursor(
+      items.findIndex(
+        (it, i) =>
+          i > from &&
+          ("send" in it ||
+            (it.field !== field && it.field.key !== `${field.key}_custom`)),
+      ),
     );
-    setCursor(next);
+  };
+  /** Enter or a click on a row. */
+  const choose = (index: number) => {
+    const item = items[index]!;
+    if ("send" in item) return send();
+    const { field, option } = item;
+    if (option === undefined) return next(index); // a text row: Enter goes on
+    const value = field.options[option]!.value;
+    if (field.kind === "single") {
+      setAnswer((a) => ({ ...a, [field.key]: value }));
+      return next(index);
+    }
+    setCursor(index);
+    setAnswer((a) => {
+      const old = (a[field.key] as string[] | undefined) ?? [];
+      return {
+        ...a,
+        [field.key]: old.includes(value)
+          ? old.filter((v) => v !== value)
+          : [...old, value],
+      };
+    });
   };
   useKeyboard((key) => {
     if (!focused) return;
@@ -189,22 +215,7 @@ function QuestionForm(
           Math.max(0, c + (key.name === "down" ? 1 : -1)),
         ),
       );
-    if (key.name !== "return") return;
-    if ("send" in at) return send();
-    const { field, option } = at;
-    if (option === undefined) return nextField(); // a text row: Enter goes on
-    const value = field.options[option]!.value;
-    if (field.kind === "single")
-      return (setAnswer((a) => ({ ...a, [field.key]: value })), nextField());
-    setAnswer((a) => {
-      const old = (a[field.key] as string[] | undefined) ?? [];
-      return {
-        ...a,
-        [field.key]: old.includes(value)
-          ? old.filter((v) => v !== value)
-          : [...old, value],
-      };
-    });
+    if (key.name === "return") choose(cursor);
   });
   return (
     <box paddingLeft={1} paddingRight={1} flexShrink={0}>
@@ -240,6 +251,13 @@ function QuestionForm(
                   <box
                     id={`item-${items.findIndex((it) => "field" in it && it.field === field)}`}
                     flexDirection="row"
+                    onMouseDown={() =>
+                      setCursor(
+                        items.findIndex(
+                          (it) => "field" in it && it.field === field,
+                        ),
+                      )
+                    }
                     backgroundColor={
                       at !== undefined &&
                       "field" in at &&
@@ -292,7 +310,7 @@ function QuestionForm(
                         backgroundColor={
                           on && focused ? theme.bg.overlay : undefined
                         }
-                        onClick={() => setCursor(index)}
+                        onClick={() => choose(index)}
                       >
                         <text fg={on ? theme.text.accent : undefined}>
                           {on ? `${g.cursor} ` : "  "}
