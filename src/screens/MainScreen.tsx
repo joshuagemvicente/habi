@@ -43,6 +43,7 @@ import {
   type Project,
   type SidebarCursor,
   type Thread,
+  type Workspace,
   queuedImages,
   type Queued,
 } from "../state/types";
@@ -60,6 +61,9 @@ import {
 // └─────────────────────────────────────────┘
 
 const SIDEBAR_WIDTH = 28;
+const SIDEBAR_WIDE = 36; // when the conversation keeps the 80 columns of its full form
+const sidebarColumns = (room: number) =>
+  room - SIDEBAR_WIDE >= 80 ? SIDEBAR_WIDE : SIDEBAR_WIDTH;
 const MAIN_MIN = 40;
 /** The Ctrl+G pane takes half the terminal, at least 40 columns (SPEC-phase2 step 27, the user's choice). */
 export const gitPaneWidth = (width: number) =>
@@ -135,6 +139,8 @@ export function MainScreen(props: {
   onCyclePermission: () => void;
   onTogglePlan: () => void;
   claude?: boolean; // the thread uses Claude: "ultrathink" and "ultracode" are coloured
+  workspaces: Workspace[];
+  modelOf: (thread: Thread) => [provider: string, model: string]; // for the sidebar
   model: string; // the thread's model name, shown in the status bar
   onPickModel: () => void;
   onClear: () => void; // a bare /clear: a fresh thread on the same folder and agent (as T3 Code); the old one stays
@@ -154,7 +160,8 @@ export function MainScreen(props: {
     ? props.sidebarOpen && (!props.gitPane || sidebarFits(props.width))
     : props.focus === "sidebar";
   const showMain = wide || props.focus !== "sidebar";
-  const sidebarWidth = wide && showSidebar ? SIDEBAR_WIDTH : 0;
+  const sidebarWidth =
+    wide && showSidebar ? sidebarColumns(props.width - gitWidth) : 0;
   const mainWidth = props.width - sidebarWidth - gitWidth;
   const home = props.projects.find((p) => p.id === thread.projectId);
   const { place } = props;
@@ -367,7 +374,10 @@ export function MainScreen(props: {
             activeThreadId={thread.id}
             threads={props.threads}
             projects={props.projects}
-            width={wide ? SIDEBAR_WIDTH : undefined}
+            workspaces={props.workspaces}
+            modelOf={props.modelOf}
+            width={wide ? sidebarWidth : undefined}
+            columns={wide ? sidebarWidth : props.width}
             focused={props.focus === "sidebar"}
             onFocus={() => props.onFocus("sidebar")}
             onAction={props.onSidebarAction}

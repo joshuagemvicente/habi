@@ -5,20 +5,30 @@ import {
 } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { agentLabel } from "../agents/catalog";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { useKeymap } from "../hooks/useKeymap";
 import type { Density } from "../core/settings";
 import {
   cursorIndex,
+  dayOrTime,
+  lastActivity,
+  runTime,
+  twoNames,
   threadState,
   type SidebarRow,
   type ThreadState,
 } from "../state/sidebar";
 import { taskActive } from "../state/tasks";
-import type { Action, Project, SidebarCursor, Thread } from "../state/types";
+import type {
+  Action,
+  Project,
+  SidebarCursor,
+  Thread,
+  Workspace,
+} from "../state/types";
 import { type AppTheme, textStyle } from "../theme";
 import { Clickable } from "./Clickable";
+import { branchLabel } from "../workspace/context";
 import { Spinner } from "./Working";
 
 const WORDS: Record<ThreadState, string> = {
@@ -41,6 +51,18 @@ function stateColor(state: ThreadState, theme: AppTheme): string {
     case "ready":
       return theme.text.muted;
   }
+}
+
+/** The time a turn has run. It redraws alone, and only when its text changes. */
+function RunTime(props: { since: number }) {
+  const now = () => runTime(Date.now() - props.since);
+  const [shown, setShown] = useState(now);
+  useEffect(() => {
+    setShown(now());
+    const timer = setInterval(() => setShown(now()), 1000);
+    return () => clearInterval(timer);
+  }, [props.since]);
+  return shown;
 }
 
 /** The right-click menu of a row (SPEC-v1 step 11): the same screens as the r, m and x keys. Ungrouped has none. */
@@ -86,7 +108,10 @@ export function Sidebar(props: {
   cursor: SidebarCursor;
   activeThreadId: string | null;
   threads: Thread[]; // to find the cursor's row when its thread is in a collapsed group, and child task counts
-  projects: Project[]; // for the "project · agent" second line
+  projects: Project[];
+  workspaces: Workspace[]; // for the branches
+  modelOf: (thread: Thread) => [provider: string, model: string];
+  columns: number; // how wide it shows: width, or the whole terminal
   filter: string | null; // null = the filter row is closed (E-05)
   menu?: { x: number; y: number } | null; // the cursor row's right-click menu, at a screen cell
   focused: boolean;
@@ -408,6 +433,13 @@ export function Sidebar(props: {
             const childWaiting = children.some((c) => c.status === "waiting");
             const status = threadState(t, props.threads);
             const statusColor = stateColor(status, theme);
+            const indent = t.groupId === null ? "  " : "    ";
+            const room = props.columns - 4 - indent.length; // the border, the padding, the scrollbar
+            const active = lastActivity(t);
+            const checkout = props.workspaces.find(
+              (w) => w.id === t.workspaceId,
+            );
+            const branch = checkout ? branchLabel(checkout) : "";
             const projectName =
               props.projects.find((p) => p.id === t.projectId)?.name ?? "?";
             return (
@@ -425,7 +457,7 @@ export function Sidebar(props: {
                 }
               >
                 <text wrapMode="none" truncate>
-                  {t.groupId === null ? "" : "  "}
+                  {indent.slice(2)}
                   <span fg={statusColor}>{MARKS[status]}</span>{" "}
                   <span
                     fg={on ? theme.text.accent : theme.text.primary}
@@ -445,24 +477,50 @@ export function Sidebar(props: {
                   )}
                 </text>
                 {!compact && (
-                  <box flexDirection="row">
-                    <text flexShrink={0} fg={statusColor}>
-                      {`${t.groupId === null ? "  " : "    "}${WORDS[status]}`}
+                  <>
+                    <text wrapMode="none" fg={theme.text.muted}>
+                      {indent}
+                      <span fg={statusColor}>{WORDS[status]}</span>
+                      {status === "working" && t.turnStartedAt ? (
+                        <>
+                          {` ${g.sep} `}
+                          <RunTime since={t.turnStartedAt} />
+                        </>
+                      ) : active === undefined ? (
+                        ""
+                      ) : (
+                        ` ${g.sep} ${dayOrTime(active, Date.now())}`
+                      )}
+                      {children.length > 0 && (
+                        <span
+                          fg={
+                            childWaiting
+                              ? theme.status.warning
+                              : theme.text.accent
+                          }
+                        >{` ${g.sep} ${g.task}${children.length}`}</span>
+                      )}
                     </text>
-                    <text wrapMode="none" truncate fg={theme.text.muted}>
-                      {` ${g.sep} ${projectName} ${g.sep} ${agentLabel(t.agentId)}`}
+                    <text wrapMode="none" fg={theme.text.muted}>
+                      {indent}
+                      {twoNames(
+                        projectName,
+                        branch,
+                        ` ${g.sep} `,
+                        room,
+                        g.ellipsis,
+                      )}
                     </text>
-                    {children.length > 0 && (
-                      <text
-                        flexShrink={0}
-                        fg={
-                          childWaiting
-                            ? theme.status.warning
-                            : theme.text.accent
-                        }
-                      >{` ${g.sep} ${g.task}${children.length}`}</text>
-                    )}
-                  </box>
+                    <text wrapMode="none" fg={theme.text.muted}>
+                      {indent}
+                      {twoNames(
+                        ...props.modelOf(t),
+                        ` ${g.sep} `,
+                        room,
+                        g.ellipsis,
+                      )}
+                    </text>
+                  </>
                 )}
               </Clickable>
             );

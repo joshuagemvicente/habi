@@ -107,12 +107,12 @@ export function tail(
 }
 
 /** Shortens text to max columns by cutting its middle: src/…/page.tsx. */
-export function shortenMiddle(text: string, max: number): string {
+export function shortenMiddle(text: string, max: number, dots = "…"): string {
   if (text.length <= max) return text;
-  if (max < 5) return text.slice(0, max);
-  const keep = max - 1;
+  if (max < 4 + dots.length) return text.slice(0, max);
+  const keep = max - dots.length;
   // The end (the file name) gets the extra column.
-  return `${text.slice(0, Math.floor(keep / 2))}…${text.slice(text.length - Math.ceil(keep / 2))}`;
+  return `${text.slice(0, Math.floor(keep / 2))}${dots}${text.slice(text.length - Math.ceil(keep / 2))}`;
 }
 
 /** "+12 −3" from a unified diff. */

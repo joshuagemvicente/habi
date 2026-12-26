@@ -338,7 +338,7 @@ test("sidebar and status bar show thread status; a waiting thread shows the appr
   let frame = captureCharFrame();
   expect(frame).toContain("◆ add dark mode");
   expect(frame).toMatch(/[⠋⠙⠹] fix login bug/);
-  expect(frame).toContain("Working · ");
+  expect(frame).toMatch(/Working · \d+s/);
   expect(frame).toContain("✕ bump deps");
   expect(frame).toContain("◐ 1 running · ◆ 1 waiting");
 
@@ -4106,7 +4106,8 @@ test("user prompts render as elevated surface cards and agent replies use the �
     .split("\n")
     .findIndex((l) => l.includes("All edge cases look good."));
   const hasRaisedBg = (row: number) =>
-    lines[row]!.spans.some(
+    lines[row]!.spans.slice(-3).some(
+      // the transcript, not the sidebar
       (sp) => sp.bg.a > 0 && (sp.bg.r > 0 || sp.bg.g > 0 || sp.bg.b > 0),
     );
   expect(hasRaisedBg(promptRow)).toBe(true);
@@ -4335,7 +4336,7 @@ test("Ctrl+L groups OpenCode's models by provider and starts with the models the
     expect(found, text).toBeGreaterThan(-1);
     from = found + text.length;
   }
-  expect(frame).not.toContain("gone/model");
+  expect(frame.split("gone/model")).toHaveLength(2); // only in the sidebar, for the thread that uses it
   renderer.destroy();
 });
 

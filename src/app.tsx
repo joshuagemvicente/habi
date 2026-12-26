@@ -47,7 +47,12 @@ import { runInTerminal } from "./hooks/runInTerminal";
 import { AddProviderDialog } from "./dialogs/AddProviderDialog";
 import { InstallAgentDialog } from "./dialogs/InstallAgentDialog";
 import { expandHome, type AgentInstance } from "./agents/instance";
-import { agentCatalog, findProvider, installSpecFor } from "./agents/catalog";
+import {
+  agentCatalog,
+  agentLabel,
+  findProvider,
+  installSpecFor,
+} from "./agents/catalog";
 import type { BinaryCheck, InstallRunner, InstallSpec } from "./agents/install";
 import { mkdirSync } from "node:fs";
 import { CatchUpScreen } from "./screens/CatchUpScreen";
@@ -549,6 +554,11 @@ function Routed(
       canSteer: live ? live.canSteer : (local?.canSteer ?? false),
     };
   };
+  const modelName = (t: Thread) =>
+    t.model
+      ? (metaOf(t.agentId).models.find((m) => m.id === t.model)?.name ??
+        t.model)
+      : "default model";
   // The picker asks every agent it lists for its models: "" while it waits, else why there are none.
   const [noModels, setNoModels] = useState<Record<AgentId, string>>({});
   const pickFor = state.threads.find(
@@ -1711,12 +1721,15 @@ function Routed(
           showPermission={showPermission}
           onCyclePermission={cyclePermission}
           onTogglePlan={() => togglePlan(thread.id)}
+          workspaces={state.workspaces}
+          modelOf={(t) => [
+            instances(state.settings).find((p) => p.id === t.agentId)?.name ??
+              agentLabel(t.agentId),
+            t.model ? modelName(t) : "default",
+          ]}
           model={(() => {
             const meta = metaOf(thread.agentId);
-            const name = thread.model
-              ? (meta.models.find((m) => m.id === thread.model)?.name ??
-                thread.model)
-              : "default model";
+            const name = modelName(thread);
             return thread.effort
               ? `${name} · ${meta.efforts.find((e) => e.id === thread.effort)?.name ?? thread.effort}`
               : name;

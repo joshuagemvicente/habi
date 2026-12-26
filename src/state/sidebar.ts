@@ -1,4 +1,5 @@
 // The rows the sidebar draws: group headers and their threads, flattened. No React (spec section 7).
+import { shortenMiddle, timeOfDay } from "./transcript";
 import type { AppState, Group, SidebarCursor, Thread } from "./types";
 
 export type SidebarRow =
@@ -25,6 +26,52 @@ export const threadState = (t: Thread, threads: Thread[]): ThreadState =>
         : t.unread
           ? "new"
           : "ready";
+
+/** When something last happened in a thread: the time of its last message that has one. */
+export const lastActivity = (t: Thread): number | undefined => {
+  const last = t.messages.findLast((m) => "at" in m);
+  return last && "at" in last ? last.at : undefined;
+};
+
+/** "21:18" today, "Dec 24" this year, else "Dec 24, 2025". */
+export function dayOrTime(at: number, now: number): string {
+  const [then, today] = [new Date(at), new Date(now)];
+  if (then.toDateString() === today.toDateString()) return timeOfDay(at);
+  const sameYear = then.getFullYear() === today.getFullYear();
+  return then.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(sameYear ? {} : { year: "numeric" }),
+  });
+}
+
+/** How long a turn has run: "12s", "2m", "1h 5m". */
+export function runTime(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  return minutes < 1
+    ? `${Math.max(0, Math.floor(ms / 1000))}s`
+    : minutes < 60
+      ? `${minutes}m`
+      : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+/** Two names on one row, each shortened in the middle when there is no room; the first gives way down to 2/5 of it. */
+export function twoNames(
+  first: string,
+  second: string,
+  sep: string,
+  room: number,
+  dots = "…",
+): string {
+  if (!second) return shortenMiddle(first, room, dots);
+  const names = room - sep.length;
+  const a = shortenMiddle(
+    first,
+    Math.max(names - second.length, Math.floor(names * 0.4)),
+    dots,
+  );
+  return `${a}${sep}${shortenMiddle(second, names - a.length, dots)}`;
+}
 
 /** Groups in order, then ungrouped threads without a header. A collapsed group gives only its header row,
  * which still counts its running and waiting threads, so an approval is never hidden.

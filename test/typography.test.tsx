@@ -115,7 +115,7 @@ describe("Step 27: unified unicode / ascii glyph sets", () => {
         initialState={state}
         skillNames={noSkills}
       />,
-      { width: 100, height: 24 },
+      { width: 100, height: 40 }, // no scrollbar: its block is not ASCII
     );
     await renderOnce();
     const frame = captureCharFrame();
@@ -194,7 +194,7 @@ describe("Step 28: comfortable / compact density", () => {
     );
     await r1.renderOnce();
     const comfortableFrame = r1.captureCharFrame();
-    expect(comfortableFrame).toContain("habi · fake");
+    expect(comfortableFrame).toContain("fake · default ");
     r1.renderer.destroy();
 
     const compactState = {
@@ -214,8 +214,8 @@ describe("Step 28: comfortable / compact density", () => {
     );
     await r2.renderOnce();
     const compactFrame = r2.captureCharFrame();
-    // Sidebar thread subline ("habi · fake") is hidden in compact density so more threads fit.
-    expect(compactFrame).not.toContain("habi · fake");
+    // Sidebar thread subline ("fake · default") is hidden in compact density so more threads fit.
+    expect(compactFrame).not.toContain("fake · default ");
     expect(compactFrame).toContain("design demo");
     expect(compactFrame).toContain("tight message");
     r2.renderer.destroy();

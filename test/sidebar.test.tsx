@@ -4,8 +4,14 @@ import { testRender } from "@opentui/react/test-utils";
 import { Sidebar } from "../src/components/Sidebar";
 
 import { ThemeProvider } from "../src/hooks/useTheme";
-import { sidebarRows, threadState } from "../src/state/sidebar";
-import type { AppState, Thread } from "../src/state/types";
+import {
+  dayOrTime,
+  runTime,
+  sidebarRows,
+  threadState,
+  twoNames,
+} from "../src/state/sidebar";
+import type { AppState, Thread, Workspace } from "../src/state/types";
 import type { GlyphMode } from "../src/theme";
 import { sampleState } from "./fixtures/sample";
 
@@ -43,7 +49,10 @@ async function setup(
         filter={null}
         focused={false}
         onFocus={() => {}}
+        workspaces={state.workspaces}
+        modelOf={(t) => ["Claude", t.model ?? "default"]}
         width={options.width ?? 40}
+        columns={options.width ?? 40}
         onAction={() => {}}
         onNew={() => {}}
         density={options.density}
@@ -98,7 +107,7 @@ for (const [glyphs, marks] of [
       (title, i) => {
         expect(lines[at(title)]).toBe(` ${[...marks][i]} ${title}`);
         expect(lines[at(title) + 1]).toStartWith(
-          `   ${["Needs you", "Working", "Failed", "New reply", "Ready", "Needs you"][i]} `,
+          `   ${["Needs you", "Working", "Failed", "New reply", "Ready", "Needs you"][i]}`,
         );
       },
     );
@@ -107,8 +116,7 @@ for (const [glyphs, marks] of [
     t.renderer.destroy();
   });
 
-test("a long folder name gives way: the word and the subagent count stay whole", async () => {
-  const { projects } = base;
+test("a waiting subagent shows its count beside the word, and long names are shortened in the middle", async () => {
   const t = await setup(
     [
       thread("parent"),
@@ -121,16 +129,17 @@ test("a long folder name gives way: the word and the subagent count stay whole",
     {
       width: 28,
       state: {
-        projects: projects.map((p) => ({
+        projects: base.projects.map((p) => ({
           ...p,
-          name: "a-very-long-folder-name",
+          name: "a-very-long-folder-name-here",
         })),
       },
     },
   );
-  const line = (await t.lines()).find((l) => l.includes("Needs"))!;
-  expect(line).toStartWith("   Needs you · ");
-  expect(line).toEndWith(" · ⧉1");
+  const lines = await t.lines();
+  const at = lines.findIndex((l) => l.includes("Needs"));
+  expect(lines[at]).toBe("   Needs you · ⧉1");
+  expect(lines[at + 1]).toMatch(/^   a-very-\S*…\S*-here$/);
   t.renderer.destroy();
 });
 
@@ -169,7 +178,7 @@ test("a heading per group with its count, its threads indented, an empty line be
     const lines = await t.lines();
     const titles = lines
       .slice(lines.findIndex((l) => l.includes("work")))
-      .filter((l) => !l.includes("Ready"));
+      .filter((l) => !l || /[▾○]/.test(l));
     expect(titles.slice(0, 8)).toEqual([
       " ▾ work  2",
       "   ○ one",
@@ -182,7 +191,7 @@ test("a heading per group with its count, its threads indented, an empty line be
     ]);
     // The selected thread's rows are highlighted over the whole width.
     const row = lines.findIndex((l) => l.endsWith("○ loose"));
-    for (const y of [row, row + 1]) {
+    for (const y of [row, row + 1, row + 3]) {
       const cells = t
         .captureSpans()
         .lines[y]!.spans.flatMap((s) =>
@@ -193,4 +202,80 @@ test("a heading per group with its count, its threads indented, an empty line be
     }
     t.renderer.destroy();
   }
+});
+
+test("the time: today, this year, another year; how long a turn runs; two names share the room", () => {
+  const now = new Date(2026, 11, 27, 22, 0).getTime();
+  expect(dayOrTime(new Date(2026, 11, 27, 21, 18).getTime(), now)).toBe(
+    "21:18",
+  );
+  expect(dayOrTime(new Date(2026, 11, 24, 9).getTime(), now)).toBe("Dec 24");
+  expect(dayOrTime(new Date(2025, 0, 3).getTime(), now)).toBe("Jan 3, 2025");
+  expect([12_000, 125_000, 3_900_000].map(runTime)).toEqual([
+    "12s",
+    "2m",
+    "1h 5m",
+  ]);
+  expect(twoNames("habi", "main", " · ", 20)).toBe("habi · main");
+  expect(twoNames("habi", "", " · ", 20)).toBe("habi");
+  for (const [a, b] of [
+    ["a-very-long-folder-name", "fix/question-scroll-wide"],
+    ["a-very-long-folder-name", "main"],
+    ["habi", "fix/question-scroll-wide"],
+  ] as const) {
+    const both = twoNames(a, b, " · ", 20);
+    expect(both).toHaveLength(20);
+    expect(both.split(" · ")).toHaveLength(2);
+  }
+});
+
+test("four lines: title; status and time; folder and branch; provider and model", async () => {
+  const at = new Date();
+  at.setHours(9, 5, 0, 0);
+  const space = (id: string, patch: Partial<Workspace>): Workspace => ({
+    id,
+    root: `/x/${id}`,
+    kind: "linked",
+    owner: "external",
+    state: "ready",
+    ...patch,
+  });
+  const said = [{ role: "user" as const, text: "hi", at: at.getTime() }];
+  const t = await setup(
+    [
+      thread("tree", { workspaceId: "w", messages: said, model: "Opus 5.5" }),
+      thread("plain", { workspaceId: "f" }),
+      thread("loose-head", { workspaceId: "d", model: "Opus 5.5" }),
+      thread("runs", {
+        status: "running",
+        turnStartedAt: Date.now() - 125_000,
+        messages: said,
+      }),
+    ],
+    {
+      width: 36,
+      state: {
+        projects: base.projects.map((p) => ({ ...p, name: "habi" })),
+        workspaces: [
+          space("w", { branch: "refs/heads/fix/question-scroll" }),
+          space("f", { kind: "folder" }),
+          space("d", { branch: null, head: "abc1234def" }),
+        ],
+      },
+    },
+  );
+  const lines = await t.lines();
+  const four = (title: string) => {
+    const at = lines.findIndex((l) => l.endsWith(` ${title}`));
+    return lines.slice(at + 1, at + 4).map((l) => l.trim());
+  };
+  expect(four("tree")).toEqual([
+    "Ready · 09:05",
+    "habi · fix/question-scroll",
+    "Claude · Opus 5.5",
+  ]);
+  expect(four("plain")).toEqual(["Ready", "habi", "Claude · default"]);
+  expect(four("loose-head")[1]).toBe("habi · detached at abc1234");
+  expect(four("runs")[0]).toBe("Working · 2m");
+  t.renderer.destroy();
 });
