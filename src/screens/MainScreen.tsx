@@ -1,9 +1,14 @@
 import type { TextareaRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { TaskStrip } from "../components/TaskStrip";
-import { useMemo, useRef, type RefObject } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 import { agentCatalog } from "../agents/catalog";
-import type { Attachment, FormAnswer, SlashCommand } from "../agents/types";
+import type {
+  AgentImage,
+  Attachment,
+  FormAnswer,
+  SlashCommand,
+} from "../agents/types";
 import { ApprovalBar } from "../components/ApprovalBar";
 import {
   Composer,
@@ -12,6 +17,7 @@ import {
   type PromptControl,
 } from "../components/Composer";
 import { GitDiffPane, type GitDiffLoader } from "../components/GitDiffPane";
+import { ImagePreview } from "../components/ImagePreview";
 import { OverlapWarnings } from "../components/OverlapWarnings";
 import { QueueList } from "../components/QueueList";
 import { Sidebar } from "../components/Sidebar";
@@ -194,6 +200,9 @@ export function MainScreen(props: {
     props.queuePick !== null && props.queuePick < props.queue.length
       ? props.queuePick
       : null;
+  const [preview, setPreview] = useState<AgentImage | null>(null);
+  const openImage = (image: AgentImage) =>
+    props.onSidebarAction({ type: "route", route: { name: "image", image } });
   const history = useMemo(
     () => promptHistory(thread.messages, Boolean(thread.parentId)),
     [thread.messages, thread.parentId],
@@ -359,12 +368,7 @@ export function MainScreen(props: {
               onOpenTask={(threadId) =>
                 props.onSidebarAction({ type: "thread-select", threadId })
               }
-              onOpenImage={(image) =>
-                props.onSidebarAction({
-                  type: "route",
-                  route: { name: "image", image },
-                })
-              }
+              onOpenImage={openImage}
               onCursorDiff={props.onCursorDiff}
               parent={props.threads.find((t) => t.id === thread.parentId)}
               onOpenParent={() =>
@@ -382,6 +386,16 @@ export function MainScreen(props: {
               inlineImages={props.inlineImages}
               view={props.transcriptView}
             />
+            {preview && (
+              <box height={0} flexShrink={0}>
+                <ImagePreview
+                  image={preview}
+                  room={mainWidth}
+                  inline={props.inlineImages}
+                  onOpen={openImage}
+                />
+              </box>
+            )}
             {asker && approval ? (
               <ApprovalBar
                 key={approval.id}
@@ -516,6 +530,7 @@ export function MainScreen(props: {
                   queued={props.queue.length > 0}
                   picking={pick !== null}
                   control={props.promptControl}
+                  onPreview={setPreview}
                 />
               </>
             )}

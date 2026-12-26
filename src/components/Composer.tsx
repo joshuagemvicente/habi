@@ -111,6 +111,7 @@ export function Composer(props: {
   queued?: boolean; // the thread has queued prompts: ↑ in an empty prompt picks one (MainScreen), not history
   picking?: boolean; // a queued prompt is picked: MainScreen has ↑↓
   control?: RefObject<PromptControl | null>; // app.tsx clears the prompt and pastes into it
+  onPreview?: (image: AgentImage | null) => void; // the image whose block the cursor is on or beside
   readClipboardImage?: () => Promise<AgentImage | undefined>; // tests pass a fake
 }) {
   const theme = useTheme();
@@ -249,6 +250,20 @@ export function Composer(props: {
     placed.current = true;
     placeImages(ta.plainText, imagesRef.current);
   }, [colors]);
+  const [near, setNear] = useState<AgentImage | null>(null);
+  const findNear = () => {
+    const at = ref.current?.cursorOffset ?? 0;
+    // Between two blocks: the one before the cursor, which was put in last.
+    const mark = ref.current?.extmarks
+      .getAllForTypeId(imageType())
+      .sort((a, b) => a.start - b.start)
+      .find((m) => m.start <= at && at <= m.end);
+    setNear((mark?.data as AgentImage) ?? null);
+  };
+  const { onPreview } = props;
+  const shownNear = props.focused ? near : null;
+  useEffect(() => onPreview?.(shownNear), [shownNear, onPreview]);
+  useEffect(() => () => onPreview?.(null), [onPreview]);
   /** Puts images at the cursor, each as its block. */
   const attach = (added: AgentImage[]) => {
     const ta = ref.current;
@@ -263,6 +278,7 @@ export function Composer(props: {
     }
     draft.current = ta.plainText;
     readImages();
+    findNear();
   };
 
   // The / popup: while the last word is "/word" (so a prompt can name several commands or skills), the agent's
@@ -757,12 +773,14 @@ export function Composer(props: {
               onContentChange={() => {
                 markCommands();
                 readImages();
+                findNear();
                 draft.current = ref.current?.plainText ?? "";
                 setLines(rows(draft.current, ref.current?.width ?? 80));
                 setText(draft.current);
                 setClosed(false);
                 setSel(0);
               }}
+              onCursorChange={findNear}
               onSubmit={() => submit(false)}
               onPaste={paste}
             />
