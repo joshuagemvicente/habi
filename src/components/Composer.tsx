@@ -687,7 +687,7 @@ export function Composer(props: {
           ))}
           <text attributes={textStyle.muted}>
             {search
-              ? `Earlier prompts · ↑↓ choose · Enter or Tab put in the prompt · Esc back · ${matches.length} of ${earlier("").length}`
+              ? `Earlier prompts · ${matches.length} of ${earlier("").length} · ↑↓ choose · Enter or Tab put in the prompt · Esc back`
               : `↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${hashing ? (pulls as PullRequest[]).length : mentioning ? (files as string[]).length : commands.length}`}
           </text>
           {!search && !hashing && !mentioning && props.agentCommandsPending && (
