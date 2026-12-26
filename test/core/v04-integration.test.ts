@@ -172,7 +172,7 @@ test("a missing worktree fails the next queued run without running it in another
 });
 
 for (const from of ["workspaces", "orchestration"] as const) {
-  test(`schema 9 backs up and completes the ${from} branch's schema 8`, () => {
+  test(`the schema change backs up and completes the ${from} branch's schema 8`, () => {
     const root = tempDir();
     roots.push(root);
     const path = join(root, "habi.db");
@@ -187,7 +187,7 @@ for (const from of ["workspaces", "orchestration"] as const) {
     db.close();
     const migrated = openDb(path);
     expect(migrated.query("PRAGMA user_version").get()).toEqual({
-      user_version: 9,
+      user_version: 10,
     });
     for (const table of [
       "task_requests",
