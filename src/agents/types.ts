@@ -37,6 +37,9 @@ export type ProviderDefinition = {
 export type TaskStatus =
   "queued" | "running" | "done" | "failed" | "cancelled" | "interrupted";
 
+/** The message of a listModels that needs a sign-in first. */
+export const NOT_SIGNED_IN = "Not signed in";
+
 /** A model the agent offers (ACP's "model" config option): id is what habi sends back, name is shown. */
 export type Model = { id: string; name: string };
 
@@ -195,6 +198,8 @@ export interface Agent {
   readonly canSteer: boolean;
   /** Sets up the thread's session without a prompt, so its commands and models are known before the first turn. Never rejects. */
   open?(request: Omit<PromptRequest, "text">): Promise<void>;
+  /** Asks for the models in a session of its own, which is not kept, and puts them in `models`. Rejects with the reason. */
+  listModels?(cwd: string): Promise<void>;
   /** The effort levels of the last session's model (ACP thought_level select); empty when it has none (SPEC-phase2 step 18). */
   readonly efforts?: Model[];
   /** The model id `efforts` belongs to: another model can have other levels. */

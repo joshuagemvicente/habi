@@ -128,6 +128,8 @@ export type ServiceClient = Omit<
   ) => Promise<WorkspaceAnswer & { unknown?: boolean }>;
   /** Rejects with why the agent could not list them. */
   listSessions: (agentId: AgentId, cwd: string) => Promise<SavedSession[]>;
+  /** Asks an agent for its models, which come as agent meta. Resolves with why there are none, if so. */
+  listModels: (agentId: AgentId, cwd: string) => Promise<string | undefined>;
   /** The user has the prompt back, or does not want it. */
   dismiss: (id: string) => void;
   /** Why prompts cannot be sent now; empty while connected. */
@@ -674,6 +676,7 @@ export function createServiceClient(
       if (!ack.ok) throw new Error(ack.error);
       return ack.sessions ?? [];
     },
+    listModels: (agentId, cwd) => whyNot({ type: "list-models", agentId, cwd }),
     deleteThread(threadId) {
       void sendCommand({ type: "thread-delete", threadId });
     },

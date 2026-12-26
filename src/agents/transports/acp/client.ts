@@ -42,7 +42,7 @@ import {
   stopProcessGroup,
   type ManagedProcess,
 } from "../process";
-import { isPastedText } from "../../types";
+import { isPastedText, NOT_SIGNED_IN } from "../../types";
 import type {
   Agent,
   AgentEvent,
@@ -99,6 +99,8 @@ export type AcpAgentOptions = {
   parentId?: ParentIdExtractor;
   signIn?: string; // how this agent's user signs in, for the "Not signed in" error; Claude's when not given
   startEnv?: () => Promise<Record<string, string>>; // read at each start, e.g. Claude's API key from the keychain
+  modelsMs?: number; // how long listModels may take
+  lister?: boolean; // made by listModels, for one list
 };
 
 // optionId null: cancelled (the turn stopped). form: a questionnaire's answer, with "accept".
@@ -127,9 +129,13 @@ type Process = {
   canLoad?: boolean;
   canList?: boolean;
   canClose: boolean;
+  canDelete?: boolean;
   canSteer: boolean;
   servers: McpServer[]; // declared in the mcpServers of a session with tools
 };
+
+/** How long an agent has to list its models. */
+const MODELS_MS = 20_000;
 
 export function createAcpAgent(options: AcpAgentOptions): Agent {
   // tools: declared the servers when made. notice: why a resume failed, shown by the first prompt (open() has no turn).
@@ -198,6 +204,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   let current: ManagedProcess | undefined;
   let disposed = false;
   let nextRequest = 0;
+  let lister: Agent | undefined; // a process of its own, only to list the models
   let canSteer: boolean | undefined; // undefined until initialize answers
   const mcp = new McpOverAcpProvider();
   // The live sessions of this process that may call a tool now: declared the servers, and prompted with tools.
@@ -430,6 +437,9 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
           canLoad: Boolean(init.agentCapabilities?.loadSession),
           canList: Boolean(init.agentCapabilities?.sessionCapabilities?.list),
           canClose: Boolean(init.agentCapabilities?.sessionCapabilities?.close),
+          canDelete: Boolean(
+            init.agentCapabilities?.sessionCapabilities?.delete,
+          ),
           canSteer,
         };
       })
@@ -709,6 +719,30 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     return stopEvent((await result).stopReason);
   }
 
+  /** Takes the models from a new session, which is removed again: OpenCode keeps an empty one in its history. */
+  async function readModels(cwd: string) {
+    const { connection, managed, canClose, canDelete } = await (started ??=
+      start());
+    try {
+      const made = await connection.agent.request("session/new", {
+        cwd,
+        mcpServers: [],
+      });
+      const found =
+        modelOption(made.configOptions) ??
+        legacyModelOption((made as { models?: unknown }).models);
+      if (found) models = found.models;
+      if (canDelete || canClose)
+        await connection.agent
+          .request(canDelete ? "session/delete" : "session/close", {
+            sessionId: made.sessionId,
+          })
+          .catch(() => {}); // the list is here either way
+    } catch (error) {
+      throw await managed.formatCrash(error);
+    }
+  }
+
   /** Sends the steer; the adapter answers promptRequired until it has queued the prompt we just sent. */
   async function sendSteer(
     proc: Process,
@@ -770,6 +804,44 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
           request,
         );
       } catch {} // the next prompt meets the same error and shows it
+    },
+
+    async listModels(cwd) {
+      if (disposed || lister) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        // An agent no thread uses gets a process only for this, so none stays in memory for a look at the picker.
+        if (!started && !options.lister) {
+          lister = createAcpAgent({
+            ...options,
+            servers: undefined,
+            httpMcp: undefined,
+            lister: true,
+          });
+          await lister.listModels!(cwd);
+          if (lister.models.length) models = lister.models;
+        } else
+          await Promise.race([
+            readModels(cwd),
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(
+                () => reject(new Error(`${options.label} did not answer.`)),
+                options.modelsMs ?? MODELS_MS,
+              );
+            }),
+          ]);
+        changed();
+      } catch (error) {
+        const event = errorEvent(error, options.signIn);
+        throw event.type === "error" && event.kind === "auth"
+          ? new Error(NOT_SIGNED_IN)
+          : error;
+      } finally {
+        clearTimeout(timer);
+        const done = lister;
+        lister = undefined;
+        await done?.dispose();
+      }
     },
 
     onChange(listener) {
@@ -960,7 +1032,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     async dispose() {
       disposed = true;
       for (const turn of turns.values()) dropApprovals(turn);
-      await stopCurrent();
+      await Promise.all([stopCurrent(), lister?.dispose()]);
       await httpMcpServer?.close();
       httpMcpServer = undefined;
     },

@@ -39,17 +39,25 @@ export function PickDialog(props: {
       })
     : props.choices;
 
-  const [cursor, setCursor] = useState(
-    Math.max(
-      0,
-      choices.findIndex((c) => c.id === props.current),
-    ),
-  );
+  // The cursor stays on its choice when others arrive above it (models that load), so Enter never takes another one.
+  const keyOf = (c?: Choice) =>
+    c && `${c.shortcut ? "shortcut" : "choice"} ${c.id}`;
+  const rowOf = (c: { key?: string; at: number }) => {
+    const same = choices.findIndex((x) => keyOf(x) === c.key);
+    return same >= 0 ? same : Math.max(0, Math.min(c.at, choices.length - 1));
+  };
+  const [cursor, setCursor] = useState<{ key?: string; at: number }>(() => {
+    const now = choices.findIndex((c) => c.id === props.current);
+    return { key: keyOf(choices[now]), at: Math.max(0, now) };
+  });
   const last = Math.max(0, choices.length - 1);
-  const at = Math.min(cursor, last);
+  const at = rowOf(cursor);
   // From the newest value: a held key sends more than one step per frame.
   const move = (step: number) =>
-    setCursor((c) => Math.min(last, Math.max(0, Math.min(c, last) + step)));
+    setCursor((c) => {
+      const next = Math.min(last, Math.max(0, rowOf(c) + step));
+      return { key: keyOf(choices[next]), at: next };
+    });
 
   // The screen's rows: the choices with their headings.
   const lines = choices.flatMap((c, i): (string | number)[] =>
@@ -105,7 +113,7 @@ export function PickDialog(props: {
             focused
             placeholder={props.search}
             value={query}
-            onInput={(v) => (setQuery(v), setCursor(0))}
+            onInput={(v) => (setQuery(v), setCursor({ at: 0 }))}
           />
         </box>
       )}

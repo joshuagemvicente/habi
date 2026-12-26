@@ -118,6 +118,8 @@ export type ServiceCommand =
   | { type: "open-folder"; path: string }
   /** The ack carries the sessions. */
   | { type: "list-sessions"; agentId: AgentId; cwd: string }
+  /** The models come as agent-meta; the ack says that the agent answered, or why not. */
+  | { type: "list-models"; agentId: AgentId; cwd: string }
   /** Refused with AGENT_BUSY while a turn of the agent runs, unless force. */
   | { type: "restart-agent"; agentId: AgentId; force?: boolean }
   | { type: "provider-add"; instance: AgentInstance }

@@ -12,6 +12,7 @@ import type { Agent, SavedSession } from "../agents/types";
 import type { AppState } from "../state/types";
 import { resolveFolder } from "../workspace/projects";
 import { workspaceCommand, type WorkspaceAnswer } from "../workspace/requests";
+import { loadModels, saveModels } from "./db";
 import { createEngine, type Engine } from "./engine";
 import { instanceIdOk, instances, keepInstances } from "./settings";
 import { createWorkspaces, type WorkspacesOptions } from "./workspaces";
@@ -184,11 +185,24 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     }
   };
 
+  // The last list of each agent, so the picker is full at once after a restart.
+  const savedModels = options.db ? loadModels(options.db) : {};
+  const modelsOf = (a: Agent) => {
+    if (!a.models.length) return savedModels[a.id] ?? [];
+    if (
+      options.db &&
+      JSON.stringify(savedModels[a.id]) !== JSON.stringify(a.models)
+    ) {
+      savedModels[a.id] = a.models;
+      saveModels(options.db, a.id, a.models);
+    }
+    return a.models;
+  };
   const snapshotAgentMeta = (): AgentMeta[] =>
     options.agents.map((a) => ({
       id: a.id,
       commands: a.commands,
-      models: a.models,
+      models: modelsOf(a),
       efforts: a.efforts ?? [],
       limits: a.limits ?? [],
       canSteer: a.canSteer,
@@ -342,11 +356,29 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     }
   };
 
+  const listing = new Map<string, Promise<Answer>>(); // by agent: asked in this run, unless it failed
+  const listModels = (agentId: string, cwd: string): Promise<Answer> => {
+    const known = listing.get(agentId);
+    if (known) return known;
+    const agent = options.agents.find((a) => a.id === agentId);
+    if (!agent) return Promise.resolve(refuse("This agent is not available."));
+    const asked = Promise.resolve(agent.listModels?.(cwd)).then(
+      () => ({ ok: true }),
+      (error) => {
+        listing.delete(agentId); // the next look at the picker asks again
+        return refuse(messageOf(error));
+      },
+    );
+    listing.set(agentId, asked);
+    return asked;
+  };
+
   const restartAgent = async (agentId: string, force = false) => {
     const agent = options.agents.find((a) => a.id === agentId);
     if (!agent) return refuse("This agent is not available.");
     if (!force && engine.agentBusy(agentId)) return refuse(AGENT_BUSY);
     try {
+      listing.delete(agentId); // another account can have other models
       await agent.restart?.();
       return { ok: true };
     } catch (error) {
@@ -414,6 +446,8 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     switch (cmd.type) {
       case "list-sessions":
         return listSessions(cmd.agentId, cmd.cwd);
+      case "list-models":
+        return listModels(cmd.agentId, cmd.cwd);
       case "open-folder":
         return openFolder(cmd.path);
       case "restart-agent":

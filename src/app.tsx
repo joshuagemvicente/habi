@@ -24,7 +24,13 @@ import {
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { TaskHost } from "./agents/mcp/habi-server";
-import type { Agent, AgentId, Model, SlashCommand } from "./agents/types";
+import {
+  NOT_SIGNED_IN,
+  type Agent,
+  type AgentId,
+  type Model,
+  type SlashCommand,
+} from "./agents/types";
 import { MainScreen, sidebarFits } from "./screens/MainScreen";
 import { WorkspaceScreen } from "./screens/WorkspaceScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
@@ -208,6 +214,7 @@ function Themed(props: {
 }
 
 // The commands habi runs itself (MainScreen), listed when the agent does not list them (the adapter hides /clear).
+const SIGN_IN = "\0sign-in"; // the picker's row of an agent that needs a sign-in; never a model id
 const habiCommands: SlashCommand[] = [
   {
     name: "clear",
@@ -525,6 +532,7 @@ function Routed(
     changeSettings,
     quit,
     openSession,
+    listModels,
     listSessions,
     workspace,
   } = useActions();
@@ -539,6 +547,25 @@ function Routed(
       canSteer: live ? live.canSteer : (local?.canSteer ?? false),
     };
   };
+  // The picker asks every agent it lists for its models: "" while it waits, else why there are none.
+  const [noModels, setNoModels] = useState<Record<AgentId, string>>({});
+  const pickFor = state.threads.find(
+    (t) => state.route.name === "model-pick" && t.id === state.route.threadId,
+  );
+  useEffect(() => {
+    if (!pickFor) return;
+    const { cwd, error } = placeOf(state, pickFor);
+    if (error) return;
+    for (const { id } of props.agents) {
+      if (!isEnabled(state.settings, id) || !props.isInstalled(id)) continue;
+      setNoModels((all) => ({ ...all, [id]: "" }));
+      void listModels(id, cwd).then((why) =>
+        setNoModels(({ [id]: _, ...rest }) =>
+          why ? { ...rest, [id]: why } : rest,
+        ),
+      );
+    }
+  }, [pickFor?.id]);
   const drafts = useRef<Record<string, Draft>>({}); // thread id → the prompt left in its composer; not state, so typing never re-renders
   const transcriptView = useRef<TranscriptView | null>(null);
   const cursorDiff = useRef<string | undefined>(undefined); // the edit under the transcript's block cursor
@@ -1320,11 +1347,22 @@ function Routed(
         ...choicesOf(target.agentId, ownLabel, ownModels),
         ...others.flatMap((a) => {
           const { models } = metaOf(a.id);
-          return choicesOf(
-            a.id,
-            a.label,
-            models.length ? models : [{ id: "", name: "default model" }],
-          );
+          if (models.length) return choicesOf(a.id, a.label, models);
+          const why = noModels[a.id];
+          if (why === NOT_SIGNED_IN)
+            return {
+              id: `${a.id}\n${SIGN_IN}`,
+              group: a.label,
+              name: "Sign in to see its models",
+            };
+          return {
+            id: `${a.id}\n`,
+            group:
+              why === undefined
+                ? a.label
+                : `${a.label} · ${why || `Loading models…`}`,
+            name: "default model",
+          };
         }),
       ];
       const byGroup = [...Map.groupBy(listed, (c) => c.group).values()].flat();
@@ -1351,6 +1389,7 @@ function Routed(
       const choices = recent.length > 1 ? [...recent, ...byGroup] : byGroup;
       const pick = (id: string | null) => {
         const [agentId, model] = (id ?? "").split("\n") as [string, string];
+        if (model === SIGN_IN) return (toMain(), props.openProvider(agentId));
         const to = props.agents.find((a) => a.id === agentId);
         if (agentId === target.agentId)
           model && dispatch({ type: "thread-model", threadId, model });

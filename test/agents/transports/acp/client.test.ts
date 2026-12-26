@@ -1,5 +1,6 @@
 // Phase 2, step 4: createAcpAgent against the fake ACP agent (a real process on stdio).
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { codexModes } from "../../../../src/agents/transports/acp/map";
@@ -7,11 +8,12 @@ import { createAcpAgent } from "../../../../src/agents/transports/acp/client";
 import { habiServer } from "../../../../src/agents/transports/acp/mcp";
 import { startingHost } from "../../../../src/agents/mcp/habi-server";
 import { createFakeAgent } from "../../../fixtures/fake-agent";
-import type {
-  Agent,
-  AgentEvent,
-  AgentImage,
-  PermissionMode,
+import {
+  NOT_SIGNED_IN,
+  type Agent,
+  type AgentEvent,
+  type AgentImage,
+  type PermissionMode,
 } from "../../../../src/agents/types";
 
 const fake = `${import.meta.dir}/../../../fixtures/fake-acp-agent.ts`;
@@ -992,6 +994,47 @@ test("effort: the agent lists its levels; the thread's effort is set before the 
   expect(events).toContainEqual({
     type: "notice",
     text: "The agent does not offer the effort max; this turn uses high.",
+  });
+});
+
+describe("listModels", () => {
+  const dir = () => mkdtempSync(join(tmpdir(), "habi-models-"));
+  test("reads the models in a session it deletes, and leaves no process of an unused agent", async () => {
+    const at = dir();
+    const [log, pid] = [join(at, "log"), join(at, "pid")];
+    const agent = make({ env: { FAKE_LOG: log, FAKE_PID_FILE: pid } });
+    let changes = 0;
+    agent.onChange!(() => changes++);
+    await agent.listModels!(process.cwd());
+    expect(agent.models.map((m) => m.id)).toEqual(["fake-a", "fake-b"]);
+    expect(changes).toBeGreaterThan(0);
+    const [made, deleted] = readFileSync(log, "utf8").trim().split("\n");
+    expect(deleted).toBe(made!.replace("new", "delete"));
+    const process0 = Number(readFileSync(pid, "utf8").split(" ")[0]);
+    expect(() => process.kill(process0, 0)).toThrow();
+  });
+  test("a running agent keeps its process and its thread's session", async () => {
+    const agent = make();
+    const before = await turn(agent, "session?");
+    await agent.listModels!(process.cwd());
+    expect(await turn(agent, "session?")).toEqual(before);
+  });
+  test("says why there are none: no sign-in, no answer in time, no program", async () => {
+    await expect(
+      make({ env: { FAKE_SIGNED_OUT: "1" } }).listModels!("/"),
+    ).rejects.toThrow(NOT_SIGNED_IN);
+    const pid = join(dir(), "pid");
+    await expect(
+      make({
+        env: { FAKE_NO_INIT: "1", FAKE_PID_FILE: pid },
+        modelsMs: 400,
+      }).listModels!("/"),
+    ).rejects.toThrow("did not answer");
+    const process0 = Number(readFileSync(pid, "utf8").split(" ")[0]);
+    expect(() => process.kill(process0, 0)).toThrow(); // stopped, not left behind
+    await expect(
+      make({ command: ["/no/such/adapter"] }).listModels!("/"),
+    ).rejects.toThrow("Could not start the agent");
   });
 });
 

@@ -2,6 +2,7 @@
 import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import type { Model } from "../agents/types";
 import { habiHome, type Settings } from "./settings";
 import { reducer } from "../state/reducer";
 import { interruptTask, taskActive, taskReport } from "../state/tasks";
@@ -432,6 +433,23 @@ export function saveState(
     }
   })();
 }
+
+/** The last model list of each agent, by agent id. */
+export function loadModels(db: Database): Record<string, Model[]> {
+  const rows = db
+    .query("SELECT key, value FROM meta WHERE key LIKE 'models:%'")
+    .all() as { key: string; value: string }[];
+  return Object.fromEntries(
+    rows.map((r) => [r.key.slice("models:".length), JSON.parse(r.value)]),
+  );
+}
+
+export const saveModels = (db: Database, agentId: string, models: Model[]) =>
+  void db
+    .query(
+      "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )
+    .run(`models:${agentId}`, JSON.stringify(models));
 
 const writeTask = (db: Database, t: Thread) =>
   db
