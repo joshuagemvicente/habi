@@ -1,8 +1,15 @@
-import { permissionModes, type PermissionMode } from "../agents/types";
+import {
+  permissionModes,
+  type Limit,
+  type PermissionMode,
+} from "../agents/types";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
-import { fitHints } from "../state/usage";
+import type { Thread } from "../state/types";
+import { fitHints, usageParts } from "../state/usage";
 import { textStyle } from "../theme";
 import { Clickable } from "./Clickable";
+
+const HINTS_MIN = 20; // the columns that the first hints keep while the usage can be shorter
 
 /** The last row: brand, adaptive hints (never colliding or mid-truncating), thread controls, and clickable fleet counts. */
 export function StatusBar(props: {
@@ -22,7 +29,8 @@ export function StatusBar(props: {
   onPickModel: () => void;
   onJumpRunning?: () => void;
   onJumpWaiting?: () => void;
-  usage?: string; // usageText(); left of the model
+  usage?: Thread["usage"]; // its cost, left of the model
+  limits?: Limit[]; // the agent's, beside it
 }) {
   const theme = useTheme();
   const g = useGlyphs();
@@ -51,19 +59,21 @@ export function StatusBar(props: {
   const modeLabel = showPermission
     ? `${g.permission} ${props.width >= 90 ? mode.label : mode.short}`
     : "";
-  const rightLen =
+  const controlsLen =
     (props.agentOff ? `agent off (/connect)${sep}`.length : 0) +
-    (props.usage ? props.usage.length + sep.length : 0) +
     props.model.length +
     (showPermission ? sep.length + modeLabel.length : 0) +
     (props.plan ? `${sep}plan`.length : 0) +
     (runningText ? sep.length + runningText.length : 0) +
     (waitingText ? sep.length + waitingText.length : 0);
   // 2 outer padding + "habi │ " (7) + 2 gap before right side
-  const rawHintText = fitHints(
-    props.hints,
-    Math.max(0, props.width - rightLen - 11),
-  );
+  const room = props.width - controlsLen - 11;
+  const usageIn = (columns: number) =>
+    usageParts(props.usage, props.limits, columns, Date.now(), sep.length);
+  const beside = usageIn(room - HINTS_MIN);
+  const usage = beside.length ? beside : usageIn(room); // without room for both, it goes before the hints
+  const usageLen = usage.reduce((n, p) => n + p.text.length + sep.length, 0);
+  const rawHintText = fitHints(props.hints, Math.max(0, room - usageLen));
   const hintText =
     g.sep === "·" ? rawHintText : rawHintText.replaceAll(" · ", sep);
 
@@ -105,11 +115,25 @@ export function StatusBar(props: {
           fg={theme.status.warning}
         >{`agent off (/connect)${sep}`}</text>
       )}
-      {props.usage && (
-        <text
-          flexShrink={0}
-          fg={theme.text.muted}
-        >{`${props.usage}${sep}`}</text>
+      {usage.length > 0 && (
+        <text flexShrink={0} fg={theme.text.muted}>
+          {usage.map((p) => (
+            <span key={p.text}>
+              <span
+                fg={
+                  p.level === "error"
+                    ? theme.status.error
+                    : p.level === "warning"
+                      ? theme.status.warning
+                      : theme.text.muted
+                }
+              >
+                {p.text}
+              </span>
+              {sep}
+            </span>
+          ))}
+        </text>
       )}
       <Clickable flexShrink={0} onClick={props.onPickModel}>
         <text fg={theme.text.primary}>

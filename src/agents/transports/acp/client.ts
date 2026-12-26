@@ -277,6 +277,8 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         limits = params.pools.flatMap((pool) =>
           pool.meters.map((m) => ({
             label: m.label ?? pool.label ?? m.meterId,
+            pool: pool.poolId,
+            ...(m.window ? { window: m.window } : {}),
             ...(m.usedPercent != null ? { usedPercent: m.usedPercent } : {}),
             ...(m.resetsAt ? { resetsAt: m.resetsAt } : {}),
           })),

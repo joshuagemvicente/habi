@@ -1,9 +1,10 @@
+import type { Limit } from "../../src/agents/types";
 import { describe, expect, test } from "bun:test";
 import {
   contextPreview,
   fitHints,
   formatTokens,
-  usageText,
+  usageParts,
 } from "../../src/state/usage";
 
 describe("formatTokens", () => {
@@ -52,20 +53,96 @@ describe("contextPreview", () => {
   });
 });
 
-describe("usageText", () => {
-  test("omits context percentage (shown on composer) and keeps cost and busiest limit", () => {
-    const now = Date.UTC(2026, 11, 20, 0, 0, 0);
-    const resetsAt = new Date(now + 90 * 60_000).toISOString();
-    expect(
-      usageText(
-        { used: 50_000, size: 200_000, cost: 0.42 },
-        [
-          { label: "Session", usedPercent: 62, resetsAt },
-          { label: "Week", usedPercent: 20 },
-        ],
-        now,
-      ),
-    ).toBe("$0.42 · limit 62% · resets in 1h 30m");
+describe("usageParts", () => {
+  const now = Date.UTC(2026, 11, 20);
+  const after = (hours: number) =>
+    new Date(now + hours * 3_600_000).toISOString();
+  // As claude-agent-acp and codex-acp report them (quota/status_update).
+  const claude: Limit[] = [
+    {
+      label: "Weekly limit",
+      pool: "plan",
+      window: "P7D",
+      usedPercent: 41,
+      resetsAt: after(77),
+    },
+    {
+      label: "5-hour limit",
+      pool: "plan",
+      window: "PT5H",
+      usedPercent: 25,
+      resetsAt: after(2),
+    },
+    {
+      label: "Weekly limit",
+      pool: "seven_day_opus",
+      window: "P7D",
+      usedPercent: 97,
+      resetsAt: after(77),
+    },
+    { label: "Monthly spend limit", pool: "extra_usage", usedPercent: 99 },
+  ];
+  const codex: Limit[] = [
+    {
+      label: "5h limit",
+      pool: "codex",
+      window: "PT5H",
+      usedPercent: 81.4,
+      resetsAt: after(0.5),
+    },
+    {
+      label: "Weekly limit",
+      pool: "codex",
+      window: "P7D",
+      usedPercent: 95,
+      resetsAt: after(24),
+    },
+    {
+      label: "Weekly limit",
+      pool: "codex_other",
+      window: "P7D",
+      usedPercent: 100,
+    },
+  ];
+  const text = (limits?: Limit[], room?: number, cost?: number) =>
+    usageParts(
+      cost === undefined ? undefined : { used: 1, size: 2, cost },
+      limits,
+      room,
+      now,
+    )
+      .map((p) => p.text)
+      .join(" · ");
+
+  test("the account's two limits by their window, not a model's own weekly one", () => {
+    expect(text(claude)).toBe("5h 25% (2h 0m) · week 41% (3d)");
+    expect(text(codex)).toBe("5h 81% (30m) · week 95% (1d)");
+    expect(text(claude, undefined, 0.42)).toBe(
+      "$0.42 · 5h 25% (2h 0m) · week 41% (3d)",
+    );
+  });
+
+  test("from 80% a warning, from 95% an error", () => {
+    const levels = (l: Limit[]) =>
+      usageParts(undefined, l, 99, now).map((p) => p.level);
+    expect(levels(claude)).toEqual(["normal", "normal"]);
+    expect(levels(codex)).toEqual(["warning", "error"]);
+  });
+
+  test("with little room the reset times go first, then the lower limit, then all", () => {
+    expect(text(claude, 33)).toBe("5h 25% (2h 0m) · week 41% (3d)");
+    expect(text(claude, 32)).toBe("5h 25% · week 41%");
+    expect(text(claude, 19)).toBe("week 41%");
+    expect(text(claude, 5)).toBe("");
+  });
+
+  test("one limit shows one, none shows none, and one without a window has its name", () => {
+    expect(text([claude[0]!])).toBe("week 41% (3d)");
+    expect(text([])).toBe("");
+    expect(text([{ label: "Daily quota", usedPercent: 12 }])).toBe(
+      "Daily quota 12%",
+    );
+    expect(text([{ label: "Credits", pool: "credits" }])).toBe("");
   });
 });
 

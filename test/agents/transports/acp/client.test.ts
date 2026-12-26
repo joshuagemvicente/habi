@@ -973,10 +973,18 @@ test("quota/status_update: the agent keeps each limit's use and reset time, and 
   expect(agent.limits).toEqual([
     {
       label: "Current session",
+      pool: "plan",
+      window: "PT5H",
       usedPercent: 62,
       resetsAt: "2026-12-20T18:00:00Z",
     },
-    { label: "Week", usedPercent: 20, resetsAt: "2026-12-24T00:00:00Z" },
+    {
+      label: "Week",
+      pool: "plan",
+      window: "P7D",
+      usedPercent: 20,
+      resetsAt: "2026-12-24T00:00:00Z",
+    },
   ]);
   expect(seen).toBe(2);
 });

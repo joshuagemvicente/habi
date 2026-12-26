@@ -332,12 +332,14 @@ const app = agent()
               {
                 meterId: "five_hour",
                 label: "Current session",
+                window: "PT5H",
                 usedPercent: 62,
                 resetsAt: "2026-12-20T18:00:00Z",
               },
               {
                 meterId: "seven_day",
                 label: "Week",
+                window: "P7D",
                 usedPercent: 20,
                 resetsAt: "2026-12-24T00:00:00Z",
               },

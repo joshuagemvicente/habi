@@ -168,7 +168,13 @@ export type SavedSession = {
 export const sessionTitle = (s: SavedSession) => s.title ?? "Untitled session";
 
 /** One usage limit of the account, as T3 Code's rate-limit row (SPEC-phase2 step 16). */
-export type Limit = { label: string; usedPercent?: number; resetsAt?: string };
+export type Limit = {
+  label: string;
+  pool?: string; // the provider's id of what is limited: the whole account, or one model
+  window?: string; // how long it counts, as an ISO 8601 duration: "PT5H", "P7D"
+  usedPercent?: number;
+  resetsAt?: string;
+};
 
 export type PromptRequest = {
   threadId: string;

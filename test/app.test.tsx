@@ -3840,7 +3840,7 @@ test("p pins a thread to the top of its group, with ▴; p again unpins (SPEC-ph
   renderer.destroy();
 });
 
-test("the composer bottom border shows the context window; the status bar shows cost and the busiest limit (SPEC-phase2 steps 16 & 28)", async () => {
+test("the composer bottom border shows the context window; the status bar shows cost and the account's limits (SPEC-phase2 steps 16 & 28)", async () => {
   const s = sampleState();
   const t1 = {
     ...s.threads[0]!,
@@ -3849,21 +3849,24 @@ test("the composer bottom border shows the context window; the status bar shows 
   const agent = Object.assign(createFakeAgent({ tickMs: 1 }), {
     limits: [
       {
-        label: "Current session",
+        label: "5-hour limit",
+        pool: "plan",
+        window: "PT5H",
         usedPercent: 62,
         resetsAt: new Date(Date.now() + 90 * 60_000).toISOString(),
       },
-      { label: "Week", usedPercent: 20 },
+      { label: "Weekly limit", pool: "plan", window: "P7D", usedPercent: 85 },
     ],
   });
-  const { renderOnce, captureCharFrame, renderer } = await testRender(
-    <RealApp
-      agents={[agent]}
-      initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }}
-      skillNames={noSkills}
-    />,
-    { width: 160, height: 32 },
-  );
+  const { renderOnce, captureCharFrame, captureSpans, resize, renderer } =
+    await testRender(
+      <RealApp
+        agents={[agent]}
+        initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }}
+        skillNames={noSkills}
+      />,
+      { width: 160, height: 32 },
+    );
   await renderOnce();
   const frame = captureCharFrame();
   const lines = frame.trimEnd().split("\n");
@@ -3872,7 +3875,15 @@ test("the composer bottom border shows the context window; the status bar shows 
   expect(composerBottom).toContain("context 25% · 50k / 200k");
   expect(last).not.toContain("ctx ");
   expect(last).toContain("$0.42");
-  expect(last).toContain("limit 62% · resets in 1h 30m");
+  expect(last).toContain("5h 62% (1h 30m) · week 85% · default model");
+  const spans = captureSpans().lines.at(-1)!.spans;
+  const fg = (text: string) =>
+    spans.find((s) => s.text.includes(text))!.fg.toInts();
+  expect(fg("week 85%")).not.toEqual(fg("5h 62%")); // from 80% in the warning colour
+  resize(100, 32);
+  await renderOnce();
+  const narrow = captureCharFrame().trimEnd().split("\n").at(-1)!;
+  expect(narrow).toContain("$0.42 · 5h 62% · week 85% · default model");
   renderer.destroy();
 });
 

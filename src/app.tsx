@@ -1,7 +1,6 @@
 import { SessionPickDialog } from "./dialogs/SessionPickDialog";
 import { ThemeDialog } from "./dialogs/ThemeDialog";
 import type { ThemeId } from "./theme";
-import { usageText } from "./state/usage";
 import { PaletteDialog } from "./dialogs/PaletteDialog";
 import { buildKeymap, keymapWarnings, type PaletteAction } from "./keys";
 import { KeymapContext, useKeymap } from "./hooks/useKeymap";
@@ -1756,7 +1755,7 @@ function Routed(
           onOpenDiff={openDiff}
           onToggleLogs={() => renderer.console.toggle()}
           onOpenTasks={() => toRoute("tasks")}
-          usage={usageText(thread.usage, metaOf(thread.agentId).limits)}
+          limits={metaOf(thread.agentId).limits}
           onClear={() =>
             dispatch({
               type: "thread-create",

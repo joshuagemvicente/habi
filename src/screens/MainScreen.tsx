@@ -14,6 +14,7 @@ import type {
   AgentImage,
   Attachment,
   FormAnswer,
+  Limit,
   SlashCommand,
 } from "../agents/types";
 import { ApprovalBar } from "../components/ApprovalBar";
@@ -115,7 +116,7 @@ export function MainScreen(props: {
   onOpenDiff?: () => void; // /diff
   onToggleLogs?: () => void; // /logs
   onOpenTasks?: () => void; // /tasks
-  usage?: string; // the status bar's cost and limit (SPEC-phase2 steps 16 & 28)
+  limits?: Limit[]; // the agent's, for the status bar
   projects: Project[];
   threads: Thread[];
   activeIndex: number;
@@ -660,7 +661,8 @@ export function MainScreen(props: {
         }
         agentOff={props.agentOff}
         alert={props.alert}
-        usage={props.usage}
+        usage={thread.usage}
+        limits={props.limits}
       />
     </box>
   );
