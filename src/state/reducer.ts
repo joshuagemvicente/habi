@@ -445,17 +445,22 @@ function apply(state: AppState, action: Action): AppState {
         approval: null,
         status: t.status === "waiting" ? "running" : t.status,
       }));
-    case "queue-add":
-      if (!action.text.trim()) return state;
+    case "queue-add": {
+      if (!action.text.trim() && !action.images?.length) return state;
+      const prompt = action.images?.length
+        ? { text: action.text, images: action.images }
+        : action.text;
+      const waiting = state.queues[action.threadId] ?? [];
       return {
         ...state,
         queues: {
           ...state.queues,
           [action.threadId]: action.front
-            ? [action.text, ...(state.queues[action.threadId] ?? [])]
-            : [...(state.queues[action.threadId] ?? []), action.text],
+            ? [prompt, ...waiting]
+            : [...waiting, prompt],
         },
       };
+    }
     case "queue-remove": {
       const queue = (state.queues[action.threadId] ?? []).filter(
         (_, i) => i !== action.index,

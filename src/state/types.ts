@@ -211,6 +211,12 @@ export type Route =
   | { name: "catchup"; threadId: string } // /catchup: where the thread stands, and its branch
   | { name: "theme-pick" }; // /theme: live-preview theme picker (Auto + 10 developer/vibecoder themes)
 
+/** A prompt that waits in a queue: its text, or the text with what goes with it. */
+export type Queued = string | { text: string; images: Attachment[] };
+export const queuedText = (q: Queued) => (typeof q === "string" ? q : q.text);
+export const queuedImages = (q: Queued) =>
+  typeof q === "string" ? undefined : q.images;
+
 export type AppState = {
   projects: Project[];
   repositories: Repository[];
@@ -228,7 +234,7 @@ export type AppState = {
   sidebarFilter: string | null; // null = closed; not saved (E-05)
   sidebarMenu: { x: number; y: number } | null; // right-click menu of the cursor row, at a screen cell; not saved (SPEC-v1 step 11)
   queuePick: number | null; // the active thread's queued prompt picked with ↑ from an empty prompt; not saved
-  queues: Record<string, string[]>; // thread id → prompts that wait for the turn to end (SPEC-v1 step 12); saved in the queue table (feedback.md E2)
+  queues: Record<string, Queued[]>; // thread id → prompts that wait for the turn to end (SPEC-v1 step 12); saved in the queue table (feedback.md E2)
   capabilities: TerminalCapabilities | null; // OpenTUI renderer capabilities, client-local and not saved (SPEC-phase3 step 18)
 };
 
@@ -307,7 +313,7 @@ export type Action =
   | {
       type: "undo";
       groups?: { group: Group; at: number }[];
-      threads?: { thread: Thread; at: number; queue?: string[] }[];
+      threads?: { thread: Thread; at: number; queue?: Queued[] }[];
       moves?: { threadId: string; from: string | null; to: string | null }[];
     }
   | { type: "thread-model"; threadId: string; model: string } // the user's pick (Ctrl+L); the next turn uses it
@@ -337,7 +343,13 @@ export type Action =
     } // also sets status "running", the title and turnStartedAt
   | { type: "user-steer"; threadId: string; text: string; at: number } // a prompt the agent took into the running turn; the turn goes on
   | { type: "approval-resolved"; threadId: string }
-  | { type: "queue-add"; threadId: string; text: string; front?: boolean } // front: an earlier Send now's prompt goes back first
+  | {
+      type: "queue-add";
+      threadId: string;
+      text: string;
+      images?: Attachment[];
+      front?: boolean;
+    } // front: an earlier Send now's prompt goes back first
   | { type: "queue-remove"; threadId: string; index: number; text?: string } // text: the prompt the user saw there; the service refuses another
   | { type: "settings"; settings: Settings } // the store also saves them to the file
   | {

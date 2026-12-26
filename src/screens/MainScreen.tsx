@@ -34,13 +34,15 @@ import { unsentPrompts } from "../state/tasks";
 import { diffStat } from "../state/transcript";
 import { useKeymap } from "../hooks/useKeymap";
 import { commandSpans } from "../workspace/skills";
-import type {
-  Action,
-  FocusPane,
-  OverlapSummary,
-  Project,
-  SidebarCursor,
-  Thread,
+import {
+  type Action,
+  type FocusPane,
+  type OverlapSummary,
+  type Project,
+  type SidebarCursor,
+  type Thread,
+  queuedImages,
+  type Queued,
 } from "../state/types";
 
 // A screen only arranges components. It holds no state: it gets everything through props.
@@ -104,7 +106,7 @@ export function MainScreen(props: {
   drafts: Record<string, Draft>; // thread id → the prompt left in its composer
   unsent?: readonly Unsent[]; // prompts sent from this terminal and not known to be accepted
   onDismissUnsent?: (id: string) => void;
-  queue: string[]; // the active thread's queued prompts
+  queue: Queued[]; // the active thread's queued prompts
   sendingNow?: boolean; // Send now was used on the first of them
   overlaps?: OverlapSummary; // its files that other threads changed too
   onSidebarAction: (action: Action) => void;
@@ -116,7 +118,7 @@ export function MainScreen(props: {
   onNewThread: () => void;
   onDraftChange: (threadId: string, draft: Draft) => void;
   onSend: (text: string, images?: Attachment[]) => boolean | string;
-  onQueue: (text: string) => boolean | string;
+  onQueue: (text: string, images?: Attachment[]) => boolean | string;
   canSteer: boolean; // the thread's agent can steer a running turn (SPEC-v1 step 13)
   followUp: FollowUp; // the setting: what Enter does while a turn runs
   onSteer: (text: string) => boolean | string;
@@ -248,7 +250,7 @@ export function MainScreen(props: {
     if (key.name === "down" || key.name === "j")
       return to(pick + 1 < props.queue.length ? pick + 1 : null);
     if (key.name === "return") return (to(null), props.onSendNow(pick));
-    if (key.name === "s" && canSteerQueued)
+    if (key.name === "s" && canSteerQueued && !queuedImages(props.queue[pick]!))
       return (key.preventDefault(), props.onSteerQueued(pick));
     if (key.name === "e") return (key.preventDefault(), editQueued(pick));
     if (key.name === "x" || key.name === "delete" || key.name === "backspace")
@@ -304,7 +306,9 @@ export function MainScreen(props: {
               ? [
                   "↑↓ move",
                   "Enter send now",
-                  ...(canSteerQueued ? ["s steer"] : []),
+                  ...(canSteerQueued && !queuedImages(props.queue[pick]!)
+                    ? ["s steer"]
+                    : []),
                   "e edit",
                   "x del",
                   "Esc back",
@@ -467,6 +471,11 @@ export function MainScreen(props: {
                             ? "Enter steers"
                             : "Enter queues"
                   }
+                  busyWithImages={
+                    props.canSteer
+                      ? "Enter queues · attachments cannot steer"
+                      : "Enter queues"
+                  }
                   focused={props.focus === "prompt"}
                   onFocus={() => props.onFocus("prompt")}
                   onDraftChange={(draft) =>
@@ -519,10 +528,9 @@ export function MainScreen(props: {
                                             : !images.length &&
                                                 text.trim() === "/clear"
                                               ? (props.onClear(), true)
-                                              : // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
-                                                thread.status === "running"
+                                              : thread.status === "running"
                                                 ? images.length
-                                                  ? "A prompt with an image or a long pasted text waits here until the turn ends."
+                                                  ? props.onQueue(text, images) // a steer is text only
                                                   : (steers(other)
                                                       ? props.onSteer
                                                       : props.onQueue)(text)

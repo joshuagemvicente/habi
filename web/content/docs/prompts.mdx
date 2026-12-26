@@ -38,7 +38,7 @@ Use one of these methods:
 
 Habi accepts PNG, JPEG, GIF, and WebP files of 20 MB or less. The attachment shows above the prompt. To remove the last attachment, press `Backspace` in an empty prompt.
 
-You cannot send an image during a turn. The image stays in the prompt until you send it after the turn.
+A prompt with an image cannot steer. If you send it during a turn, Habi puts it in the queue with its image.
 
 ## Paste a large text
 
@@ -53,7 +53,7 @@ You can send a prompt while the agent works. There are two methods:
 
 By default, `Enter` steers. To send with the other method, press `Ctrl+X`, `Ctrl+Enter`, or `⌘Enter`. Some terminals do not send `Ctrl+Enter` or `⌘Enter` correctly. `Ctrl+X` operates in all terminals.
 
-If the agent cannot steer, Habi puts the prompt in the queue.
+If the agent cannot steer, or if the prompt has an image or a large pasted text, Habi puts the prompt in the queue.
 
 To change the default:
 
@@ -65,14 +65,14 @@ To change the default:
 
 The queue shows above the prompt. When the prompt is empty, press `↑` to select a queued prompt. Then use these keys:
 
-| Key      | Function                                                        |
-| -------- | --------------------------------------------------------------- |
-| `↑`, `↓` | Select a different queued prompt.                               |
-| `Enter`  | Send the prompt now. This cancels the turn that is in progress. |
-| `s`      | Steer with the prompt, if the agent can steer.                  |
-| `e`      | Move the prompt back to the field, so that you can edit it.     |
-| `x`      | Delete the prompt from the queue.                               |
-| `Esc`    | Go back to the prompt.                                          |
+| Key      | Function                                                                        |
+| -------- | ------------------------------------------------------------------------------- |
+| `↑`, `↓` | Select a different queued prompt.                                               |
+| `Enter`  | Send the prompt now. This cancels the turn that is in progress.                 |
+| `s`      | Steer with the prompt, if the agent can steer and the prompt has no attachment. |
+| `e`      | Move the prompt back to the field, so that you can edit it.                     |
+| `x`      | Delete the prompt from the queue.                                               |
+| `Esc`    | Go back to the prompt.                                                          |
 
 Habi sends the next queued prompt only if the turn ends normally. If you cancel the turn, or if the turn fails, the queue stays as it is. After the service starts again, Habi does not send queued prompts automatically.
 

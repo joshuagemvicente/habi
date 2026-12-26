@@ -11,7 +11,13 @@ import type {
   SavedSession,
 } from "../agents/types";
 import { reducer } from "../state/reducer";
-import type { Action, AppState, SidebarCursor } from "../state/types";
+import {
+  type Action,
+  type AppState,
+  type SidebarCursor,
+  queuedText,
+  queuedImages,
+} from "../state/types";
 import type { EngineActions } from "./engine";
 import {
   encodeFrame,
@@ -102,7 +108,11 @@ export type ServiceClient = Omit<
     text: string,
     images?: Attachment[],
   ) => boolean | string;
-  queue: (threadId: string, text: string) => boolean | string;
+  queue: (
+    threadId: string,
+    text: string,
+    images?: Attachment[],
+  ) => boolean | string;
   steer: (threadId: string, text: string) => boolean | string;
   /** Both resolve with why it stays in the queue; undefined: it goes, or waits for its folder. */
   sendNow: (threadId: string, index: number) => Promise<string | undefined>;
@@ -235,7 +245,8 @@ export function createServiceClient(
       note: `Message was not sent. ${receipt.error ?? ""}`.trim(),
     });
   };
-  const inQueue = (u: Unsent) => state.queues[u.threadId]?.includes(u.text);
+  const inQueue = (u: Unsent) =>
+    state.queues[u.threadId]?.some((q) => queuedText(q) === u.text);
   const settleUnknown = (u: Tracked) =>
     settle(
       u.id,
@@ -558,6 +569,11 @@ export function createServiceClient(
     return ack.ok ? undefined : (ack.error ?? "The habi service refused it.");
   };
 
+  const textAt = (threadId: string, index: number) => {
+    const prompt = state.queues[threadId]?.[index];
+    return prompt === undefined ? undefined : queuedText(prompt);
+  };
+
   const ready = () => synced && !down && !quitting;
 
   return {
@@ -607,25 +623,39 @@ export function createServiceClient(
         return "The last message is still being sent.";
       return submit({ type: "send", threadId, text, images }, text, images);
     },
-    queue(threadId, text) {
-      if (!ready() || !text.trim()) return false;
-      return submit({ type: "queue-add", threadId, text }, text);
+    queue(threadId, text, images) {
+      if (!ready() || (!text.trim() && !images?.length)) return false;
+      return submit(
+        {
+          type: "queue-add",
+          threadId,
+          text,
+          ...(images?.length ? { images } : {}),
+        },
+        text,
+        images,
+      );
     },
     steer(threadId, text) {
       if (!ready() || !text.trim()) return false;
       return submit({ type: "steer", threadId, text }, text);
     },
     takeQueued(threadId, index) {
-      const text = state.queues[threadId]?.[index];
-      if (!ready() || text === undefined) return;
-      submit({ type: "queue-remove", threadId, index, text }, text);
+      const prompt = state.queues[threadId]?.[index];
+      if (!ready() || prompt === undefined) return;
+      const text = queuedText(prompt);
+      submit(
+        { type: "queue-remove", threadId, index, text },
+        text,
+        queuedImages(prompt),
+      );
     },
     sendNow(threadId, index) {
-      const text = state.queues[threadId]?.[index];
+      const text = textAt(threadId, index);
       return whyNot({ type: "send-now", threadId, index, text });
     },
     steerQueued(threadId, index) {
-      const text = state.queues[threadId]?.[index];
+      const text = textAt(threadId, index);
       return whyNot({ type: "steer-queued", threadId, index, text });
     },
     cancel(threadId) {

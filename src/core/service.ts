@@ -9,7 +9,7 @@ import { basename } from "node:path";
 import type { TaskHost } from "../agents/mcp/habi-server";
 import type { AgentInstance } from "../agents/instance";
 import type { Agent, SavedSession } from "../agents/types";
-import type { AppState } from "../state/types";
+import { queuedText, type AppState } from "../state/types";
 import { resolveFolder } from "../workspace/projects";
 import { workspaceCommand, type WorkspaceAnswer } from "../workspace/requests";
 import { loadModels, saveModels } from "./db";
@@ -268,7 +268,8 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     text?: string;
   }): Receipt | null =>
     cmd.text !== undefined &&
-    engine.getState().queues[cmd.threadId]?.[cmd.index] !== cmd.text
+    queuedText(engine.getState().queues[cmd.threadId]?.[cmd.index] ?? "") !==
+      cmd.text
       ? { ok: false, error: "The queue changed." }
       : null;
 
@@ -477,9 +478,7 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
                   ok: false,
                   error: !idle(cmd.threadId)
                     ? "This thread is busy."
-                    : cmd.images?.length
-                      ? "Another turn works in this checkout. A message with images cannot wait: send it when that turn ends."
-                      : "It was stopped before it started.",
+                    : "It was stopped before it started.",
                 }),
           );
       case "steer": {

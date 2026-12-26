@@ -81,6 +81,7 @@ import {
   type AppState,
   type Route,
   type Thread,
+  queuedText,
 } from "./state/types";
 import {
   branchPull,
@@ -648,7 +649,11 @@ function Routed(
     text: string;
     accepted?: boolean; // the service has put it first
   } | null>(null);
-  const queue0 = (threadId: string) => state.queues[threadId]?.[0];
+  const queued = (threadId: string, index: number) => {
+    const prompt = state.queues[threadId]?.[index];
+    return prompt === undefined ? undefined : queuedText(prompt);
+  };
+  const queue0 = (threadId: string) => queued(threadId, 0);
   const sendingStatus = state.threads.find(
     (t) => t.id === sending?.threadId,
   )?.status;
@@ -1658,7 +1663,7 @@ function Routed(
         onNewThread={newThread}
         onDraftChange={(id, draft) => (drafts.current[id] = draft)}
         onSend={(text, images) => send(thread.id, text, images)}
-        onQueue={(text) => queue(thread.id, text)}
+        onQueue={(text, images) => queue(thread.id, text, images)}
         canSteer={metaOf(thread.agentId).canSteer}
         followUp={state.settings.followUp}
         onSteer={(text) => steer(thread.id, text)}
@@ -1669,7 +1674,7 @@ function Routed(
           void steerQueued(thread.id, index).then(failed)
         }
         onSendNow={(index) => {
-          const text = state.queues[thread.id]?.[index];
+          const text = queued(thread.id, index);
           if (text === undefined) return;
           setSending({ threadId: thread.id, text });
           void sendNow(thread.id, index).then((why) => {
@@ -1683,7 +1688,7 @@ function Routed(
             type: "queue-remove",
             threadId: thread.id,
             index,
-            text: state.queues[thread.id]?.[index],
+            text: queued(thread.id, index),
           })
         }
         onRespond={respond}

@@ -1,6 +1,8 @@
 import { textStyle } from "../theme";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
+import { isPastedText } from "../agents/types";
 import { promptBody } from "../state/tasks";
+import { queuedImages, queuedText, type Queued } from "../state/types";
 import { Clickable } from "./Clickable";
 
 /**
@@ -11,7 +13,7 @@ import { Clickable } from "./Clickable";
 export function QueueList(props: {
   steers?: string[]; // steered prompts the agent has not read yet
   tasks?: string[]; // a task's prompts that its agent has not got: a queued run's, or one that habi's stop kept
-  items: string[];
+  items: Queued[];
   sending?: string | null; // what the first item waits for after Send now, e.g. "stopping Claude…"
   picked?: number | null; // the row the keys act on
   width: number; // columns for the row
@@ -43,8 +45,13 @@ export function QueueList(props: {
           {`Task · not sent yet  ${cut(promptBody(text), Math.max(10, props.width - 26))}`}
         </text>
       ))}
-      {props.items.map((text, i) => {
-        const shown = cut(text, room);
+      {props.items.map((prompt, i) => {
+        // An image is in the text as "[Image #1]"; a long pasted text has only its name.
+        const pastes = (queuedImages(prompt) ?? []).filter(isPastedText);
+        const shown = [
+          cut(queuedText(prompt), room),
+          ...pastes.map((p) => `${g.paste} ${p.name}`),
+        ].join(" ");
         const picked = i === props.picked;
         const sending = i === 0 ? props.sending : null;
         return (
@@ -69,7 +76,7 @@ export function QueueList(props: {
                 ? `${sending} ${g.sep} ${shown}`
                 : `queued ${i + 1}  ${shown}`}
             </text>
-            {props.onSteer && !sending && (
+            {props.onSteer && !sending && !queuedImages(prompt) && (
               <Clickable onClick={() => props.onSteer!(i)}>
                 <text
                   fg={picked ? theme.text.accent : undefined}

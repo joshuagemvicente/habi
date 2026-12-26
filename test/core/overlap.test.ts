@@ -82,7 +82,7 @@ test("a file written by a command warns the other thread during the turn, and a 
   // A terminal that connects now gets it too.
   const frame = decodeFrame(
     encodeFrame({
-      ...{ v: 3, type: "snapshot", seq: 1 },
+      ...{ v: 4, type: "snapshot", seq: 1 },
       state: toDomainState(engine.getState()),
     }),
   );

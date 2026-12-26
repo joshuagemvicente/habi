@@ -88,6 +88,7 @@ const KEYS: KeyBinding[] = [
 export function Composer(props: {
   initialDraft: Draft;
   busy: string | null; // while the thread runs: what Enter and Cmd/Ctrl+Enter do, for the title (the parent's onSubmit decides)
+  busyWithImages?: string; // the same while the prompt has attachments
   inputRef?: RefObject<TextareaRenderable | null>; // lets the parent put text in, e.g. a queued prompt to edit
   focused: boolean;
   onFocus: () => void;
@@ -725,7 +726,7 @@ export function Composer(props: {
         <Pane
           title={
             props.busy
-              ? `Prompt ${g.sep} ${props.busy} ${g.sep} Esc cancel`
+              ? `Prompt ${g.sep} ${(images.length && props.busyWithImages) || props.busy} ${g.sep} Esc cancel`
               : "Prompt"
           }
           bottomTitle={props.context?.text}
