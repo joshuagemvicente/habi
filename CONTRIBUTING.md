@@ -73,7 +73,9 @@ Versions follow [semver](https://semver.org): `v0.2.0` adds features, `v0.1.1` o
 2. Create the release:
 
    ```bash
-   gh release create v0.2.0 --target main --generate-notes
+   gh release create v0.2.0 --target main --generate-notes --notes-start-tag v0.1.0
    ```
 
-habi then offers it to everyone. For a beta, use a version such as `0.6.0-beta.1` and add `--prerelease`: `habi update` does not offer those.
+`--notes-start-tag` is the last version, so the notes skip the canaries. habi then offers the release to everyone. For a beta, use a version such as `0.6.0-beta.1` and add `--prerelease`: `habi update` does not offer those.
+
+**Canary** is a nightly preview of `main`. The Canary workflow publishes it when `main` changed and its tests pass. To publish one now, run `gh workflow run canary.yml`. Only people who ran `habi update --canary` get it.
