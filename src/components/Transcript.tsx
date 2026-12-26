@@ -2,7 +2,14 @@ import { type ScrollBoxRenderable } from "@opentui/core";
 import type { CommandSpan } from "../workspace/skills";
 import { useKeyboard } from "@opentui/react";
 import { homedir } from "node:os";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { agentCatalog } from "../agents/catalog";
 import { permissionModes, type AgentImage } from "../agents/types";
 import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
@@ -28,7 +35,16 @@ import { Working } from "./Working";
 import type { Density, Thinking } from "../core/settings";
 
 // One thread's conversation as blocks (docs/DESIGN-transcript.md). Folding and the block cursor are
-// view state, kept here: the parent keys this component by thread, so they reset on a thread switch.
+// view state, kept here: the parent keys this component by thread, so they reset on a thread switch. Another screen
+// over it (an image, a diff, help) unmounts it too: TranscriptView brings the same thread back to the same place.
+
+/** Where the reader was. top: the first block in view and how far below the top edge it starts; null: at the end. */
+export type TranscriptView = {
+  threadId: string;
+  top: { id: string; inset: number } | null;
+  folds: Record<number, boolean>;
+  cursor: number | null;
+};
 
 export function Transcript(props: {
   thread: Thread;
@@ -54,6 +70,7 @@ export function Transcript(props: {
   /** False when the thread's agent has no permission modes (SPEC-phase3 D3). */
   showPermission?: boolean;
   inlineImages?: boolean; // false when terminal lacks Kitty graphics and Sixel (SPEC-phase3 step 19)
+  view?: RefObject<TranscriptView | null>;
 }) {
   const { thread } = props;
   const syntaxStyle = useSyntaxStyle();
@@ -68,9 +85,46 @@ export function Transcript(props: {
   const stops = blocks.filter(
     (b) => isFoldable(b) || blockImages(b).length > 0,
   ); // where [ and ] stop
-  const [folds, setFolds] = useState<Record<number, boolean>>({}); // block index → folded, when changed by hand
-  const [cursor, setCursor] = useState<number | null>(null); // block index of the block cursor
+  const left = props.view?.current;
+  const before = left?.threadId === thread.id ? left : null; // back from another screen, e.g. an image
+  const [folds, setFolds] = useState<Record<number, boolean>>(
+    before?.folds ?? {},
+  ); // block index → folded, when changed by hand
+  const [cursor, setCursor] = useState<number | null>(before?.cursor ?? null); // block index of the block cursor
   const scroll = useRef<ScrollBoxRenderable>(null);
+  const kept = useRef({ folds, cursor });
+  kept.current = { folds, cursor };
+  const { view } = props;
+  useLayoutEffect(() => {
+    const box = scroll.current;
+    if (!box || !view) return;
+    let release = () => {};
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (before?.top) {
+      const { id, inset } = before.top;
+      const block = box.findDescendantById(id);
+      if (block)
+        box.afterLayout(() => {
+          box.scrollBy(block.y - box.viewport.y - inset);
+          // Highlighted code gets its height a little later: hold the block in its place meanwhile.
+          release = box.anchor(block);
+          timer = setTimeout(() => release(), 1000);
+        });
+    }
+    return () => {
+      clearTimeout(timer);
+      const { y, height } = box.viewport;
+      const first = box
+        .getChildren()
+        .find((b) => b.id.startsWith("block-") && b.y + b.height > y);
+      const atEnd = box.scrollTop + height >= box.scrollHeight;
+      view.current = {
+        ...kept.current,
+        threadId: thread.id,
+        top: atEnd || !first ? null : { id: first.id, inset: first.y - y },
+      };
+    };
+  }, []);
   const live = thread.status === "running" || thread.status === "waiting";
   const now = useNow(live || Boolean(props.tasks?.some(taskActive))); // a card's timer ticks too
 

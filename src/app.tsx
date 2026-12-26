@@ -45,6 +45,7 @@ import { mkdirSync } from "node:fs";
 import { CatchUpScreen } from "./screens/CatchUpScreen";
 import { DiffScreen } from "./screens/DiffScreen";
 import { Toast } from "./components/Toast";
+import type { TranscriptView } from "./components/Transcript";
 import { Welcome } from "./components/Welcome";
 import type { Draft, PromptControl } from "./components/Composer";
 import { diffTarget, shortenMiddle, toolCalls } from "./state/transcript";
@@ -535,6 +536,7 @@ function Routed(
     };
   };
   const drafts = useRef<Record<string, Draft>>({}); // thread id → the prompt left in its composer; not state, so typing never re-renders
+  const transcriptView = useRef<TranscriptView | null>(null);
   const cursorDiff = useRef<string | undefined>(undefined); // the edit under the transcript's block cursor
   const onCursorDiff = useCallback(
     (id: string | undefined) => void (cursorDiff.current = id),
@@ -1591,6 +1593,7 @@ function Routed(
         files={props.files}
         skillNames={props.skillNames}
         promptControl={promptControl}
+        transcriptView={transcriptView}
         onNewThread={newThread}
         onDraftChange={(id, draft) => (drafts.current[id] = draft)}
         onSend={(text, images) => send(thread.id, text, images)}

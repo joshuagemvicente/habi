@@ -17,7 +17,7 @@ import { QueueList } from "../components/QueueList";
 import { Sidebar } from "../components/Sidebar";
 import { StatusBar } from "../components/StatusBar";
 import { contextPreview } from "../state/usage";
-import { Transcript } from "../components/Transcript";
+import { Transcript, type TranscriptView } from "../components/Transcript";
 import { branchLabel, type Place } from "../workspace/context";
 import type { PullRequest } from "../workspace/pulls";
 import type { Density, FollowUp, Thinking } from "../core/settings";
@@ -130,6 +130,7 @@ export function MainScreen(props: {
   pulls?: (cwd: string) => Promise<PullRequest[]>; // the # popup's loader
   files?: (cwd: string) => Promise<string[]>; // the @ popup's loader
   skillNames?: (cwd: string) => Set<string>; // state/skills.ts
+  transcriptView?: RefObject<TranscriptView | null>; // the place to come back to after another screen
   promptControl?: RefObject<PromptControl | null>; // app.tsx: Esc Esc and Ctrl+C clear the prompt
 }) {
   const thread = props.threads[props.activeIndex]!;
@@ -379,6 +380,7 @@ export function MainScreen(props: {
               density={props.density}
               showPermission={props.showPermission}
               inlineImages={props.inlineImages}
+              view={props.transcriptView}
             />
             {asker && approval ? (
               <ApprovalBar
