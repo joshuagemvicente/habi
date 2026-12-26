@@ -1052,13 +1052,13 @@ test("groups: the sidebar shows groups; Enter folds one; a adds, m moves, r rena
   await renderOnce();
   await step(() => mockInput.pressTab()); // prompt → threads
   let frame = captureCharFrame();
-  for (const text of ["▾ ui (2)", "▾ auth (1)", "bump deps", "◆ add dark mode"])
+  for (const text of ["▾ ui  2", "▾ auth  1", "bump deps", "◆ add dark mode"])
     expect(frame).toContain(text);
 
   await step(() => mockInput.pressArrow("up")); // design demo → the ui header
   await step(() => mockInput.pressEnter()); // fold it
   frame = captureCharFrame();
-  expect(frame).toContain("▸ ui (2)  ◆1"); // a folded group still shows its waiting thread
+  expect(frame).toContain("▸ ui  2  ◆1"); // a folded group still shows its waiting thread
   expect(frame).not.toContain("◆ add dark mode");
   await step(() => mockInput.pressEnter()); // open it again
 
@@ -1066,7 +1066,7 @@ test("groups: the sidebar shows groups; Enter folds one; a adds, m moves, r rena
   expect(captureCharFrame()).toContain("New group");
   await mockInput.typeText("docs");
   await step(() => mockInput.pressEnter());
-  expect(captureCharFrame()).toContain("▾ docs (0)");
+  expect(captureCharFrame()).toContain("▾ docs  0");
 
   await step(() => mockInput.pressKey("HOME")); // the ui header
   await step(() => mockInput.pressArrow("down")); // design demo
@@ -1076,8 +1076,8 @@ test("groups: the sidebar shows groups; Enter folds one; a adds, m moves, r rena
   await step(() => mockInput.pressArrow("down")); // → docs
   await step(() => mockInput.pressEnter());
   frame = captureCharFrame();
-  expect(frame).toContain("▾ ui (1)");
-  expect(frame).toContain("▾ docs (1)");
+  expect(frame).toContain("▾ ui  1");
+  expect(frame).toContain("▾ docs  1");
 
   await step(() => mockInput.pressArrow("left")); // from design demo to its group header, docs
   await step(() => mockInput.pressKey("r"));
@@ -1085,7 +1085,7 @@ test("groups: the sidebar shows groups; Enter folds one; a adds, m moves, r rena
   for (let i = 0; i < 4; i++) await step(() => mockInput.pressBackspace());
   await mockInput.typeText("notes");
   await step(() => mockInput.pressEnter());
-  expect(captureCharFrame()).toContain("▾ notes (1)");
+  expect(captureCharFrame()).toContain("▾ notes  1");
 
   await step(() => mockInput.pressKey("x"));
   frame = captureCharFrame();
@@ -1119,12 +1119,12 @@ test("threads: r renames the thread under the cursor; x asks first, Esc keeps it
   mockInput.pressEscape();
   await Bun.sleep(50); // a lone Esc is held briefly in case a key sequence follows
   await renderOnce();
-  expect(captureCharFrame()).toContain("▾ ui (2)");
+  expect(captureCharFrame()).toContain("▾ ui  2");
 
   await step(() => mockInput.pressKey("x"));
   await step(() => mockInput.pressKey("y"));
   const frame = captureCharFrame();
-  expect(frame).toContain("▾ ui (1)");
+  expect(frame).toContain("▾ ui  1");
   expect(frame).not.toContain("intro");
   expect(frame).toContain("add dark mode · fake"); // the next thread is now open
   renderer.destroy();
@@ -1230,7 +1230,7 @@ test("threads: deleting a thread that waits for approval cancels its turn first"
     await renderOnce();
     expect(cancelled).toHaveLength(1);
     expect(captureCharFrame()).not.toContain("edit the settings page");
-    expect(captureCharFrame()).toContain("▾ ui (1)");
+    expect(captureCharFrame()).toContain("▾ ui  1");
   } finally {
     renderer.destroy();
   }
@@ -1276,7 +1276,7 @@ test("threads: / filters the sidebar by title; Enter goes to the first match; Es
   await renderOnce();
   let frame = sidebar();
   expect(frame).toContain("/ DARK");
-  expect(frame).toContain("▾ ui (1)");
+  expect(frame).toContain("▾ ui  1");
   expect(frame).toContain("◆ add dark mode");
   for (const gone of [
     "design demo",
@@ -1339,9 +1339,9 @@ test("groups: a click on a header folds it; an empty group name is not saved", a
     const row = lines.findIndex((line) => line.includes(text));
     return [lines[row]!.indexOf(text), row] as const;
   };
-  await mockMouse.click(...at("auth (1)"));
+  await mockMouse.click(...at("auth  1"));
   await renderOnce();
-  expect(captureCharFrame()).toContain("▸ auth (1)  ◐1"); // fix login bug runs inside it
+  expect(captureCharFrame()).toContain("▸ auth  1  ◐1"); // fix login bug runs inside it
   expect(captureCharFrame()).not.toContain("fix login bug");
 
   mockInput.pressTab(); // the click focused the sidebar; Tab → transcript, Shift+Tab goes back
@@ -1618,11 +1618,11 @@ test("the mouse wheel scrolls a long thread list in the sidebar", async () => {
       },
     );
   await renderOnce();
-  expect(captureCharFrame()).toContain("▾ ui (2)");
+  expect(captureCharFrame()).toContain("▾ ui  2");
   expect(captureCharFrame()).not.toContain("extra 19");
   for (let i = 0; i < 80; i++) await mockMouse.scroll(5, 8, "down");
   await renderOnce();
-  expect(captureCharFrame()).not.toContain("▾ ui (2)");
+  expect(captureCharFrame()).not.toContain("▾ ui  2");
   expect(captureCharFrame()).toContain("extra 19");
   expect(captureCharFrame()).toContain("▸ Prompt");
   renderer.destroy();
@@ -2276,10 +2276,10 @@ test("right-click menu: a thread row opens Rename, Move to group, Delete; Esc cl
   await Bun.sleep(50);
 
   f = await frame();
-  await mockMouse.click(...at(f, "auth (1)"), MouseButtons.RIGHT);
+  await mockMouse.click(...at(f, "auth  1"), MouseButtons.RIGHT);
   f = await frame();
   expect(f).toContain("Delete group");
-  expect(f).toContain("▾ auth (1)"); // not folded
+  expect(f).toContain("▾ auth  1"); // not folded
   mockInput.pressKey("j"); // the keys move in the menu: Rename → Delete group
   await renderOnce();
   mockInput.pressEnter();
@@ -2306,7 +2306,7 @@ test("groups: a click on + New group asks for a name and adds the group", async 
   await mockInput.typeText("infra");
   mockInput.pressEnter();
   await renderOnce();
-  expect(captureCharFrame()).toContain("▾ infra (0)");
+  expect(captureCharFrame()).toContain("▾ infra  0");
   renderer.destroy();
 });
 
@@ -3794,11 +3794,11 @@ test("x on a group deletes it with an undo; u puts the group and its threads bac
   await renderOnce();
   mockInput.pressKey("x");
   let frame = await show();
-  expect(frame).not.toContain("▾ auth (1)");
+  expect(frame).not.toContain("▾ auth  1");
   expect(frame).toContain('Deleted group "auth" · u undo');
   mockInput.pressKey("u");
   frame = await show();
-  expect(frame).toContain("▾ auth (1)");
+  expect(frame).toContain("▾ auth  1");
   renderer.destroy();
 });
 

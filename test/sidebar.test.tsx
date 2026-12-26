@@ -146,3 +146,51 @@ test("without Reduce motion the mark of a working thread turns, also in compact,
   expect((await t.lines()).join("\n")).not.toContain("Working");
   t.renderer.destroy();
 });
+
+test("a heading per group with its count, its threads indented, an empty line between groups; ungrouped at the bottom", async () => {
+  const group = (id: string, position: number) => ({
+    ...base.groups[0]!,
+    id,
+    name: id,
+    collapsed: false,
+    position,
+  });
+  const threads = [
+    thread("loose"),
+    thread("one", { groupId: "work" }),
+    thread("two", { groupId: "work" }),
+    thread("three", { groupId: "play" }),
+  ];
+  for (const width of [28, 60]) {
+    const t = await setup(threads, {
+      width,
+      state: { groups: [group("work", 0), group("play", 1)] },
+    });
+    const lines = await t.lines();
+    const titles = lines
+      .slice(lines.findIndex((l) => l.includes("work")))
+      .filter((l) => !l.includes("Ready"));
+    expect(titles.slice(0, 8)).toEqual([
+      " ▾ work  2",
+      "   ○ one",
+      "   ○ two",
+      "",
+      " ▾ play  1",
+      "   ○ three",
+      "",
+      " ○ loose",
+    ]);
+    // The selected thread's rows are highlighted over the whole width.
+    const row = lines.findIndex((l) => l.endsWith("○ loose"));
+    for (const y of [row, row + 1]) {
+      const cells = t
+        .captureSpans()
+        .lines[y]!.spans.flatMap((s) =>
+          [...s.text].map(() => s.bg.toInts().join()),
+        );
+      expect(new Set(cells.slice(1, width - 2)).size).toBe(1);
+      expect(cells[1]).not.toBe(cells[0]);
+    }
+    t.renderer.destroy();
+  }
+});

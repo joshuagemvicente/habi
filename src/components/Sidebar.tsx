@@ -381,7 +381,7 @@ export function Sidebar(props: {
                     >
                       {r.group?.name ?? "Ungrouped"}
                     </span>
-                    <span fg={theme.text.muted}>{` (${r.count})`}</span>
+                    <span fg={theme.text.muted}>{`  ${r.count}`}</span>
                     <span
                       fg={
                         r.waiting && r.collapsed
@@ -396,6 +396,11 @@ export function Sidebar(props: {
               );
             }
             const t = r.thread;
+            const before = rows[i - 1];
+            const firstUngrouped = // no heading, so the empty line sets them apart
+              t.groupId === null &&
+              before !== undefined &&
+              (before.kind === "group" || before.thread.groupId !== null);
             const on = t.id === props.activeThreadId;
             const children = props.threads.filter(
               (c) => c.parentId === t.id && taskActive(c),
@@ -410,6 +415,7 @@ export function Sidebar(props: {
                 key={t.id}
                 id={`row-${i}`}
                 flexShrink={0}
+                marginTop={firstUngrouped && !compact ? 1 : 0}
                 backgroundColor={bg}
                 onClick={() =>
                   onAction({ type: "thread-select", threadId: t.id })
