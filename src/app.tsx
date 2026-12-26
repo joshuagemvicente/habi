@@ -1625,6 +1625,10 @@ function Routed(
           threads={threads}
           activeIndex={active}
           sidebarOpen={state.settings.sidebarOpen}
+          sidebarWidth={state.settings.sidebarWidth}
+          onSidebarWidth={(sidebarWidth) =>
+            changeSettings({ ...state.settings, sidebarWidth })
+          }
           thinking={state.settings.thinking}
           reduceMotion={state.settings.reduceMotion}
           density={state.settings.density}

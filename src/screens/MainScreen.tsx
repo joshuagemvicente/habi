@@ -1,7 +1,14 @@
 import type { TextareaRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { TaskStrip } from "../components/TaskStrip";
-import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { agentCatalog } from "../agents/catalog";
 import type {
   AgentImage,
@@ -63,9 +70,15 @@ import {
 
 const SIDEBAR_WIDTH = 28;
 const SIDEBAR_WIDE = 36; // when the conversation keeps the 80 columns of its full form
-const sidebarColumns = (room: number) =>
-  room - SIDEBAR_WIDE >= 80 ? SIDEBAR_WIDE : SIDEBAR_WIDTH;
+const SIDEBAR_MIN = 24;
 const MAIN_MIN = 40;
+/** The sidebar's width: the user's, as far as the conversation keeps its minimum, or else habi's choice. */
+const sidebarColumns = (room: number, chosen: number) =>
+  chosen
+    ? Math.max(SIDEBAR_MIN, Math.min(chosen, room - MAIN_MIN))
+    : room - SIDEBAR_WIDE >= 80
+      ? SIDEBAR_WIDE
+      : SIDEBAR_WIDTH;
 /** The Ctrl+G pane takes half the terminal, at least 40 columns (SPEC-phase2 step 27, the user's choice). */
 export const gitPaneWidth = (width: number) =>
   Math.max(40, Math.floor(width / 2));
@@ -76,6 +89,8 @@ export const sidebarFits = (width: number) =>
 export function MainScreen(props: {
   width: number;
   sidebarOpen: boolean;
+  sidebarWidth: number; // the setting; 0 = habi chooses
+  onSidebarWidth: (columns: number) => void;
   thinking: Thinking; // SPEC-phase2 step 30c
   reduceMotion: boolean; // SPEC-phase2 step 30d
   density?: Density; // SPEC-phase3 step 28
@@ -155,6 +170,9 @@ export function MainScreen(props: {
   const thread = props.threads[props.activeIndex]!;
   const input = useRef<TextareaRenderable>(null);
   const wide = props.width >= 90;
+  // The width while the edge is dragged, and until the settings have it.
+  const [dragged, setDragged] = useState<number | null>(null);
+  useEffect(() => setDragged(null), [props.sidebarWidth]);
   // NOTE: under 90 columns the sidebar replaces the main column while it has focus (spec section 3).
   // On wide terminals, Ctrl+B collapses the sidebar (SPEC-phase2 step 26) and gives its width to main.
   const gitWidth = props.gitPane ? gitPaneWidth(props.width) : 0;
@@ -163,7 +181,9 @@ export function MainScreen(props: {
     : props.focus === "sidebar";
   const showMain = wide || props.focus !== "sidebar";
   const sidebarWidth =
-    wide && showSidebar ? sidebarColumns(props.width - gitWidth) : 0;
+    wide && showSidebar
+      ? sidebarColumns(props.width - gitWidth, dragged ?? props.sidebarWidth)
+      : 0;
   const mainWidth = props.width - sidebarWidth - gitWidth;
   const home = props.projects.find((p) => p.id === thread.projectId);
   const { place } = props;
@@ -384,6 +404,12 @@ export function MainScreen(props: {
             columns={wide ? sidebarWidth : props.width}
             focused={props.focus === "sidebar"}
             onFocus={() => props.onFocus("sidebar")}
+            onResize={setDragged}
+            onResized={(columns) => {
+              const width = sidebarColumns(props.width - gitWidth, columns);
+              setDragged(width);
+              props.onSidebarWidth(width);
+            }}
             onAction={props.onSidebarAction}
             onNew={props.onNewThread}
             density={props.density}

@@ -1,9 +1,10 @@
 import {
+  MouseButton,
   type BoxRenderable,
   type MouseEvent,
   type ScrollBoxRenderable,
 } from "@opentui/core";
-import { useKeyboard } from "@opentui/react";
+import { useKeyboard, useRenderer } from "@opentui/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { useKeymap } from "../hooks/useKeymap";
@@ -119,6 +120,8 @@ export function Sidebar(props: {
   focused: boolean;
   onFocus: () => void;
   width?: number;
+  onResize?: (columns: number) => void; // its right edge is dragged there
+  onResized?: (columns: number) => void; // and released
   onAction: (action: Action) => void;
   onNew: () => void;
   density?: Density;
@@ -260,6 +263,20 @@ export function Sidebar(props: {
     [props.filter],
   ); // Esc closed the filter
 
+  // The right border: dragging it changes the width.
+  const outer = useRef<BoxRenderable>(null);
+  const drag = useRef<"down" | number | null>(null); // a number: the width it was dragged to
+  const [edge, setEdge] = useState(false);
+  const renderer = useRenderer();
+  const onEdge = (e: MouseEvent) =>
+    props.width !== undefined &&
+    e.x === outer.current!.x + outer.current!.width - 1;
+  useEffect(() => {
+    if (!edge) return;
+    renderer.setMousePointer("col-resize");
+    return () => renderer.setMousePointer("default");
+  }, [edge, renderer]);
+
   const top = props.threads.filter((t) => !t.parentId);
   const needYou = top.filter(
     (t) => threadState(t, props.threads) === "needs-you",
@@ -274,8 +291,26 @@ export function Sidebar(props: {
       border={props.width ? ["right"] : false}
       borderStyle={focused ? "heavy" : "single"}
       customBorderChars={g.borderChars}
-      borderColor={focused ? theme.border.focused : theme.border.default}
-      onMouseDown={props.onFocus}
+      borderColor={
+        focused || edge ? theme.border.focused : theme.border.default
+      }
+      ref={outer}
+      onMouseDown={(e) => {
+        if (e.button === MouseButton.LEFT && onEdge(e)) drag.current = "down";
+        else props.onFocus();
+      }}
+      onMouseDrag={(e) => {
+        if (!drag.current) return;
+        drag.current = Math.max(1, e.x - outer.current!.x + 1);
+        props.onResize?.(drag.current);
+      }}
+      onMouseUp={() => {
+        if (typeof drag.current === "number") props.onResized?.(drag.current);
+        drag.current = null;
+        setEdge(false);
+      }}
+      onMouseMove={(e) => setEdge(onEdge(e))}
+      onMouseOut={() => drag.current || setEdge(false)}
     >
       {/* Header row with bottom rule matching the transcript header */}
       <box

@@ -1,11 +1,19 @@
 // The sidebar: what each thread's rows say.
 import { expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { testRender } from "@opentui/react/test-utils";
 import { App } from "../src/app";
 import { reducer } from "../src/state/reducer";
 import { createFakeAgent } from "./fixtures/fake-agent";
 import { Sidebar } from "../src/components/Sidebar";
 
+import {
+  defaultSettings,
+  loadSettings,
+  type Settings,
+} from "../src/core/settings";
 import { ThemeProvider } from "../src/hooks/useTheme";
 import {
   dayOrTime,
@@ -427,5 +435,61 @@ test("Show more: the 10 threads used last, then 10 more; what must not be missed
   expect(y2).toBeGreaterThan(y);
   await ui.mockMouse.click(5, y2);
   expect((await frame()).join("\n")).not.toContain("Show more");
+  ui.renderer.destroy();
+});
+
+test("dragging the right edge sets the width live, within limits; the settings keep it; no text is selected", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "habi-")), "settings.json");
+  const start = async (settings: Settings, width = 140) => {
+    const ui = await testRender(
+      <App
+        agents={[createFakeAgent()]}
+        initialState={{ ...base, settings }}
+        settingsPath={path}
+      />,
+      { width, height: 40, useMouse: true, autoFocus: false },
+    );
+    const columns = async () => {
+      for (let i = 0; i < 3; i++) (await ui.renderOnce(), await Bun.sleep(5));
+      return ui.captureCharFrame().split("\n")[1]!.search(/[│┃]/) + 1;
+    };
+    return { ...ui, columns };
+  };
+  let ui = await start(defaultSettings);
+  expect(await ui.columns()).toBe(36);
+  let selected = 0;
+  ui.renderer.on("selection", () => selected++);
+
+  await ui.mockMouse.pressDown(35, 10);
+  await ui.mockMouse.moveTo(50, 12);
+  expect(await ui.columns()).toBe(51); // before the release
+  await ui.mockMouse.moveTo(3, 12);
+  expect(await ui.columns()).toBe(24);
+  await ui.mockMouse.moveTo(139, 12);
+  expect(await ui.columns()).toBe(100);
+  await ui.mockMouse.moveTo(44, 30);
+  expect(await Bun.file(path).exists()).toBe(false);
+  await ui.mockMouse.release(44, 30);
+  expect(await ui.columns()).toBe(45);
+  const kept = async () =>
+    (await Bun.file(path).exists()) &&
+    (await loadSettings(path)).sidebarWidth === 45;
+  for (let i = 0; i < 100 && !(await kept()); i++) await Bun.sleep(10);
+  expect(await kept()).toBe(true);
+  expect(await ui.columns()).toBe(45);
+  expect(selected).toBe(0);
+
+  await ui.mockMouse.click(44, 20); // a click without a drag changes nothing
+  await ui.mockMouse.drag(10, 10, 30, 10); // nor does a drag from inside it
+  expect(await ui.columns()).toBe(45);
+  ui.renderer.destroy();
+
+  const saved = await loadSettings(path);
+  expect(saved.sidebarWidth).toBe(45);
+  ui = await start(saved);
+  expect(await ui.columns()).toBe(45);
+  ui.renderer.destroy();
+  ui = await start({ ...saved, sidebarWidth: 90 }, 100); // a smaller window
+  expect(await ui.columns()).toBe(60);
   ui.renderer.destroy();
 });
