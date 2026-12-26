@@ -465,8 +465,18 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
       }
       case "send-now": {
         const refused = queueChanged(cmd);
-        if (!refused) engine.sendNow(cmd.threadId, cmd.index);
-        return refused ?? { ok: true };
+        if (refused) return refused;
+        engine.sendNow(cmd.threadId, cmd.index);
+        // Git is asked before a start, so why it could not start is known after that.
+        return engine
+          .settled()
+          .then(
+            () =>
+              cannotPrompt(cmd.threadId) ??
+              (idle(cmd.threadId) && engine.getState().queues[cmd.threadId]?.[0]
+                ? cannotRun(cmd.threadId)
+                : null) ?? { ok: true },
+          );
       }
       case "steer-queued": {
         const refused = queueChanged(cmd);

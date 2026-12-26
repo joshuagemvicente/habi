@@ -1,5 +1,5 @@
 import { textStyle } from "../theme";
-import { useTheme } from "../hooks/useTheme";
+import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { promptBody } from "../state/tasks";
 import { Clickable } from "./Clickable";
 
@@ -12,6 +12,7 @@ export function QueueList(props: {
   steers?: string[]; // steered prompts the agent has not read yet
   tasks?: string[]; // a task's prompts that its agent has not got: a queued run's, or one that habi's stop kept
   items: string[];
+  sending?: string | null; // what the first item waits for after Send now, e.g. "stopping Claude…"
   picked?: number | null; // the row the keys act on
   width: number; // columns for the row
   onSteer?: (index: number) => void; // the agent can steer the running turn
@@ -20,6 +21,7 @@ export function QueueList(props: {
   onDelete: (index: number) => void;
 }) {
   const theme = useTheme();
+  const g = useGlyphs();
   if (!props.steers?.length && !props.tasks?.length && !props.items.length)
     return null;
   const room = Math.max(10, props.width - (props.onSteer ? 39 : 32));
@@ -44,6 +46,7 @@ export function QueueList(props: {
       {props.items.map((text, i) => {
         const shown = cut(text, room);
         const picked = i === props.picked;
+        const sending = i === 0 ? props.sending : null;
         return (
           <box
             key={i}
@@ -52,13 +55,21 @@ export function QueueList(props: {
           >
             <text
               flexGrow={1}
-              fg={picked ? theme.text.primary : theme.text.muted}
+              fg={
+                sending
+                  ? theme.text.accent
+                  : picked
+                    ? theme.text.primary
+                    : theme.text.muted
+              }
               wrapMode="none"
               truncate
             >
-              {`queued ${i + 1}  ${shown}`}
+              {sending
+                ? `${sending} ${g.sep} ${shown}`
+                : `queued ${i + 1}  ${shown}`}
             </text>
-            {props.onSteer && (
+            {props.onSteer && !sending && (
               <Clickable onClick={() => props.onSteer!(i)}>
                 <text
                   fg={picked ? theme.text.accent : undefined}
@@ -69,15 +80,17 @@ export function QueueList(props: {
                 </text>
               </Clickable>
             )}
-            <Clickable onClick={() => props.onSendNow(i)}>
-              <text
-                fg={picked ? theme.text.accent : undefined}
-                attributes={picked ? 0 : textStyle.muted}
-              >
-                {" "}
-                Send now{" "}
-              </text>
-            </Clickable>
+            {!sending && (
+              <Clickable onClick={() => props.onSendNow(i)}>
+                <text
+                  fg={picked ? theme.text.accent : undefined}
+                  attributes={picked ? 0 : textStyle.muted}
+                >
+                  {" "}
+                  Send now{" "}
+                </text>
+              </Clickable>
+            )}
             <Clickable onClick={() => props.onEdit(i)}>
               <text attributes={picked ? 0 : textStyle.muted}> Edit </text>
             </Clickable>

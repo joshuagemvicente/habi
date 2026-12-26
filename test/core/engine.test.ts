@@ -388,12 +388,58 @@ describe("createEngine (headless orchestrator)", () => {
     engine.queue("t1", "bravo");
 
     engine.sendNow("t1", 1); // bravo
-    engine.sendNow("t1", 0); // alpha (bravo returns to queue front)
-    expect(engine.getState().queues["t1"]).toEqual(["bravo"]);
+    expect(engine.getState().queues["t1"]).toEqual(["bravo", "alpha"]); // saved until its turn begins
+    engine.sendNow("t1", 1); // alpha goes before it
+    expect(engine.getState().queues["t1"]).toEqual(["alpha", "bravo"]);
 
     resolvers.shift()!(); // end "first"
     await waitFor(() => prompts.includes("alpha"));
     expect(prompts).toEqual(["first", "alpha"]);
+    expect(engine.getState().queues["t1"]).toEqual(["bravo"]);
+    engine.detach();
+  });
+
+  test("sendNow while the turn is still starting stops it and goes next; Esc after it, or taking it out, sends nothing", async () => {
+    const base = createFakeAgent({ tickMs: 1 });
+    const prompts: string[] = [];
+    let end = () => {};
+    const agent: Agent = {
+      ...base,
+      prompt: (req, emit) => (
+        prompts.push(req.text),
+        new Promise<void>((resolve) => {
+          end = () => (emit({ type: "done", reason: "cancelled" }), resolve());
+        })
+      ),
+      cancel: () => void setTimeout(end, 5),
+    };
+    const engine = createEngine({
+      agents: [agent],
+      initialState: sampleState(defaultSettings),
+    });
+    const queue = () => engine.getState().queues["t1"] ?? [];
+    engine.queue("t1", "next");
+    const started = engine.send("t1", "first");
+    engine.sendNow("t1", queue().indexOf("next"));
+    await started;
+    await waitFor(() => prompts.includes("next"));
+    expect(prompts).toEqual(["first", "next"]);
+    expect(queue()).not.toContain("next");
+
+    engine.queue("t1", "kept");
+    engine.sendNow("t1", queue().indexOf("kept"));
+    engine.cancel("t1");
+    await waitFor(() => !engine.busy("t1"));
+    await engine.settled();
+    expect(queue()[0]).toBe("kept");
+    expect(prompts).toHaveLength(2);
+
+    await engine.send("t1", "third");
+    engine.sendNow("t1", 0);
+    engine.dispatch({ type: "queue-remove", threadId: "t1", index: 0 });
+    await waitFor(() => !engine.busy("t1"));
+    await engine.settled();
+    expect(prompts).toEqual(["first", "next", "third"]);
     engine.detach();
   });
 

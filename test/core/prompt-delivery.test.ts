@@ -333,13 +333,27 @@ describe("queued prompts", () => {
     expect(c.client.getState().queues[idle]).toEqual(["second"]);
   });
 
-  test("Send now that cannot start puts the prompt back first in the queue", () => {
+  test("Send now that cannot start puts the prompt first in the queue and says why", async () => {
     const state = queued();
     state.threads = state.threads.map((t) => ({ ...t, agentId: "gone" }));
     const { service } = start(state);
     const c = connect(service);
-    c.client.sendNow(idle, 1);
+    const why = c.client.sendNow(idle, 1);
     expect(service.engine.getState().queues[idle]).toEqual(["second", "first"]);
+    expect(await why).toBe("The thread's agent is not available.");
+  });
+
+  test("Send now in a folder that is gone says so, and the prompt stays queued", async () => {
+    const state = queued();
+    const { projectId } = state.threads.find((t) => t.id === idle)!;
+    state.projects = state.projects.map((p) =>
+      p.id === projectId ? { ...p, path: "/nowhere/habi-test" } : p,
+    );
+    const { service, prompts } = start(state);
+    const c = connect(service);
+    expect(await c.client.sendNow(idle, 0)).toContain("not available");
+    expect(service.engine.getState().queues[idle]).toEqual(["first", "second"]);
+    expect(prompts).toEqual([]);
   });
 
   test("Edit takes the prompt out of the queue and hands it over only when the service agrees", async () => {
@@ -399,7 +413,7 @@ describe("queued prompts", () => {
     });
     await service.engine.send(idle, "go");
     service.engine.sendNow(idle, 1);
-    expect(service.engine.getState().queues[idle]).toEqual(["first"]);
+    expect(service.engine.getState().queues[idle]).toEqual(["second", "first"]);
     await service.stop();
     const again = openDb(path);
     expect(

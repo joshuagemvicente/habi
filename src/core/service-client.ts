@@ -94,7 +94,7 @@ const UNKNOWN =
 
 export type ServiceClient = Omit<
   EngineActions,
-  "send" | "queue" | "steer" | "openSession"
+  "send" | "queue" | "steer" | "openSession" | "sendNow" | "steerQueued"
 > & {
   /** true: it left the composer (getUnsent has it until the service answers). false or why not: keep it there. */
   send: (
@@ -104,6 +104,9 @@ export type ServiceClient = Omit<
   ) => boolean | string;
   queue: (threadId: string, text: string) => boolean | string;
   steer: (threadId: string, text: string) => boolean | string;
+  /** Both resolve with why it stays in the queue; undefined: it goes, or waits for its folder. */
+  sendNow: (threadId: string, index: number) => Promise<string | undefined>;
+  steerQueued: (threadId: string, index: number) => Promise<string | undefined>;
   /** Takes a queued prompt out to edit it: it comes back through getUnsent once the service agrees. */
   takeQueued: (threadId: string, index: number) => void;
   getUnsent: () => readonly Unsent[];
@@ -617,11 +620,11 @@ export function createServiceClient(
     },
     sendNow(threadId, index) {
       const text = state.queues[threadId]?.[index];
-      void sendCommand({ type: "send-now", threadId, index, text });
+      return whyNot({ type: "send-now", threadId, index, text });
     },
     steerQueued(threadId, index) {
       const text = state.queues[threadId]?.[index];
-      void sendCommand({ type: "steer-queued", threadId, index, text });
+      return whyNot({ type: "steer-queued", threadId, index, text });
     },
     cancel(threadId) {
       void sendCommand({ type: "cancel", threadId });

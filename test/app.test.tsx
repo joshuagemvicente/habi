@@ -2447,6 +2447,38 @@ test("SPEC-phase2 10a: a second Send now before the cancelled turn ends keeps th
   renderer.destroy();
 });
 
+test("Send now shows that it is stopping the agent until its turn begins; a refusal says why", async () => {
+  const agent = createFakeAgent({ tickMs: 20 });
+  const cancel = agent.cancel.bind(agent);
+  agent.cancel = (threadId) => void setTimeout(() => cancel(threadId), 400);
+  const s0 = sampleState({ ...defaultSettings, followUp: "queue" });
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(
+      <RealApp
+        agents={[agent]}
+        initialState={{ ...s0, queues: {} }}
+        skillNames={noSkills}
+      />,
+      { width: 120, height: 40 },
+    );
+  const ui = { mockInput, renderOnce, captureCharFrame };
+  await renderOnce();
+  await mockInput.typeText("long job");
+  mockInput.pressEnter();
+  await shows(ui, "Enter queues");
+  await mockInput.typeText("urgent");
+  mockInput.pressEnter();
+  await shows(ui, "queued 1  urgent");
+  const lines = captureCharFrame().split("\n");
+  const y = lines.findIndex((l) => l.includes("queued 1  urgent"));
+  await mockMouse.click(lines[y]!.indexOf("Send now") + 1, y);
+  await shows(ui, "Sending now · stopping fake… · urgent");
+  expect(captureCharFrame()).not.toContain("  Send now ");
+  await shows(ui, "┃ urgent");
+  expect(captureCharFrame()).not.toContain("Sending now");
+  renderer.destroy();
+});
+
 describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Esc, the card, the folder", () => {
   /** The main pane without its line wraps, to match a tool's JSON. */
   const flat = (frame: string) =>

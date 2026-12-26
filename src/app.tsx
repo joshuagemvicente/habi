@@ -605,6 +605,31 @@ function Routed(
     renderer.on("selection", onSelection);
     return () => void renderer.off("selection", onSelection);
   }, [renderer]);
+  // The prompt of the last Send now, until its turn begins or the user stops it with Esc.
+  const [sending, setSending] = useState<{
+    threadId: string;
+    text: string;
+    accepted?: boolean; // the service has put it first
+  } | null>(null);
+  const queue0 = (threadId: string) => state.queues[threadId]?.[0];
+  const sendingStatus = state.threads.find(
+    (t) => t.id === sending?.threadId,
+  )?.status;
+  const sendingGone =
+    sending?.accepted && queue0(sending.threadId) !== sending.text;
+  useEffect(() => {
+    if (
+      sendingGone ||
+      (sendingStatus !== "running" && sendingStatus !== "waiting")
+    )
+      setSending(null);
+  }, [sendingStatus, sendingGone]);
+  // Why a queued prompt stayed where it was; each time anew, also with the same words.
+  const [problem, setProblem] = useState<{ id: number; text: string } | null>(
+    null,
+  );
+  const failed = (why: string | undefined) =>
+    why && setProblem({ id: Date.now(), text: why });
   // SPEC-phase2 step 21, as T3 Code: a delete without a confirmation, or a move, can be undone for 5 s (u).
   const [undo, setUndo] = useState<{
     label: string;
@@ -994,7 +1019,8 @@ function Routed(
           : []),
         ...children.filter(taskActive),
       ];
-      if (stop.length) return (handled(), stop.forEach((t) => cancel(t.id)));
+      if (stop.length)
+        return (handled(), setSending(null), stop.forEach((t) => cancel(t.id)));
       // Nothing to stop in a subagent's thread: Esc goes back to its parent (PLAN-inline-subagents phase 2).
       if (thread.parentId)
         return (
@@ -1572,8 +1598,21 @@ function Routed(
         canSteer={metaOf(thread.agentId).canSteer}
         followUp={state.settings.followUp}
         onSteer={(text) => steer(thread.id, text)}
-        onSteerQueued={(index) => steerQueued(thread.id, index)}
-        onSendNow={(index) => sendNow(thread.id, index)}
+        sendingNow={
+          sending?.threadId === thread.id && queue0(thread.id) === sending.text
+        }
+        onSteerQueued={(index) =>
+          void steerQueued(thread.id, index).then(failed)
+        }
+        onSendNow={(index) => {
+          const text = state.queues[thread.id]?.[index];
+          if (text === undefined) return;
+          setSending({ threadId: thread.id, text });
+          void sendNow(thread.id, index).then((why) => {
+            setSending((s) => (why || !s ? null : { ...s, accepted: true }));
+            failed(why);
+          });
+        }}
         onEditQueued={(index) => takeQueued(thread.id, index)}
         onDeleteQueued={(index) =>
           dispatch({
@@ -1623,6 +1662,7 @@ function Routed(
         }
       />
       {toast && <Toast key={`${thread.id} ${toast}`} text={toast} />}
+      {problem && <Toast key={`problem-${problem.id}`} text={problem.text} />}
       {overlayDialog}
     </>
   );

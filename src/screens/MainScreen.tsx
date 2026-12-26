@@ -23,6 +23,7 @@ import type { PullRequest } from "../workspace/pulls";
 import type { Density, FollowUp, Thinking } from "../core/settings";
 import type { Unsent } from "../core/service-client";
 import type { SidebarRow } from "../state/sidebar";
+import { sendingText } from "../state/queue";
 import { unsentPrompts } from "../state/tasks";
 import { diffStat } from "../state/transcript";
 import { useKeymap } from "../hooks/useKeymap";
@@ -98,6 +99,7 @@ export function MainScreen(props: {
   unsent?: readonly Unsent[]; // prompts sent from this terminal and not known to be accepted
   onDismissUnsent?: (id: string) => void;
   queue: string[]; // the active thread's queued prompts
+  sendingNow?: boolean; // Send now was used on the first of them
   overlaps?: OverlapSummary; // its files that other threads changed too
   onSidebarAction: (action: Action) => void;
   onFocus: (pane: FocusPane) => void;
@@ -225,8 +227,7 @@ export function MainScreen(props: {
     if (key.name === "up" || key.name === "k") return to(Math.max(0, pick - 1));
     if (key.name === "down" || key.name === "j")
       return to(pick + 1 < props.queue.length ? pick + 1 : null);
-    if (key.name === "return")
-      return (key.preventDefault(), props.onSendNow(pick));
+    if (key.name === "return") return (to(null), props.onSendNow(pick));
     if (key.name === "s" && canSteerQueued)
       return (key.preventDefault(), props.onSteerQueued(pick));
     if (key.name === "e") return (key.preventDefault(), editQueued(pick));
@@ -408,6 +409,11 @@ export function MainScreen(props: {
                   steers={thread.steers?.map((s) => s.text)}
                   tasks={unsentPrompts(thread.task)}
                   items={props.queue}
+                  sending={sendingText({
+                    thread,
+                    threads: props.threads,
+                    now: Boolean(props.sendingNow),
+                  })}
                   width={mainWidth}
                   picked={pick}
                   onSteer={canSteerQueued ? props.onSteerQueued : undefined}

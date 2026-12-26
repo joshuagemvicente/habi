@@ -207,7 +207,7 @@ export function createEngine(options: EngineOptions): Engine {
     turns.has(threadId) || starting.has(threadId);
   // Settings writes run sequentially so a fast second change can never be overwritten by the first.
   let saving = Promise.resolve();
-  // Thread id → prompt that Send now sends once the cancelled turn finishes.
+  // Thread id → the prompt of a Send now, first in the queue, that goes once the turn it stopped is over.
   const afterCancel = new Map<string, string>();
   // Steers the agent has not answered yet: in no queue and no history, so quit puts them back.
   const steering = new Set<{ threadId: string; text: string }>();
@@ -785,11 +785,9 @@ export function createEngine(options: EngineOptions): Engine {
       if (quitting) return; // a prompt started now would be lost with the agents
       const next = afterCancel.get(threadId);
       afterCancel.delete(threadId);
-      if (next !== undefined) {
-        startOrQueue(threadId, next);
-        return void onTurnChange?.();
-      }
-      if (ended === "end" && state.queues[threadId]?.length)
+      const first = state.queues[threadId]?.[0];
+      // Not when the user took that prompt out meanwhile.
+      if (first !== undefined && (ended === "end" || first === next))
         startOrWait(threadId);
       onTurnChange?.();
     };
@@ -1020,6 +1018,7 @@ export function createEngine(options: EngineOptions): Engine {
     const place = starting.get(threadId);
     if (place) place.stopped = true;
     stops.set(threadId, (stops.get(threadId) ?? 0) + 1);
+    afterCancel.delete(threadId); // Esc after Send now: its prompt stays in the queue
     agent?.cancel(threadId);
   };
 
@@ -1580,13 +1579,23 @@ export function createEngine(options: EngineOptions): Engine {
     sendNow(threadId, index) {
       const text = state.queues[threadId]?.[index];
       if (text === undefined) return;
-      dispatch({ type: "queue-remove", threadId, index });
-      if (starting.has(threadId)) return queueFirst(threadId, text); // that turn is not there to stop yet
-      if (!turns.has(threadId)) return startOrQueue(threadId, text);
-      const earlier = afterCancel.get(threadId);
-      if (earlier !== undefined) queueFirst(threadId, earlier);
+      // First in the queue until its turn begins, so nothing that happens before can lose it. Added before it is taken
+      // out, so it is never gone in between.
+      if (index > 0) {
+        queueFirst(threadId, text);
+        dispatch({ type: "queue-remove", threadId, index: index + 1 });
+      }
+      const place = starting.get(threadId);
+      if (!place && !turns.has(threadId)) return startOrWait(threadId);
       afterCancel.set(threadId, text);
-      find(threadId).agent?.cancel(threadId);
+      const stop = () => {
+        if (afterCancel.get(threadId) !== text) return;
+        if (turns.has(threadId)) return find(threadId).agent?.cancel(threadId);
+        afterCancel.delete(threadId); // the turn that was starting did not begin
+        if (state.queues[threadId]?.[0] === text) startOrWait(threadId);
+      };
+      if (place) void place.done.then(stop);
+      else stop();
     },
     cancel: cancelTurn,
     openSession(
@@ -1709,8 +1718,7 @@ export function createEngine(options: EngineOptions): Engine {
       // Prompts that wait for a cancel or for the agent's answer are in no saved list yet.
       for (const { threadId, text } of steering) queueFirst(threadId, text);
       steering.clear();
-      for (const [threadId, text] of afterCancel) queueFirst(threadId, text);
-      afterCancel.clear();
+      afterCancel.clear(); // those prompts are in the queue
       for (const id of turns.keys()) find(id).agent?.cancel(id);
       for (const buffer of turns.values()) buffer.stop();
       try {
