@@ -5,7 +5,8 @@ import { useTheme } from "../hooks/useTheme";
 
 /**
  * A box that shows a hover background and runs onClick (left button) or onRightClick on mouse-up.
- * NOTE: not on mouse-down, and not after a drag, so dragging to select text never clicks.
+ * NOTE: not on mouse-down, and not after a drag, so dragging to select text never clicks. A hand moves a little during a
+ * click, so one cell is not a drag.
  */
 export function Clickable({
   onClick,
@@ -19,6 +20,7 @@ export function Clickable({
   const theme = useTheme();
   const [hover, setHover] = useState(false);
   const dragged = useRef(false);
+  const from = useRef({ x: 0, y: 0 });
   const button = useRef<number>(MouseButton.LEFT); // NOTE: from mouse-down: a terminal without SGR mouse reports no button on release
   return (
     <box
@@ -28,9 +30,16 @@ export function Clickable({
       onMouseOut={() => setHover(false)}
       onMouseDown={(e) => (
         (dragged.current = false),
+        (from.current = { x: e.x, y: e.y }),
         (button.current = e.button)
       )}
-      onMouseDrag={() => (dragged.current = true)}
+      onMouseDrag={(e) => {
+        if (
+          Math.abs(e.x - from.current.x) > 1 ||
+          Math.abs(e.y - from.current.y) > 1
+        )
+          dragged.current = true;
+      }}
       onMouseUp={(e) => {
         const run =
           button.current === MouseButton.LEFT
