@@ -1,4 +1,11 @@
-import type { MouseEvent, SyntaxStyle, TextRenderable } from "@opentui/core";
+import {
+  BoxRenderable,
+  MouseButton,
+  TextRenderable,
+  type MarkdownOptions,
+  type MouseEvent,
+  type SyntaxStyle,
+} from "@opentui/core";
 import { useRenderer } from "@opentui/react";
 import { Clickable } from "./Clickable";
 import { agentCatalog, agentLabel } from "../agents/catalog";
@@ -13,6 +20,7 @@ import { cellOffset, imageBlocks, withBlocks } from "../state/image-blocks";
 import { queueText } from "../state/tasks";
 import type { Thread } from "../state/types";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
+import { useCopy } from "../hooks/useCopy";
 import { openable, useOpenUrl } from "../hooks/useOpenUrl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MarkdownInlineSpan, MarkdownRenderable } from "@opentui/core";
@@ -665,6 +673,67 @@ const linkTargets =
       };
     });
 
+/** A code block in a reply: a shaded box with its language and Copy above the code. */
+function useCodeBlocks() {
+  const theme = useTheme();
+  const renderer = useRenderer();
+  const copy = useCopy();
+  const pressed = useRef<number>(undefined); // the block whose Copy the mouse went down on; a streaming block is drawn again in between
+  return useCallback<NonNullable<MarkdownOptions["renderBlock"]>>(
+    (block, context) => {
+      const code = block.kind === "code" ? context.defaultRender() : null;
+      if (!code) return null;
+      const source = block.text; // the fences are not in it
+      const box = new BoxRenderable(renderer, {
+        width: "100%",
+        flexShrink: 0,
+        flexDirection: "column",
+        backgroundColor: theme.bg.surface,
+        paddingLeft: 1,
+        paddingRight: 1,
+      });
+      const head = new BoxRenderable(renderer, {
+        flexDirection: "row",
+        justifyContent: "space-between",
+      });
+      // Not selectable: a selection over the block has only the code.
+      head.add(
+        new TextRenderable(renderer, {
+          content: block.lang || "code",
+          fg: theme.text.muted,
+          selectable: false,
+          wrapMode: "none",
+          truncate: true,
+          flexShrink: 1,
+        }),
+      );
+      head.add(
+        new TextRenderable(renderer, {
+          content: "Copy",
+          fg: theme.text.accent,
+          selectable: false,
+          flexShrink: 0,
+          marginLeft: 1,
+          onMouseDown: (e) => {
+            pressed.current =
+              e.button === MouseButton.LEFT ? block.index : undefined;
+          },
+          onMouseUp: (e) => {
+            if (pressed.current !== block.index) return;
+            pressed.current = undefined;
+            e.stopPropagation();
+            copy(source);
+          },
+        }),
+      );
+      box.add(head);
+      box.add(code);
+      return box;
+    },
+    [theme, renderer, copy],
+  );
+}
+
 function Reply(props: {
   text: string;
   streaming: boolean;
@@ -675,6 +744,7 @@ function Reply(props: {
   const renderer = useRenderer();
   const [hover, setHover] = useState<string>();
   const inlineHook = useCallback(linkTargets(hover), [hover]);
+  const renderBlock = useCodeBlocks();
   // A ref, not the state: a mouse event can come before the render of the one before it.
   const shown = useRef<string>(undefined);
   const point = (url: string | undefined) => {
@@ -695,6 +765,7 @@ function Reply(props: {
       syntaxStyle={props.syntaxStyle}
       conceal
       inlineHook={inlineHook}
+      renderBlock={renderBlock}
       onMouseMove={(e) => point(ref.current?.targetAt(e.x, e.y))}
       onMouseOut={() => point(undefined)}
       onMouseUp={(e) => {

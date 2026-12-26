@@ -5,6 +5,7 @@ import { usageText } from "./state/usage";
 import { PaletteDialog } from "./dialogs/PaletteDialog";
 import { buildKeymap, keymapWarnings, type PaletteAction } from "./keys";
 import { KeymapContext, useKeymap } from "./hooks/useKeymap";
+import { CopyContext } from "./hooks/useCopy";
 import { OpenUrlContext, openInBrowser } from "./hooks/useOpenUrl";
 import {
   useKeyboard,
@@ -637,6 +638,10 @@ function Routed(
   };
   const copyRef = useRef(copy);
   copyRef.current = copy;
+  const copyText = useCallback(
+    (text: string) => void copyRef.current(text),
+    [],
+  );
   useEffect(() => {
     const onSelection = (selection: { getSelectedText: () => string } | null) =>
       void copyRef.current(selection?.getSelectedText());
@@ -1600,136 +1605,145 @@ function Routed(
           : "";
   return (
     <>
-      <MainScreen
-        width={width}
-        projects={projects}
-        threads={threads}
-        activeIndex={active}
-        sidebarOpen={state.settings.sidebarOpen}
-        thinking={state.settings.thinking}
-        reduceMotion={state.settings.reduceMotion}
-        density={state.settings.density}
-        inlineImages={hasInlineImages(state.capabilities)}
-        kittyKeyboard={hasKittyKeyboard(state.capabilities)}
-        place={place!}
-        gitPane={gitPane ? props.gitDiff : undefined}
-        onPickCompare={() =>
-          dispatch({
-            type: "route",
-            route: { name: "workspace", threadId: thread.id, open: "compare" },
-          })
-        }
-        onOpenWorkspace={openWorkspace}
-        onCatchUp={openCatchUp}
-        onToggleSidebar={toggleSidebar}
-        focus={props.dialogOpen || overlayDialog ? null : state.focus} // a dialog over it has the keys
-        agentOff={!isEnabled(state.settings, thread.agentId)}
-        alert={
-          quitWarning ||
-          connection ||
-          note ||
-          (escArmed ? "Esc again to clear the prompt" : "") ||
-          (undo ? `${undo.label} · u undo` : "") ||
-          checkoutAlert ||
-          keymap.errors[0] ||
-          muxWarnings[0] ||
-          (newVersion !== announced ? updateNotice : "")
-        }
-        version={props.version}
-        updateHint={
-          newVersion ? `${newVersion} is out: habi update` : undefined
-        }
-        drafts={drafts.current}
-        unsent={unsent}
-        onDismissUnsent={dismiss}
-        queue={state.queues[thread.id] ?? []}
-        overlaps={state.overlapWarnings?.[thread.id]}
-        sidebarRows={sidebarRows(state)}
-        sidebarCursor={state.sidebarCursor}
-        sidebarFilter={state.sidebarFilter}
-        sidebarMenu={state.sidebarMenu}
-        queuePick={state.queuePick}
-        onSidebarAction={sidebarAction}
-        onFocus={(pane) => dispatch({ type: "focus", pane })}
-        onCursorDiff={onCursorDiff}
-        commands={withHabiCommands(metaOf(thread.agentId).commands)}
-        agentCommandsPending={metaOf(thread.agentId).commands.length === 0}
-        onSlashOpen={onSlashOpen}
-        pulls={props.pulls}
-        files={props.files}
-        skillNames={props.skillNames}
-        promptControl={promptControl}
-        transcriptView={transcriptView}
-        onNewThread={newThread}
-        onDraftChange={(id, draft) => (drafts.current[id] = draft)}
-        onSend={(text, images) => send(thread.id, text, images)}
-        onQueue={(text, images) => queue(thread.id, text, images)}
-        canSteer={metaOf(thread.agentId).canSteer}
-        followUp={state.settings.followUp}
-        onSteer={(text) => steer(thread.id, text)}
-        sendingNow={
-          sending?.threadId === thread.id && queue0(thread.id) === sending.text
-        }
-        onSteerQueued={(index) =>
-          void steerQueued(thread.id, index).then(failed)
-        }
-        onSendNow={(index) => {
-          const text = queued(thread.id, index);
-          if (text === undefined) return;
-          setSending({ threadId: thread.id, text });
-          void sendNow(thread.id, index).then((why) => {
-            setSending((s) => (why || !s ? null : { ...s, accepted: true }));
-            failed(why);
-          });
-        }}
-        onEditQueued={(index) => takeQueued(thread.id, index)}
-        onDeleteQueued={(index) =>
-          dispatch({
-            type: "queue-remove",
-            threadId: thread.id,
-            index,
-            text: queued(thread.id, index),
-          })
-        }
-        onRespond={respond}
-        onStopTask={cancel}
-        showPermission={showPermission}
-        onCyclePermission={cyclePermission}
-        onTogglePlan={() => togglePlan(thread.id)}
-        model={(() => {
-          const meta = metaOf(thread.agentId);
-          const name = thread.model
-            ? (meta.models.find((m) => m.id === thread.model)?.name ??
-              thread.model)
-            : "default model";
-          return thread.effort
-            ? `${name} · ${meta.efforts.find((e) => e.id === thread.effort)?.name ?? thread.effort}`
-            : name;
-        })()}
-        onPickModel={pickModel}
-        onPickEffort={pickEffort}
-        onResume={resume}
-        onPickTheme={pickTheme}
-        onOpenHelp={() => dispatch({ type: "route", route: { name: "help" } })}
-        onOpenSettings={() =>
-          dispatch({ type: "route", route: { name: "settings" } })
-        }
-        onConnect={() => props.openProvider(thread.agentId)}
-        onOpenDiff={openDiff}
-        onToggleLogs={() => renderer.console.toggle()}
-        onOpenTasks={() => toRoute("tasks")}
-        usage={usageText(thread.usage, metaOf(thread.agentId).limits)}
-        onClear={() =>
-          dispatch({
-            type: "thread-create",
-            id: crypto.randomUUID(),
-            projectId: thread.projectId,
-            agentId: thread.agentId,
-            workspaceId: thread.workspaceId,
-            subdir: thread.subdir,
-          })
-        }
-      />
+      <CopyContext.Provider value={copyText}>
+        <MainScreen
+          width={width}
+          projects={projects}
+          threads={threads}
+          activeIndex={active}
+          sidebarOpen={state.settings.sidebarOpen}
+          thinking={state.settings.thinking}
+          reduceMotion={state.settings.reduceMotion}
+          density={state.settings.density}
+          inlineImages={hasInlineImages(state.capabilities)}
+          kittyKeyboard={hasKittyKeyboard(state.capabilities)}
+          place={place!}
+          gitPane={gitPane ? props.gitDiff : undefined}
+          onPickCompare={() =>
+            dispatch({
+              type: "route",
+              route: {
+                name: "workspace",
+                threadId: thread.id,
+                open: "compare",
+              },
+            })
+          }
+          onOpenWorkspace={openWorkspace}
+          onCatchUp={openCatchUp}
+          onToggleSidebar={toggleSidebar}
+          focus={props.dialogOpen || overlayDialog ? null : state.focus} // a dialog over it has the keys
+          agentOff={!isEnabled(state.settings, thread.agentId)}
+          alert={
+            quitWarning ||
+            connection ||
+            note ||
+            (escArmed ? "Esc again to clear the prompt" : "") ||
+            (undo ? `${undo.label} · u undo` : "") ||
+            checkoutAlert ||
+            keymap.errors[0] ||
+            muxWarnings[0] ||
+            (newVersion !== announced ? updateNotice : "")
+          }
+          version={props.version}
+          updateHint={
+            newVersion ? `${newVersion} is out: habi update` : undefined
+          }
+          drafts={drafts.current}
+          unsent={unsent}
+          onDismissUnsent={dismiss}
+          queue={state.queues[thread.id] ?? []}
+          overlaps={state.overlapWarnings?.[thread.id]}
+          sidebarRows={sidebarRows(state)}
+          sidebarCursor={state.sidebarCursor}
+          sidebarFilter={state.sidebarFilter}
+          sidebarMenu={state.sidebarMenu}
+          queuePick={state.queuePick}
+          onSidebarAction={sidebarAction}
+          onFocus={(pane) => dispatch({ type: "focus", pane })}
+          onCursorDiff={onCursorDiff}
+          commands={withHabiCommands(metaOf(thread.agentId).commands)}
+          agentCommandsPending={metaOf(thread.agentId).commands.length === 0}
+          onSlashOpen={onSlashOpen}
+          pulls={props.pulls}
+          files={props.files}
+          skillNames={props.skillNames}
+          promptControl={promptControl}
+          transcriptView={transcriptView}
+          onNewThread={newThread}
+          onDraftChange={(id, draft) => (drafts.current[id] = draft)}
+          onSend={(text, images) => send(thread.id, text, images)}
+          onQueue={(text, images) => queue(thread.id, text, images)}
+          canSteer={metaOf(thread.agentId).canSteer}
+          followUp={state.settings.followUp}
+          onSteer={(text) => steer(thread.id, text)}
+          sendingNow={
+            sending?.threadId === thread.id &&
+            queue0(thread.id) === sending.text
+          }
+          onSteerQueued={(index) =>
+            void steerQueued(thread.id, index).then(failed)
+          }
+          onSendNow={(index) => {
+            const text = queued(thread.id, index);
+            if (text === undefined) return;
+            setSending({ threadId: thread.id, text });
+            void sendNow(thread.id, index).then((why) => {
+              setSending((s) => (why || !s ? null : { ...s, accepted: true }));
+              failed(why);
+            });
+          }}
+          onEditQueued={(index) => takeQueued(thread.id, index)}
+          onDeleteQueued={(index) =>
+            dispatch({
+              type: "queue-remove",
+              threadId: thread.id,
+              index,
+              text: queued(thread.id, index),
+            })
+          }
+          onRespond={respond}
+          onStopTask={cancel}
+          showPermission={showPermission}
+          onCyclePermission={cyclePermission}
+          onTogglePlan={() => togglePlan(thread.id)}
+          model={(() => {
+            const meta = metaOf(thread.agentId);
+            const name = thread.model
+              ? (meta.models.find((m) => m.id === thread.model)?.name ??
+                thread.model)
+              : "default model";
+            return thread.effort
+              ? `${name} · ${meta.efforts.find((e) => e.id === thread.effort)?.name ?? thread.effort}`
+              : name;
+          })()}
+          onPickModel={pickModel}
+          onPickEffort={pickEffort}
+          onResume={resume}
+          onPickTheme={pickTheme}
+          onOpenHelp={() =>
+            dispatch({ type: "route", route: { name: "help" } })
+          }
+          onOpenSettings={() =>
+            dispatch({ type: "route", route: { name: "settings" } })
+          }
+          onConnect={() => props.openProvider(thread.agentId)}
+          onOpenDiff={openDiff}
+          onToggleLogs={() => renderer.console.toggle()}
+          onOpenTasks={() => toRoute("tasks")}
+          usage={usageText(thread.usage, metaOf(thread.agentId).limits)}
+          onClear={() =>
+            dispatch({
+              type: "thread-create",
+              id: crypto.randomUUID(),
+              projectId: thread.projectId,
+              agentId: thread.agentId,
+              workspaceId: thread.workspaceId,
+              subdir: thread.subdir,
+            })
+          }
+        />
+      </CopyContext.Provider>
       {toast && <Toast key={`${thread.id} ${toast}`} text={toast} />}
       {problem && <Toast key={`problem-${problem.id}`} text={problem.text} />}
       {overlayDialog}
