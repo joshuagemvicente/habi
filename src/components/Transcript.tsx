@@ -1,5 +1,5 @@
 import { type ScrollBoxRenderable } from "@opentui/core";
-import type { CommandSpan } from "../workspace/skills";
+import type { ColorSpan } from "../state/rainbow";
 import { useKeyboard } from "@opentui/react";
 import { homedir } from "node:os";
 import {
@@ -64,7 +64,7 @@ export function Transcript(props: {
   onPreviewImage?: (image: AgentImage | null, x?: number) => void; // the sent image to show small; x: the mouse's column
   parent?: Thread; // a subagent's thread: the row back to its parent (PLAN-inline-subagents phase 2)
   onOpenParent?: () => void;
-  spansOf?: (text: string) => CommandSpan[]; // skill and plugin names in user messages (SPEC-phase2 step 29)
+  spansOf?: (text: string) => ColorSpan[]; // the coloured words in user messages
   thinking?: Thinking; // "show": thinking blocks start open (SPEC-phase2 step 30c)
   reduceMotion?: boolean;
   density?: Density;

@@ -42,15 +42,11 @@ import {
   type Block,
 } from "../state/transcript";
 import { type AppTheme, type GlyphSet, textStyle } from "../theme";
-import { COMMAND_COLORS, type CommandSpan } from "../workspace/skills";
+import type { ColorSpan } from "../state/rainbow";
 import { Working } from "./Working";
 
-type Colors = { fg: string; bg?: string };
 /** The text with each span in its colours (SPEC-phase2 step 29). */
-const colored = (
-  text: string,
-  spans: { start: number; end: number; colors: Colors }[],
-) =>
+const colored = (text: string, spans: ColorSpan[]) =>
   spans.length
     ? spans
         .flatMap((s, i) => [
@@ -90,7 +86,7 @@ export function MessageView(props: {
   onOpenImage?: (image: AgentImage) => void; // a click on an image shows it at full size
   onPreviewImage?: (image: AgentImage | null, x?: number) => void; // the mouse is on a sent image's block, at column x
   inlineImages?: boolean; // false when terminal lacks Kitty graphics and Sixel (SPEC-phase3 step 19)
-  spansOf?: (text: string) => CommandSpan[]; // a user message's skill and plugin names (SPEC-phase2 step 29)
+  spansOf?: (text: string) => ColorSpan[]; // a user message's skill and plugin names, and Claude's rainbow words
 }) {
   const theme = useTheme();
   const g = useGlyphs();
@@ -436,7 +432,7 @@ function UserText(
   props: RowProps & {
     text: string;
     images?: readonly Attachment[];
-    spansOf?: (text: string) => CommandSpan[];
+    spansOf?: (text: string) => ColorSpan[];
   },
 ) {
   const box = useRef<TextRenderable>(null);
@@ -470,10 +466,7 @@ function UserText(
       {colored(
         text,
         [
-          ...(props.spansOf?.(text) ?? []).map((s) => ({
-            ...s,
-            colors: COMMAND_COLORS[s.kind],
-          })),
+          ...(props.spansOf?.(text) ?? []),
           ...blocks.map((b) => ({ ...b, colors: { fg: theme.text.accent } })),
         ].sort((a, b) => a.start - b.start),
       )}

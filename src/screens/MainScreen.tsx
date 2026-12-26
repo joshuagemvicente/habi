@@ -33,7 +33,9 @@ import { sendingText } from "../state/queue";
 import { unsentPrompts } from "../state/tasks";
 import { diffStat } from "../state/transcript";
 import { useKeymap } from "../hooks/useKeymap";
-import { commandSpans } from "../workspace/skills";
+import { useTheme } from "../hooks/useTheme";
+import { rainbowSpans } from "../state/rainbow";
+import { COMMAND_COLORS, commandSpans } from "../workspace/skills";
 import {
   type Action,
   type FocusPane,
@@ -132,6 +134,7 @@ export function MainScreen(props: {
   showPermission?: boolean; // false when the thread's agent has no permission modes (SPEC-phase3 D3)
   onCyclePermission: () => void;
   onTogglePlan: () => void;
+  claude?: boolean; // the thread uses Claude: "ultrathink" and "ultracode" are coloured
   model: string; // the thread's model name, shown in the status bar
   onPickModel: () => void;
   onClear: () => void; // a bare /clear: a fresh thread on the same folder and agent (as T3 Code); the old one stays
@@ -168,9 +171,17 @@ export function MainScreen(props: {
     () => props.commands.map((c) => c.name),
     [props.commands],
   );
+  const { claude } = props;
+  const { mode } = useTheme();
   const spansOf = useMemo(
-    () => (text: string) => commandSpans(text, skills, commandNames, true),
-    [skills, commandNames],
+    () => (text: string) => {
+      const commands = commandSpans(text, skills, commandNames, true);
+      return [
+        ...commands.map((s) => ({ ...s, colors: COMMAND_COLORS[s.kind] })),
+        ...(claude ? rainbowSpans(text, mode, commands) : []),
+      ];
+    },
+    [skills, commandNames, claude, mode],
   );
   const { files } = props;
   const loadFiles = useMemo(
@@ -537,6 +548,7 @@ export function MainScreen(props: {
                                                 : props.onSend(text, images)
                   }
                   commands={props.commands}
+                  claude={claude}
                   agentCommandsPending={props.agentCommandsPending}
                   agentLabel={
                     agentCatalog.find((a) => a.id === thread.agentId)?.label

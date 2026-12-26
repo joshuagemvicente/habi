@@ -1,4 +1,5 @@
-import { textStyle } from "../theme";
+import { RAINBOW, textStyle } from "../theme";
+import { rainbowSpans } from "../state/rainbow";
 import {
   SyntaxStyle,
   type KeyBinding,
@@ -90,6 +91,7 @@ export function Composer(props: {
   busy: string | null; // while the thread runs: what Enter and Cmd/Ctrl+Enter do, for the title (the parent's onSubmit decides)
   busyWithImages?: string; // the same while the prompt has attachments
   inputRef?: RefObject<TextareaRenderable | null>; // lets the parent put text in, e.g. a queued prompt to edit
+  claude?: boolean; // colours "ultrathink" and "ultracode"
   focused: boolean;
   onFocus: () => void;
   onSubmit: (
@@ -142,7 +144,11 @@ export function Composer(props: {
   const colors = useMemo(
     () =>
       SyntaxStyle.fromStyles(
-        { ...COMMAND_COLORS, image: { fg: theme.text.accent, bold: true } },
+        {
+          ...COMMAND_COLORS,
+          image: { fg: theme.text.accent, bold: true },
+          ...Object.fromEntries(RAINBOW[theme.mode].map((fg) => [fg, { fg }])),
+        },
         renderer.nativeScene!,
       ),
     [renderer, theme],
@@ -184,8 +190,22 @@ export function Composer(props: {
           styleId: colors.getStyleId(s.kind)!,
           typeId: type,
         });
+    // Not virtual: these are edited letter by letter.
+    const rainbow =
+      extmarks.getTypeId("habi-rainbow") ??
+      extmarks.registerType("habi-rainbow");
+    for (const m of extmarks.getAllForTypeId(rainbow)) extmarks.delete(m.id);
+    if (!props.claude) return;
+    const commands = commandSpans(text, props.skills, names, true);
+    for (const s of rainbowSpans(text, theme.mode, commands))
+      extmarks.create({
+        start: editBuffer.stringIndexToCellOffset(s.start),
+        end: editBuffer.stringIndexToCellOffset(s.end),
+        styleId: colors.getStyleId(s.colors.fg)!,
+        typeId: rainbow,
+      });
   };
-  useEffect(markCommands, [props.skills, names, colors]); // a restored draft, and the agent's list that comes later
+  useEffect(markCommands, [props.skills, names, colors, props.claude]); // a restored draft, and the agent's list that comes later
 
   // What goes with the prompt. An image is a virtual extmark over its "[Image #1]", so one Backspace takes both and
   // undo brings both back; a large pasted text is a chip above the prompt.

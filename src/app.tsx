@@ -1664,6 +1664,10 @@ function Routed(
           onCursorDiff={onCursorDiff}
           commands={withHabiCommands(metaOf(thread.agentId).commands)}
           agentCommandsPending={metaOf(thread.agentId).commands.length === 0}
+          claude={
+            (instances(state.settings).find((p) => p.id === thread.agentId)
+              ?.agent ?? thread.agentId) === "claude"
+          }
           onSlashOpen={onSlashOpen}
           pulls={props.pulls}
           files={props.files}
