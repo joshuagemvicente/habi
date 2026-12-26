@@ -107,6 +107,33 @@ for (const [glyphs, marks] of [
     t.renderer.destroy();
   });
 
+test("a long folder name gives way: the word and the subagent count stay whole", async () => {
+  const { projects } = base;
+  const t = await setup(
+    [
+      thread("parent"),
+      thread("child", {
+        parentId: "parent",
+        status: "waiting",
+        task: { status: "running", title: "x", mode: "edit" } as never,
+      }),
+    ],
+    {
+      width: 28,
+      state: {
+        projects: projects.map((p) => ({
+          ...p,
+          name: "a-very-long-folder-name",
+        })),
+      },
+    },
+  );
+  const line = (await t.lines()).find((l) => l.includes("Needs"))!;
+  expect(line).toStartWith("   Needs you · ");
+  expect(line).toEndWith(" · ⧉1");
+  t.renderer.destroy();
+});
+
 test("without Reduce motion the mark of a working thread turns, also in compact, where a thread is one line", async () => {
   const t = await setup([thread("runs", { status: "running" })], {
     density: "compact",

@@ -439,20 +439,24 @@ export function Sidebar(props: {
                   )}
                 </text>
                 {!compact && (
-                  <text wrapMode="none" truncate fg={theme.text.muted}>
-                    {t.groupId === null ? "  " : "    "}
-                    <span fg={statusColor}>{WORDS[status]}</span>
-                    {` ${g.sep} ${projectName} ${g.sep} ${agentLabel(t.agentId)}`}
+                  <box flexDirection="row">
+                    <text flexShrink={0} fg={statusColor}>
+                      {`${t.groupId === null ? "  " : "    "}${WORDS[status]}`}
+                    </text>
+                    <text wrapMode="none" truncate fg={theme.text.muted}>
+                      {` ${g.sep} ${projectName} ${g.sep} ${agentLabel(t.agentId)}`}
+                    </text>
                     {children.length > 0 && (
-                      <span
+                      <text
+                        flexShrink={0}
                         fg={
                           childWaiting
                             ? theme.status.warning
                             : theme.text.accent
                         }
-                      >{` ${g.sep} ${g.task}${children.length}`}</span>
+                      >{` ${g.sep} ${g.task}${children.length}`}</text>
                     )}
-                  </text>
+                  </box>
                 )}
               </Clickable>
             );
