@@ -140,6 +140,7 @@ export function App(props: {
   gitDiff?: GitDiffLoader;
   catchUpGit?: CatchUpLoader;
   openUrl?: (url: string) => void;
+  systemCopy?: ((text: string) => Promise<boolean>) | null; // copies without the terminal, beside OSC 52
   makeAgent?: (instance: AgentInstance) => Agent;
   installRunner?: InstallRunner;
   checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck>;
@@ -174,6 +175,7 @@ export function App(props: {
               gitDiff={props.gitDiff ?? workingDiff}
               catchUpGit={props.catchUpGit ?? catchUpGit}
               openUrl={props.openUrl}
+              systemCopy={props.systemCopy}
               makeAgent={props.makeAgent}
               installRunner={props.installRunner}
               checkBinary={props.checkBinary}
@@ -275,6 +277,7 @@ type ScreensProps = {
   gitDiff: GitDiffLoader;
   catchUpGit: CatchUpLoader;
   openUrl?: (url: string) => void;
+  systemCopy?: ((text: string) => Promise<boolean>) | null;
   makeAgent?: (instance: AgentInstance) => AgentInfo; // an added provider instance (SPEC-providers step 8)
   installRunner?: InstallRunner;
   checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck>;
@@ -577,7 +580,7 @@ function Routed(
   const quitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(quitTimer.current), []);
   // Copy: the mouse is habi's (useMouse), so the terminal cannot select text; habi copies its own highlight with
-  // OSC 52 when the mouse is released, and again on ⌘C / Ctrl+Shift+C when the terminal passes those keys on.
+  // OSC 52 and, on macOS, pbcopy when the mouse is released, and again on ⌘C / Ctrl+Shift+C when the terminal passes those keys on.
   const [note, setNote] = useState("");
   const noteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(noteTimer.current), []);
@@ -588,15 +591,19 @@ function Routed(
   };
   const copy = (text: string | undefined) => {
     if (!text?.trim()) return false;
-    const copied =
+    const done = (copied: boolean) =>
+      tell(
+        copied
+          ? `Copied ${text.length} character${text.length === 1 ? "" : "s"}`
+          : (copyFallbackMessage(state.capabilities) ??
+              "This terminal did not accept the copy (OSC 52)."),
+        copied ? 2000 : 5000,
+      );
+    const sent =
       hasClipboard(state.capabilities) && renderer.copyToClipboardOSC52(text);
-    tell(
-      copied
-        ? `Copied ${text.length} character${text.length === 1 ? "" : "s"}`
-        : (copyFallbackMessage(state.capabilities) ??
-            "This terminal did not accept the copy (OSC 52)."),
-      copied ? 2000 : 5000,
-    );
+    const system = props.systemCopy?.(text);
+    if (sent || !system) done(sent);
+    else void system.then(done);
     return true;
   };
   const copyRef = useRef(copy);

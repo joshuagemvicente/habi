@@ -8,7 +8,10 @@ import { sampleState } from "./fixtures/sample";
 const noSkills = () => new Set<string>();
 const REPLY = "Copy this sentence please.";
 
-async function setup(osc52: boolean) {
+async function setup(
+  osc52: boolean,
+  systemCopy?: (text: string) => Promise<boolean>,
+) {
   const s = sampleState();
   // Only this reply in the thread, so it is on screen whatever the transcript's scroll.
   const t1 = {
@@ -21,6 +24,7 @@ async function setup(osc52: boolean) {
     <App
       initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }}
       skillNames={noSkills}
+      systemCopy={systemCopy}
     />,
     {
       width: 120,
@@ -68,4 +72,42 @@ test("a terminal without OSC 52 gets the fallback message, not a copy", async ()
   expect(copied).toEqual([]);
   expect(await frame()).toContain("lacks OSC 52");
   renderer.destroy();
+});
+
+test("the system's clipboard gets the copy too, and is enough without OSC 52", async () => {
+  const system: string[] = [];
+  const copyTo = (ok: boolean) => async (text: string) => (
+    system.push(text),
+    ok
+  );
+  const both = await setup(true, copyTo(true));
+  await both.highlight();
+  expect(both.copied).toEqual([REPLY]);
+  expect(system).toEqual([REPLY]);
+  both.renderer.destroy();
+
+  const only = await setup(false, copyTo(true));
+  await only.highlight();
+  expect(only.copied).toEqual([]);
+  expect(await only.frame()).toContain(`Copied ${REPLY.length} characters`);
+  only.renderer.destroy();
+
+  const none = await setup(false, copyTo(false));
+  await none.highlight();
+  expect(await none.frame()).toContain("lacks OSC 52");
+  none.renderer.destroy();
+});
+
+test("a highlight in the prompt copies too", async () => {
+  const system: string[] = [];
+  const r = await setup(true, async (text) => (system.push(text), true));
+  await r.mockInput.typeText("my own words");
+  const lines = (await r.frame()).split("\n");
+  const y = lines.findIndex((l) => l.includes("my own words"));
+  const x = lines[y]!.indexOf("my own words");
+  await r.mockMouse.drag(x, y, x + 5, y);
+  expect(system).toHaveLength(1);
+  expect("my own words").toContain(system[0]!);
+  expect(system[0]!.length).toBeGreaterThanOrEqual(5);
+  r.renderer.destroy();
 });

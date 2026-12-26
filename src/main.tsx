@@ -5,6 +5,7 @@ import { createAgentForInstance, providerRegistry } from "./agents/catalog";
 import { startingHost } from "./agents/mcp/habi-server";
 import type { Agent } from "./agents/types";
 import { App, emptyState } from "./app";
+import { systemCopy } from "./core/clipboard";
 import { formatHelp, formatVersion, parseCliArgs } from "./core/cli";
 import { runDoctor } from "./core/doctor";
 import {
@@ -115,6 +116,7 @@ if (command.kind === "daemon") {
       link={link}
       openPath={process.cwd()}
       reconnect={connect}
+      systemCopy={systemCopy()}
       version={`v${pkg.version}`}
       checkUpdate={
         settings.updateCheck
