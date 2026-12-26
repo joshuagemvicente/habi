@@ -87,3 +87,34 @@ test("lists load beside each other, one that fails says why, and the cursor stay
   expect(await frame()).toContain("Switched agent: Fake -> OpenCode");
   r.renderer.destroy();
 });
+
+test("searching agy finds Antigravity", async () => {
+  const s = sampleState();
+  const r = await testRender(
+    <App
+      agents={[
+        createFakeAgent({ tickMs: 1 }),
+        createFakeAgent({ id: "antigravity", label: "Antigravity", tickMs: 1 }),
+      ]}
+      initialState={{
+        ...s,
+        threads: s.threads.map((t) => ({
+          ...t,
+          status: "idle" as const,
+          approval: null,
+        })),
+      }}
+      skillNames={noSkills}
+    />,
+    { width: 120, height: 40 },
+  );
+  await r.renderOnce();
+  r.mockInput.pressKey("l", { ctrl: true });
+  await r.renderOnce();
+  await r.mockInput.typeText("agy");
+  await r.renderOnce();
+  const f = r.captureCharFrame();
+  expect(f).toContain("Antigravity");
+  expect(f).not.toContain("Nothing matches.");
+  r.renderer.destroy();
+});

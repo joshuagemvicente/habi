@@ -10,7 +10,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { agentCatalog } from "../agents/catalog";
+import { agentCatalog, agentLabel } from "../agents/catalog";
 import { permissionModes, type AgentImage } from "../agents/types";
 import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
@@ -199,7 +199,7 @@ export function Transcript(props: {
   const branchRoom =
     props.width -
     Bun.stringWidth(
-      `${props.focused ? `${g.focus} ` : ""}${thread.title} ${g.sep} ${thread.agentId} ${g.sep} ${props.projectName} ${g.sep} `,
+      `${props.focused ? `${g.focus} ` : ""}${thread.title} ${g.sep} ${agentLabel(thread.agentId)} ${g.sep} ${props.projectName} ${g.sep} `,
     ) -
     (statusBadge ? Bun.stringWidth(statusBadge.text) : 0) -
     (props.sidebarHidden ? 13 : 0) -
@@ -233,7 +233,7 @@ export function Transcript(props: {
           </span>
           <span
             attributes={textStyle.muted}
-          >{` ${g.sep} ${thread.agentId} ${g.sep} ${props.projectName}${branch}`}</span>
+          >{` ${g.sep} ${agentLabel(thread.agentId)} ${g.sep} ${props.projectName}${branch}`}</span>
         </text>
         {statusBadge && (
           <text flexShrink={0} fg={statusBadge.fg}>
@@ -378,12 +378,12 @@ export function Transcript(props: {
               <box marginTop={compact ? 0 : 1}>
                 {thread.status === "waiting" ? (
                   <text attributes={textStyle.muted}>
-                    {`  ${g.waiting} ${thread.agentId} ${g.sep} waiting for approval ${g.sep} ${clock(now - (thread.turnStartedAt ?? now))}`}
+                    {`  ${g.waiting} ${agentLabel(thread.agentId)} ${g.sep} waiting for approval ${g.sep} ${clock(now - (thread.turnStartedAt ?? now))}`}
                   </text>
                 ) : (
                   <Working
                     indent="  "
-                    label={thread.agentId}
+                    label={agentLabel(thread.agentId)}
                     sep={` ${g.sep} `}
                     since={thread.turnStartedAt ?? now}
                     reduceMotion={Boolean(props.reduceMotion)}

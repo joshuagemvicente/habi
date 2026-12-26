@@ -1365,7 +1365,12 @@ function Routed(
           };
         }),
       ];
-      const byGroup = [...Map.groupBy(listed, (c) => c.group).values()].flat();
+      const byGroup = [...Map.groupBy(listed, (c) => c.group).values()]
+        .flat()
+        .map((c) => ({
+          ...c,
+          also: findProvider(c.id.split("\n")[0]!)?.binary, // agy: Antigravity
+        }));
       // The models of the threads used last, this thread's own first.
       const lastUsed = (t: Thread) =>
         t.messages.findLast((m) => m.role === "user")?.at ?? 0;

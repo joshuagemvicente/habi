@@ -1,7 +1,7 @@
 import { type SyntaxStyle } from "@opentui/core";
 import { useRenderer } from "@opentui/react";
 import { Clickable } from "./Clickable";
-import { agentCatalog } from "../agents/catalog";
+import { agentCatalog, agentLabel } from "../agents/catalog";
 import {
   attachmentName,
   isPastedText,
@@ -349,7 +349,7 @@ export function MessageView(props: {
       return (
         <Gutter {...row}>
           <text attributes={DIM}>
-            {sym} {props.agentId} {g.sep} {word}
+            {sym} {agentLabel(props.agentId)} {g.sep} {word}
             {clock(m.ms)}
           </text>
         </Gutter>

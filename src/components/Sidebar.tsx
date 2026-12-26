@@ -5,6 +5,7 @@ import {
 } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
+import { agentLabel } from "../agents/catalog";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { useKeymap } from "../hooks/useKeymap";
 import type { Density } from "../core/settings";
@@ -395,8 +396,8 @@ export function Sidebar(props: {
             const projectName =
               props.projects.find((p) => p.id === t.projectId)?.name ?? "?";
             const meta = multiProject
-              ? `${projectName} ${g.sep} ${t.agentId}`
-              : `${projectName} ${g.sep} ${t.agentId}`;
+              ? `${projectName} ${g.sep} ${agentLabel(t.agentId)}`
+              : `${projectName} ${g.sep} ${agentLabel(t.agentId)}`;
             return (
               <Clickable
                 key={t.id}

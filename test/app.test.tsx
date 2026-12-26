@@ -1436,14 +1436,14 @@ test("new thread: the default agent is highlighted; ↓ then Enter picks another
     width: 120,
     height: 40,
   });
-  for (const id of ["claude", "fake"]) {
+  for (const name of ["Claude Code", "fake"]) {
     expect(await agentStep(ui)).toMatch(/Claude Code +Default/);
-    if (id === "fake") ui.mockInput.pressArrow("down");
+    if (name === "fake") ui.mockInput.pressArrow("down");
     await ui.renderOnce();
     ui.mockInput.pressEnter();
     await startReviewed(ui);
     expect(ui.captureCharFrame()).toContain(
-      `New thread · ${id} · ${basename(process.cwd())}`,
+      `New thread · ${name} · ${basename(process.cwd())}`,
     );
   }
   ui.renderer.destroy();
@@ -2057,7 +2057,7 @@ test("new thread: a saved Default agent of Codex is chosen first", async () => {
   expect(await agentStep(ui)).toMatch(/Codex +Default/);
   ui.mockInput.pressEnter();
   await startReviewed(ui);
-  expect(ui.captureCharFrame()).toContain("New thread · codex");
+  expect(ui.captureCharFrame()).toContain("New thread · Codex");
   ui.renderer.destroy();
 });
 
@@ -2808,8 +2808,8 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
       .findIndex((line) => line.includes("‹ back to design demo"));
     expect(back).toBeGreaterThan(-1);
     await ui.mockMouse.click(40, back);
-    expect(await ui.until("design demo · claude")).toContain(
-      "design demo · claude",
+    expect(await ui.until("design demo · Claude Code")).toContain(
+      "design demo · Claude Code",
     ); // the parent again
     // Esc in the child, which has nothing to stop, goes back too (the first Esc moves focus to the prompt).
     const card = (await ui.frame())
@@ -4672,7 +4672,7 @@ describe("in-app agent installation and hiding uninstalled agents", () => {
     expect(shown).toMatch(/Claude Code +Not installed/);
     mockInput.pressEnter();
     shown = await startReviewed(ui);
-    expect(shown).toContain("New thread · codex");
+    expect(shown).toContain("New thread · Codex");
 
     // Ctrl+L model switcher must also omit uninstalled Claude Code
     mockInput.pressKey("l", { ctrl: true });

@@ -11,6 +11,7 @@ type Choice = {
   id: string | null;
   name: string;
   group?: string; // a heading over the choices next to each other that share it
+  also?: string; // other words the search finds it by, e.g. an agent's program
   shortcut?: boolean; // a copy of a later choice (a recent model): left out while searching
 };
 
@@ -34,7 +35,7 @@ export function PickDialog(props: {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const choices = words.length
     ? props.choices.filter((c) => {
-        const text = `${c.group ?? ""} ${c.name}`.toLowerCase();
+        const text = `${c.group ?? ""} ${c.name} ${c.also ?? ""}`.toLowerCase();
         return !c.shortcut && words.every((w) => text.includes(w));
       })
     : props.choices;
