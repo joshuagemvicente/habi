@@ -5,6 +5,7 @@ import { basename, dirname, join } from "node:path";
 import type { Attachment, Model } from "../agents/types";
 import { habiHome, type Settings } from "./settings";
 import { reducer } from "../state/reducer";
+import { SIDEBAR_PAGE } from "../state/sidebar";
 import { interruptTask, taskActive, taskReport } from "../state/tasks";
 import { attachmentOf, savedPath } from "../workspace/context";
 import {
@@ -319,6 +320,7 @@ export function loadState(
       ? { kind: "thread", threadId: active.id }
       : { kind: "group", groupId: null },
     sidebarTab: "all",
+    sidebarShown: SIDEBAR_PAGE,
     sidebarFilter: null,
     sidebarMenu: null,
     queuePick: null,

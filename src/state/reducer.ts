@@ -2,7 +2,13 @@
 import { permissionModes, type AgentEvent } from "../agents/types";
 import { withoutBlocks } from "./image-blocks";
 import { operationEnded } from "./types";
-import { cursorGroup, cursorIndex, rowCursor, sidebarRows } from "./sidebar";
+import {
+  cursorGroup,
+  cursorIndex,
+  rowCursor,
+  SIDEBAR_PAGE,
+  sidebarRows,
+} from "./sidebar";
 import { endRun, interruptTask } from "./tasks";
 import type {
   Action,
@@ -25,6 +31,7 @@ const closesMenu = new Set<Action["type"]>([
   "group-toggle",
   "filter",
   "sidebar-tab",
+  "sidebar-more",
 ]);
 
 const KEPT_OPERATIONS = 50; // ended ones a terminal still sees
@@ -90,6 +97,8 @@ function apply(state: AppState, action: Action): AppState {
         sidebarTab:
           action.tab ?? (state.sidebarTab === "all" ? "needs-you" : "all"),
       };
+    case "sidebar-more":
+      return { ...state, sidebarShown: state.sidebarShown + SIDEBAR_PAGE };
     case "filter":
       return { ...state, sidebarFilter: action.text };
     case "sidebar-menu":

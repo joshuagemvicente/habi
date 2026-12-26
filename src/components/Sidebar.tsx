@@ -91,7 +91,7 @@ function menuItems(
       },
     ];
   }
-  const groupId = row?.group?.id;
+  const groupId = row?.kind === "group" ? row.group?.id : undefined;
   if (!groupId) return [];
   return [
     {
@@ -233,6 +233,10 @@ export function Sidebar(props: {
         });
       return;
     }
+    if (row.kind === "more")
+      return keymap.matches(key, "sidebar-open")
+        ? onAction({ type: "sidebar-more" })
+        : undefined;
     const groupId = row.group?.id ?? null;
     if (keymap.matches(key, "sidebar-open"))
       return onAction({ type: "group-toggle", groupId });
@@ -383,6 +387,22 @@ export function Sidebar(props: {
                   ? theme.bg.overlay
                   : theme.bg.surface
                 : undefined;
+            if (r.kind === "more")
+              return (
+                <Clickable
+                  key="more"
+                  id={`row-${i}`}
+                  flexShrink={0}
+                  marginTop={compact ? 0 : 1}
+                  backgroundColor={bg}
+                  onClick={() => onAction({ type: "sidebar-more" })}
+                >
+                  <text wrapMode="none" fg={theme.text.accent}>
+                    {"  Show more"}
+                    <span fg={theme.text.muted}>{`  ${r.hidden}`}</span>
+                  </text>
+                </Clickable>
+              );
             if (r.kind === "group") {
               const groupId = r.group?.id ?? null;
               // A collapsed group keeps its running and waiting counts, so an approval is never hidden.
@@ -440,7 +460,7 @@ export function Sidebar(props: {
             const firstUngrouped = // no heading, so the empty line sets them apart
               t.groupId === null &&
               before !== undefined &&
-              (before.kind === "group" || before.thread.groupId !== null);
+              (before.kind !== "thread" || before.thread.groupId !== null);
             const on = t.id === props.activeThreadId;
             const children = props.threads.filter(
               (c) => c.parentId === t.id && taskActive(c),

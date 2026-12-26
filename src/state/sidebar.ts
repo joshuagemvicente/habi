@@ -11,7 +11,11 @@ export type SidebarRow =
       waiting: number;
       collapsed: boolean;
     } // null = Ungrouped
-  | { kind: "thread"; thread: Thread };
+  | { kind: "thread"; thread: Thread }
+  | { kind: "more"; hidden: number }; // Show more
+
+/** How many threads the list starts with, and how many more Show more brings. */
+export const SIDEBAR_PAGE = 10;
 
 /** What a thread's row says; the first that is true, in this order. A subagent that waits counts for its parent. */
 export type ThreadState = "needs-you" | "working" | "failed" | "new" | "ready";
@@ -76,7 +80,8 @@ export function twoNames(
 /** Groups in order, then ungrouped threads without a header. A collapsed group gives only its header row,
  * which still counts its running and waiting threads, so an approval is never hidden.
  * With filter text (E-05), only threads whose title or project name contains it show, every group is
- * open, and groups with no match are hidden. The Needs you tab does the same with the threads that wait for the user. */
+ * open, and groups with no match are hidden. Without one, only the threads used last show, and those that must not be
+ * missed: the open one, pinned ones, and all that are not Ready. The Needs you tab does the same with the threads that wait for the user. */
 export function sidebarRows(state: AppState): SidebarRow[] {
   const rows: SidebarRow[] = [];
   const q = state.sidebarFilter?.trim().toLowerCase();
@@ -86,6 +91,32 @@ export function sidebarRows(state: AppState): SidebarRow[] {
   const matches = (t: Thread) =>
     (!needsYou || threadState(t, state.threads) === "needs-you") &&
     (!q || `${t.title}\n${project(t)}`.toLowerCase().includes(q));
+  const active = state.threads.find((t) => t.id === state.activeThreadId);
+  const openId = active?.parentId ?? active?.id;
+  const folded = new Set(
+    state.groups.filter((g) => g.collapsed).map((g) => g.id),
+  );
+  const recent = new Set(
+    state.threads
+      .filter(
+        (t) => !t.parentId && !(t.groupId !== null && folded.has(t.groupId)),
+      )
+      .sort((a, b) => (lastActivity(b) ?? 0) - (lastActivity(a) ?? 0))
+      .slice(0, state.sidebarShown)
+      .map((t) => t.id),
+  );
+  const listed = (t: Thread) =>
+    Boolean(q) ||
+    recent.has(t.id) ||
+    t.id === openId ||
+    Boolean(t.pinned) ||
+    threadState(t, state.threads) !== "ready";
+  let hidden = 0;
+  const addThreads = (threads: Thread[]) => {
+    for (const thread of threads)
+      if (listed(thread)) rows.push({ kind: "thread", thread });
+      else hidden++;
+  };
   const add = (group: Group | null, collapsed: boolean) => {
     const inGroup = state.threads.filter(
       (t) => t.groupId === (group?.id ?? null),
@@ -97,8 +128,7 @@ export function sidebarRows(state: AppState): SidebarRow[] {
       ...shown.filter((t) => !t.pinned),
     ]; // pinned first (SPEC-phase2 step 22)
     if (!group) {
-      for (const thread of threads) rows.push({ kind: "thread", thread });
-      return;
+      return addThreads(threads);
     }
     if ((q || needsYou) && !threads.length) return;
     if (q || needsYou) collapsed = false;
@@ -117,10 +147,11 @@ export function sidebarRows(state: AppState): SidebarRow[] {
       collapsed,
     });
     if (collapsed) return;
-    for (const thread of threads) rows.push({ kind: "thread", thread });
+    addThreads(threads);
   };
   for (const group of state.groups) add(group, group.collapsed);
   add(null, state.ungroupedCollapsed);
+  if (hidden) rows.push({ kind: "more", hidden });
   return rows;
 }
 
@@ -130,6 +161,7 @@ export function cursorIndex(
   cursor: SidebarCursor,
   threads: Thread[],
 ): number {
+  if (cursor.kind === "more") return rows.length - 1; // the last row; when all threads show, the last of them
   if (cursor.kind === "group" && cursor.groupId === null) {
     const first = rows.findIndex(
       (r) => r.kind === "thread" && r.thread.groupId === null,
@@ -156,11 +188,14 @@ export function cursorIndex(
 export const rowCursor = (row: SidebarRow): SidebarCursor =>
   row.kind === "thread"
     ? { kind: "thread", threadId: row.thread.id }
-    : { kind: "group", groupId: row.group?.id ?? null };
+    : row.kind === "group"
+      ? { kind: "group", groupId: row.group?.id ?? null }
+      : { kind: "more" };
 
 /** The group a new thread joins: the cursor's group, or the group of the thread under it. */
 export function cursorGroup(state: AppState): string | null {
   const c = state.sidebarCursor;
   if (c.kind === "group") return c.groupId;
+  if (c.kind === "more") return null;
   return state.threads.find((t) => t.id === c.threadId)?.groupId ?? null;
 }

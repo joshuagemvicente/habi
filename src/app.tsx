@@ -69,7 +69,7 @@ import {
   withEnabled,
   type Settings,
 } from "./core/settings";
-import { cursorGroup, sidebarRows } from "./state/sidebar";
+import { cursorGroup, SIDEBAR_PAGE, sidebarRows } from "./state/sidebar";
 import { taskActive } from "./state/tasks";
 import { ThemeProvider } from "./hooks/useTheme";
 import {
@@ -127,6 +127,7 @@ export const emptyState = (
   ungroupedCollapsed: false,
   sidebarCursor: { kind: "group", groupId: null },
   sidebarTab: "all",
+  sidebarShown: SIDEBAR_PAGE,
   sidebarFilter: null,
   sidebarMenu: null,
   queuePick: null,

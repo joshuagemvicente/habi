@@ -160,6 +160,7 @@ function reconcileCursor(
   cursor: SidebarCursor,
   state: AppState,
 ): SidebarCursor {
+  if (cursor.kind === "more") return cursor;
   if (
     cursor.kind === "thread" &&
     state.threads.some((t) => t.id === cursor.threadId)
@@ -384,6 +385,7 @@ export function createServiceClient(
         route: prev.route,
         focus: prev.focus,
         sidebarTab: prev.sidebarTab,
+        sidebarShown: prev.sidebarShown,
         sidebarFilter: prev.sidebarFilter,
         sidebarMenu: prev.sidebarMenu,
         queuePick: prev.queuePick,

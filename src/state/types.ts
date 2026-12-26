@@ -96,7 +96,8 @@ export type Group = { id: string; name: string; collapsed: boolean };
 /** Where the sidebar cursor is. groupId null = the Ungrouped header. */
 export type SidebarCursor =
   | { kind: "group"; groupId: string | null }
-  | { kind: "thread"; threadId: string };
+  | { kind: "thread"; threadId: string }
+  | { kind: "more" }; // the Show more row
 
 // No message id: messages are append-only, so the array index is a stable React key.
 export type Message =
@@ -232,6 +233,7 @@ export type AppState = {
   ungroupedCollapsed: boolean;
   sidebarCursor: SidebarCursor;
   sidebarTab: "all" | "needs-you"; // needs-you: only the threads that wait for the user; not saved
+  sidebarShown: number; // how many threads the list has, the ones used last; not saved
   sidebarFilter: string | null; // null = closed; not saved (E-05)
   sidebarMenu: { x: number; y: number } | null; // right-click menu of the cursor row, at a screen cell; not saved (SPEC-v1 step 11)
   queuePick: number | null; // the active thread's queued prompt picked with ↑ from an empty prompt; not saved
@@ -286,6 +288,7 @@ export type Action =
   | { type: "sidebar-move"; dir: number } // cursor over the visible rows, clamped (Home/End pass ±rows); a thread row becomes active
   | { type: "sidebar-cursor"; cursor: SidebarCursor }
   | { type: "sidebar-tab"; tab?: AppState["sidebarTab"] } // none: the other one
+  | { type: "sidebar-more" } // Show more
   | { type: "filter"; text: string | null } // null closes the filter
   | { type: "sidebar-menu"; at: { x: number; y: number } | null } // null closes the menu
   | { type: "queue-pick"; index: number | null } // null goes back to the prompt

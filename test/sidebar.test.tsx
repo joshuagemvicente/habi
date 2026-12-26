@@ -359,3 +359,73 @@ test("Nothing needs you.", async () => {
   expect((await t.lines()).join("\n")).toContain("Nothing needs you.");
   t.renderer.destroy();
 });
+
+test("Show more: the 10 threads used last, then 10 more; what must not be missed always shows; the filter searches all", async () => {
+  const group = { ...base.groups[0]!, id: "work", name: "work" };
+  // t0 is the newest.
+  const many = Array.from({ length: 25 }, (_, i) =>
+    thread(`t${i}`, {
+      groupId: i % 2 ? "work" : null,
+      messages: [{ role: "user", text: "x", at: 1000 - i }],
+    }),
+  );
+  const state = (threads = many): AppState => ({
+    ...base,
+    threads,
+    groups: [group],
+    activeThreadId: "t0",
+    sidebarCursor: { kind: "more" },
+  });
+  const ids = (s: AppState) =>
+    sidebarRows(s).flatMap((r) => (r.kind === "thread" ? [r.thread.id] : []));
+  const more = (s: AppState) => sidebarRows(s).find((r) => r.kind === "more");
+
+  let s = state();
+  expect(new Set(ids(s))).toEqual(new Set(many.slice(0, 10).map((t) => t.id)));
+  expect(ids(s).slice(0, 5)).toEqual(["t1", "t3", "t5", "t7", "t9"]); // the order in a group stays
+  expect(sidebarRows(s)[0]).toMatchObject({ kind: "group", count: 12 });
+  expect(more(s)).toEqual({ kind: "more", hidden: 15 });
+  s = reducer(s, { type: "sidebar-more" });
+  expect(ids(s)).toHaveLength(20);
+  s = reducer(s, { type: "sidebar-more" });
+  expect(ids(s)).toHaveLength(25);
+  expect(more(s)).toBeUndefined();
+
+  const patched = many.map((t) => ({
+    ...t,
+    ...(t.id === "t24" && { status: "running" as const }),
+    ...(t.id === "t23" && { pinned: true }),
+    ...(t.id === "t22" && { unread: true }),
+    ...(t.id === "t21" && { status: "error" as const }),
+  }));
+  s = { ...state(patched), activeThreadId: "t20" };
+  expect(new Set(ids(s).filter((id) => Number(id.slice(1)) >= 10))).toEqual(
+    new Set(["t20", "t21", "t22", "t23", "t24"]),
+  );
+  expect(ids({ ...state(), sidebarFilter: "t1" })).toHaveLength(11); // t1, t10 to t19
+  // A folded group does not use up the 10.
+  const folded = { ...state(), groups: [{ ...group, collapsed: true }] };
+  expect(ids(folded)).toHaveLength(10);
+
+  const ui = await testRender(
+    <App
+      agents={[createFakeAgent()]}
+      initialState={{ ...state(), focus: "sidebar" }}
+    />,
+    { width: 120, height: 150, useMouse: true, autoFocus: false },
+  );
+  const frame = async () => {
+    for (let i = 0; i < 3; i++) (await ui.renderOnce(), await Bun.sleep(5));
+    return ui.captureCharFrame().split("\n");
+  };
+  let f = await frame();
+  const y = f.findIndex((l) => l.includes("  Show more  15"));
+  expect(y).toBeGreaterThan(0);
+  ui.mockInput.pressEnter(); // the cursor is on it
+  f = await frame();
+  const y2 = f.findIndex((l) => l.includes("  Show more  5"));
+  expect(y2).toBeGreaterThan(y);
+  await ui.mockMouse.click(5, y2);
+  expect((await frame()).join("\n")).not.toContain("Show more");
+  ui.renderer.destroy();
+});
