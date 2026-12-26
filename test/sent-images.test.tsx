@@ -82,7 +82,9 @@ test("the mouse on each block shows its own image, also on a wrapped line; a cli
 
   await t.mockMouse.click(x3 + 2, y3);
   expect(await t.frame()).not.toContain("Esc close");
-  const before = await t.frame();
+  // Without the sidebar: its spinner turns.
+  const main = (f: string) => f.split("\n").map((l) => l.slice(40));
+  const before = main(await t.frame());
   await t.mockMouse.click(x2 + 1, y2);
   f = await t.frame();
   expect(f).toContain("second.png");
@@ -90,7 +92,7 @@ test("the mouse on each block shows its own image, also on a wrapped line; a cli
   t.mockInput.pressEscape();
   await Bun.sleep(60);
   await t.mockMouse.moveTo(60, 20);
-  expect(await t.frame()).toBe(before);
+  expect(main(await t.frame())).toEqual(before);
   t.renderer.destroy();
 });
 
