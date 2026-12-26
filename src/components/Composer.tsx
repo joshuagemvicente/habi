@@ -2,6 +2,7 @@ import { textStyle } from "../theme";
 import {
   SyntaxStyle,
   type KeyBinding,
+  type PasteEvent,
   type TextareaRenderable,
 } from "@opentui/core";
 import { useKeyboard, useRenderer } from "@opentui/react";
@@ -14,6 +15,7 @@ import {
 import {
   attachmentName,
   isPastedText,
+  type AgentImage,
   type Attachment,
   type SlashCommand,
 } from "../agents/types";
@@ -38,7 +40,11 @@ import type { Unsent } from "../core/service-client";
 import { UnsentList } from "./UnsentList";
 
 /** What app.tsx needs for Esc Esc and Ctrl+C (SPEC-composer-keys step 36). */
-export type PromptControl = { filled: () => boolean; clear: () => void };
+export type PromptControl = {
+  filled: () => boolean;
+  clear: () => void;
+  paste: (event: PasteEvent) => void; // one that arrived while another pane had the focus
+};
 export type Entry = { text: string; images?: Attachment[] };
 /** What a composer leaves when its thread is not shown. earlier: cleared or replaced prompts, for ↑. */
 export type Draft = Entry & { earlier?: Entry[] };
@@ -98,7 +104,8 @@ export function Composer(props: {
   history?: string[]; // promptHistory: the thread's earlier prompts for ↑↓ and Ctrl+R
   queued?: boolean; // the thread has queued prompts: ↑ in an empty prompt picks one (MainScreen), not history
   picking?: boolean; // a queued prompt is picked: MainScreen has ↑↓
-  control?: RefObject<PromptControl | null>; // app.tsx clears the prompt with it
+  control?: RefObject<PromptControl | null>; // app.tsx clears the prompt and pastes into it
+  readClipboardImage?: () => Promise<AgentImage | undefined>; // tests pass a fake
 }) {
   const theme = useTheme();
   const g = useGlyphs();
@@ -319,6 +326,29 @@ export function Composer(props: {
     showImages((imagesRef.current = next(imagesRef.current)));
   const attach = (added: Attachment[]) =>
     added.length && setImages((now) => [...now, ...added]);
+  const { readClipboardImage = clipboardImage } = props;
+  const attachClipboard = () =>
+    void readClipboardImage().then((image) => image && attach([image]));
+  /** Takes what is not text: the textarea inserts the rest. */
+  const paste = (event: PasteEvent) => {
+    // ⌘V with only an image in the clipboard: the terminal has no text to send, so the paste is empty.
+    if (!event.bytes.length) return (event.preventDefault(), attachClipboard());
+    const text = new TextDecoder().decode(event.bytes);
+    const paths = pastedImagePaths(text);
+    // SPEC-phase2 step 19, as T3 Code: a paste of 32 KiB or more is an attachment, not prompt text.
+    if (!paths.length && event.bytes.length >= 32 * 1024) {
+      event.preventDefault();
+      return void attach([
+        {
+          name: `pasted text ${images.filter(isPastedText).length + 1}`,
+          text,
+        },
+      ]);
+    }
+    if (!paths.length) return;
+    event.preventDefault();
+    void Promise.all(paths.map(readImage)).then(attach);
+  };
   const reset = () => {
     if (nav.current.unsent) onDismissUnsent?.(nav.current.unsent); // the user has dealt with it
     nav.current.unsent = undefined;
@@ -378,6 +408,11 @@ export function Composer(props: {
       clear: () => {
         keep();
         reset();
+      },
+      paste: (event) => {
+        paste(event);
+        if (!event.defaultPrevented) ref.current?.handlePaste(event);
+        event.preventDefault();
       },
     };
   const { control } = props;
@@ -468,7 +503,7 @@ export function Composer(props: {
       return;
     }
     if (props.focused && keymap.matches(key, "attach-image"))
-      return void clipboardImage().then((image) => image && attach([image]));
+      return attachClipboard();
     // Backspace in an empty prompt takes the last image off.
     if (
       props.focused &&
@@ -646,23 +681,7 @@ export function Composer(props: {
                 setSel(0);
               }}
               onSubmit={() => submit(false)}
-              onPaste={(event) => {
-                const text = new TextDecoder().decode(event.bytes);
-                const paths = pastedImagePaths(text);
-                // SPEC-phase2 step 19, as T3 Code: a paste of 32 KiB or more is an attachment, not prompt text.
-                if (!paths.length && event.bytes.length >= 32 * 1024) {
-                  event.preventDefault();
-                  return void attach([
-                    {
-                      name: `pasted text ${images.filter(isPastedText).length + 1}`,
-                      text,
-                    },
-                  ]);
-                }
-                if (!paths.length) return; // text: the textarea inserts it
-                event.preventDefault();
-                void Promise.all(paths.map(readImage)).then(attach);
-              }}
+              onPaste={paste}
             />
           </box>
         </Pane>

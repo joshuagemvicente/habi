@@ -8,6 +8,7 @@ import { KeymapContext, useKeymap } from "./hooks/useKeymap";
 import { OpenUrlContext, openInBrowser } from "./hooks/useOpenUrl";
 import {
   useKeyboard,
+  usePaste,
   useRenderer,
   useTerminalDimensions,
 } from "@opentui/react";
@@ -911,6 +912,15 @@ function Routed(
     () => keymapWarnings(keymap, state.capabilities),
     [keymap, state.capabilities],
   );
+  // A paste belongs in the prompt, also while the conversation or another pane has the focus. The filter keeps its own.
+  usePaste((event) => {
+    const control = promptControl.current;
+    if (!control || props.dialogOpen || route.name !== "main") return;
+    if (state.focus === "prompt" || state.sidebarMenu) return;
+    if (renderer.currentFocusedEditor) return; // the thread filter
+    control.paste(event);
+    dispatch({ type: "focus", pane: "prompt" });
+  });
   // NOTE: OpenTUI has no automatic Tab order: the app decides what is focused.
   useKeyboard((key) => {
     const handled = () => key.preventDefault();
