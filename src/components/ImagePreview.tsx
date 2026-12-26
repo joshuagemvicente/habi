@@ -25,6 +25,7 @@ export function fitCells(
 export function ImagePreview(props: {
   image: AgentImage;
   room: number; // the columns of the conversation
+  mouseX?: number; // the mouse's column in it: the picture must not slide under the mouse, or it would blink
   inline?: boolean; // false: the terminal shows no pictures
   onOpen: (image: AgentImage) => void;
 }) {
@@ -44,7 +45,10 @@ export function ImagePreview(props: {
       : read?.source === image.source
         ? read
         : null;
-  const cols = Math.min(MAX_COLS, props.room - 2) - 2;
+  const right = props.room - (props.mouseX ?? 0) - 1;
+  const left = props.mouseX ?? 0;
+  const onRight = right >= MAX_COLS + 2 || right >= left;
+  const cols = Math.min(MAX_COLS, (onRight ? right : left) - 2) - 2;
   const rows = Math.min(MAX_ROWS, Math.floor(height / 2)) - 2;
   if (cols < 8 || rows < 1) return null;
   const inline = props.inline !== false;
@@ -56,7 +60,7 @@ export function ImagePreview(props: {
   return (
     <Clickable
       position="absolute"
-      right={1}
+      {...(onRight ? { right: 1 } : { left: 1 })}
       bottom={0}
       width={(inline ? Math.max(fit.cols, 8) : cols) + 2}
       border

@@ -594,7 +594,7 @@ test("a pasted image file path becomes an attachment, not text; it goes with the
   expect(sent[0]!.text).toBe("[Image #1] what is this");
   expect(sent[0]!.images).toHaveLength(1);
   frame = captureCharFrame();
-  expect(frame).toContain("▣ image   sample.png"); // in your prompt in the transcript
+  expect(frame).toMatch(/\[Image #1\] what is this +\d+:\d+/); // in your prompt in the transcript
   renderer.destroy();
 });
 

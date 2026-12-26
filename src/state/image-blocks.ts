@@ -66,3 +66,9 @@ export function withoutBlocks(text: string, images?: readonly Attachment[]) {
     .replace(/ {2,}/g, " ")
     .trim();
 }
+
+/** Where a string index is in a text renderable's cells, with one cell per new line (its lineInfo counts so). */
+export const cellOffset = (text: string, index: number) =>
+  Bun.stringWidth(text.slice(0, index)) +
+  text.slice(0, index).split("\n").length -
+  1;

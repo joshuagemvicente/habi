@@ -61,6 +61,7 @@ export function Transcript(props: {
   onOpenTask?: (threadId: string) => void;
   onCursorDiff?: (toolCallId: string | undefined) => void;
   onOpenImage?: (image: AgentImage) => void; // a click on an image, or o on its block: full size
+  onPreviewImage?: (image: AgentImage | null, x?: number) => void; // the sent image to show small; x: the mouse's column
   parent?: Thread; // a subagent's thread: the row back to its parent (PLAN-inline-subagents phase 2)
   onOpenParent?: () => void;
   spansOf?: (text: string) => CommandSpan[]; // skill and plugin names in user messages (SPEC-phase2 step 29)
@@ -165,6 +166,22 @@ export function Transcript(props: {
         ? cursorBlock.calls
         : toolCalls([cursorBlock.message]),
     );
+  // A sent image is only "[Image #1]" in the text: the mouse on it, or the block cursor on its message, shows it.
+  const [hovered, setHovered] = useState<{
+    image: AgentImage;
+    x?: number;
+  } | null>(null);
+  const cursorImage =
+    cursorBlock?.kind === "message" && cursorBlock.message.role === "user"
+      ? blockImages(cursorBlock)[0]
+      : undefined;
+  const preview = hovered?.image ?? cursorImage ?? null;
+  const { onPreviewImage } = props;
+  useEffect(
+    () => onPreviewImage?.(preview, hovered?.x),
+    [preview, hovered?.x, onPreviewImage],
+  );
+  useEffect(() => () => onPreviewImage?.(null), [onPreviewImage]);
   const { onCursorDiff } = props;
   useEffect(() => onCursorDiff?.(cursorDiff), [cursorDiff, onCursorDiff]);
 
@@ -369,6 +386,9 @@ export function Transcript(props: {
                       : undefined
                   }
                   onOpenImage={props.onOpenImage}
+                  onPreviewImage={(image, x) =>
+                    setHovered(image && { image, x })
+                  }
                   inlineImages={props.inlineImages}
                   spansOf={props.spansOf}
                 />

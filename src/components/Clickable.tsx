@@ -11,11 +11,13 @@ import { useTheme } from "../hooks/useTheme";
 export function Clickable({
   onClick,
   onRightClick,
+  quiet,
   backgroundColor,
   ...box
 }: BoxProps & {
   onClick?: (e: MouseEvent) => void;
   onRightClick?: (e: MouseEvent) => void;
+  quiet?: boolean; // no hover background: only a part of it is a button
 }) {
   const theme = useTheme();
   const [hover, setHover] = useState(false);
@@ -25,7 +27,9 @@ export function Clickable({
   return (
     <box
       {...box}
-      backgroundColor={hover && onClick ? theme.bg.surface : backgroundColor}
+      backgroundColor={
+        hover && onClick && !quiet ? theme.bg.surface : backgroundColor
+      }
       onMouseOver={() => setHover(true)}
       onMouseOut={() => setHover(false)}
       onMouseDown={(e) => (

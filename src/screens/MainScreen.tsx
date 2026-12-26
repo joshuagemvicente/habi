@@ -1,7 +1,7 @@
 import type { TextareaRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { TaskStrip } from "../components/TaskStrip";
-import { useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
 import { agentCatalog } from "../agents/catalog";
 import type {
   AgentImage,
@@ -200,7 +200,17 @@ export function MainScreen(props: {
     props.queuePick !== null && props.queuePick < props.queue.length
       ? props.queuePick
       : null;
-  const [preview, setPreview] = useState<AgentImage | null>(null);
+  const [promptImage, setPromptImage] = useState<AgentImage | null>(null);
+  const [sentImage, setSentImage] = useState<{
+    image: AgentImage;
+    x?: number;
+  } | null>(null);
+  const previewSent = useCallback(
+    (image: AgentImage | null, x?: number) =>
+      setSentImage(image && { image, x }),
+    [],
+  );
+  const preview = props.focus && (sentImage?.image ?? promptImage); // a dialog hides it
   const openImage = (image: AgentImage) =>
     props.onSidebarAction({ type: "route", route: { name: "image", image } });
   const history = useMemo(
@@ -369,6 +379,7 @@ export function MainScreen(props: {
                 props.onSidebarAction({ type: "thread-select", threadId })
               }
               onOpenImage={openImage}
+              onPreviewImage={previewSent}
               onCursorDiff={props.onCursorDiff}
               parent={props.threads.find((t) => t.id === thread.parentId)}
               onOpenParent={() =>
@@ -391,6 +402,7 @@ export function MainScreen(props: {
                 <ImagePreview
                   image={preview}
                   room={mainWidth}
+                  mouseX={sentImage?.x && sentImage.x - sidebarWidth}
                   inline={props.inlineImages}
                   onOpen={openImage}
                 />
@@ -530,7 +542,7 @@ export function MainScreen(props: {
                   queued={props.queue.length > 0}
                   picking={pick !== null}
                   control={props.promptControl}
-                  onPreview={setPreview}
+                  onPreview={setPromptImage}
                 />
               </>
             )}
