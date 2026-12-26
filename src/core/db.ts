@@ -1,14 +1,25 @@
 // Saves projects, groups, threads and messages in ~/.habi/habi.db, and loads them on start (SPEC-v1 sections 4–6).
 import { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { habiHome, type Settings } from "./settings";
 import { reducer } from "../state/reducer";
-import { taskReport } from "../state/tasks";
-import type { AppState, Group, Message, Project, Thread } from "../state/types";
+import { interruptTask, taskActive, taskReport } from "../state/tasks";
+import { attachmentOf, savedPath } from "../workspace/context";
+import {
+  operationEnded,
+  type AppState,
+  type Group,
+  type Message,
+  type Project,
+  type Repository,
+  type Thread,
+  type Workspace,
+  type WorkspaceOperation,
+} from "../state/types";
 
 export const dbPath = join(habiHome, "habi.db");
-const version = 7; // 2: the queue table (feedback.md E2); 3: threads.model (SPEC-v2 step 3); 4: threads.parent_id and task; 5: threads.handoff (SPEC-phase2 step 25); 6: threads.pinned (step 22); 7: threads.effort (step 18)
+const version = 9; // 2: the queue table (feedback.md E2); 3: threads.model (SPEC-v2 step 3); 4: threads.parent_id and task; 5: threads.handoff (SPEC-phase2 step 25); 6: threads.pinned (step 22); 7: threads.effort (step 18); 8: separate workspace/task development schemas; 9: combined workspace and task request schema
 
 export function openDb(path = dbPath): Database {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -24,6 +35,20 @@ export function openDb(path = dbPath): Database {
     throw new Error(
       `${path} is from a newer habi (schema ${found}, this habi knows ${version}).`,
     );
+  if (found > 0 && found < version) backup(db, path, found);
+  db.transaction(() => migrate(db))(); // all of it or nothing: a failed one runs again at the next start
+  return db;
+}
+
+/** A whole copy of the database before its schema changes, with what is still in the WAL. */
+function backup(db: Database, path: string, schema: number) {
+  if (path === ":memory:" || path === "") return;
+  const copy = `${path}.schema${schema}-${new Date().toISOString().replace(/[:.]/g, "-")}.bak`;
+  db.query("VACUUM INTO ?").run(copy);
+  chmodSync(copy, 0o600);
+}
+
+function migrate(db: Database) {
   db.run(`
     CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT NOT NULL, path TEXT NOT NULL UNIQUE);
     CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, collapsed INTEGER NOT NULL, position INTEGER NOT NULL);
@@ -41,6 +66,9 @@ export function openDb(path = dbPath): Database {
     CREATE TABLE IF NOT EXISTS queue (
       thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
       seq INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY (thread_id, seq));
+    CREATE TABLE IF NOT EXISTS task_requests ( -- no foreign key: a deleted child must not free its request to start again
+      parent_id TEXT NOT NULL, request_id TEXT NOT NULL, intent TEXT NOT NULL,
+      task_id TEXT NOT NULL, run INTEGER NOT NULL, PRIMARY KEY (parent_id, request_id));
   `);
   // CREATE TABLE IF NOT EXISTS keeps an older threads table as it is: add the columns of schemas 3 to 7.
   const columns = (
@@ -56,8 +84,73 @@ export function openDb(path = dbPath): Database {
   ])
     if (!columns.includes(column))
       db.run(`ALTER TABLE threads ADD COLUMN ${column} TEXT`);
+  migrateWorkspaces(db);
   db.run(`PRAGMA user_version = ${version}`);
-  return db;
+}
+
+/**
+ * Schema 8: workspace records. It only adds and it can run again, so it fits under any version number.
+ * Threads get their workspace later (attachThreads): that reads the disk, and a folder can be gone.
+ */
+function migrateWorkspaces(db: Database) {
+  db.run(`
+    CREATE TABLE IF NOT EXISTS repositories (id TEXT PRIMARY KEY, json TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS workspaces (id TEXT PRIMARY KEY, json TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS workspace_operations (
+      id TEXT PRIMARY KEY, live INTEGER NOT NULL, repository_id TEXT, path TEXT, branch TEXT, json TEXT NOT NULL);
+    CREATE UNIQUE INDEX IF NOT EXISTS live_operation_path ON workspace_operations (path) WHERE live = 1;
+    CREATE UNIQUE INDEX IF NOT EXISTS live_operation_branch ON workspace_operations (repository_id, branch) WHERE live = 1;
+  `);
+  const add = (table: string, columns: string[]) => {
+    const has = (
+      db.query(`PRAGMA table_info(${table})`).all() as { name: string }[]
+    ).map((c) => c.name);
+    for (const column of columns)
+      if (!has.includes(column))
+        db.run(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`);
+  };
+  add("threads", ["workspace_id", "subdir", "context"]);
+  add("projects", ["workspace"]);
+}
+
+/**
+ * Gives threads from before schema 8 the workspace of the folder they already work in. Nothing moves and git changes
+ * nothing; a folder that is gone stays named, as unavailable. All or nothing, and a thread that has one is left alone.
+ */
+export function attachThreads(db: Database, state: AppState): AppState {
+  const attachments = new Map<string, ReturnType<typeof attachmentOf>>(); // git is asked once per folder
+  let next = state;
+  for (const thread of state.threads) {
+    const path = !thread.workspaceId && savedPath(state.projects, thread);
+    if (!path) continue;
+    const found = attachments.get(path) ?? attachmentOf(next, path);
+    attachments.set(path, found);
+    next = reducer(next, {
+      type: "workspace-put",
+      workspaces: [found.workspace],
+      ...(found.repository ? { repositories: [found.repository] } : {}),
+      attach: [
+        {
+          threadId: thread.id,
+          workspaceId: found.workspace.id,
+          subdir: found.subdir,
+        },
+      ],
+    });
+  }
+  if (next !== state) saveState(db, state, next);
+  return next;
+}
+
+/** An operation the running state no longer lists. */
+export function savedOperation(
+  db: Database,
+  id: string,
+): WorkspaceOperation | undefined {
+  const row = db
+    .query("SELECT json FROM workspace_operations WHERE id = ?")
+    .get(id) as { json: string } | null;
+  return row ? JSON.parse(row.json) : undefined;
 }
 
 // Image bytes (an image message's, a tool result's or a prompt's) cannot go into JSON as they are, so they are saved as base64.
@@ -84,9 +177,23 @@ export function loadState(
   settings: Settings,
   cwd: string,
 ): AppState {
-  const projects = db
-    .query("SELECT id, name, path FROM projects ORDER BY rowid")
-    .all() as Project[];
+  const projects = (
+    db
+      .query("SELECT id, name, path, workspace FROM projects ORDER BY rowid")
+      .all() as {
+      id: string;
+      name: string;
+      path: string;
+      workspace: string | null;
+    }[]
+  ).map(({ workspace, ...p }): Project => ({
+    ...p,
+    ...(workspace ? JSON.parse(workspace) : {}),
+  }));
+  const records = <T>(sql: string) =>
+    (db.query(sql).all() as { json: string }[]).map(
+      (r) => JSON.parse(r.json) as T,
+    );
   if (!projects.some((p) => p.path === cwd)) {
     const project = { id: crypto.randomUUID(), name: basename(cwd), path: cwd };
     db.query("INSERT INTO projects (id, name, path) VALUES (?, ?, ?)").run(
@@ -129,6 +236,15 @@ export function loadState(
     task: r.task ? JSON.parse(r.task as string) : undefined,
     ...(r.pinned === "1" ? { pinned: true } : {}),
     ...(r.effort ? { effort: r.effort as string } : {}),
+    ...(r.workspace_id
+      ? {
+          workspaceId: r.workspace_id as string,
+          subdir: (r.subdir as string | null) ?? "",
+        }
+      : {}),
+    ...(r.context
+      ? (JSON.parse(r.context as string) as Pick<Thread, "compareRef" | "pull">)
+      : {}),
     ...(r.handoff
       ? (JSON.parse(r.handoff as string) as Pick<
           Thread,
@@ -141,14 +257,28 @@ export function loadState(
     .query("SELECT thread_id, text FROM queue ORDER BY thread_id, seq")
     .all() as { thread_id: string; text: string }[])
     (queues[q.thread_id] ??= []).push(q.text);
-  // A child's task that ran at quit failed; its parent learns it from a queued prompt (SPEC-v2 step 4).
+  // A child's task that ran or waited when habi stopped is interrupted; its parent learns it from a queued prompt
+  // (SPEC-v2 step 4). Both are written now, so a crash before the next save does not report it twice.
   const ids = new Set(threads.map((t) => t.id));
-  for (const t of threads) {
-    if (t.parentId && !ids.has(t.parentId)) t.parentId = undefined; // its parent is gone: a thread of its own
-    if (!t.parentId || t.task?.status !== "running") continue;
-    t.task = { ...t.task, status: "failed", result: "stopped by quit" };
-    (queues[t.parentId] ??= []).push(taskReport(t));
-  }
+  db.transaction(() => {
+    for (const t of threads) {
+      if (t.parentId && !ids.has(t.parentId)) t.parentId = undefined; // its parent is gone: a thread of its own
+      if (!t.task || !taskActive(t)) continue;
+      t.task = interruptTask(t.task);
+      writeTask(db, t);
+      if (!t.parentId) continue;
+      const queue = (queues[t.parentId] ??= []);
+      queue.push(taskReport(t));
+      db.query("INSERT INTO queue (thread_id, seq, text) VALUES (?, ?, ?)").run(
+        t.parentId,
+        queue.length - 1,
+        queue.at(-1)!,
+      );
+    }
+    db.run(
+      "DELETE FROM task_requests WHERE parent_id NOT IN (SELECT id FROM threads)",
+    );
+  })();
   const meta = Object.fromEntries(
     (
       db.query("SELECT key, value FROM meta").all() as {
@@ -161,6 +291,15 @@ export function loadState(
     threads.find((t) => t.id === meta.active_thread_id) ?? threads[0];
   let state: AppState = {
     projects,
+    repositories: records<Repository>(
+      "SELECT json FROM repositories ORDER BY rowid",
+    ),
+    workspaces: records<Workspace>(
+      "SELECT json FROM workspaces ORDER BY rowid",
+    ),
+    operations: records<WorkspaceOperation>(
+      "SELECT json FROM (SELECT rowid AS n, json FROM workspace_operations WHERE live = 1 UNION SELECT * FROM (SELECT rowid AS n, json FROM workspace_operations WHERE live = 0 ORDER BY rowid DESC LIMIT 50)) ORDER BY n",
+    ),
     threads,
     activeThreadId: active?.id ?? null,
     route: { name: "main" },
@@ -206,10 +345,37 @@ export function saveState(
   db.transaction(() => {
     if (prev?.projects !== next.projects) {
       const upsert = db.query(
-        "INSERT INTO projects (id, name, path) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, path = excluded.path",
+        "INSERT INTO projects (id, name, path, workspace) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, path = excluded.path, workspace = excluded.workspace",
       );
-      for (const p of next.projects) upsert.run(p.id, p.name, p.path);
+      for (const { id, name, path, ...workspace } of next.projects)
+        upsert.run(
+          id,
+          name,
+          path,
+          Object.keys(workspace).length ? JSON.stringify(workspace) : null,
+        );
     }
+    for (const table of ["repositories", "workspaces"] as const)
+      for (const r of next[table])
+        if (!prev?.[table].includes(r as never))
+          db.query(
+            `INSERT INTO ${table} (id, json) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET json = excluded.json`,
+          ).run(r.id, JSON.stringify(r));
+    // Ended ones first: a new operation may take the path or branch one of them held.
+    for (const o of next.operations.toSorted(
+      (a, b) => Number(operationEnded(b)) - Number(operationEnded(a)),
+    ))
+      if (!prev?.operations.includes(o))
+        db.query(
+          "INSERT INTO workspace_operations (id, live, repository_id, path, branch, json) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET live = excluded.live, json = excluded.json",
+        ).run(
+          o.id,
+          operationEnded(o) ? 0 : 1,
+          o.repositoryId ?? null,
+          o.path ?? null,
+          o.branch ?? null,
+          JSON.stringify(o),
+        );
     if (prev?.groups !== next.groups) {
       const upsert = db.query(
         "INSERT INTO groups (id, name, collapsed, position) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, collapsed = excluded.collapsed, position = excluded.position",
@@ -226,8 +392,14 @@ export function saveState(
       const before = new Map(prev?.threads.map((t) => [t.id, t]));
       for (const t of next.threads) {
         if (before.get(t.id) === t && !all) continue;
-        if ((t.status === "running" || t.status === "waiting") && !all)
+        if ((t.status === "running" || t.status === "waiting") && !all) {
+          // A task's runs must survive a crash: the queued ones, and the prompt of the one that just started.
+          const was = before.get(t.id);
+          if (t.task && (was?.status === "idle" || was?.status === "error"))
+            writeThread(db, t);
+          else if (was?.task !== t.task) writeTask(db, t);
           continue;
+        }
         writeThread(db, t);
       }
       const kept = new Set(next.threads.map((t) => t.id));
@@ -261,12 +433,41 @@ export function saveState(
   })();
 }
 
+const writeTask = (db: Database, t: Thread) =>
+  db
+    .query("UPDATE threads SET task = ? WHERE id = ?")
+    .run(t.task ? JSON.stringify(t.task) : null, t.id);
+
+/** What an agent's changing call became. Kept as long as the parent thread, also when the child is deleted. */
+export type TaskReceipt = {
+  parentId: string;
+  requestId: string;
+  intent: string; // a hash of the tool and its input: the same id with other input is a conflict
+  taskId: string;
+  run: number;
+};
+export const findReceipt = (
+  db: Database,
+  parentId: string,
+  requestId: string,
+) =>
+  db
+    .query(
+      "SELECT parent_id AS parentId, request_id AS requestId, intent, task_id AS taskId, run FROM task_requests WHERE parent_id = ? AND request_id = ?",
+    )
+    .get(parentId, requestId) as TaskReceipt | null;
+export const saveReceipt = (db: Database, r: TaskReceipt) =>
+  db
+    .query("INSERT INTO task_requests VALUES (?, ?, ?, ?, ?)")
+    .run(r.parentId, r.requestId, r.intent, r.taskId, r.run);
+
 function writeThread(db: Database, t: Thread): void {
   db.query(
-    `INSERT INTO threads (id, project_id, group_id, title, agent_id, status, permission, plan, session_id, updated_at, model, parent_id, task, handoff, pinned, effort) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO threads (id, project_id, group_id, title, agent_id, status, permission, plan, session_id, updated_at, model, parent_id, task, handoff, pinned, effort, workspace_id, subdir, context) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, group_id = excluded.group_id, title = excluded.title, agent_id = excluded.agent_id,
        status = excluded.status, permission = excluded.permission, plan = excluded.plan, session_id = excluded.session_id, updated_at = excluded.updated_at, model = excluded.model,
-       parent_id = excluded.parent_id, task = excluded.task, handoff = excluded.handoff, pinned = excluded.pinned, effort = excluded.effort`,
+       parent_id = excluded.parent_id, task = excluded.task, handoff = excluded.handoff, pinned = excluded.pinned, effort = excluded.effort,
+       workspace_id = excluded.workspace_id, subdir = excluded.subdir, context = excluded.context`,
   ).run(
     t.id,
     t.projectId,
@@ -289,6 +490,11 @@ function writeThread(db: Database, t: Thread): void {
       : null,
     t.pinned ? "1" : null,
     t.effort ?? null,
+    t.workspaceId ?? null,
+    t.subdir ?? null,
+    t.compareRef || t.pull
+      ? JSON.stringify({ compareRef: t.compareRef, pull: t.pull })
+      : null,
   );
   // shortcut: rewrites all messages of the thread, change to append-only if long threads get slow.
   db.query("DELETE FROM messages WHERE thread_id = ?").run(t.id);

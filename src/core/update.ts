@@ -6,6 +6,7 @@ import { servicePaths, type ServicePaths } from "./service-paths";
 import { connectSocketClient } from "./service-server";
 import { PROTOCOL_VERSION } from "./protocol";
 import { habiHome } from "./settings";
+import { taskActive } from "../state/tasks";
 
 const REPO = "joshuagemvicente/habi";
 const HOUR = 60 * 60 * 1000;
@@ -97,9 +98,7 @@ export async function busyThreads(paths: ServicePaths): Promise<number> {
         done(
           frame.state.threads.filter(
             (t) =>
-              t.status === "running" ||
-              t.status === "waiting" ||
-              t.task?.status === "running",
+              t.status === "running" || t.status === "waiting" || taskActive(t),
           ).length,
         );
       });
@@ -146,7 +145,7 @@ export async function runUpdate(options: {
   latest?: (channel: Channel) => Promise<string | null>;
   runInstaller?: typeof runInstaller;
   busy?: (paths: ServicePaths) => Promise<number>;
-  stop?: (paths: ServicePaths) => Promise<unknown>;
+  stop?: typeof stopRunningService;
 }): Promise<number> {
   const say = options.say ?? console.log;
   const install = options.install ?? installOf();
@@ -173,13 +172,14 @@ export async function runUpdate(options: {
     say(`Could not check for updates: ${(err as Error).message}`);
     return 1;
   }
-  // Another channel's version is installed even when it is older: that is what going back to stable means.
+  // Going back to stable installs an older version; going to the canary never does.
+  const newer = tag !== null && isNewer(tag, options.version);
   const switching = channel !== channelOf(options.version);
-  if (!tag && switching) {
-    say(`There is no ${channel} version yet.`);
+  if (switching && (!tag || (channel === "canary" && !newer))) {
+    say(`There is no ${channel} version newer than ${current} yet.`);
     return 1;
   }
-  if (!tag || (!switching && !isNewer(tag, options.version))) {
+  if (!tag || (!switching && !newer)) {
     say(`habi ${current} is the latest ${channel} version.`);
     return 0;
   }
@@ -204,7 +204,13 @@ export async function runUpdate(options: {
     say(`Update failed: ${(err as Error).message}`);
     return 1;
   }
-  await (options.stop ?? stopRunningService)(paths);
+  const stopped = await (options.stop ?? stopRunningService)(paths);
+  if (!stopped.ok) {
+    say(
+      `habi ${nameOf(tag)} is installed, but the old background service still runs: ${stopped.message}\nRun: habi service restart`,
+    );
+    return 1;
+  }
   say("Done. Close and reopen any habi window to use the new version.");
   return 0;
 }

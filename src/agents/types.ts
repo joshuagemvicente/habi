@@ -30,8 +30,12 @@ export type ProviderDefinition = {
   readonly create: (options?: ProviderCreateOptions) => Agent;
 };
 
-/** How a delegated child task stands (SPEC-v2 section 4). task_status reports "waiting-approval" from the thread's status. */
-export type TaskStatus = "running" | "done" | "failed" | "cancelled";
+/**
+ * How a delegated child task stands (SPEC-v2 section 4). task_status reports "waiting-approval" from the thread's status.
+ * queued: accepted, its agent has not got it. interrupted: habi stopped under it, which is not the agent's failure.
+ */
+export type TaskStatus =
+  "queued" | "running" | "done" | "failed" | "cancelled" | "interrupted";
 
 /** A model the agent offers (ACP's "model" config option): id is what habi sends back, name is shown. */
 export type Model = { id: string; name: string };
@@ -197,7 +201,7 @@ export interface Agent {
   readonly effortsModel?: string;
   /** The account's limits (ACP quota/status_update), for every thread of the agent; empty until the agent reports them. */
   readonly limits?: Limit[];
-  /** The folder's earlier sessions, also ones started outside habi (ACP session/list); [] when the agent cannot list them (SPEC-phase2 step 13). Never rejects. */
+  /** The folder's earlier sessions, also ones started outside habi (ACP session/list); [] when the agent cannot list them (SPEC-phase2 step 13). Rejects with the reason when it fails. */
   listSessions?(cwd: string): Promise<SavedSession[]>;
   /**
    * Opens the request's sessionId in the thread (ACP session/load): emits its replayed history, then resolves; the next prompt

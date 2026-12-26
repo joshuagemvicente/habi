@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -65,6 +66,10 @@ describe("install.sh and uninstall.sh", () => {
     expect(installCode, installErr).toBe(0);
     expect(installOut).toContain("Installed habi ");
     expect(existsSync(join(binDir, "habi"))).toBe(true);
+    // get_context's guides are imported from here.
+    expect(
+      existsSync(join(installDir, "skills/habi/references/tasks.md")),
+    ).toBe(true);
     // habi update reinstalls to the same place.
     expect(readFileSync(join(binDir, "habi"), "utf8")).toContain(
       `export HABI_BIN_DIR="${binDir}"`,
@@ -128,5 +133,43 @@ describe("install.sh and uninstall.sh", () => {
     );
     expect(await purgeProc.exited).toBe(0);
     expect(existsSync(homeDir)).toBe(false);
+  });
+
+  test("installing Bun prints its progress on stderr, so only the bun path is captured", async () => {
+    const root = tempDir();
+    const stubs = join(root, "stubs");
+    const home = join(root, "home");
+    mkdirSync(stubs);
+    mkdirSync(home);
+    // Stands in for bun.sh's installer: no download, "installs" a link to this Bun.
+    writeFileSync(
+      join(stubs, "curl"),
+      `#!/bin/sh
+echo 'echo "bun was installed"; mkdir -p "$HOME/.bun/bin"; ln -s "${process.execPath}" "$HOME/.bun/bin/bun"'
+`,
+      { mode: 0o755 },
+    );
+    const proc = Bun.spawn(["bash", join(repoRoot, "install.sh")], {
+      cwd: "/tmp",
+      env: {
+        PATH: `${stubs}:/usr/bin:/bin`,
+        HOME: home,
+        HABI_SOURCE_DIR: repoRoot,
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [code, out, err] = await Promise.all([
+      proc.exited,
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+    ]);
+    expect(code, err).toBe(0);
+    expect(err).toContain("Bun not found. Installing Bun");
+    expect(out).toContain(`Using Bun: ${Bun.version} (${home}/.bun/bin/bun)`);
+    expect(out).toContain("Installed habi ");
+    expect(readFileSync(join(home, ".local/bin/habi"), "utf8")).toContain(
+      `BUN_BIN="\${HABI_BUN_BIN:-${home}/.bun/bin/bun}"`,
+    );
   });
 });

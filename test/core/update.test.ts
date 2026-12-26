@@ -81,7 +81,10 @@ describe("runUpdate", () => {
       latest: async () => "v0.2.0",
       runInstaller: async (tag) => (log.push(`install ${tag}`), true),
       busy: async () => 0,
-      stop: async () => log.push("stop"),
+      stop: async () => (
+        log.push("stop"),
+        { ok: true, stopped: true, message: "" }
+      ),
       confirm: () => (log.push("asked"), yes),
       say: () => {},
       ...over,
@@ -112,7 +115,7 @@ describe("runUpdate", () => {
     ])
       expect(await run(over)).toEqual({ code: 0, log: [] });
   });
-  test("follows the installed channel; --canary and --stable switch, also to an older version", async () => {
+  test("follows the installed channel; --canary switches to a newer one, --stable also to an older one", async () => {
     const canary = "0.2.1-canary.202612230300";
     const latest = async (channel: string) =>
       channel === "canary" ? `v${canary}` : "v0.2.0";
@@ -126,10 +129,24 @@ describe("runUpdate", () => {
     expect(await installs({ version: canary, channel: "stable" })).toBe(
       "install v0.2.0",
     );
-    expect(await run({ channel: "canary", latest: async () => null })).toEqual({
-      code: 1,
-      log: [],
+    // None yet, or only one from before the installed version: nothing is replaced by something older.
+    for (const over of [
+      { latest: async () => null },
+      { latest, version: "0.3.0" },
+    ])
+      expect(await run({ channel: "canary", ...over })).toEqual({
+        ...{ code: 1, log: [] },
+      });
+  });
+  test("an old service that does not stop is an error the user sees", async () => {
+    const said: string[] = [];
+    const { code } = await run({
+      stop: async () => ({ ok: false, stopped: false, message: "Timed out." }),
+      say: (line) => said.push(line),
     });
+    expect(code).toBe(1);
+    expect(said.at(-1)).toContain("Timed out.");
+    expect(said.at(-1)).toContain("habi service restart");
   });
   test("a failed check or install fails, and leaves the service alone", async () => {
     const offline = () => Promise.reject(new Error("offline"));

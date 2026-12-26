@@ -46,7 +46,7 @@ export function SettingsScreen(props: {
   onChange: (settings: Settings) => void;
   onOpenProvider?: (agentId: string) => void;
   onAddProvider?: () => void; // a in Providers (SPEC-providers step 8)
-  onDeleteProvider?: (agentId: string) => string | undefined; // d on an agent's row: why it cannot, or nothing
+  onDeleteProvider?: (agentId: string) => Promise<string>; // d on an agent's row: what happened, or why it cannot
   inactive?: boolean; // a provider dialog over the screen has the keys
   providerValues?: Record<string, string>; // agent id → its row's live status, e.g. "● signed in"
 }) {
@@ -113,9 +113,9 @@ export function SettingsScreen(props: {
     const def = defs[row];
     if (!def) return;
     if (key.name === "d" && def.key.startsWith("provider-"))
-      return setNotice(
-        props.onDeleteProvider?.(def.key.slice("provider-".length)) ?? "",
-      );
+      return void props
+        .onDeleteProvider?.(def.key.slice("provider-".length))
+        .then(setNotice);
     // Enter on an agent's row opens its sign-in dialog (SPEC-providers step 5).
     if (
       key.name === "return" &&
@@ -264,7 +264,17 @@ export function SettingsScreen(props: {
               · Esc close
             </text>
           </box>
-          <box flexGrow={1} paddingLeft={1} paddingRight={1}>
+          <box
+            flexDirection="column"
+            flexGrow={1}
+            paddingLeft={1}
+            paddingRight={1}
+          >
+            {section === "Providers" && !search.trim() && (
+              <text flexShrink={0} attributes={DIM}>
+                {" In a thread, use /model to switch agents."}
+              </text>
+            )}
             <scrollbox ref={scroll} flexGrow={1}>
               {defs.length === 0 && (
                 <text attributes={DIM}>No setting matches.</text>

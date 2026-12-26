@@ -6,6 +6,7 @@ import {
   claudeAuth,
   claudeSignInUrl,
   codexAuth,
+  opencodeAuth,
   type Cli,
 } from "../../src/agents/auth";
 
@@ -37,6 +38,73 @@ test("claudeSignInUrl: only https links on Claude's hosts", () => {
     "https://evil.com",
   ])
     expect(claudeSignInUrl(line)).toBeUndefined();
+});
+
+describe("OpenCode", () => {
+  // Answers `--version` and `auth list …` as OpenCode v2 does; `list` is what the second prints.
+  const fake = (list: string): Cli => ({
+    command: [
+      process.execPath,
+      "-e",
+      `const a = process.argv.join(" ");
+       if (a.includes("--version")) console.log("opencode v2.6.6");
+       else if (a.includes("auth list --format json --standalone")) console.log(process.env.LIST);`,
+      "--",
+    ],
+    env: { LIST: list },
+  });
+
+  test("status lists the connected providers, with the number of accounts", async () => {
+    const list = [
+      { id: "opencode-go", name: "OpenCode Go", connections: [{}, {}] },
+      { id: "openai", name: "OpenAI", connections: [{}] },
+    ];
+    expect(
+      await opencodeAuth(fake(JSON.stringify(list)), "hint").status(),
+    ).toEqual({
+      installed: true,
+      version: "opencode v2.6.6",
+      signedIn: true,
+      providers: ["OpenCode Go · 2 accounts", "OpenAI"],
+      user: "2 providers connected",
+    });
+    const none = opencodeAuth(fake("[]"), "hint");
+    expect(await none.status()).toMatchObject({
+      signedIn: false,
+      error: "no provider connected",
+    });
+    const terminal = async () => 0;
+    expect(none.signOut({ terminal })).rejects.toThrow("Connect a provider");
+    await none.signIn("login", { link: () => {}, terminal });
+    expect(await opencodeAuth(fake("oops"), "hint").status()).toMatchObject({
+      installed: true,
+      signedIn: false,
+      error: "opencode auth list gave no JSON",
+    });
+  });
+
+  test("sign-in, switch and sign-out run OpenCode's own commands; a stop or a failure is an error", async () => {
+    const ran: string[] = [];
+    let code = 0;
+    const terminal = async (command: string[]) => (
+      ran.push(command.join(" ")),
+      code
+    );
+    const auth = opencodeAuth({ command: ["opencode"] }, "hint");
+    const link = () => {};
+    await auth.signIn("login", { link, terminal });
+    await auth.signIn("switch", { link, terminal });
+    await auth.signOut({ terminal });
+    expect(ran).toEqual([
+      "opencode auth login",
+      "opencode auth switch",
+      "opencode auth logout",
+    ]);
+    code = 130;
+    expect(auth.signIn("login", { link, terminal })).rejects.toThrow("Stopped");
+    code = 1;
+    expect(auth.signOut({ terminal })).rejects.toThrow("ended with 1");
+  });
 });
 
 describe("Claude Code", () => {

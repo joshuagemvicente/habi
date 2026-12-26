@@ -123,6 +123,9 @@ export function formatDoctorReport(input: DoctorInput): string {
       lines.push(`  ${icon} ${pad(`${a.label} (${a.binary})`)}${status}`);
     }
   }
+  lines.push(
+    `  In a thread, use ${keymap.displayKeys("model")} or /model to switch agents.`,
+  );
 
   lines.push("");
   lines.push("Service");
@@ -164,6 +167,14 @@ async function probeAgents(): Promise<DoctorAgentStatus[]> {
             installed: true,
             detail: bin.path,
           };
+        if (!auth.installed && auth.error)
+          return {
+            id: p.id,
+            label: p.label,
+            binary: p.binary,
+            installed: false, // its CLI is there, a part habi needs is not (pi-acp)
+            detail: auth.error,
+          };
         return {
           id: p.id,
           label: p.label,
@@ -198,13 +209,15 @@ export async function runDoctor(options?: {
   env?: Record<string, string | undefined>;
   checkAgents?: () => Promise<DoctorAgentStatus[]>;
   service?: DoctorServiceStatus;
+  serviceName?: string;
   keybindings?: Record<string, string>;
 }): Promise<string> {
   const env = options?.env ?? process.env;
   const capabilities = detectCapabilitiesFromEnv(env);
   const agents = await (options?.checkAgents ?? probeAgents)();
   const service =
-    options?.service ?? (await probeServiceStatus(servicePaths()));
+    options?.service ??
+    (await probeServiceStatus(servicePaths({ name: options?.serviceName })));
   const keybindings =
     options?.keybindings ??
     (await loadSettings(settingsPath)

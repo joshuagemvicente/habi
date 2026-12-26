@@ -5,10 +5,10 @@ description: Examine the edits of an agent and the Git changes of the project.
 
 Habi has two views for changes:
 
-| View     | Key      | Shows                                              |
-| -------- | -------- | -------------------------------------------------- |
-| Edit     | `Ctrl+D` | One edit that the agent made or wants to make.     |
-| Git diff | `Ctrl+G` | All changes in the project that are not committed. |
+| View     | Key      | Shows                                          |
+| -------- | -------- | ---------------------------------------------- |
+| Edit     | `Ctrl+D` | One edit that the agent made or wants to make. |
+| Git diff | `Ctrl+G` | All changes in the checkout of the thread.     |
 
 ## Examine one edit
 
@@ -20,27 +20,45 @@ Press `Ctrl+D`, or type `/diff`. Habi selects the edit in this sequence:
 
 To examine a different edit, go to the transcript with `Tab`. Press `[` or `]` to select the edit, and press `Ctrl+D`.
 
+The view shows one file at a time. When the edit changes more than one file, a list shows each file with its number of added and removed lines. You can also click a file in the list.
+
 | Key             | Function                                        |
 | --------------- | ----------------------------------------------- |
+| `[`, `]`        | Go to the previous or next file.                |
 | `←`, `→`, `Tab` | Change between the unified view and split view. |
-| `↑`, `↓`        | Move through the diff.                          |
+| `↑`, `↓`        | Move through the file.                          |
 | `Ctrl+D`, `Esc` | Close the view.                                 |
 
 ## Examine all project changes
 
-Press `Ctrl+G` to open the Git diff pane. The pane compares your files with the last commit. It includes staged, unstaged, and new files. It does not include ignored files.
+Press `Ctrl+G` to open the Git diff pane. The pane shows the full checkout of the thread, also when the thread works in a subfolder. It does not include ignored files.
+
+The pane starts with all changes that are not committed. Press `v` to see only the files that this thread changed. Press it again for the staged, unstaged, or untracked files, or the commits of the branch.
 
 | Key      | Function                           |
 | -------- | ---------------------------------- |
 | `[`, `]` | Go to the previous or next file.   |
 | `n`, `p` | Go to the next or previous change. |
+| `v`, `V` | Go to the next or previous view.   |
+| `b`      | Select the comparison base.        |
 | `r`      | Read the changes again.            |
 | `↑`, `↓` | Move through the file.             |
 | `Ctrl+G` | Close the pane.                    |
 
+The view of the commits compares the branch with its comparison base, from the commit where the two separated. If you did not make the worktree with Habi, press `b` to select a base. This changes no files.
+
+For binary files and very large files, the pane shows a summary.
+
 Habi reads the changes again when a turn ends or a tool call is complete. If you change a file in a different program, press `r`.
 
-The pane shows the changes of all threads in the folder, and also your own changes. It cannot show which thread made a change.
+**All changes** shows the changes of all threads in the checkout, and also your own changes.
+
+**This thread** shows a file when one of these is true:
+
+- The file was last written during a turn of this thread. This includes changes that a shell command made.
+- The edit tool of the agent changed the file in this thread.
+
+The view selects files, not lines. If another thread also changed a file, the diff includes those lines. If you save a file while the agent works, the file is in the view too. A file that a shell command deleted is only in **All changes**.
 
 If the project is not a Git repository, the pane shows **Not a git repository**. You can still use `Ctrl+D`.
 

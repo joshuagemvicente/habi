@@ -3,30 +3,68 @@ title: Threads
 description: Start, organize, resume, and delete threads.
 ---
 
-A thread is one conversation with an agent, in one project folder. Habi saves each thread on your computer.
+A thread is one conversation with an agent, in one [workspace](/docs/worktrees): a project folder, or a Git worktree of it. Habi saves each thread on your computer.
 
 ## Start a thread
 
-1. Press `Ctrl+N`.
-2. If more than one agent is available, press `Tab` until **Agent** is active. Press `←` or `→` to select the agent.
-3. Press `Tab` until **Open folder** or **Projects** is active.
-4. Select the folder:
-   - In **Open folder**, type a path and press `Enter`.
-   - In **Projects**, select a known project and press `Enter`.
+Press `Ctrl+N`. The screen has four steps. Press `Enter` to accept a step, and `Esc` to go back. Habi keeps your selections.
 
-These keys operate in the **Open folder** field:
+1. **Where:** Select the project folder. Type a path, or press `Tab` and select a known project.
+2. **Workspace:** Select the current checkout, an existing worktree, or a [new worktree](/docs/worktrees).
+3. **Agent:** Select the agent.
+4. **Review:** Read the summary. Then select the start button and press `Enter`.
 
-| Key      | Function                                                 |
-| -------- | -------------------------------------------------------- |
-| `↓`, `↑` | Highlight a folder.                                      |
-| `→`      | Go into the highlighted folder.                          |
-| `Enter`  | Open the highlighted folder, or the path that you typed. |
-| `Tab`    | Go to the next field.                                    |
-| `Esc`    | Close the screen.                                        |
+Habi starts nothing before you accept the review.
+
+These keys operate in the path field:
+
+| Key      | Function                                                   |
+| -------- | ---------------------------------------------------------- |
+| `↓`, `↑` | Highlight a folder.                                        |
+| `→`      | Go into the highlighted folder.                            |
+| `Enter`  | Select the highlighted folder, or the path that you typed. |
+| `Tab`    | Go to the known projects.                                  |
+| `Esc`    | Close the screen.                                          |
 
 The list does not show hidden folders. To see them, type `.` after the last `/`.
 
-To start a new thread with the same folder and agent, type `/clear`. The initial thread stays in the sidebar.
+To start a new thread in the same workspace with the same agent, type `/clear`. The initial thread stays in the sidebar.
+
+## Read what the agent does
+
+The transcript shows each step of the agent as a short line:
+
+| Line                              | Meaning                                       |
+| --------------------------------- | --------------------------------------------- |
+| `Ran $ git status`                | The agent ran a shell command.                |
+| `Read src/app.ts`                 | The agent read a file.                        |
+| `Edited src/app.ts`               | The agent changed a file.                     |
+| `Searched for theme`              | The agent did a search in the project.        |
+| `Used playwright · browser_click` | The agent used a tool of an MCP server.       |
+| `Explored 4 files, 8 searches`    | A group of steps. Edits are never in a group. |
+
+While a step is in progress, the line starts with a word such as `Running` or `Reading`. If a step fails, the line shows `failed`.
+
+To see all the steps of a group, or the full text of a long command, press `Tab` until the transcript is active. Press `[` or `]` to select the line, and press `Enter`. You can also click the line.
+
+## Catch up on a thread
+
+Type `/catchup`, or select **Catch up on this thread** in the command palette (`Ctrl+K`). The screen shows where the thread stands:
+
+- The state of the thread, your first and your latest prompt, the latest answer, and the latest plan. These come from the saved thread. Habi does not use a model for them.
+- The branch, the changed files, and how many commits the branch is ahead of and behind its [comparison base](/docs/worktrees). `this thread` marks the files that this thread changed.
+- If the commits of the branch conflict with the commits of the base.
+
+| Key      | Function                 |
+| -------- | ------------------------ |
+| `↑`, `↓` | Move through the screen. |
+| `r`      | Read Git again.          |
+| `Ctrl+G` | Open the Git diff pane.  |
+| `Esc`    | Go back to the thread.   |
+
+The conflict check changes no files and no branches. It needs Git 2.38 or later. It uses only commits, so it does not include changes that are not committed.
+
+Habi compares with the copy of the base on your computer. To get new commits from the remote, use **Fetch** in `/workspace`. If you did not select a comparison base, Habi uses the main branch of the remote, or your local `main` or `master`. The screen then shows `chosen by Habi`. To use a different branch, select it in `/workspace`.
 
 ## Use the sidebar
 
@@ -63,7 +101,7 @@ Habi asks for confirmation if the thread has messages or subagents.
 <Callout type="warn" title="A confirmed deletion is permanent">
   You can undo only a deletion for which Habi did not ask for confirmation. When
   you delete a thread, Habi also stops and deletes its subagent threads. The
-  files that the agent changed stay as they are.
+  files that the agent changed, the worktree, and the branch stay as they are.
 </Callout>
 
 When you delete a group, its threads are not deleted. They move out of the group.
@@ -81,8 +119,15 @@ Habi opens the session in a new thread, with its history. The list does not show
 ## Change the agent or model
 
 1. Press `Ctrl+L`, or type `/model`.
-2. Select a model and press `Enter`.
-3. If Habi shows a list of effort levels, select one and press `Enter`.
+2. To find a model, type a part of its name or its provider. For example, type `anthropic opus`.
+3. Select a model and press `Enter`.
+4. If Habi shows a list of effort levels, select one and press `Enter`.
+
+To change the agent, select a model below the heading of a different agent. If the list shows only `default model` for that agent, select it.
+
+If an agent is not in the list, open **Settings › Providers** or run `habi doctor`. The agent must be installed and on. For example, [Antigravity](/docs/antigravity) needs a version with `agy acp`, and [Pi](/docs/pi) needs the `pi-acp` adapter. Refer to the page of the agent for its installation and permissions.
+
+The list has a heading for each agent. OpenCode has a heading for each provider. If you use more than one model, the models that you used last are at the top.
 
 You can change the model during a turn. You can change the agent only when no turn is in progress.
 
@@ -93,6 +138,22 @@ When you change the agent, Habi sends the conversation to the new agent with you
 - Tool calls show only the name and the result status, not the output.
 
 If the new agent must know a detail, write it in your next prompt.
+
+Habi also saves a handoff file for the new agent, and gives it the location. The agent can read the file when it needs more. The file contains:
+
+- The first prompt, the latest plan, and the result of the last turn.
+- The files that changed in the checkout, and the latest edits of the agent's edit tools.
+- The conversation. The maximum size of the file is 400,000 bytes. If the thread is larger, Habi keeps the newest messages.
+
+The file does not contain the output of commands, attachments, or thinking blocks. A change of only the model does not make a file.
+
+Each thread has one file, `~/.habi/handoffs/<thread>.md`. The next change of agent replaces it. Habi deletes it when you delete the thread. If Habi cannot save the file, the thread shows a message, and the new agent gets only the text in the prompt.
+
+<Callout type="warn" title="The file can contain private data">
+  Messages, command lines, and edits can contain secrets. Only your user account
+  can read the file, but agents run with your user account. An agent with
+  limited access can ask for permission to read it.
+</Callout>
 
 ## Watch a thread in two terminals
 

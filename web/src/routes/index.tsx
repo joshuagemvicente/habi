@@ -2,16 +2,23 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { AmbientVideo, TerminalBackdrop } from "@/components/landing-media";
 import { HabiMark } from "@/components/habi-mark";
-import { habiRepoUrl, homeImageUrl, pageMeta } from "@/lib/shared";
+import { habiRepoUrl, homeImageUrl, homeJsonLd, pageMeta } from "@/lib/shared";
 import "@/styles/landing.css";
 
 export const Route = createFileRoute("/")({
   component: Home,
   head: () => ({
-    meta: pageMeta({
+    ...pageMeta({
       title: "Habi — Terminal orchestration for coding agents",
       imageUrl: homeImageUrl,
+      path: "/",
     }),
+    scripts: [
+      {
+        type: "application/ld+json",
+        children: JSON.stringify(homeJsonLd),
+      },
+    ],
   }),
 });
 
@@ -75,14 +82,21 @@ function InstallCommand() {
   );
 }
 
-const productNames = {
+const agentNames = {
   claudecode: "Claude Code",
   codex: "Codex",
-  github: "GitHub",
+  antigravity: "Antigravity",
+  geminicli: "Gemini CLI",
+  opencode: "OpenCode",
+  pi: "Pi",
 };
+const agents = Object.keys(agentNames) as (keyof typeof agentNames)[];
+const productNames = { ...agentNames, github: "GitHub" };
+
+const colorIcons = ["claudecode", "codex", "antigravity", "geminicli"];
 
 function BrandIcon({ slug }: { slug: string }) {
-  if (slug === "claudecode" || slug === "codex") {
+  if (colorIcons.includes(slug)) {
     return (
       <img
         className="landing-product-icon"
@@ -180,9 +194,9 @@ function Home() {
             <br className="landing-hero-break" /> One terminal.
           </h1>
           <p className="landing-intro">
-            Run <Product name="claudecode" /> and <Product name="codex" /> in
-            threads, review commands, and delegate tasks in this open-source
-            alpha.
+            Run <Product name="claudecode" />, <Product name="codex" />,{" "}
+            <Product name="opencode" />, and more in threads, review commands,
+            and delegate tasks in this open-source alpha.
           </p>
           <InstallCommand />
           <QuickstartLink className="landing-primary" />
@@ -203,9 +217,14 @@ function Home() {
               Give each task a conversation. Review what the agent wants to run
               before you let it proceed.
             </p>
-            <div className="landing-agents" aria-label="Supported agents">
-              <Product name="claudecode" />
-              <Product name="codex" />
+            <div
+              className="landing-agents"
+              role="group"
+              aria-label="Supported agents"
+            >
+              {agents.map((name) => (
+                <Product key={name} name={name} />
+              ))}
             </div>
           </div>
           <TerminalScreenshot />
@@ -246,6 +265,7 @@ function Home() {
             <p className="landing-intro">
               New threads start in Supervised mode. When an agent asks to run a
               command or change a file, review the request from your terminal.
+              Pi uses its own approval rules.
             </p>
           </div>
           <div className="landing-ink-stage">
@@ -268,8 +288,8 @@ function Home() {
               <code aria-hidden="true">Ctrl + N</code>
               <h3>Start a thread</h3>
               <p>
-                Pick <Product name="claudecode" /> or <Product name="codex" />,
-                select a folder, and send your first prompt.
+                Pick any of your installed agents, select a folder, and send
+                your first prompt.
               </p>
             </article>
             <article>
@@ -344,8 +364,11 @@ function Home() {
             <details>
               <summary>Do I need a separate account for Habi?</summary>
               <p>
-                Sign in with the account you already use for{" "}
-                <Product name="claudecode" /> or <Product name="codex" />.
+                No. Each agent uses its own account or API keys. Refer to the{" "}
+                <Link to="/docs/$" params={{ _splat: "agents" }}>
+                  agents overview
+                </Link>{" "}
+                to sign in.
               </p>
             </details>
             <details>

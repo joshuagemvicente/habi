@@ -50,6 +50,26 @@ curl -fsSL https://habicli.cc/install.sh | HABI_REF=v0.2.0 bash
   Habi. Do not use a folder that contains other files.
 </Callout>
 
+### Install a beta version
+
+A beta version has new functions before the stable release. `habi update` does not install beta versions, and Habi does not show a notice for them. The [releases page](https://github.com/joshuagemvicente/habi/releases) lists them as **Pre-release**.
+
+1. Run the installer with the tag of the beta version, for example `v0.6.0-beta.1`. Use a terminal that is not in Habi:
+
+   ```sh
+   curl -fsSL https://habicli.cc/install.sh | HABI_REF=v0.6.0-beta.1 bash
+   ```
+
+2. Restart the background service. This stops all active turns.
+
+   ```sh
+   habi service restart
+   ```
+
+3. Close and open all Habi windows.
+
+When the stable version is available, `habi update` installs it. To install a newer beta version, do these steps again with its tag.
+
 ## Add Habi to your PATH
 
 If the shell cannot find `habi`, do these steps:
@@ -114,7 +134,7 @@ A canary is a preview of the next version. Habi makes one each night when there 
   Use the stable version for important work.
 </Callout>
 
-To change to the canary, run `habi update --canary`. Then, `habi update` installs new canaries. To go back, run `habi update --stable`.
+To change to the canary, run `habi update --canary`. Then, `habi update` installs new canaries. To go back, run `habi update --stable`. If the canary changed the database format, the stable version cannot open your threads until a stable version with that format is available.
 
 ## Remove Habi
 

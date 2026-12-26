@@ -1,11 +1,17 @@
 // Step 20 tests: `habi doctor` report formatting with fake capabilities, agents, and service state.
 import { describe, expect, test } from "bun:test";
 import { createTerminalCapabilities } from "@opentui/core/testing";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   formatDoctorReport,
   runDoctor,
   type DoctorAgentStatus,
 } from "../../src/core/doctor";
+import { createServiceCore } from "../../src/core/service";
+import { servicePaths } from "../../src/core/service-paths";
+import { startSocketServer } from "../../src/core/service-server";
+import { sampleState } from "../fixtures/sample";
 
 describe("habi doctor (Step 20)", () => {
   test("prints full terminal, features, agents, and service state for a capable terminal", () => {
@@ -67,6 +73,16 @@ describe("habi doctor (Step 20)", () => {
     expect(out).toContain("not installed");
     expect(out).toContain("not running");
     expect(out).not.toContain("Warnings");
+    expect(out).toContain(
+      "In a thread, use Ctrl+L or /model to switch agents.",
+    );
+    const remapped = formatDoctorReport({
+      capabilities,
+      agents: [{ ...agents[2]!, detail: "pi-acp is missing" }],
+      keybindings: { model: "ctrl+y" },
+    });
+    expect(remapped).toContain("use Ctrl+Y or /model to switch agents.");
+    expect(remapped).toContain("pi-acp is missing");
   });
 
   test("lists fallback behaviour and multiplexer warnings when features are missing", () => {
@@ -128,5 +144,56 @@ describe("habi doctor (Step 20)", () => {
     expect(out).toContain("Ghostty 1.2.0");
     expect(out).toContain("Claude Code");
     expect(out).toContain("signed in");
+  });
+
+  test("habi doctor --service-name reports that service, not the default one", async () => {
+    const home = mkdtempSync("/tmp/habi-d-");
+    const paths = servicePaths({ name: "work", home });
+    mkdirSync(join(home, "bin"));
+    writeFileSync(join(home, "bin/pi"), "#!/bin/sh\necho 1.11.0\n", {
+      mode: 0o755,
+    });
+    const server = startSocketServer({
+      core: createServiceCore({ agents: [], initialState: sampleState() }),
+      ...paths,
+    });
+    try {
+      const run = async (...args: string[]) => {
+        const proc = Bun.spawn(
+          [
+            process.execPath,
+            join(import.meta.dir, "../../src/index.tsx"),
+            "doctor",
+            ...args,
+          ],
+          {
+            // No agent CLIs on PATH: only the service line matters.
+            env: {
+              PATH: `${home}/bin:/usr/bin:/bin`,
+              HOME: home,
+              HABI_HOME: home,
+            },
+            stdout: "pipe",
+            stderr: "pipe",
+          },
+        );
+        const out = await new Response(proc.stdout).text();
+        expect(await proc.exited).toBe(0);
+        return out;
+      };
+      const [work, standard] = await Promise.all([
+        run("--service-name", "work"),
+        run(),
+      ]);
+      expect(work).toContain(
+        `✓ running (pid ${process.pid}, ${paths.socketPath})`,
+      );
+      expect(standard).toContain("○ not running");
+      // pi without its adapter cannot run in habi.
+      expect(work).toMatch(/✗ Pi \(pi\) +pi-acp not found on PATH/);
+    } finally {
+      await server.stop();
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

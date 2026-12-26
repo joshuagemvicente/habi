@@ -7,7 +7,7 @@ import {
   instanceProviders,
   providerRegistry,
 } from "../agents/catalog";
-import type { AgentInstance } from "../agents/instance";
+import { expandHome, type AgentInstance } from "../agents/instance";
 import {
   permissionModes,
   type AgentId,
@@ -33,6 +33,7 @@ export type Settings = {
   serviceGraceSeconds: number; // idle seconds (> 0) before the background service exits (SPEC-phase3 step 7 & 29)
   updateCheck: boolean; // ask GitHub once an hour for a newer habi
   keybindings: Record<string, string>; // action id → key chord overrides (SPEC-phase3 step 23)
+  worktreeRoot: string; // where habi makes worktrees; "" = worktrees in habi's home
   providers: ProviderSetting[]; // SPEC-providers: on/off per agent (more fields come with step 7's instances)
 };
 
@@ -51,6 +52,21 @@ export const instances = (settings: Settings) =>
 /** An instance id: lower case, digits and _, starting with a letter; not a built-in agent's id. */
 export const instanceIdOk = (id: string) =>
   /^[a-z][a-z0-9_]*$/.test(id) && !agentCatalog.some((a) => a.id === id);
+
+/** A terminal's settings change: accounts come and go only through provider-add and -remove, so an old list revives none. */
+export const keepInstances = (now: Settings, change: Settings): Settings => ({
+  ...change,
+  providers: [
+    ...now.providers.map((p) => ({
+      ...p,
+      enabled:
+        change.providers.find((c) => c.id === p.id)?.enabled ?? p.enabled,
+    })),
+    ...change.providers.filter(
+      (c) => !(c.agent && c.name) && !now.providers.some((p) => p.id === c.id),
+    ),
+  ],
+});
 
 export const isEnabled = (settings: Settings, id: string) =>
   settings.providers.find((p) => p.id === id)?.enabled ?? true;
@@ -91,6 +107,7 @@ export const defaultSettings: Settings = {
   serviceGraceSeconds: 60,
   updateCheck: true,
   keybindings: {},
+  worktreeRoot: "",
   providers: [],
 };
 
@@ -108,6 +125,12 @@ export async function moveOldSettings(
   await Bun.write(to, Bun.file(from)); // makes the folder; a copy, then the old file goes
   await rename(from, `${from}.moved`).catch(() => {});
 }
+
+/** The folder habi makes worktrees in. */
+export const worktreeRoot = (settings: Settings) =>
+  settings.worktreeRoot
+    ? expandHome(settings.worktreeRoot)
+    : join(habiHome, "worktrees");
 
 type Base = {
   section: string;
@@ -436,6 +459,12 @@ export function parseSettings(raw: unknown): Settings {
     }
     settings.keybindings = clean;
   }
+  // Relative to what? Only a path that means the same folder for every service start counts.
+  if (
+    typeof file.worktreeRoot === "string" &&
+    /^(\/|~\/)/.test(file.worktreeRoot.trim())
+  )
+    settings.worktreeRoot = file.worktreeRoot.trim();
   if (Array.isArray(file.providers))
     settings.providers = file.providers.flatMap(
       (p: unknown): ProviderSetting[] => {

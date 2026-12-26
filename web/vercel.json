@@ -3,6 +3,26 @@
   "framework": null,
   "buildCommand": "bun run build",
   "outputDirectory": ".output/public",
+  "headers": [
+    {
+      "source": "/docs.md",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://habicli.cc/docs>; rel=\"canonical\""
+        }
+      ]
+    },
+    {
+      "source": "/docs/:slug.md",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://habicli.cc/docs/:slug>; rel=\"canonical\""
+        }
+      ]
+    }
+  ],
   "redirects": [
     {
       "source": "/docs/workflows",

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { startingHost } from "../../../src/agents/mcp/habi-server";
+import {
+  startingHost,
+  type TaskState,
+} from "../../../src/agents/mcp/habi-server";
 import {
   startLocalHttpMcpServer,
   type LocalHttpMcpServer,
@@ -10,6 +13,17 @@ const servers: LocalHttpMcpServer[] = [];
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((s) => s.close()));
 });
+
+const started: TaskState = {
+  taskId: "task-1",
+  status: "running",
+  title: "t",
+  run: 1,
+  runs: [{ run: 1, status: "running" }],
+  agent: "codex",
+  mode: "review",
+  folder: "/repo",
+};
 
 const rpc = (
   url: string,
@@ -53,9 +67,9 @@ describe("local HTTP MCP server (SPEC-phase3 step 12c, decision D5)", () => {
     const delegated: { sessionId: string; title: string }[] = [];
     const host = {
       ...startingHost(() => [createFakeAgent({ id: "codex", label: "Codex" })]),
-      delegate: (sessionId: string, input: { title: string }) => {
+      delegate: async (sessionId: string, input: { title: string }) => {
         delegated.push({ sessionId, title: input.title });
-        return { taskId: "task-1", status: "running" as const };
+        return started;
       },
     };
     const server = startLocalHttpMcpServer(host);
@@ -111,7 +125,12 @@ describe("local HTTP MCP server (SPEC-phase3 step 12c, decision D5)", () => {
 
     const delRes = await rpc(decl.url, authHeader, "tools/call", {
       name: "delegate_task",
-      arguments: { title: "Review PR", prompt: "Check types", mode: "review" },
+      arguments: {
+        requestId: "r1",
+        title: "Review PR",
+        prompt: "Check types",
+        mode: "review",
+      },
     });
     expect(delRes.status).toBe(200);
     expect(delegated).toEqual([{ sessionId: "sess-42", title: "Review PR" }]);
@@ -134,9 +153,9 @@ describe("local HTTP MCP server (SPEC-phase3 step 12c, decision D5)", () => {
     const delegated: string[] = [];
     const server = startLocalHttpMcpServer({
       ...startingHost(() => []),
-      delegate: (sessionId: string) => {
+      delegate: async (sessionId: string) => {
         delegated.push(sessionId);
-        return { taskId: "task-1", status: "running" as const };
+        return started;
       },
     });
     servers.push(server);
@@ -146,11 +165,59 @@ describe("local HTTP MCP server (SPEC-phase3 step 12c, decision D5)", () => {
     const call = (sessionID: string) =>
       rpc(url, { Authorization: `Bearer ${server.token}` }, "tools/call", {
         name: "delegate_task",
-        arguments: { title: "t", prompt: "p", mode: "review" },
+        arguments: { requestId: "r1", title: "t", prompt: "p", mode: "review" },
         _meta: { "ai.opencode/sessionID": sessionID },
       });
     expect((await call("ses_a")).status).toBe(200);
     expect((await call("ses_child")).status).toBe(403); // a thread without tools, in the same folder
     expect(delegated).toEqual(["ses_a"]);
+  });
+
+  test("refuses JSON-RPC batches and other non-object bodies with 400 before any tool runs", async () => {
+    let calls = 0;
+    const server = startLocalHttpMcpServer({
+      ...startingHost(() => []),
+      delegate: async () => (calls++, started),
+    });
+    servers.push(server);
+    const slot = server.createSlot((id) => id === "s1");
+    slot.bind("s1");
+    const { url } = slot.declaration as { url: string };
+    const post = (body: string, token = server.token) =>
+      fetch(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          Authorization: `Bearer ${token}`,
+        },
+        body,
+      });
+    const call = {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "delegate_task",
+        arguments: { requestId: "r1", title: "t", prompt: "p", mode: "review" },
+      },
+    };
+    for (const body of [[call], [call, { ...call, id: 2 }], [], null, 1, "x"]) {
+      const res = await post(JSON.stringify(body));
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32600 },
+      });
+    }
+    expect((await post(JSON.stringify([call]), "wrong")).status).toBe(401);
+    expect(calls).toBe(0);
+
+    // Single messages keep working: a notification and a call.
+    const note = { jsonrpc: "2.0", method: "notifications/initialized" };
+    expect((await post(JSON.stringify(note))).status).toBe(202);
+    expect((await post(JSON.stringify(call))).status).toBe(200);
+    expect(calls).toBe(1);
   });
 });

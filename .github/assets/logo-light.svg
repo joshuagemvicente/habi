@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 118 40" role="img" aria-label="habi">
+  <g transform="translate(20 20) rotate(20)" fill="none" stroke="#0c0c0c" stroke-width="3.5">
+    <path d="M-4.5 1.5V-7.7A4.5 4.5 0 0 1 4.5-7.7V-7.5M4.5-1.5V7.7A4.5 4.5 0 0 1-4.5 7.7V7.5" />
+    <path d="M-4.5 1.5V-7.7A4.5 4.5 0 0 1 4.5-7.7V-7.5M4.5-1.5V7.7A4.5 4.5 0 0 1-4.5 7.7V7.5" transform="rotate(90)" />
+  </g>
+  <g transform="translate(43 0)" fill="none" stroke="#0c0c0c" stroke-width="3.5">
+    <path d="M2 6V31M2 23A6.5 6.5 0 0 1 15 23V31" />
+    <circle cx="28.5" cy="23" r="6.5" /><path d="M35 15V31" />
+    <path d="M43 6V31" /><circle cx="49.5" cy="23" r="6.5" />
+    <path d="M64 15V31M64 7V10.5" />
+  </g>
+</svg>

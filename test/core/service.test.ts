@@ -1,12 +1,22 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { PROTOCOL_VERSION, type ServiceFrame } from "../../src/core/protocol";
+import { rmSync } from "node:fs";
+import { startingHost, type TaskState } from "../../src/agents/mcp/habi-server";
+import { openDb, saveState } from "../../src/core/db";
+import {
+  PROTOCOL_VERSION,
+  type DomainAction,
+  type ServiceFrame,
+} from "../../src/core/protocol";
 import {
   createServiceCore,
   type ServiceCore,
   type ServicePeer,
 } from "../../src/core/service";
 import { createServiceClient } from "../../src/core/service-client";
+import { defaultSettings } from "../../src/core/settings";
 import { createFakeAgent } from "../fixtures/fake-agent";
+import { manual } from "../fixtures/manual-agent";
+import { makeRepo, tempDir } from "../fixtures/repo";
 import { sampleState } from "../fixtures/sample";
 
 const services: ServiceCore[] = [];
@@ -80,6 +90,35 @@ describe("Phase 3 Part A, Step 2: ServiceCore (in-memory link)", () => {
     b.detach();
   });
 
+  test("a sign-in change restarts the service's own agent, then opens the shown thread again", async () => {
+    const log: string[] = [];
+    const agent = {
+      ...createFakeAgent({ id: "fake", label: "Fake", tickMs: 5 }),
+      open: async () => void log.push("open"),
+      restart: async () => void log.push("restart"),
+    };
+    const s = sampleState();
+    const thread = {
+      ...s.threads[0]!,
+      agentId: "fake" as const,
+      status: "idle" as const,
+      approval: null,
+    };
+    const { service, initialState } = makeService({
+      agents: [agent],
+      initialState: { ...s, threads: [thread], activeThreadId: thread.id },
+    });
+    const client = createServiceClient({
+      link: service.connectInMemory(),
+      initialState,
+    });
+    log.length = 0; // the first open
+    expect(await client.restartAgent("fake")).toBeUndefined();
+    await Bun.sleep(5);
+    expect(log).toEqual(["restart", "open"]);
+    client.detach();
+  });
+
   test("two clients answering the same approval: first succeeds, second gets ack ok: false", async () => {
     const { service, initialState } = makeService();
     const a = createServiceClient({
@@ -96,6 +135,7 @@ describe("Phase 3 Part A, Step 2: ServiceCore (in-memory link)", () => {
     const threadId = initialState.threads[0]!.id;
     // "run" triggers an approval request in createFakeAgent
     expect(a.send(threadId, "run bun test")).toBe(true);
+    await service.engine.settled();
     await Bun.sleep(60);
 
     const approval = a
@@ -300,5 +340,226 @@ describe("Phase 3 Part A, Step 7: idle grace shutdown", () => {
     const deadline = Date.now() + 2000;
     while (shutdownCount === 0 && Date.now() < deadline) await Bun.sleep(25);
     expect(shutdownCount).toBe(1);
+  });
+
+  // A session/load the test ends by hand.
+  const loading = () => {
+    let end!: { resolve: () => void; reject: (e: Error) => void };
+    const log: string[] = [];
+    const agent = {
+      ...createFakeAgent({ id: "fake", label: "Fake", tickMs: 5 }),
+      load: () =>
+        new Promise<void>((resolve, reject) => (end = { resolve, reject })),
+      cancel: (id: string) => void log.push(`cancel ${id}`),
+      forget: (id: string) => void log.push(`forget ${id}`),
+    };
+    return { agent, log, end: () => end };
+  };
+
+  test.each(["resolves", "rejects", "is deleted"])(
+    "the last client quits during a session load: the service waits for it, then exits when it %s",
+    async (how) => {
+      let shutdowns = 0;
+      const { agent, log, end } = loading();
+      const { service, initialState } = makeService({
+        agents: [agent],
+        idleGraceMs: 40,
+        onIdleShutdown: () => void shutdowns++,
+      });
+      const link = service.connectInMemory();
+      const client = createServiceClient({ link, initialState });
+      client.openSession(initialState.projects[0]!.id, "fake", {
+        sessionId: "s-old",
+        title: "Old",
+      });
+      const id = client.getState().threads.at(-1)!.id;
+      expect(service.hasActiveTurns()).toBe(true);
+      if (how === "is deleted") client.deleteThread(id);
+      link.close();
+      await Bun.sleep(80);
+      expect(shutdowns).toBe(0);
+
+      if (how === "rejects") end().reject(new Error("session is gone"));
+      else end().resolve();
+      await Bun.sleep(5);
+      expect(service.hasActiveTurns()).toBe(false);
+      const messages = service.engine
+        .getState()
+        .threads.find((t) => t.id === id)?.messages;
+      if (how === "rejects")
+        expect(messages).toContainEqual({
+          role: "error",
+          text: "Could not open the earlier session: session is gone",
+        });
+      // The agent kept the loaded session of a deleted thread: it is dropped again.
+      if (how === "is deleted")
+        expect(log).toEqual([`cancel ${id}`, `forget ${id}`, `forget ${id}`]);
+      await Bun.sleep(80);
+      expect(shutdowns).toBe(1);
+    },
+  );
+});
+
+describe("actions only the service may send", () => {
+  const roots: string[] = [];
+  afterEach(() =>
+    roots.splice(0).forEach((r) => rmSync(r, { recursive: true, force: true })),
+  );
+
+  /** A supervised parent in a repository, with one running review child. */
+  async function withChild() {
+    const root = tempDir();
+    roots.push(root);
+    const path = makeRepo(`${root}/repo`);
+    const sample = sampleState(defaultSettings);
+    const initialState = {
+      ...sample,
+      projects: sample.projects.map((p) => ({ ...p, path })),
+      threads: [
+        {
+          ...sample.threads[0]!,
+          id: "parent",
+          agentId: "manual",
+          sessionId: "s",
+          status: "idle" as const,
+          approval: null,
+          messages: [],
+          permission: "supervised" as const,
+        },
+      ],
+      activeThreadId: "parent",
+      queues: {},
+    };
+    const db = openDb(":memory:");
+    saveState(db, null, initialState, true);
+    const { agent, turns } = manual("manual");
+    const tasks = startingHost(() => [agent]);
+    const { service } = makeService({
+      agents: [agent],
+      initialState,
+      tasks,
+      db,
+    });
+    const client = createServiceClient({
+      link: service.connectInMemory({ serialize: true }),
+      initialState,
+    });
+    const task = (await tasks.delegate("s", {
+      requestId: "one",
+      title: "review",
+      prompt: "look",
+      mode: "review",
+    })) as TaskState;
+    const child = () =>
+      service.engine.getState().threads.find((t) => t.id === task.taskId)!;
+    return { service, client, initialState, path, db, tasks, turns, child };
+  }
+  type Setup = Awaited<ReturnType<typeof withChild>>;
+
+  const forged: [string, (s: Setup) => DomainAction][] = [
+    [
+      "workspace-put",
+      ({ service }) => ({
+        type: "workspace-put",
+        workspaces: service.engine
+          .getState()
+          .workspaces.map((w) => ({ ...w, owner: "habi", operationId: "op" })),
+        operations: [
+          { id: "op", kind: "start", intent: "{}", stage: "ready", at: 1 },
+        ],
+      }),
+    ],
+    [
+      "task-update",
+      ({ child }) => ({
+        type: "task-update",
+        threadId: child().id,
+        task: { ...child().task!, mode: "edit" },
+        permission: "full",
+        plan: false,
+      }),
+    ],
+    [
+      "task-start",
+      ({ child }) => ({
+        type: "task-start",
+        thread: { ...child(), id: "forged", permission: "full" },
+        at: 1,
+      }),
+    ],
+    [
+      "task-end",
+      ({ child }) => ({
+        type: "task-end",
+        threadId: child().id,
+        status: "done",
+        result: "forged",
+      }),
+    ],
+    [
+      "checkout-wait",
+      () => ({ type: "checkout-wait", threadId: "parent", on: true }),
+    ],
+  ];
+
+  test.each(forged)("%s from a terminal changes nothing", async (_, make) => {
+    const s = await withChild();
+    const before = s.service.engine.getState();
+    const saved = s.db.serialize();
+    const seq = s.service.getSeq();
+    const turns = s.turns.length;
+
+    const cmd = make(s);
+    const refused = { ok: false, error: "Not a command." };
+    expect(await s.client.sendCommand(cmd, "forged")).toMatchObject(refused);
+    // Sent again after a lost link, it has the same receipt.
+    expect(await s.client.sendCommand(cmd, "forged")).toMatchObject(refused);
+
+    expect(s.service.engine.getState()).toBe(before);
+    expect(s.db.serialize().equals(saved)).toBe(true);
+    expect(s.service.getSeq()).toBe(seq);
+    expect(s.turns).toHaveLength(turns);
+    s.client.detach();
+  });
+
+  test("the service's own still reach terminals live and by replay, and its commands work", async () => {
+    const { service, client, initialState, path, tasks, turns, child } =
+      await withChild();
+    expect(turns).toHaveLength(1);
+    const ended = tasks.wait("s", child().id, 1000);
+    await turns[0]!.end("fine");
+    expect(await ended).toMatchObject({ status: "done", result: "fine" });
+    expect(
+      await tasks.send("s", {
+        requestId: "two",
+        taskId: child().id,
+        prompt: "and tests?",
+      }),
+    ).toMatchObject({ acceptedRun: 2 });
+    expect(turns).toHaveLength(2);
+
+    const sent = service.getRing().map((e) => e.action.type);
+    for (const type of [
+      "workspace-put",
+      "task-start",
+      "task-end",
+      "task-update",
+    ] as const)
+      expect(sent).toContain(type);
+    const { threads, workspaces } = service.engine.getState();
+    expect(client.getState().threads).toEqual(threads);
+    expect(client.getState().workspaces).toEqual(workspaces);
+
+    const replayed: DomainAction[] = [];
+    const link = service.connectInMemory({ serialize: true });
+    link.onFrame((f) => void (f.type === "event" && replayed.push(f.action)));
+    link.send({ v: PROTOCOL_VERSION, type: "subscribe", afterSeq: 0 });
+    expect(replayed.map((a) => a.type)).toEqual(sent);
+
+    expect(
+      await client.workspace({ type: "workspace-discover", path }),
+    ).toMatchObject({ ok: true, discovery: { git: "ok", root: path } });
+    client.detach();
+    link.close();
   });
 });

@@ -13,7 +13,7 @@ Habi starts the agent program that is installed on your computer. The agent cont
 | [Codex](/docs/codex)             | `codex`    | `codex-acp`, in Habi           | Yes               |
 | [Antigravity](/docs/antigravity) | `agy`      | `agy acp`                      | Yes               |
 | [Gemini CLI](/docs/gemini-cli)   | `gemini`   | `gemini --acp`                 | No                |
-| [OpenCode](/docs/opencode)       | `opencode` | `opencode acp`                 | No                |
+| [OpenCode](/docs/opencode)       | `opencode` | `opencode acp`                 | Yes               |
 | [Pi](/docs/pi)                   | `pi`       | `pi-acp`, installed separately | No                |
 
 For the functions of each agent, refer to [Modes for each agent](/docs/permissions#modes-for-each-agent) and [Agents that can delegate](/docs/delegation#agents-that-can-delegate).
@@ -55,7 +55,7 @@ You can also open this dialog from **Settings → Providers**. The dialog has th
 | `r`      | Read the sign-in status again.         |
 | `Esc`    | Stop the sign-in, or close the dialog. |
 
-If an agent continues to use the previous account, close Habi and run `habi service restart`. This command stops all active turns.
+Habi starts the agent again after you sign in or sign out. If the agent continues to use the previous account, close Habi and run `habi service restart`. This command stops all active turns.
 
 ### Where your credentials are
 
@@ -92,4 +92,4 @@ The **Agents** section uses these symbols:
 | `○`    | The agent is installed. You are not signed in, or Habi cannot find the status. |
 | `✗`    | The agent is not installed.                                                    |
 
-Gemini CLI, OpenCode, and Pi always show `○` when they are installed, because they do not report the sign-in status.
+Gemini CLI and Pi always show `○` when they are installed, because they do not report the sign-in status.

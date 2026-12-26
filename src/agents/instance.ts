@@ -2,6 +2,7 @@
 // instances, with its own config folder, binary and environment. Built-in agents are instances with no overrides.
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { findInstalledBinary, findInstallSpec, which } from "./install";
 
 export type AgentInstance = {
   id: string; // e.g. claude_personal: the thread's agentId, and the keychain name <id>-api-key
@@ -32,8 +33,9 @@ export function instanceSetup(
   configDirEnv?: string,
 ) {
   const binary = instance?.binary
-    ? (Bun.which(expandHome(instance.binary)) ?? expandHome(instance.binary))
-    : Bun.which(binaryName);
+    ? (which(expandHome(instance.binary)) ?? expandHome(instance.binary))
+    : (findInstalledBinary(binaryName, findInstallSpec(binaryName)?.pathHints)
+        .path ?? null);
   const dirVar = configDirEnv ?? DEFAULT_DIR_VAR[binaryName];
   const env: Record<string, string> = {
     ...(instance?.configDir && dirVar

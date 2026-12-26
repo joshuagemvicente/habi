@@ -1,0 +1,127 @@
+---
+title: Worktrees and branches
+description: Give a thread its own files and branch, and control the Git checkout of a thread.
+---
+
+Each thread works in one workspace. A workspace is a folder with files:
+
+- **Current checkout:** the folder that you selected, on its current branch.
+- **Existing worktree:** a different Git worktree of the same repository.
+- **New worktree:** a folder that Habi makes, on its own branch.
+
+Two threads in one workspace share the files and the branch. If one thread changes a file, the other thread sees the change. For work at the same time, use a new worktree for each thread.
+
+A folder that is not a Git repository can use only its own files. Habi shows the cause.
+
+## Start a thread in a new worktree
+
+1. Press `Ctrl+N` and select the folder.
+2. Select **New worktree** and press `Enter`.
+3. Examine the branch, the base, and the name. Habi suggests a name. To change a value, press `Tab` to go to it.
+4. Select **Continue** and press `Enter`.
+5. Select the agent and press `Enter`.
+6. Read the review. Then select **Create worktree and start thread** and press `Enter`.
+
+Habi makes nothing before the last step. Your selected checkout stays on its branch.
+
+The new worktree contains only committed files. Files that are not committed, and files that Git ignores, stay in the source checkout. This includes `node_modules` and `.env`. Install the dependencies and add the local settings yourself. Habi does not copy them, and does not run setup scripts or the hooks of the repository.
+
+### The base and the branch
+
+| Field        | Function                                                                                       |
+| ------------ | ---------------------------------------------------------------------------------------------- |
+| **Branch**   | Makes a new branch, or uses a local or remote branch that exists.                              |
+| **Base**     | The commit from which the new branch starts. You can also type a tag or a commit.              |
+| **New name** | The name of the new branch.                                                                    |
+| **Upstream** | A new branch has no upstream. For a remote branch, you can select if the new branch tracks it. |
+
+Git can use a branch in only one worktree. If the branch is in use, Habi shows where, and you can start the thread there.
+
+The list of remote branches is a local copy. To update it, select **Fetch**. Habi does not fetch automatically.
+
+### Cancel or try again
+
+You can cancel while Git makes the worktree. If a branch or a folder already exists at that time, Habi keeps it and shows its path. **Try again** continues with the same request, and does not make a second worktree.
+
+If you press `Esc`, the work continues in the service. The thread shows in the sidebar when it is ready.
+
+## Start a thread in a shared checkout
+
+Select **Current checkout** or **Existing worktree**. Habi does not switch the branch.
+
+If the checkout has changes that are not committed, or has no branch, the review asks you to agree first.
+
+## See when two threads change the same file
+
+Habi shows a warning above the prompt when a different thread also changed files of your checkout:
+
+| Warning           | Meaning                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| `Shared checkout` | A thread in the same checkout changed the file, and the change is not committed.                |
+| `Other worktree`  | The file changed in your checkout and also in a different worktree. A later merge can conflict. |
+
+A warning stops nothing. It goes away at the next check after the change is committed, removed, or merged into the comparison base. A thread and its subagents do not cause warnings for each other.
+
+Habi compares the names of files, not the lines. It checks when you open a thread, when a turn starts or ends, and after an edit or a command. To find the thread that changed a file in a shared checkout, Habi compares the time of the file with the times of the turns. Thus:
+
+- Habi shows no `Shared checkout` warning for a file that you changed in a different program between turns, or for a deleted file.
+- If you change a file in a different program during a turn, Habi can name the thread of that turn.
+- For `Other worktree`, Habi includes committed changes only if it knows the comparison base of the worktree.
+
+## See and change the workspace of a thread
+
+Type `/workspace`. The screen shows the path, the branch, the changes, and the threads that use the workspace. Select an action and press `Enter`:
+
+| Action                       | Function                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------- |
+| **Choose another worktree**  | Moves the thread to a different worktree of the repository. No file moves.      |
+| **Review changes**           | Opens the [Git diff pane](/docs/changes#examine-all-project-changes).           |
+| **Comparison base**          | Selects the branch or commit with which the pane compares your commits.         |
+| **Fetch**                    | Updates the local copy of the remote branches.                                  |
+| **Switch branch**            | Switches the branch of this checkout, for all its threads.                      |
+| **Look up the pull request** | Finds the pull request of the branch with the GitHub CLI. Then you can open it. |
+| **Remove Habi worktree**     | Removes the folder of a worktree that Habi made. The branch stays.              |
+| **All workspaces**           | Shows all workspaces, and Git work that did not complete.                       |
+
+If an action is not available, the screen shows why.
+
+When you move a thread to a different worktree, the agent starts a new session. Habi sends it the conversation with your next prompt.
+
+### Switch a branch
+
+Habi switches a branch only if the checkout has no changes and no thread in it is active. Habi does not force a switch and does not put changes in the stash.
+
+If a different program switches the branch, Habi stops the next prompt. Open `/workspace` and select **Continue on** to agree.
+
+### Remove a worktree
+
+Habi removes a worktree only if all these conditions are true:
+
+- Habi made it.
+- No thread uses it. Delete the threads, or move them to a different worktree.
+- It contains no changes, no new files, and no ignored files.
+- It is not locked, and no Git operation is in progress in it.
+
+When you delete a thread, its worktree and its branch stay. Habi never deletes a branch.
+
+## A folder that is not available
+
+If the folder of a thread is gone, you can still read the thread. Habi does not send prompts and does not use a different folder.
+
+When you open the thread, a message at the top right gives the folder. It closes after 10 seconds, or when you click it. The status bar continues to show **Folder problem**.
+
+Type `/workspace`. Then select one of these actions:
+
+- **Check again**, if the folder is back.
+- **Choose another worktree**, to continue in different files.
+- **The repository was moved**, if you moved the full repository. Habi accepts the new location only if it contains the last known commit of the thread.
+
+## Where Habi keeps worktrees
+
+Habi makes worktrees in `~/.habi/worktrees`. To use a different folder, set [`worktreeRoot`](/docs/configuration#other-keys-in-the-file). The folder cannot be in a repository from which you make a worktree.
+
+## Limits
+
+- Habi makes no worktrees of a repository that has submodules, or that is bare. You can use a worktree that exists.
+- New worktrees need Git 2.39 or later.
+- Habi does not commit, push, merge, or make pull requests. Use Git, or tell the agent.

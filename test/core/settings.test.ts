@@ -94,6 +94,7 @@ describe("parseSettings", () => {
       serviceGraceSeconds: 300,
       updateCheck: false,
       keybindings: { "git-diff": "ctrl+y" },
+      worktreeRoot: "~/trees",
       providers: [{ id: "codex", enabled: false }],
     };
     expect(parseSettings(raw)).toEqual(raw);

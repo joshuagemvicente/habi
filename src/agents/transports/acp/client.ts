@@ -85,7 +85,8 @@ async function mentionLinks(text: string, cwd: string) {
 export type AcpAgentOptions = {
   id: AgentId;
   label: string;
-  command: string[]; // the adapter, e.g. [process.execPath, ".../claude-agent-acp/dist/index.js"]
+  /** The adapter, e.g. [process.execPath, ".../claude-agent-acp/dist/index.js"]; a function is asked at each start. */
+  command: string[] | (() => string[]);
   env?: Record<string, string>;
   permissions: PermissionMode[];
   planMode: boolean;
@@ -235,12 +236,20 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
 
   /** Stops the running adapter and its group. Not `started`: one that never answers initialize must stop too (X1). */
   async function stopCurrent() {
-    await current?.stop();
+    const stopping = current;
+    if (!stopping) return;
+    await stopping.stop();
+    // Until its exit is seen, the next prompt would still go to the dead process.
+    await Promise.race([stopping.exited, Bun.sleep(1000)]);
   }
 
   async function start(): Promise<Process> {
     const extra = (await options.startEnv?.()) ?? {};
-    const managed = spawnManagedProcess(options.command, {
+    const command =
+      typeof options.command === "function"
+        ? options.command()
+        : options.command; // before process.env is read: finding it can add its folder to PATH
+    const managed = spawnManagedProcess(command, {
       ...process.env,
       ...options.env,
       ...extra,
@@ -805,9 +814,9 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
 
     async listSessions(cwd) {
       if (disposed) return [];
+      const proc = await (started ??= start());
+      if (!proc.canList) return [];
       try {
-        const proc = await (started ??= start());
-        if (!proc.canList) return [];
         // shortcut: the first page only (claude-agent-acp's page is 50 sessions), follow nextCursor if that is too few.
         const { sessions: found } = await proc.connection.agent.request(
           "session/list",
@@ -818,8 +827,8 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
           ...(s.title ? { title: s.title } : {}),
           ...(s.updatedAt ? { updatedAt: s.updatedAt } : {}),
         }));
-      } catch {
-        return [];
+      } catch (error) {
+        throw await proc.managed.formatCrash(error);
       }
     },
 

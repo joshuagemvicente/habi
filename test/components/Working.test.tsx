@@ -86,3 +86,44 @@ test("the thinking setting show starts a thought open", async () => {
   expect(captureCharFrame()).toContain("first idea");
   renderer.destroy();
 });
+
+test("activity paths use the resolved workspace after a child is moved", async () => {
+  const thread = {
+    ...sampleState().threads[0]!,
+    workspaceId: "current",
+    task: {
+      title: "child",
+      mode: "edit" as const,
+      status: "done" as const,
+      worktree: "/old",
+    },
+    messages: [
+      {
+        role: "tool" as const,
+        call: {
+          id: "read",
+          kind: "read" as const,
+          title: "/current/a.ts",
+          status: "done" as const,
+        },
+      },
+    ],
+  };
+  const ui = await testRender(
+    <Transcript
+      thread={thread}
+      projectName="p"
+      projectPath="/current"
+      width={70}
+      focused={false}
+      onFocus={() => {}}
+    />,
+    { width: 80, height: 10 },
+  );
+  try {
+    await ui.renderOnce();
+    expect(ui.captureCharFrame()).toContain("Read a.ts");
+  } finally {
+    ui.renderer.destroy();
+  }
+});

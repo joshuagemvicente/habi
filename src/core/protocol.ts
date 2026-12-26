@@ -1,5 +1,6 @@
-// Phase 3 background service protocol (v1): shared JSON frame types, binary-safe encoding,
+// Phase 3 background service protocol (v3): shared JSON frame types, binary-safe encoding,
 // UI vs. domain action classification, and pure catch-up resume decision (SPEC-phase3 step 1).
+import type { AgentInstance } from "../agents/instance";
 import type {
   AgentId,
   Attachment,
@@ -10,9 +11,20 @@ import type {
   SlashCommand,
 } from "../agents/types";
 import type { Action, AppState } from "../state/types";
+import type { WorkspaceAnswer, WorkspaceCommand } from "../workspace/requests";
 
-export const PROTOCOL_VERSION = 1 as const;
+// 2: receipts, guarded queue commands and service-owned agent control; a v1 service would misread them.
+// 3: workspaces, their operations and commands; a v2 service would run a thread in its project's folder.
+// 3: task runs (task-update, queued and interrupted tasks); a v2 terminal has no case for them.
+export const PROTOCOL_VERSION = 3 as const;
 export type ProtocolVersion = typeof PROTOCOL_VERSION;
+
+/**
+ * The largest frame a terminal may send, as UTF-8 JSON: one prompt with its text and all its files. Files travel as
+ * base64 (a third larger), so habi's largest image (20 MiB) takes 26.7 MiB of it. The service's own frames are not
+ * under it: a snapshot is the whole history.
+ */
+export const MAX_CLIENT_FRAME_BYTES = 32 * 1024 * 1024;
 
 export const DEFAULT_RING_MAX_EVENTS = 128;
 export const DEFAULT_RING_MAX_BYTES = 1024 * 1024; // 1 MiB
@@ -47,6 +59,10 @@ export const isDomainAction = (action: Action): action is DomainAction =>
 export type DomainState = Pick<
   AppState,
   | "projects"
+  | "repositories"
+  | "workspaces"
+  | "operations"
+  | "overlapWarnings"
   | "threads"
   | "settings"
   | "groups"
@@ -57,6 +73,10 @@ export type DomainState = Pick<
 export function toDomainState(state: AppState): DomainState {
   return {
     projects: state.projects,
+    repositories: state.repositories,
+    workspaces: state.workspaces,
+    operations: state.operations,
+    overlapWarnings: state.overlapWarnings,
     threads: state.threads,
     settings: state.settings,
     groups: state.groups,
@@ -79,14 +99,29 @@ export type AgentMeta = {
 export type ServiceCommand =
   | { type: "send"; threadId: string; text: string; images?: Attachment[] }
   | { type: "steer"; threadId: string; text: string }
-  | { type: "send-now"; threadId: string; index: number }
+  /** text: the queued prompt the user saw at index; another one there now is refused. */
+  | { type: "send-now"; threadId: string; index: number; text?: string }
+  | { type: "steer-queued"; threadId: string; index: number; text?: string }
+  /** After a lost link: what became of these commands? seq: the last event the client had when it sent them. */
+  | { type: "receipts"; commands: { id: string; seq: number }[] }
   | {
       type: "open-session";
+      threadId: string; // made by the client, so it knows which new thread is its own
       projectId: string;
       agentId: AgentId;
       session: SavedSession;
+      workspaceId?: string; // none = the project's folder
+      subdir?: string;
     }
   | { type: "open-thread"; threadId: string }
+  /** Registers a folder as a project, once however it is written. The ack carries the project's id. */
+  | { type: "open-folder"; path: string }
+  /** The ack carries the sessions. */
+  | { type: "list-sessions"; agentId: AgentId; cwd: string }
+  /** Refused with AGENT_BUSY while a turn of the agent runs, unless force. */
+  | { type: "restart-agent"; agentId: AgentId; force?: boolean }
+  | { type: "provider-add"; instance: AgentInstance }
+  | { type: "provider-remove"; id: string }
   | {
       type: "respond";
       threadId: string;
@@ -96,15 +131,20 @@ export type ServiceCommand =
     }
   | { type: "cancel"; threadId: string };
 
-export type Command = DomainAction | ServiceCommand;
+export type Command = DomainAction | ServiceCommand | WorkspaceCommand;
 
-/** Client-to-service WebSocket frames (every frame carries v: 1). */
+/** The error of a restart that would stop a running turn: the user has to say so. */
+export const AGENT_BUSY = "A turn of this agent is running.";
+
+export type Receipt = { ok: boolean; error?: string };
+
+/** Client-to-service WebSocket frames (every frame carries v: 3). */
 export type ClientFrame =
   | { v: ProtocolVersion; type: "hello"; clientId: string }
   | { v: ProtocolVersion; type: "subscribe"; afterSeq?: number }
   | { v: ProtocolVersion; type: "command"; commandId: string; cmd: Command };
 
-/** Service-to-client WebSocket frames (every frame carries v: 1). */
+/** Service-to-client WebSocket frames (every frame carries v: 3). */
 export type ServiceFrame =
   | {
       v: ProtocolVersion;
@@ -123,6 +163,12 @@ export type ServiceFrame =
       commandId: string;
       ok: boolean;
       error?: string;
+      /** The answer to "receipts"; null: the service no longer knows. */
+      receipts?: Record<string, Receipt | null>;
+      sessions?: SavedSession[];
+      projectId?: string;
+      /** The answer to a workspace command. */
+      workspace?: WorkspaceAnswer;
     };
 
 export type ProtocolFrame = ClientFrame | ServiceFrame;

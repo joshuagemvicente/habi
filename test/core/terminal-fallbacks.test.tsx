@@ -6,6 +6,7 @@ import { App } from "../../src/app";
 import { defaultSettings, parseSettings } from "../../src/core/settings";
 import { AppProvider, useActions } from "../../src/state/store";
 import { createFakeAgent } from "../fixtures/fake-agent";
+import { shows, until } from "../fixtures/new-thread";
 import { sampleState } from "../fixtures/sample";
 import type { Agent } from "../../src/agents/types";
 
@@ -168,10 +169,12 @@ describe("Step 19: terminal feature fallbacks", () => {
     // Start a running turn.
     await mockInput.typeText("first task");
     mockInput.pressEnter();
-    await renderOnce();
 
     // Title should advertise ^X queues (since default followUp is "steer").
-    expect(captureCharFrame()).toContain("Enter steers · ^X queues");
+    await shows(
+      { mockInput, renderOnce, captureCharFrame },
+      "Enter steers · ^X queues",
+    );
 
     // Type a follow-up and press Ctrl+X: should queue it instead of steering.
     await mockInput.typeText("queued via ctrl-x");
@@ -228,7 +231,7 @@ describe("Step 19: terminal feature fallbacks", () => {
 
     // Trigger background turn on t4 (active is t1): should ring bell, not OSC notification.
     await mockMouse.click(1, 0);
-    await Bun.sleep(150);
+    await until(() => bells.length > 0);
     expect(bells.length).toBe(1);
     expect(oscNotices.length).toBe(0);
 

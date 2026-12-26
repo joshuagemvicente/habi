@@ -21,11 +21,11 @@ jobs:
         with:
           fetch-depth: 0
       - id: check
-        name: Skip when main is already released, as a canary or a version
+        name: Skip when the last canary is already this commit
         run: |
+          # A released commit gets a canary too, so people on this channel do not miss a version.
           last="$(git tag --list 'v*-canary.*' --sort=-creatordate | head -n 1)"
-          if [ -n "$(git tag --points-at HEAD --list 'v*')" ] ||
-            { [ -n "$last" ] && [ "$(git rev-parse "$last^")" = "$(git rev-parse HEAD)" ]; }; then
+          if [ -n "$last" ] && [ "$(git rev-parse "$last^")" = "$(git rev-parse HEAD)" ]; then
             echo "publish=false" >> "$GITHUB_OUTPUT"
           else
             echo "publish=true" >> "$GITHUB_OUTPUT"
@@ -56,7 +56,7 @@ jobs:
           version="$(bun -e '
             const file = "package.json";
             const pkg = await Bun.file(file).json();
-            const [major, minor, patch] = pkg.version.split(".").map(Number);
+            const [major, minor, patch] = pkg.version.match(/\d+/g).map(Number);
             const time = new Date().toISOString().replace(/\D/g, "").slice(0, 12);
             pkg.version = `${major}.${minor}.${patch + 1}-canary.${time}`;
             await Bun.write(file, JSON.stringify(pkg, null, 2) + "\n");
