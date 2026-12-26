@@ -1,6 +1,9 @@
 // The sidebar: what each thread's rows say.
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
+import { App } from "../src/app";
+import { reducer } from "../src/state/reducer";
+import { createFakeAgent } from "./fixtures/fake-agent";
 import { Sidebar } from "../src/components/Sidebar";
 
 import { ThemeProvider } from "../src/hooks/useTheme";
@@ -46,6 +49,7 @@ async function setup(
         activeThreadId={threads[0]!.id}
         threads={threads}
         projects={state.projects}
+        tab={state.sidebarTab}
         filter={null}
         focused={false}
         onFocus={() => {}}
@@ -137,7 +141,7 @@ test("a waiting subagent shows its count beside the word, and long names are sho
     },
   );
   const lines = await t.lines();
-  const at = lines.findIndex((l) => l.includes("Needs"));
+  const at = lines.findIndex((l) => l.startsWith("   Needs"));
   expect(lines[at]).toBe("   Needs you · ⧉1");
   expect(lines[at + 1]).toMatch(/^   a-very-\S*…\S*-here$/);
   t.renderer.destroy();
@@ -277,5 +281,81 @@ test("four lines: title; status and time; folder and branch; provider and model"
   expect(four("plain")).toEqual(["Ready", "habi", "Claude · default"]);
   expect(four("loose-head")[1]).toBe("habi · detached at abc1234");
   expect(four("runs")[0]).toBe("Working · 2m");
+  t.renderer.destroy();
+});
+
+test("w or a click shows only the threads that need you, with their headings; the last answer empties it", async () => {
+  const group = (id: string) => ({ ...base.groups[0]!, id, name: id });
+  const approval = { ...base.threads.find((t) => t.approval)!.approval! };
+  const threads = [
+    thread("quiet", {
+      groupId: "work",
+      messages: [{ role: "user", text: "the open one", at: 1 }],
+    }),
+    thread("asks", { groupId: "work", status: "waiting", approval }),
+    thread("parent", { status: "running", turnStartedAt: Date.now() }),
+    thread("child", { parentId: "parent", status: "waiting", approval }),
+    thread("other", { groupId: "play" }),
+  ];
+  const ui = await testRender(
+    <App
+      agents={[createFakeAgent()]}
+      initialState={{
+        ...base,
+        threads,
+        groups: [{ ...group("work"), collapsed: true }, group("play")],
+        activeThreadId: "quiet",
+        sidebarCursor: { kind: "thread", threadId: "quiet" },
+        focus: "sidebar",
+      }}
+    />,
+    { width: 120, height: 40, useMouse: true, autoFocus: false },
+  );
+  const side = async () => {
+    for (let i = 0; i < 3; i++) (await ui.renderOnce(), await Bun.sleep(5));
+    return ui
+      .captureCharFrame()
+      .split("\n")
+      .map((l) => l.slice(0, 35).trimEnd());
+  };
+  let f = await side();
+  expect(f).toContain(" [All 4]  Needs you 2");
+  expect(f.join()).not.toContain("asks"); // its group is folded
+
+  ui.mockInput.pressKey("w");
+  f = await side();
+  expect(f).toContain("  All 4  [Needs you 2]");
+  const rows = f.filter((l) => /[▾▸] |◆/.test(l) && !/Threads/.test(l));
+  expect(rows).toEqual([" ▾ work  1", "   ◆ asks", " ◆ parent"]);
+  expect(ui.captureCharFrame()).toContain("the open one"); // hidden in the list, still open
+
+  const y = f.findIndex((l) => l.includes("[Needs you"));
+  await ui.mockMouse.click(3, y);
+  expect(await side()).toContain(" [All 4]  Needs you 2");
+  await ui.mockMouse.click(14, y);
+  expect(await side()).toContain("  All 4  [Needs you 2]");
+  ui.renderer.destroy();
+});
+
+test("the Needs you tab without a thread says so; a new thread shows the whole list again", () => {
+  const s = {
+    ...base,
+    sidebarTab: "needs-you" as const,
+    threads: [thread("quiet")],
+  };
+  expect(sidebarRows(s)).toEqual([]);
+  expect(reducer(s, { type: "sidebar-tab" }).sidebarTab).toBe("all");
+  const waiting = {
+    ...s,
+    threads: [thread("asks", { status: "waiting" }), thread("quiet")],
+  };
+  expect(sidebarRows(waiting)).toHaveLength(1);
+});
+
+test("Nothing needs you.", async () => {
+  const t = await setup([thread("quiet")], {
+    state: { sidebarTab: "needs-you" },
+  });
+  expect((await t.lines()).join("\n")).toContain("Nothing needs you.");
   t.renderer.destroy();
 });

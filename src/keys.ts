@@ -46,6 +46,7 @@ export type KeyActionId =
   | "sidebar-collapse"
   | "sidebar-expand"
   | "sidebar-filter"
+  | "sidebar-needs-you"
   | "group-create"
   | "rename"
   | "thread-move"
@@ -574,6 +575,13 @@ const DEFAULT_BINDINGS: readonly BindingSpec[] = [
     scope: "Threads",
     chords: ["/"],
     label: "filter the threads",
+    rebindable: true,
+  },
+  {
+    id: "sidebar-needs-you",
+    scope: "Threads",
+    chords: ["w"],
+    label: "show all threads, or only those that need you",
     rebindable: true,
   },
   {

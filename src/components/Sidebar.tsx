@@ -21,6 +21,7 @@ import {
 import { taskActive } from "../state/tasks";
 import type {
   Action,
+  AppState,
   Project,
   SidebarCursor,
   Thread,
@@ -112,6 +113,7 @@ export function Sidebar(props: {
   workspaces: Workspace[]; // for the branches
   modelOf: (thread: Thread) => [provider: string, model: string];
   columns: number; // how wide it shows: width, or the whole terminal
+  tab: AppState["sidebarTab"];
   filter: string | null; // null = the filter row is closed (E-05)
   menu?: { x: number; y: number } | null; // the cursor row's right-click menu, at a screen cell
   focused: boolean;
@@ -185,6 +187,8 @@ export function Sidebar(props: {
         setTyping(true),
         onAction({ type: "filter", text: props.filter ?? "" })
       );
+    if (keymap.matches(key, "sidebar-needs-you"))
+      return onAction({ type: "sidebar-tab" });
     const step = keymap.matches(key, "sidebar-down")
       ? 1
       : keymap.matches(key, "sidebar-up")
@@ -252,12 +256,9 @@ export function Sidebar(props: {
     [props.filter],
   ); // Esc closed the filter
 
-  const topCount = props.threads.filter((t) => !t.parentId).length;
-  const totalRunning = props.threads.filter(
-    (t) => t.status === "running",
-  ).length;
-  const totalWaiting = props.threads.filter(
-    (t) => t.status === "waiting",
+  const top = props.threads.filter((t) => !t.parentId);
+  const needYou = top.filter(
+    (t) => threadState(t, props.threads) === "needs-you",
   ).length;
 
   return (
@@ -290,25 +291,35 @@ export function Sidebar(props: {
         >
           {focused ? `${g.focus} Threads` : "Threads"}
         </text>
-        {totalRunning || totalWaiting ? (
-          <text flexShrink={0}>
-            {totalRunning > 0 && (
-              <span
-                fg={theme.text.accent}
-              >{`${g.running}${totalRunning}`}</span>
-            )}
-            {totalRunning > 0 && totalWaiting > 0 ? " " : ""}
-            {totalWaiting > 0 && (
-              <span
-                fg={theme.status.warning}
-              >{`${g.waiting}${totalWaiting}`}</span>
-            )}
-          </text>
-        ) : (
-          <text attributes={textStyle.muted}>{String(topCount)}</text>
-        )}
       </box>
 
+      <box flexDirection="row" flexShrink={0} paddingLeft={1} gap={1}>
+        {(
+          [
+            ["all", `All ${top.length}`],
+            ["needs-you", `Needs you ${needYou}`],
+          ] as const
+        ).map(([tab, label]) => (
+          <Clickable
+            key={tab}
+            flexShrink={0}
+            onClick={() => onAction({ type: "sidebar-tab", tab })}
+          >
+            <text
+              fg={
+                tab === "needs-you" && needYou
+                  ? theme.status.warning
+                  : tab === props.tab
+                    ? theme.text.accent
+                    : theme.text.muted
+              }
+              attributes={tab === props.tab ? textStyle.heading : 0}
+            >
+              {tab === props.tab ? `[${label}]` : ` ${label} `}
+            </text>
+          </Clickable>
+        ))}
+      </box>
       <box
         flexDirection="column"
         flexShrink={0}
@@ -359,7 +370,11 @@ export function Sidebar(props: {
       <box ref={area} flexGrow={1} paddingLeft={1} paddingRight={1}>
         <scrollbox ref={scroll} flexGrow={1}>
           {rows.length === 0 && (
-            <text attributes={textStyle.muted}>No threads match</text>
+            <text attributes={textStyle.muted}>
+              {props.tab === "needs-you" && !props.filter?.trim()
+                ? "Nothing needs you."
+                : "No threads match"}
+            </text>
           )}
           {rows.map((r, i) => {
             const bg =

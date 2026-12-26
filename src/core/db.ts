@@ -318,6 +318,7 @@ export function loadState(
     sidebarCursor: active
       ? { kind: "thread", threadId: active.id }
       : { kind: "group", groupId: null },
+    sidebarTab: "all",
     sidebarFilter: null,
     sidebarMenu: null,
     queuePick: null,

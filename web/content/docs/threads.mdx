@@ -72,21 +72,34 @@ Press `Ctrl+B` to show or hide the sidebar. If the terminal has fewer than 90 co
 
 Press `Tab` until the sidebar is active. Then use these keys:
 
-| Key                  | Function                                  |
-| -------------------- | ----------------------------------------- |
-| `↑`, `↓` or `k`, `j` | Go to the previous or next row.           |
-| `Home`, `End`        | Go to the first or last row.              |
-| `Enter`, `Space`     | Open a thread. Fold or unfold a group.    |
-| `←`, `→`             | Fold or unfold a group.                   |
-| `/`                  | Filter by thread name or project name.    |
-| `a`                  | Make a group.                             |
-| `m`                  | Move the thread to a group.               |
-| `r`                  | Rename the thread or group.               |
-| `p`                  | Pin or unpin the thread.                  |
-| `x`                  | Delete the thread or group.               |
-| `u`                  | Undo a move or a deletion, for 5 seconds. |
+| Key                  | Function                                       |
+| -------------------- | ---------------------------------------------- |
+| `↑`, `↓` or `k`, `j` | Go to the previous or next row.                |
+| `Home`, `End`        | Go to the first or last row.                   |
+| `Enter`, `Space`     | Open a thread. Fold or unfold a group.         |
+| `←`, `→`             | Fold or unfold a group.                        |
+| `/`                  | Filter by thread name or project name.         |
+| `w`                  | Show all threads, or only those that need you. |
+| `a`                  | Make a group.                                  |
+| `m`                  | Move the thread to a group.                    |
+| `r`                  | Rename the thread or group.                    |
+| `p`                  | Pin or unpin the thread.                       |
+| `x`                  | Delete the thread or group.                    |
+| `u`                  | Undo a move or a deletion, for 5 seconds.      |
 
 You can also right-click a row to open a menu.
+
+The second line of a thread shows its status:
+
+| Mark    | Status        | Meaning                                                     |
+| ------- | ------------- | ----------------------------------------------------------- |
+| `◆`     | **Needs you** | The thread, or one of its subagents, waits for your answer. |
+| Spinner | **Working**   | A turn is in progress.                                      |
+| `✕`     | **Failed**    | The last turn failed.                                       |
+| `●`     | **New reply** | The thread has something new that you did not open.         |
+| `○`     | **Ready**     | The thread waits for your next prompt.                      |
+
+The tab **Needs you** shows only the threads that wait for you. Press `w`, or click the tab.
 
 A pinned thread stays at the top of its group. A folded group shows how many of its threads are active and how many wait for you.
 

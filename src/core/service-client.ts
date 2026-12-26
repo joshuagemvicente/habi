@@ -383,6 +383,7 @@ export function createServiceClient(
         activeThreadId,
         route: prev.route,
         focus: prev.focus,
+        sidebarTab: prev.sidebarTab,
         sidebarFilter: prev.sidebarFilter,
         sidebarMenu: prev.sidebarMenu,
         queuePick: prev.queuePick,

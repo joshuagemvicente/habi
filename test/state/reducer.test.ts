@@ -36,6 +36,7 @@ const start = (): AppState => ({
   groups: [],
   ungroupedCollapsed: false,
   sidebarCursor: { kind: "thread", threadId: "t1" },
+  sidebarTab: "all",
   sidebarFilter: null,
   sidebarMenu: null,
   queuePick: null,

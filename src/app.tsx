@@ -126,6 +126,7 @@ export const emptyState = (
   groups: [],
   ungroupedCollapsed: false,
   sidebarCursor: { kind: "group", groupId: null },
+  sidebarTab: "all",
   sidebarFilter: null,
   sidebarMenu: null,
   queuePick: null,
@@ -771,10 +772,11 @@ function Routed(
   /** The thread New Thread waited for. */
   const showThread = (threadId: string, note?: string) => {
     launch.current = null;
+    dispatch({ type: "sidebar-tab", tab: "all" }); // the tab or a filter could hide it
+    dispatch({ type: "filter", text: null });
     const groupId = threads.find((t) => t.id === threadId)?.groupId;
     if (state.groups.some((g) => g.id === groupId && g.collapsed))
       dispatch({ type: "group-toggle", groupId: groupId! });
-    dispatch({ type: "filter", text: null }); // a filter could hide it
     dispatch({ type: "thread-select", threadId });
     dispatch({ type: "focus", pane: "prompt" });
     dispatch({ type: "route", route: { name: "main" } });
@@ -1666,6 +1668,7 @@ function Routed(
           overlaps={state.overlapWarnings?.[thread.id]}
           sidebarRows={sidebarRows(state)}
           sidebarCursor={state.sidebarCursor}
+          sidebarTab={state.sidebarTab}
           sidebarFilter={state.sidebarFilter}
           sidebarMenu={state.sidebarMenu}
           queuePick={state.queuePick}

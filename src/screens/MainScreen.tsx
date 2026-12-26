@@ -38,6 +38,7 @@ import { rainbowSpans } from "../state/rainbow";
 import { COMMAND_COLORS, commandSpans } from "../workspace/skills";
 import {
   type Action,
+  type AppState,
   type FocusPane,
   type OverlapSummary,
   type Project,
@@ -105,6 +106,7 @@ export function MainScreen(props: {
   activeIndex: number;
   sidebarRows: SidebarRow[];
   sidebarCursor: SidebarCursor;
+  sidebarTab: AppState["sidebarTab"];
   sidebarFilter: string | null;
   sidebarMenu: { x: number; y: number } | null;
   queuePick: number | null; // the queued prompt picked with ↑ from an empty prompt
@@ -306,6 +308,7 @@ export function MainScreen(props: {
           ? [
               "↑↓ move",
               "/ filter",
+              "w needs you",
               "a group",
               "r rename",
               "m move",
@@ -369,6 +372,7 @@ export function MainScreen(props: {
           <Sidebar
             rows={props.sidebarRows}
             cursor={props.sidebarCursor}
+            tab={props.sidebarTab}
             filter={props.sidebarFilter}
             menu={props.sidebarMenu}
             activeThreadId={thread.id}

@@ -49,6 +49,7 @@ describe("action and state classification", () => {
     { type: "sidebar-move", dir: 1 },
     { type: "sidebar-cursor", cursor: { kind: "group", groupId: null } },
     { type: "filter", text: "abc" },
+    { type: "sidebar-tab" },
     { type: "sidebar-menu", at: { x: 1, y: 2 } },
     { type: "queue-pick", index: 0 },
   ];

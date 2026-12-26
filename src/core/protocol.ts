@@ -40,6 +40,7 @@ export const UI_ACTION_TYPES = [
   "sidebar-move",
   "sidebar-cursor",
   "filter",
+  "sidebar-tab",
   "sidebar-menu",
   "queue-pick",
   "capabilities",

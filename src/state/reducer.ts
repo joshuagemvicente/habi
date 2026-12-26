@@ -24,6 +24,7 @@ const closesMenu = new Set<Action["type"]>([
   "sidebar-cursor",
   "group-toggle",
   "filter",
+  "sidebar-tab",
 ]);
 
 const KEPT_OPERATIONS = 50; // ended ones a terminal still sees
@@ -83,6 +84,12 @@ function apply(state: AppState, action: Action): AppState {
     }
     case "sidebar-cursor":
       return { ...state, sidebarCursor: action.cursor };
+    case "sidebar-tab":
+      return {
+        ...state,
+        sidebarTab:
+          action.tab ?? (state.sidebarTab === "all" ? "needs-you" : "all"),
+      };
     case "filter":
       return { ...state, sidebarFilter: action.text };
     case "sidebar-menu":
@@ -127,8 +134,9 @@ function apply(state: AppState, action: Action): AppState {
       };
     }
     case "group-toggle": {
-      // A filter shows every group open; a fold now would show only after the filter closes.
-      if (state.sidebarFilter?.trim()) return state;
+      // A filter and the Needs you tab show every group open; a fold now would show only after they close.
+      if (state.sidebarFilter?.trim() || state.sidebarTab === "needs-you")
+        return state;
       const cursor = { kind: "group", groupId: action.groupId } as const;
       if (action.groupId === null)
         return {
@@ -275,8 +283,9 @@ function apply(state: AppState, action: Action): AppState {
         threads: [...state.threads, thread],
         focus: "prompt",
         route: { name: "main" },
+        sidebarTab: "all",
         sidebarFilter: null,
-      }; // a filter could hide it
+      }; // the tab or a filter could hide it
       return select(expand(next, thread.groupId), thread.id);
     }
     case "permission-cycle":

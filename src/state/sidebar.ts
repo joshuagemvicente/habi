@@ -76,14 +76,16 @@ export function twoNames(
 /** Groups in order, then ungrouped threads without a header. A collapsed group gives only its header row,
  * which still counts its running and waiting threads, so an approval is never hidden.
  * With filter text (E-05), only threads whose title or project name contains it show, every group is
- * open, and groups with no match are hidden. */
+ * open, and groups with no match are hidden. The Needs you tab does the same with the threads that wait for the user. */
 export function sidebarRows(state: AppState): SidebarRow[] {
   const rows: SidebarRow[] = [];
   const q = state.sidebarFilter?.trim().toLowerCase();
   const project = (t: Thread) =>
     state.projects.find((p) => p.id === t.projectId)?.name ?? "";
+  const needsYou = state.sidebarTab === "needs-you";
   const matches = (t: Thread) =>
-    !q || `${t.title}\n${project(t)}`.toLowerCase().includes(q);
+    (!needsYou || threadState(t, state.threads) === "needs-you") &&
+    (!q || `${t.title}\n${project(t)}`.toLowerCase().includes(q));
   const add = (group: Group | null, collapsed: boolean) => {
     const inGroup = state.threads.filter(
       (t) => t.groupId === (group?.id ?? null),
@@ -98,8 +100,8 @@ export function sidebarRows(state: AppState): SidebarRow[] {
       for (const thread of threads) rows.push({ kind: "thread", thread });
       return;
     }
-    if (q && !threads.length) return;
-    if (q) collapsed = false;
+    if ((q || needsYou) && !threads.length) return;
+    if (q || needsYou) collapsed = false;
     // The counts take the children of the rows too, so a child that runs or waits for approval is never hidden.
     const counted = inGroup.filter((t) =>
       threads.some((row) => row.id === (t.parentId ?? t.id)),
