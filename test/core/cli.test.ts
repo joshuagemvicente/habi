@@ -37,6 +37,11 @@ describe("parseCliArgs (Phase 3 Part G, Step 32)", () => {
       serviceName: undefined,
     });
     expect(parseCliArgs(["update", "now"])).toMatchObject({ kind: "error" });
+    expect(parseCliArgs(["update", "--canary"])).toMatchObject({
+      kind: "update",
+      channel: "canary",
+    });
+    expect(parseCliArgs(["--canary"])).toMatchObject({ kind: "error" });
     expect(parseCliArgs(["service", "status"])).toEqual({
       kind: "service",
       subcommand: "status",

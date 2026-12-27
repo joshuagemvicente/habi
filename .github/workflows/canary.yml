@@ -1,0 +1,71 @@
+# A preview of main, for people who ran `habi update --canary`. Stable users never get it: it is a pre-release.
+name: Canary
+
+on:
+  schedule:
+    - cron: "0 19 * * *" # 03:00 in Manila
+  workflow_dispatch:
+
+concurrency: canary
+
+jobs:
+  changed:
+    if: github.ref == 'refs/heads/main' # a manual run can start from any branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.check.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: check
+        name: Skip when the last canary is already this commit
+        run: |
+          # A released commit gets a canary too, so people on this channel do not miss a version.
+          last="$(git tag --list 'v*-canary.*' --sort=-creatordate | head -n 1)"
+          if [ -n "$last" ] && [ "$(git rev-parse "$last^")" = "$(git rev-parse HEAD)" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  check:
+    needs: changed
+    if: needs.changed.outputs.publish == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }} # the commit that was checked
+      - uses: oven-sh/setup-bun@v2
+      - name: Tag the version and publish it as a pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 0.2.0 gives 0.2.1-canary.<time>: newer than the last version, older than the next one.
+          version="$(bun -e '
+            const file = "package.json";
+            const pkg = await Bun.file(file).json();
+            const [major, minor, patch] = pkg.version.match(/\d+/g).map(Number);
+            const time = new Date().toISOString().replace(/\D/g, "").slice(0, 12);
+            pkg.version = `${major}.${minor}.${patch + 1}-canary.${time}`;
+            await Bun.write(file, JSON.stringify(pkg, null, 2) + "\n");
+            console.log(pkg.version);
+          ')"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet --all --message "canary: v$version"
+          git tag "v$version"
+          git push origin "v$version" # only the tag: main keeps its own version
+          gh release create "v$version" --verify-tag --prerelease --latest=false \
+            --title "habi v$version" --notes "A preview of main at $GITHUB_SHA. Install it with: habi update --canary"

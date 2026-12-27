@@ -126,6 +126,16 @@ If you installed Habi from source, `habi update` does not change your files. It 
 
 While Habi is open, it looks for a new version a maximum of one time each hour. If there is a new version, the status bar shows a message. Habi does not install an update automatically. To stop these checks, set [Check for updates](/docs/configuration#updates) to off.
 
+### Try the nightly preview
+
+A canary is a preview of the next version. Habi makes one each night when there are changes.
+
+<Callout type="warn" title="A canary can have defects">
+  Use the stable version for important work.
+</Callout>
+
+To change to the canary, run `habi update --canary`. Then, `habi update` installs new canaries. To go back, run `habi update --stable`. If the canary changed the database format, the stable version cannot open your threads until a stable version with that format is available.
+
 ## Remove Habi
 
 To remove the application and keep your threads and settings, run this command:
