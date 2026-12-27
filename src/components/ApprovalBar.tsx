@@ -1,6 +1,10 @@
-import type { BoxRenderable, ScrollBoxRenderable } from "@opentui/core";
+import type {
+  BoxRenderable,
+  InputRenderable,
+  ScrollBoxRenderable,
+} from "@opentui/core";
 import { useKeyboard, useTerminalDimensions } from "@opentui/react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApprovalRequest, FormAnswer, FormField } from "../agents/types";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { useKeymap } from "../hooks/useKeymap";
@@ -117,6 +121,7 @@ function Approval(props: Parameters<typeof ApprovalBar>[0]) {
 
 // SPEC-phase2 step 14: an agent's questionnaire (Claude's AskUserQuestion). Rows: each question's header, then its
 // options or a text input; a Send row last. Enter picks (a single pick then goes to the next question) or toggles.
+// The questions scroll in at most half the screen; the Send row stays below them.
 type Item = { field: FormField; option?: number } | { send: true };
 
 function QuestionForm(
@@ -136,6 +141,23 @@ function QuestionForm(
   const [cursor, setCursor] = useState(0);
   const [answer, setAnswer] = useState<FormAnswer>({});
   const at = items[cursor]!;
+  const scroll = useRef<ScrollBoxRenderable>(null);
+  const [lines, setLines] = useState(form.length + items.length); // for the first frame, then the real height: rows wrap
+  const room = Math.max(3, Math.floor(useTerminalDimensions().height / 2) - 3); // 3: border, Send row
+  const shown = Math.min(lines, room);
+  const hidden = lines > shown;
+  const input = useRef<InputRenderable>(null); // the text row that has the cursor
+  const showRow = () => {
+    if (!("field" in at)) return;
+    scroll.current?.scrollChildIntoView(`head-${at.field.key}`);
+    scroll.current?.scrollChildIntoView(`item-${cursor}`);
+  };
+  const moved = useRef(cursor);
+  useEffect(() => {
+    if (moved.current === cursor) return; // not on the first frame: the question's own text shows first
+    moved.current = cursor;
+    showRow();
+  }, [cursor]);
   const send = () => {
     const filled = Object.entries(answer).filter(([, v]) =>
       Array.isArray(v) ? v.length : String(v).trim(),
@@ -158,6 +180,8 @@ function QuestionForm(
   useKeyboard((key) => {
     if (!focused) return;
     if (key.name === "escape") return onRespond("decline");
+    if (hidden && (key.name === "pageup" || key.name === "pagedown"))
+      return scroll.current?.scrollBy(key.name === "pageup" ? -shown : shown);
     if (key.name === "down" || key.name === "up")
       return setCursor((c) =>
         Math.min(
@@ -182,99 +206,125 @@ function QuestionForm(
       };
     });
   });
-  const rows = form.length + items.length;
   return (
     <box paddingLeft={1} paddingRight={1} flexShrink={0}>
       <Pane
         title={`${g.waiting} Question${props.from ? ` ${g.sep} ${props.from}` : ""}${props.more ? ` ${g.sep} ${props.more} more waiting` : ""}`}
         borderColor={theme.status.warning}
-        height={rows + 3}
+        height={shown + 3}
         focused={focused}
         onFocus={props.onFocus}
       >
-        <box flexDirection="row" flexShrink={0}>
-          <text flexGrow={1} fg={theme.status.warning}>
-            {props.request.title}
-          </text>
-          <text flexShrink={0} attributes={textStyle.muted}>
-            Enter pick · Esc skip
-          </text>
-        </box>
-        {form.map((field) => (
-          <box key={field.key} flexShrink={0}>
-            <text attributes={textStyle.muted}>
-              {[field.title, field.description].filter(Boolean).join(" · ")}
-            </text>
-            {field.kind === "text" ? (
-              <box
-                flexDirection="row"
-                backgroundColor={
-                  at !== undefined &&
-                  "field" in at &&
-                  at.field === field &&
-                  focused
-                    ? theme.bg.overlay
-                    : undefined
-                }
-              >
-                <text>
-                  {"field" in at && at.field === field ? `${g.cursor} ` : "  "}
+        <scrollbox ref={scroll} height={shown} flexShrink={0}>
+          <box
+            width={Math.max(1, props.width - 7)} // 7: paddings, border, scrollbar; there or not, so the height does not depend on it
+            flexShrink={0}
+            onSizeChange={function (this: BoxRenderable) {
+              setLines(this.height);
+            }}
+            // The terminal's cursor is not clipped: hide it while its row is scrolled out of the box.
+            renderBefore={() => {
+              const view = scroll.current?.viewport;
+              if (!input.current || !view) return;
+              const row = input.current.y - view.y;
+              input.current.showCursor = row >= 0 && row < view.height;
+            }}
+          >
+            <text fg={theme.status.warning}>{props.request.title}</text>
+            {form.map((field) => (
+              <box key={field.key} flexShrink={0}>
+                <text id={`head-${field.key}`} attributes={textStyle.muted}>
+                  {[field.title, field.description].filter(Boolean).join(" · ")}
                 </text>
-                <input
-                  flexGrow={1}
-                  focused={focused && "field" in at && at.field === field}
-                  value={(answer[field.key] as string) ?? ""}
-                  onInput={(v) => setAnswer((a) => ({ ...a, [field.key]: v }))}
-                />
-              </box>
-            ) : (
-              field.options.map((o, i) => {
-                const index = items.findIndex(
-                  (it) =>
-                    "field" in it && it.field === field && it.option === i,
-                );
-                const on = index === cursor;
-                const value = answer[field.key];
-                const picked = Array.isArray(value)
-                  ? value.includes(o.value)
-                  : value === o.value;
-                const mark =
-                  field.kind === "multi"
-                    ? picked
-                      ? "[x]"
-                      : "[ ]"
-                    : picked
-                      ? "(•)"
-                      : "( )";
-                return (
-                  <Clickable
-                    key={o.value}
-                    flexShrink={0}
+                {field.kind === "text" ? (
+                  <box
+                    id={`item-${items.findIndex((it) => "field" in it && it.field === field)}`}
+                    flexDirection="row"
                     backgroundColor={
-                      on && focused ? theme.bg.overlay : undefined
+                      at !== undefined &&
+                      "field" in at &&
+                      at.field === field &&
+                      focused
+                        ? theme.bg.overlay
+                        : undefined
                     }
-                    onClick={() => setCursor(index)}
                   >
-                    <text fg={on ? theme.text.accent : undefined}>
-                      {on ? `${g.cursor} ` : "  "}
-                      {mark} {o.label}
-                      {o.description ? `  ${o.description}` : ""}
+                    <text>
+                      {"field" in at && at.field === field
+                        ? `${g.cursor} `
+                        : "  "}
                     </text>
-                  </Clickable>
-                );
-              })
-            )}
+                    <input
+                      ref={"field" in at && at.field === field ? input : null}
+                      flexGrow={1}
+                      focused={focused && "field" in at && at.field === field}
+                      value={(answer[field.key] as string) ?? ""}
+                      onInput={(v) => {
+                        setAnswer((a) => ({ ...a, [field.key]: v }));
+                        showRow();
+                      }}
+                    />
+                  </box>
+                ) : (
+                  field.options.map((o, i) => {
+                    const index = items.findIndex(
+                      (it) =>
+                        "field" in it && it.field === field && it.option === i,
+                    );
+                    const on = index === cursor;
+                    const value = answer[field.key];
+                    const picked = Array.isArray(value)
+                      ? value.includes(o.value)
+                      : value === o.value;
+                    const mark =
+                      field.kind === "multi"
+                        ? picked
+                          ? "[x]"
+                          : "[ ]"
+                        : picked
+                          ? "(•)"
+                          : "( )";
+                    return (
+                      <Clickable
+                        key={o.value}
+                        id={`item-${index}`}
+                        flexShrink={0}
+                        backgroundColor={
+                          on && focused ? theme.bg.overlay : undefined
+                        }
+                        onClick={() => setCursor(index)}
+                      >
+                        <text fg={on ? theme.text.accent : undefined}>
+                          {on ? `${g.cursor} ` : "  "}
+                          {mark} {o.label}
+                          {o.description ? `  ${o.description}` : ""}
+                        </text>
+                      </Clickable>
+                    );
+                  })
+                )}
+              </box>
+            ))}
           </box>
-        ))}
+        </scrollbox>
         <Clickable
+          flexDirection="row"
+          gap={2}
           flexShrink={0}
           backgroundColor={
             "send" in at && focused ? theme.bg.overlay : undefined
           }
           onClick={send}
         >
-          <text fg={"send" in at ? theme.text.accent : undefined}>
+          <text
+            flexGrow={1}
+            flexShrink={0}
+            fg={"send" in at ? theme.text.accent : undefined}
+          >
             {"send" in at ? `${g.cursor} ` : "  "}Send
+          </text>
+          <text attributes={textStyle.muted} wrapMode="none" truncate>
+            {`${hidden ? "PgUp/PgDn scroll · " : ""}Enter pick · Esc skip`}
           </text>
         </Clickable>
       </Pane>

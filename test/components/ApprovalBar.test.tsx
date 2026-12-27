@@ -173,3 +173,94 @@ test("a command of many lines keeps the options on screen, and all of it can be 
   expect(huge.captureCharFrame()).toContain("build");
   huge.renderer.destroy();
 });
+
+test("a questionnaire longer than half the screen scrolls; Send stays in sight and the cursor's row is shown", async () => {
+  const description =
+    "Moves the folder to the Trash after saving a copy of your unsaved edits. You can clone the repository again anytime.";
+  const options = ["Folder", "Page", "Site", "Repo"].map((value) => ({
+    value,
+    label: value,
+    description,
+  }));
+  const answers: unknown[] = [];
+  const r = await testRender(
+    <box flexDirection="column" height={24}>
+      <box flexGrow={1} />
+      <ApprovalBar
+        request={{
+          ...request,
+          form: [
+            { key: "q", kind: "single", title: "Remove what", options },
+            { key: "other", kind: "text", title: "Other", options: [] },
+          ],
+        }}
+        summary=""
+        width={80}
+        focused
+        onFocus={() => {}}
+        onRespond={(id, answer) => answers.push([id, answer])}
+      />
+      <text>STATUS</text>
+    </box>,
+    { width: 80, height: 24 },
+  );
+  await r.renderOnce();
+  await r.renderOnce(); // the real height is known after the first frame
+  const shows = (...texts: string[]) => {
+    const frame = r.captureCharFrame();
+    for (const text of texts) expect(frame).toContain(text);
+    const lines = frame.trimEnd().split("\n");
+    expect(lines.at(-1)!.trim()).toBe("STATUS"); // nothing is drawn over the row below
+    expect(lines.at(-2)).toContain("━━━━");
+    expect(lines.at(-3)).toContain("Send");
+  };
+  shows("Please answer", "Remove what", "( ) Folder", "PgUp/PgDn");
+  expect(r.captureCharFrame()).not.toContain("Other");
+
+  for (let i = 0; i < 3; i++)
+    await press(r, () => r.mockInput.pressArrow("down"));
+  shows("▶ ( ) Repo");
+  expect(r.captureCharFrame().split("again anytime.").length - 1).toBe(4); // the last option's second line too
+  await press(r, () => r.mockInput.pressKey("\x1b[5~"));
+  await press(r, () => r.mockMouse.scroll(20, 15, "up"));
+  await press(r, () => r.mockMouse.scroll(20, 15, "up"));
+  shows("Please answer");
+  await press(r, () => r.mockInput.pressArrow("down")); // Other
+  shows("Other", "▶ ");
+  const cursorShown = () => r.renderer.getCursorState().visible;
+  expect(cursorShown()).toBe(true);
+  for (let i = 0; i < 10; i++) await r.mockMouse.scroll(20, 15, "up");
+  await press(r, () => {});
+  shows("Please answer");
+  expect(cursorShown()).toBe(false); // else it blinks outside the box
+  await r.mockInput.typeText("hi");
+  await press(r, () => {});
+  shows("Other", "▶ hi"); // typing brings its row back
+  expect(cursorShown()).toBe(true);
+  await press(r, () => r.mockInput.pressArrow("down")); // Send
+  shows("▶ Send");
+  await press(r, () => r.mockInput.pressEnter());
+  expect(answers).toEqual([["accept", { other: "hi" }]]);
+  r.renderer.destroy();
+});
+
+test("in a narrow pane the hint gives way, so Send keeps its one row", async () => {
+  const width = 40;
+  const r = await testRender(
+    <ApprovalBar
+      request={{ ...request, title: "Long question. ".repeat(40) }}
+      summary=""
+      width={width}
+      focused
+      onFocus={() => {}}
+      onRespond={() => {}}
+    />,
+    { width, height: 24 },
+  );
+  await r.renderOnce();
+  await r.renderOnce();
+  const lines = r.captureCharFrame().trimEnd().split("\n");
+  expect(lines.at(-1)).toContain("━━━━");
+  expect(lines.at(-2)).toMatch(/Send +PgUp/);
+  r.renderer.destroy();
+});
