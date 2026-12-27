@@ -33,6 +33,8 @@ export const MAX_CLIENT_FRAME_BYTES = 32 * 1024 * 1024;
  * link: Bun's WebSocket client refuses a message over 128 MiB, however fast the terminal is.
  */
 export const MESSAGES_PART_CHARS = 8 * 1024 * 1024;
+/** About how many messages the first part of a thread has: what a terminal shows when the thread opens. */
+export const FIRST_PART_MESSAGES = 200;
 
 export const DEFAULT_RING_MAX_EVENTS = 128;
 export const DEFAULT_RING_MAX_BYTES = 1024 * 1024; // 1 MiB
@@ -172,13 +174,16 @@ export type ServiceFrame =
     }
   /** Its threads have no messages: one with some has a summary, and "load" gets them. */
   | { v: ProtocolVersion; type: "snapshot"; seq: number; state: DomainState }
-  /** The answer to "load". No event comes between its parts, so with the last one the thread is as it is now. */
+  /**
+   * The answer to "load": the messages from seq `from` on. The newest part comes first, then each part before it, down
+   * to seq 0. No event comes between the parts, so with each one the thread is as it is now, from that seq on.
+   */
   | {
       v: ProtocolVersion;
       type: "messages";
       threadId: string;
+      from: number;
       messages: Message[];
-      last: boolean;
     }
   | { v: ProtocolVersion; type: "event"; seq: number; action: DomainAction }
   | { v: ProtocolVersion; type: "synced" }
@@ -266,44 +271,51 @@ const encode = (value: unknown): string =>
 export const encodeFrame = (frame: ProtocolFrame): string => encode(frame);
 
 /**
- * A thread's messages as frames of about partChars, each with its JSON. A message is encoded once, to measure and to
- * send it; a part is made only when the one before is sent.
+ * A thread's messages as frames, the newest part first: a terminal shows that one at once, and the parts before it
+ * follow, each of about partChars. The first part ends at a prompt once it has firstPart messages, so the blocks a
+ * terminal makes of it stay as they are when the rest arrives. A message is encoded once, to measure and to send it;
+ * a part is made only when the one before is sent.
  */
 export function* messageFrames(
   threadId: string,
   messages: Message[],
   partChars = MESSAGES_PART_CHARS,
+  firstPart = FIRST_PART_MESSAGES,
 ): Generator<[frame: ServiceFrame, data: string]> {
   const v = PROTOCOL_VERSION;
-  const part = (
-    from: number,
-    json: string[],
-    last: boolean,
-  ): [ServiceFrame, string] => [
+  /** The part that starts at `from`; json holds its messages from the last one back. */
+  const part = (from: number, json: string[]): [ServiceFrame, string] => [
     {
       v,
       type: "messages",
       threadId,
+      from,
       messages: messages.slice(from, from + json.length),
-      last,
     },
-    `{"v":${v},"type":"messages","threadId":${JSON.stringify(threadId)},"messages":[${json.join(",")}],"last":${last}}`,
+    `{"v":${v},"type":"messages","threadId":${JSON.stringify(threadId)},"from":${from},"messages":[${json.reverse().join(",")}]}`,
   ];
-  let from = 0;
   let chars = 0;
   let json: string[] = [];
-  for (const m of messages) {
-    const one = encode(m);
-    if (json.length && chars + one.length > partChars) {
-      yield part(from, json, false);
-      from += json.length;
+  let first = true;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const one = encode(messages[i]);
+    const next = messages[i + 1];
+    const full =
+      chars + one.length > partChars ||
+      (first &&
+        json.length >= firstPart &&
+        next?.role === "user" &&
+        !next.steer);
+    if (json.length && full) {
+      yield part(i + 1, json);
       chars = 0;
       json = [];
+      first = false;
     }
     json.push(one);
     chars += one.length;
   }
-  yield part(from, json, true);
+  yield part(0, json);
 }
 
 export type DecodeResult =
@@ -334,7 +346,11 @@ function isValidFrameShape(raw: Record<string, unknown>): boolean {
     case "snapshot":
       return typeof raw.seq === "number" && isRecord(raw.state);
     case "messages":
-      return typeof raw.threadId === "string" && Array.isArray(raw.messages);
+      return (
+        typeof raw.threadId === "string" &&
+        typeof raw.from === "number" &&
+        Array.isArray(raw.messages)
+      );
     case "load":
       return typeof raw.threadId === "string";
     case "event":

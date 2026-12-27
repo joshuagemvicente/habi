@@ -196,3 +196,92 @@ test("a thread whose messages are still on the way says so, and does not look li
   expect(r.captureCharFrame()).not.toContain("agent ");
   r.renderer.destroy();
 });
+
+test("a long thread opens at its end with its last blocks; the top shows the ones before, and the place stays", async () => {
+  const long = Array.from({ length: 300 }, (_, i): Message[] => [
+    { role: "user", text: `question ${i}`, at: i },
+    { role: "agent", text: `answer ${i}`, streaming: false, at: i },
+  ]).flat();
+  const r = await open(long);
+  expect(await r.frame()).toContain("answer 299");
+  const top = async () => {
+    r.mockInput.pressKey("HOME");
+    return r.frame();
+  };
+  // 100 blocks show: the first is question 250. At the top the 100 before it come, and it stays where it is.
+  const first = await top();
+  expect(first).toContain("question 250");
+  expect(first).not.toContain("question 249");
+  await r.mockMouse.scroll(60, 12, "up");
+  expect(await r.frame()).toContain("answer 249");
+  let shown = await top();
+  expect(shown).toContain("question 200"); // the first of the 100 that came, held at the top
+  for (let i = 0; i < 8 && !/question 0\s/.test(shown); i++)
+    shown = await top();
+  expect(shown).toMatch(/question 0\s/);
+  r.renderer.destroy();
+});
+
+test("the row above the first block says how many messages wait, and a click shows them", async () => {
+  const thread = {
+    ...sampleState().threads[0]!,
+    status: "idle" as const,
+    approval: null,
+    messages: Array.from({ length: 150 }, (_, i): Message => ({
+      role: "notice",
+      text: `note ${i}.`,
+    })),
+  };
+  // Compact: a notice is one row, so the 100 that show do not fill 150 rows and the reader cannot scroll.
+  const r = await testRender(
+    <Transcript
+      thread={thread}
+      projectName="p"
+      projectPath="/p"
+      width={76}
+      density="compact"
+      focused
+      onFocus={() => {}}
+    />,
+    { width: 80, height: 150, useMouse: true },
+  );
+  const frame = async () => {
+    for (let i = 0; i < 4; i++) (await r.renderOnce(), await Bun.sleep(15));
+    return r.captureCharFrame();
+  };
+  const before = await frame();
+  expect(before).toContain("50 earlier messages");
+  expect(before).toContain("note 50.");
+  expect(before).not.toContain("note 49.");
+  const row = before.split("\n").findIndex((l) => l.includes("earlier"));
+  await r.mockMouse.click(10, row);
+  const after = await frame();
+  expect(after).toContain("note 49.");
+  expect(after).not.toContain("earlier messages");
+
+  r.renderer.destroy();
+});
+
+test("while the messages before a thread's end are on the way, the first row says so", async () => {
+  const thread = {
+    ...sampleState().threads[0]!,
+    status: "idle" as const,
+    approval: null,
+    earlier: 40,
+    messages: [{ role: "notice", text: "the end" } as Message],
+  };
+  const r = await testRender(
+    <Transcript
+      thread={thread}
+      projectName="p"
+      projectPath="/p"
+      width={76}
+      focused
+      onFocus={() => {}}
+    />,
+    { width: 80, height: 20 },
+  );
+  await r.renderOnce();
+  expect(r.captureCharFrame()).toContain("Loading earlier messages…");
+  r.renderer.destroy();
+});

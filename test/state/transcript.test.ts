@@ -204,3 +204,11 @@ test("diffPreview numbers the rows and skips the no-newline marker", () => {
     hidden: 0,
   });
 });
+
+test("blocks of a thread's end keep their place in the whole thread", () => {
+  const notice = (text: string): Message => ({ role: "notice", text });
+  const all = [notice("a"), notice("b"), notice("c")];
+  expect(transcriptBlocks(all.slice(1), 1)).toEqual(
+    transcriptBlocks(all).slice(1),
+  );
+});

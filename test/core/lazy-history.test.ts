@@ -11,7 +11,7 @@ import {
   connectSocketClient,
   startSocketServer,
 } from "../../src/core/service-server";
-import type { AppState, Thread } from "../../src/state/types";
+import type { AppState, Message, Thread } from "../../src/state/types";
 import { createFakeAgent } from "../fixtures/fake-agent";
 import { sampleState } from "../fixtures/sample";
 
@@ -21,11 +21,12 @@ afterEach(async () => {
 });
 
 /** A service that starts on a saved history, as after a restart. */
-function start() {
+function start(change: (t: Thread) => Thread = (t) => t) {
   const home = mkdtempSync("/tmp/habi-l-");
   cleanups.push(() => rmSync(home, { recursive: true, force: true }));
   const db = openDb(join(home, "habi.db"));
   const saved = sampleState();
+  saved.threads = saved.threads.map(change);
   for (const t of saved.threads)
     Object.assign(t, { status: "idle", approval: null, turnStartedAt: null });
   saveState(db, null, saved, true);
@@ -90,6 +91,32 @@ test("opening habi loads the open thread only; another one loads when it is sele
   client.dispatch({ type: "thread-select", threadId: "t1" });
   client.dispatch({ type: "thread-select", threadId: "t4" });
   expect(loads()).toEqual(["t1", "t4"]);
+});
+
+test("a long thread shows its last part first, and then is whole", async () => {
+  const turn = (n: number): Message[] => [
+    { role: "user", text: `prompt ${n}`, at: n },
+    ...Array.from({ length: 9 }, (_, i): Message => ({
+      role: "notice",
+      text: `${n}.${i}`,
+    })),
+  ];
+  const long = Array.from({ length: 50 }, (_, n) => turn(n)).flat();
+  const { paths } = start((t) =>
+    t.id === "t4" ? { ...t, messages: long } : t,
+  );
+  const { client, thread, until } = await connect(paths);
+  const seen: [earlier: number | undefined, messages: number][] = [];
+  client.subscribe(() => {
+    const t = thread("t4");
+    if (!t.summary) seen.push([t.earlier, t.messages.length]);
+  });
+  client.dispatch({ type: "thread-select", threadId: "t4" });
+  await until(() => !thread("t4").summary && !thread("t4").earlier);
+  // 200 messages back from the end is the prompt of turn 30.
+  expect(seen[0]).toEqual([300, 200]);
+  expect(seen.at(-1)).toEqual([undefined, 500]);
+  expect(thread("t4").messages).toEqual(long);
 });
 
 test("a turn in a thread nobody opened goes after its history, in the database and in a terminal that opens it later", async () => {

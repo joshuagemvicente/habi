@@ -179,6 +179,7 @@ export type Thread = {
   status: ThreadStatus;
   messages: Message[]; // with a summary: not here yet, or only what came since
   summary?: ThreadSummary; // set while the messages are only in the database (the service) or in the service (a terminal)
+  earlier?: number; // in a terminal: how many older messages are still on the way; messages[0] has this seq
   approval: ApprovalRequest | null;
   unread: boolean; // got events while it was not the active thread
   turnStartedAt: number | null; // set when a prompt is sent, cleared when the turn ends (E-02)
