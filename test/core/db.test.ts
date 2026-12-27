@@ -10,7 +10,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { attachThreads, loadState, openDb, saveState } from "../../src/core/db";
+import {
+  attachThreads,
+  compactDb,
+  loadState,
+  openDb,
+  saveState,
+} from "../../src/core/db";
 import { sampleState } from "../fixtures/sample";
 import { reducer } from "../../src/state/reducer";
 import { defaultSettings } from "../../src/core/settings";
@@ -159,6 +165,22 @@ describe("habi.db", () => {
     expect(
       loadState(db, defaultSettings, cwd, dir).threads[0]!.messages,
     ).toEqual(after.threads[0]!.messages);
+  });
+
+  test("compactDb: a file that is mostly free gets small; one in use is left as it is", () => {
+    const db = openDb(join(tempDir(), "habi.db"));
+    const pages = () =>
+      (db.query("PRAGMA page_count").get() as { page_count: number })
+        .page_count;
+    db.run("CREATE TABLE big (x BLOB)");
+    db.run("INSERT INTO big VALUES (zeroblob(1000000))");
+    const full = pages();
+    compactDb(db);
+    expect(pages()).toBe(full);
+    db.run("DELETE FROM big");
+    compactDb(db);
+    expect(pages()).toBeLessThan(full / 2);
+    db.close();
   });
 
   test("only what changed is written; a deleted group leaves its threads ungrouped", () => {

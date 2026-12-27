@@ -45,6 +45,15 @@ export function openDb(path = dbPath): Database {
   return db;
 }
 
+/** Makes the file as small as what it holds, once most of it is free (the images moved to files). */
+export function compactDb(db: Database) {
+  const count = (pragma: string) =>
+    Object.values(db.query(`PRAGMA ${pragma}`).get() as object)[0] as number;
+  try {
+    if (count("freelist_count") * 2 > count("page_count")) db.run("VACUUM");
+  } catch {} // another habi has the file open: it stays large, and nothing is lost
+}
+
 /** A whole copy of the database before its schema changes, with what is still in the WAL. */
 function backup(db: Database, path: string, schema: number) {
   if (path === ":memory:" || path === "") return;
@@ -311,10 +320,6 @@ export function loadState(
     );
     for (const row of moved) move.run(...row);
   })();
-  if (moved.length)
-    try {
-      db.run("VACUUM"); // the bytes left the rows: the file gets as small as what it holds
-    } catch {} // another habi has the file open: it stays large, and nothing is lost
   const meta = Object.fromEntries(
     (
       db.query("SELECT key, value FROM meta").all() as {

@@ -133,6 +133,8 @@ The window and the service have different versions, usually after an update. Do 
 
 ### The service does not start or does not reply
 
+With a large history, the service can take a minute to start. Habi waits for up to 2 minutes while the service loads. If the service stops before it is ready, Habi shows the end of its log.
+
 1. Read the last lines of the log:
 
    ```sh

@@ -13,14 +13,16 @@ import { createAgentForInstance, providerRegistry } from "../agents/catalog";
 import { startingHost } from "../agents/mcp/habi-server";
 import type { Agent } from "../agents/types";
 import { sweepImages } from "../workspace/images";
-import { attachThreads, loadState, openDb } from "./db";
+import { attachThreads, compactDb, loadState, openDb } from "./db";
 import { DEFAULT_IDLE_GRACE_SECONDS, PROTOCOL_VERSION } from "./protocol";
 import { createServiceCore, type ClientLink } from "./service";
 import {
   acquireServiceLock,
   isPidAlive,
+  lockForStart,
   readServiceInfo,
   removeServiceInfo,
+  SERVICE_BUSY_EXIT,
   servicePaths,
   type ServicePaths,
 } from "./service-paths";
@@ -29,6 +31,7 @@ import {
   ensureService,
   isHabiService,
   startSocketServer,
+  type SpawnedService,
 } from "./service-server";
 import {
   habiHome,
@@ -193,7 +196,7 @@ export function spawnDetachedService(options: {
   entryScript?: string;
   cwd?: string;
   env?: Record<string, string | undefined>;
-}): void {
+}): SpawnedService {
   const { paths, entryScript, cwd, env } = options;
   mkdirSync(dirname(paths.logPath), { recursive: true });
   const logFd = openSync(paths.logPath, "a");
@@ -205,6 +208,7 @@ export function spawnDetachedService(options: {
     stdio: ["ignore", logFd, logFd],
   });
   proc.unref();
+  return proc;
 }
 
 /**
@@ -290,7 +294,7 @@ export async function runServiceCli(
   subcommand: string | undefined,
   options?: {
     paths?: ServicePaths;
-    spawnService?: () => void | Promise<void>;
+    spawnService?: Parameters<typeof ensureService>[0]["spawnService"];
     timeoutMs?: number;
   },
 ): Promise<{ code: number; output: string }> {
@@ -327,7 +331,7 @@ export async function runServiceCli(
     const link = await ensureService({
       paths,
       spawnService: spawn,
-      timeoutMs: options?.timeoutMs ?? 5000,
+      timeoutMs: options?.timeoutMs,
     });
     link.close();
     const s = await probeServiceStatus(paths);
@@ -353,6 +357,10 @@ export async function runServiceDaemon(options?: {
   const paths = servicePaths({ name: options?.name });
   const log = (msg: string) =>
     appendServiceLog(paths.logPath, `[${paths.name}] ${msg}`);
+
+  // Before anything is loaded: of several services started at once, one does the work and the others leave.
+  const lock = await lockForStart(paths.lockPath);
+  if (!lock) process.exit(SERVICE_BUSY_EXIT);
 
   await moveOldSettings();
   const settings = await loadSettings(settingsPath);
@@ -392,6 +400,7 @@ export async function runServiceDaemon(options?: {
     idleGraceMs,
     onIdleShutdown: () => {
       log("Idle grace expired with no clients or active turns; exiting.");
+      compactDb(db); // now, as it blocks the service and no window waits for it
       void socketServer?.stop().then(() => process.exit(0));
     },
   });
@@ -400,7 +409,7 @@ export async function runServiceDaemon(options?: {
     core,
     socketPath: paths.socketPath,
     socketDir: paths.socketDir,
-    lockPath: paths.lockPath,
+    lock,
     infoPath: paths.infoPath,
     installSignals: true,
     onLog: log,

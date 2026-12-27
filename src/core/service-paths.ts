@@ -140,6 +140,22 @@ export function acquireServiceLock(lockPath: string): ServiceLock | null {
   };
 }
 
+/** The exit code of a service that found another one with the lock: that one starts or runs, so it is no failure. */
+export const SERVICE_BUSY_EXIT = 75;
+
+/** The lock for a starting service. A window holds it for a moment when it checks for a service, so wait a little. */
+export async function lockForStart(
+  lockPath: string,
+  waitMs = 1000,
+): Promise<ServiceLock | null> {
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    const lock = acquireServiceLock(lockPath);
+    if (lock || Date.now() >= deadline) return lock;
+    await Bun.sleep(25);
+  }
+}
+
 /** Writes service metadata with mode 0600. */
 export function writeServiceInfo(infoPath: string, info: ServiceInfo): void {
   mkdirSync(dirname(infoPath), { recursive: true });
