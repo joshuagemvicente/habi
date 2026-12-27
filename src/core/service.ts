@@ -9,6 +9,8 @@ import { basename } from "node:path";
 import type { TaskHost } from "../agents/mcp/habi-server";
 import type { AgentInstance } from "../agents/instance";
 import type { Agent, SavedSession } from "../agents/types";
+import pkg from "../../package.json";
+import { threadWorks } from "../state/tasks";
 import { queuedText, type AppState } from "../state/types";
 import { resolveFolder } from "../workspace/projects";
 import { workspaceCommand, type WorkspaceAnswer } from "../workspace/requests";
@@ -64,6 +66,8 @@ export type ServiceCoreOptions = {
   imageDir?: string | null;
   db?: Database | null;
   serviceId?: string;
+  /** The habi version to name, for tests; this habi's own otherwise. */
+  appVersion?: string;
   maxRingEvents?: number;
   maxRingBytes?: number;
   maxReceipts?: number;
@@ -605,6 +609,8 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
           type: "welcome",
           serviceId,
           pid: process.pid,
+          app: options.appVersion ?? pkg.version,
+          busy: engine.getState().threads.filter(threadWorks).length,
           agents: snapshotAgentMeta(),
         });
         return;

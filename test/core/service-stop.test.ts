@@ -133,37 +133,69 @@ describe("habi service stop", () => {
     expect(existsSync(paths.socketPath)).toBe(true);
   });
 
-  test("a service from before an update: habi names the version and the fix, and stop still works", async () => {
-    const paths = setup();
-    const reason =
-      'Protocol version mismatch: client v2, service v1. Run "habi service restart".';
-    const old = await child(
+  /** A service of protocol 1 with these threads, as a habi from before an update left it. */
+  const before = (paths: ServicePaths, threads: object[]) =>
+    child(
       paths,
       `${holdLock(paths)}
 ensureSocketDir(${JSON.stringify(paths.socketDir)});
 Bun.serve({
   unix: ${JSON.stringify(paths.socketPath)},
   fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("")),
-  websocket: { message: (ws) => ws.close(4000, ${JSON.stringify(reason)}) },
+  websocket: {
+    message(ws, raw) {
+      const frame = JSON.parse(String(raw));
+      if (frame.v !== 1) return ws.close(4000, "Protocol version mismatch: client v" + frame.v + ", service v1.");
+      if (frame.type === "hello") ws.send(JSON.stringify({ v: 1, type: "welcome", serviceId: "old", pid: process.pid }));
+      if (frame.type === "subscribe") ws.send(JSON.stringify({ v: 1, type: "snapshot", seq: 0, state: { threads: ${JSON.stringify(threads)} } }));
+    },
+  },
 });`,
       flags(paths.name),
     );
-    names(paths, old.pid);
-    const window = Bun.spawnSync(
+  const window = (paths: ServicePaths) =>
+    Bun.spawn(
       [
         process.execPath,
         join(import.meta.dir, "../../src/index.tsx"),
         "--service-name",
         paths.name,
       ],
-      { env: { ...process.env, HABI_HOME: dirs.at(-1) }, timeout: 10_000 },
+      {
+        env: { ...process.env, HABI_HOME: dirs.at(-1) },
+        stdio: ["ignore", "ignore", "pipe"],
+      },
     );
-    expect(window.stderr.toString()).toContain(reason);
-    expect(window.exitCode).toBe(1);
+
+  test("a service from before an update with a thread at work: the window says so and leaves it; stop still works", async () => {
+    const paths = setup();
+    const old = await before(paths, [{ status: "running" }]);
+    names(paths, old.pid);
+    const habi = window(paths);
+    expect(await habi.exited).toBe(1);
+    const said = await new Response(habi.stderr).text();
+    expect(said).toContain("habi did not start");
+    expect(said).toContain("habi service restart");
+    expect(isPidAlive(old.pid)).toBe(true);
     const res = await runServiceCli("stop", { paths });
     expect(res.code).toBe(0);
     expect(isPidAlive(old.pid)).toBe(false);
-  });
+  }, 20_000);
+
+  test("an idle service from before an update: the window stops it and starts its own", async () => {
+    const paths = setup();
+    const old = await before(paths, [{ status: "idle" }]);
+    names(paths, old.pid);
+    const habi = window(paths);
+    pids.push(habi.pid);
+    const current = () => readServiceInfo(paths.infoPath);
+    for (let i = 0; i < 400 && !(current() && current()!.pid !== old.pid); i++)
+      await Bun.sleep(25);
+    expect(isPidAlive(old.pid)).toBe(false);
+    expect(current()!.version).toBeGreaterThan(1);
+    habi.kill();
+    expect((await runServiceCli("stop", { paths })).code).toBe(0);
+  }, 30_000);
 
   test("already stopped is a success, twice", async () => {
     const paths = setup();

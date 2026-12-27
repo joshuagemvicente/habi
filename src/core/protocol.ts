@@ -165,6 +165,9 @@ export type ServiceFrame =
       type: "welcome";
       serviceId: string;
       pid: number;
+      /** The service's habi version, and how many of its threads work or wait: a newer habi replaces an idle one. */
+      app?: string;
+      busy?: number;
       agents?: AgentMeta[];
     }
   /** Its threads have no messages: one with some has a summary, and "load" gets them. */

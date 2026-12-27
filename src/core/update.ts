@@ -1,12 +1,17 @@
 // `habi update` and the "new version" notice: finds the latest GitHub release and runs its installer.
+// Also what a window does at its start with a service from before an update.
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { probeServiceStatus, stopRunningService } from "./service-cli";
-import { servicePaths, type ServicePaths } from "./service-paths";
-import { connectSocketClient } from "./service-server";
+import type { ClientLink } from "./service";
+import {
+  readServiceInfo,
+  servicePaths,
+  type ServicePaths,
+} from "./service-paths";
 import { PROTOCOL_VERSION } from "./protocol";
 import { habiHome } from "./settings";
-import { taskActive } from "../state/tasks";
+import { threadWorks } from "../state/tasks";
 
 const REPO = "joshuagemvicente/habi";
 const HOUR = 60 * 60 * 1000;
@@ -51,37 +56,107 @@ export function installOf(
 /** "v0.2.0", also for a version without the v. */
 const nameOf = (version: string) => `v${version.replace(/^v/, "")}`;
 
-/** How many threads work or wait for the user; 0 when no service runs. Throws when a running one does not answer. */
+/**
+ * How many threads work or wait for the user; 0 when no service runs. Throws when a running one does not answer.
+ * It speaks the service's own protocol version, so it also counts in a service from before an update.
+ */
 export async function busyThreads(paths: ServicePaths): Promise<number> {
-  const link = await connectSocketClient(paths.socketPath, {
-    timeoutMs: 1000,
-  }).catch(() => null);
-  if (!link) {
-    if ((await probeServiceStatus(paths)).running)
-      throw new Error("The habi service does not answer.");
-    return 0;
-  }
-  try {
-    return await new Promise<number>((done, fail) => {
-      const timer = setTimeout(
-        () => fail(new Error("The habi service does not answer.")),
-        3000,
-      );
-      link.onFrame((frame) => {
-        if (frame.type !== "snapshot") return;
-        clearTimeout(timer);
-        done(
-          frame.state.threads.filter(
-            (t) =>
-              t.status === "running" || t.status === "waiting" || taskActive(t),
-          ).length,
-        );
-      });
-      link.send({ v: PROTOCOL_VERSION, type: "hello", clientId: "update" });
-      link.send({ v: PROTOCOL_VERSION, type: "subscribe" });
-    });
-  } finally {
+  const v = readServiceInfo(paths.infoPath)?.version ?? PROTOCOL_VERSION;
+  // null: nothing listens. undefined: no answer.
+  const busy = await new Promise<number | null | undefined>((done) => {
+    const ws = new WebSocket(`ws+unix://${paths.socketPath}`);
+    let opened = false;
+    const finish = (n?: number | null) => {
+      clearTimeout(timer);
+      try {
+        ws.close();
+      } catch {}
+      done(n);
+    };
+    const timer = setTimeout(() => finish(opened ? undefined : null), 3000);
+    const send = (type: string) =>
+      ws.send(JSON.stringify({ v, type, clientId: "update" }));
+    ws.onopen = () => ((opened = true), send("hello"));
+    ws.onerror = ws.onclose = () => finish(opened ? undefined : null);
+    ws.onmessage = (event) => {
+      let frame;
+      try {
+        frame = JSON.parse(String(event.data));
+      } catch {
+        return;
+      }
+      if (frame?.type === "welcome")
+        return typeof frame.busy === "number"
+          ? finish(frame.busy)
+          : send("subscribe"); // before v0.6.2: the threads are in its snapshot
+      if (frame?.type === "snapshot" && Array.isArray(frame.state?.threads))
+        finish(frame.state.threads.filter(threadWorks).length);
+    };
+  });
+  if (typeof busy === "number") return busy;
+  if (busy === undefined || (await probeServiceStatus(paths)).running)
+    throw new Error("The habi service does not answer.");
+  return 0;
+}
+
+/**
+ * The link for a window that starts. A service from before an update is stopped and a new one started: by itself
+ * when no thread works in it. When some do, one that still speaks this habi's protocol goes on serving them and this
+ * window, and for one that does not, `confirm` decides. A habi older than its service never stops it.
+ * A string: why this window cannot start.
+ */
+export async function currentService(options: {
+  version: string;
+  paths: ServicePaths;
+  connect: () => Promise<ClientLink>;
+  confirm: (question: string) => boolean;
+  say?: (line: string) => void;
+  busy?: typeof busyThreads;
+  stop?: typeof stopRunningService;
+}): Promise<ClientLink | string> {
+  const { paths, connect } = options;
+  let link = await connect();
+  for (let replaced = false; ; replaced = true) {
+    const status = await probeServiceStatus(paths);
+    const { mismatch } = status;
+    const theirs =
+      status.version ?? Number(/service v(\d+)/.exec(mismatch ?? "")?.[1]);
+    const old = mismatch
+      ? theirs < PROTOCOL_VERSION
+      : status.app !== undefined && isNewer(options.version, status.app);
+    if (!mismatch && (!old || replaced)) return link;
+    if (mismatch && (!old || replaced)) {
+      link.close();
+      return theirs > PROTOCOL_VERSION
+        ? `This habi is older than its background service that runs (protocol v${PROTOCOL_VERSION} here, v${theirs} there). Update this habi:\n  habi update`
+        : mismatch;
+    }
+    const busy =
+      status.busy ??
+      (await (options.busy ?? busyThreads)(paths).catch(() => null));
+    if (busy !== 0) {
+      if (!mismatch) return link; // its turns go on; a later start replaces it
+      const who =
+        busy === null
+          ? "Agents may be working"
+          : `${busy} thread${busy > 1 ? "s are" : " is"} working or waiting for you`;
+      if (
+        !options.confirm(
+          `${who} in the habi service from before the update, and this habi cannot show them. Stop that service and cancel their turns?`,
+        )
+      ) {
+        link.close();
+        return "habi did not start: the background service from before the update still runs. When its agents are done, open habi again. To stop it and cancel their turns, run:\n  habi service restart";
+      }
+    }
+    (options.say ?? console.error)(
+      "habi was updated: starting its new background service…",
+    );
     link.close();
+    const stopped = await (options.stop ?? stopRunningService)(paths);
+    if (!stopped.ok)
+      return `The habi service from before the update still runs: ${stopped.message}\nRun: habi service restart`;
+    link = await connect();
   }
 }
 

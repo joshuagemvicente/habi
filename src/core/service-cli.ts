@@ -45,6 +45,9 @@ export type ServiceStatusResult = {
   pid?: number;
   serviceId?: string;
   version?: number;
+  /** Its habi version and how many of its threads work or wait, when it says so (from v0.6.2). */
+  app?: string;
+  busy?: number;
   socket: string;
   detail?: string;
   /** Set when it runs with another protocol version than this habi. */
@@ -68,7 +71,13 @@ type Greeting = {
   /** Still open: while it is, the pid it named is this service and no other process. */
   link: ClientLink;
   isOpen: () => boolean;
-  welcome?: { pid: number; serviceId: string; version: number };
+  welcome?: {
+    pid: number;
+    serviceId: string;
+    version: number;
+    app?: string;
+    busy?: number;
+  };
   /** The service speaks another protocol version: why it closed the link. */
   mismatch?: string;
 };
@@ -100,6 +109,8 @@ async function greet(
             pid: frame.pid,
             serviceId: frame.serviceId,
             version: frame.v,
+            app: frame.app,
+            busy: frame.busy,
           },
         });
     });

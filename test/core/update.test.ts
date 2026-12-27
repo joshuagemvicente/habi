@@ -3,17 +3,30 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServiceCore } from "../../src/core/service";
-import { servicePaths } from "../../src/core/service-paths";
-import { startSocketServer } from "../../src/core/service-server";
+import { PROTOCOL_VERSION } from "../../src/core/protocol";
+import { probeServiceStatus } from "../../src/core/service-cli";
+import {
+  ensureSocketDir,
+  servicePaths,
+  writeServiceInfo,
+  type ServicePaths,
+} from "../../src/core/service-paths";
+import {
+  connectSocketClient,
+  startSocketServer,
+  VERSION_MISMATCH_CLOSE_CODE,
+} from "../../src/core/service-server";
 import {
   availableUpdate,
   busyThreads,
+  currentService,
   installOf,
   isNewer,
   latestRelease,
   runUpdate,
   type Install,
 } from "../../src/core/update";
+import type { AppState } from "../../src/state/types";
 import { sampleState } from "../fixtures/sample";
 
 const tempDir = () => mkdtempSync(join(tmpdir(), "habi-update-"));
@@ -131,6 +144,149 @@ test("busyThreads counts working and waiting threads of a live service; 0 withou
   });
   expect(await busyThreads(paths)).toBe(2); // one running, one waiting
   await srv.stop();
+});
+
+/** A service of this habi's protocol, of the habi version `app`. */
+const real = (paths: ServicePaths, app: string, state = idle()) =>
+  startSocketServer({
+    core: createServiceCore({
+      agents: [],
+      initialState: state,
+      appVersion: app,
+    }),
+    socketPath: paths.socketPath,
+    socketDir: paths.socketDir,
+    installSignals: false,
+  });
+const idle = (): AppState => {
+  const state = sampleState();
+  return {
+    ...state,
+    threads: state.threads.map((t) => ({
+      ...t,
+      status: "idle" as const,
+      approval: null,
+    })),
+  };
+};
+/** A service that speaks protocol `v` only, as a habi from before or after this one. */
+function other(paths: ServicePaths, v: number, threads: object[] = []) {
+  ensureSocketDir(paths.socketDir);
+  const server = Bun.serve({
+    unix: paths.socketPath,
+    fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("")),
+    websocket: {
+      message(ws, raw) {
+        const frame = JSON.parse(String(raw));
+        const answer = (more: object) =>
+          ws.send(JSON.stringify({ v, ...more }));
+        if (frame.v !== v)
+          return ws.close(
+            VERSION_MISMATCH_CLOSE_CODE,
+            `Protocol version mismatch: client v${frame.v}, service v${v}.`,
+          );
+        if (frame.type === "hello")
+          answer({ type: "welcome", serviceId: "other", pid: 1 });
+        if (frame.type === "subscribe")
+          answer({ type: "snapshot", seq: 0, state: { threads } });
+      },
+    },
+  });
+  writeServiceInfo(paths.infoPath, {
+    pid: process.pid,
+    serviceId: "other",
+    version: v,
+    socket: paths.socketPath,
+    startedAt: "",
+  });
+  return { stop: () => server.stop(true) };
+}
+
+test("busyThreads also counts in a service of another protocol version", async () => {
+  const paths = servicePaths({ name: "old", home: tempDir() });
+  const old = other(paths, PROTOCOL_VERSION - 1, [
+    { status: "idle" },
+    { status: "running" },
+    { status: "idle", task: { status: "queued" } },
+  ]);
+  expect(await busyThreads(paths)).toBe(2);
+  await old.stop();
+});
+
+describe("a window starts with a service from before an update", () => {
+  /** Starts a window of habi 0.6.2 against the service `before` makes; a stopped service is followed by a new one. */
+  async function start(
+    before: (paths: ServicePaths) => { stop: () => unknown },
+    confirm = false,
+  ) {
+    const paths = servicePaths({ name: "upd", home: tempDir() });
+    let running = before(paths);
+    const log: string[] = [];
+    let stops = 0;
+    const link = await currentService({
+      version: "0.6.2",
+      paths,
+      connect: () => connectSocketClient(paths.socketPath),
+      confirm: (question) => (log.push(question), confirm),
+      say: (line) => log.push(line),
+      stop: async () => {
+        stops++;
+        await running.stop();
+        running = real(paths, "0.6.2");
+        return { ok: true, stopped: true, message: "" };
+      },
+    });
+    const now = await probeServiceStatus(paths);
+    if (typeof link !== "string") link.close();
+    await running.stop();
+    return { link, log, stops, app: now.app };
+  }
+  const older = PROTOCOL_VERSION - 1;
+
+  test("the same version: it is used as it is", async () => {
+    const { link, log, stops } = await start((p) => real(p, "0.6.2"));
+    expect([typeof link, log, stops]).toEqual(["object", [], 0]);
+  });
+
+  test("an older habi with this protocol: replaced when idle, kept while a thread works", async () => {
+    const idleOne = await start((p) => real(p, "0.6.1"));
+    expect(idleOne).toMatchObject({ stops: 1, app: "0.6.2" });
+    expect(idleOne.log).toEqual([
+      "habi was updated: starting its new background service…",
+    ]);
+    const busy = await start((p) => real(p, "0.6.1", sampleState()));
+    expect(busy).toMatchObject({ stops: 0, app: "0.6.1", log: [] });
+    expect(typeof busy.link).toBe("object");
+  });
+
+  test("an older protocol, idle: replaced without a question", async () => {
+    const { link, log, stops, app } = await start((p) => other(p, older));
+    expect([typeof link, stops, app]).toEqual(["object", 1, "0.6.2"]);
+    expect(log).toHaveLength(1);
+  });
+
+  test("an older protocol with threads at work: the user decides, and no is no", async () => {
+    const working = [{ status: "running" }, { status: "waiting" }];
+    const no = await start((p) => other(p, older, working));
+    expect(no.stops).toBe(0);
+    expect(no.log[0]).toStartWith("2 threads are working or waiting for you");
+    expect(no.link).toContain("habi did not start");
+    expect(no.link).toContain("habi service restart");
+    const yes = await start((p) => other(p, older, working), true);
+    expect([typeof yes.link, yes.stops, yes.app]).toEqual([
+      "object",
+      1,
+      "0.6.2",
+    ]);
+  });
+
+  test("a newer service is never stopped by an older habi, also when it is idle", async () => {
+    const newerProtocol = await start((p) => other(p, PROTOCOL_VERSION + 1));
+    expect(newerProtocol.stops).toBe(0);
+    expect(newerProtocol.link).toContain("This habi is older");
+    const newerApp = await start((p) => real(p, "0.7.0"));
+    expect(newerApp).toMatchObject({ stops: 0, app: "0.7.0", log: [] });
+  });
 });
 
 test("availableUpdate asks once an hour, also when offline, and only for install.sh installs", async () => {
