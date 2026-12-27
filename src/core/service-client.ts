@@ -17,7 +17,6 @@ import {
   type SidebarCursor,
   queuedText,
   queuedImages,
-  type Message,
 } from "../state/types";
 import type { EngineActions } from "./engine";
 import {
@@ -231,11 +230,11 @@ export function createServiceClient(
   let closed = ""; // the link will not come back: why
   let unsent: readonly Tracked[] = [];
 
-  // The threads whose messages are on the way, with the parts that came.
-  const loads = new Map<string, Message[]>();
+  // The threads whose messages are on the way: asked for, and not all here yet.
+  const loads = new Set<string>();
   const load = (threadId: string) => {
     if (loads.has(threadId) || !synced || down || quitting) return;
-    loads.set(threadId, []);
+    loads.add(threadId);
     link.send({ v: PROTOCOL_VERSION, type: "load", threadId });
   };
   /** Asks for the messages of what the screen shows: the open thread, a diff or summary of another, an approval. */
@@ -448,19 +447,20 @@ export function createServiceClient(
         return; // "synced" follows: the screen is drawn once
 
       case "messages": {
-        const messages = [
-          ...(loads.get(frame.threadId) ?? []),
-          ...frame.messages,
-        ];
-        if (!frame.last) return void loads.set(frame.threadId, messages);
-        loads.delete(frame.threadId);
+        const { threadId, from, messages } = frame;
+        if (from === 0) loads.delete(threadId);
+        const earlier = from || undefined;
         state = {
           ...state,
-          threads: state.threads.map((t) =>
-            t.id === frame.threadId
-              ? { ...t, messages, summary: undefined }
-              : t,
-          ),
+          threads: state.threads.map((t) => {
+            if (t.id !== threadId) return t;
+            // The newest part shows at once; each part after it is the one before what is here.
+            if (t.summary)
+              return { ...t, messages, summary: undefined, earlier };
+            return t.earlier === from + messages.length
+              ? { ...t, messages: [...messages, ...t.messages], earlier }
+              : t;
+          }),
         };
         emitChange();
         void reconcile();

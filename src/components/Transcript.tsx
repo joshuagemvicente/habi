@@ -38,6 +38,9 @@ import type { Density, Thinking } from "../core/settings";
 // view state, kept here: the parent keys this component by thread, so they reset on a thread switch. Another screen
 // over it (an image, a diff, help) unmounts it too: TranscriptView brings the same thread back to the same place.
 
+/** How many blocks a thread opens with, and how many more each step back shows: a long thread opens as fast as a short one. */
+export const SHOWN_BLOCKS = 100;
+
 /** Where the reader was. top: the first block in view and how far below the top edge it starts; null: at the end. */
 export type TranscriptView = {
   threadId: string;
@@ -80,27 +83,62 @@ export function Transcript(props: {
   const compact = props.density === "compact";
   const keymap = useKeymap();
   const blocks = useMemo(
-    () => (thread.summary ? [] : transcriptBlocks(thread.messages)),
-    [thread.messages, thread.summary],
+    () =>
+      thread.summary ? [] : transcriptBlocks(thread.messages, thread.earlier),
+    [thread.messages, thread.summary, thread.earlier],
   );
-  const stops = blocks.filter(
-    (b) => isFoldable(b) || blockImages(b).length > 0,
-  ); // where [ and ] stop
   const left = props.view?.current;
   const before = left?.threadId === thread.id ? left : null; // back from another screen, e.g. an image
   const [folds, setFolds] = useState<Record<number, boolean>>(
     before?.folds ?? {},
   ); // block index → folded, when changed by hand
   const [cursor, setCursor] = useState<number | null>(before?.cursor ?? null); // block index of the block cursor
+  // Only the blocks from this index on are in the scrollbox: the last ones, and where the reader was.
+  const [first, setFirst] = useState(() =>
+    Math.min(
+      blocks[Math.max(0, blocks.length - SHOWN_BLOCKS)]?.index ?? 0,
+      before?.cursor ?? Infinity,
+      before?.top ? Number(before.top.id.slice("block-".length)) : Infinity,
+    ),
+  );
+  const hidden = blocks.findIndex((b) => b.index >= first); // how many blocks that are here wait above
+  const shown = hidden > 0 ? blocks.slice(hidden) : blocks;
+  const stops = shown.filter((b) => isFoldable(b) || blockImages(b).length > 0); // where [ and ] stop
   const scroll = useRef<ScrollBoxRenderable>(null);
+  const held = useRef<{ release: () => void; timer: Timer } | null>(null);
+  /** Keeps the block at its place on the screen for a second, while blocks above it get their height. */
+  const hold = (id: string) => {
+    const box = scroll.current;
+    const block = box?.findDescendantById(id);
+    if (!box || !block) return;
+    held.current?.release();
+    clearTimeout(held.current?.timer);
+    const release = box.anchor(block);
+    held.current = { release, timer: setTimeout(release, 1000) };
+  };
+  useEffect(() => () => clearTimeout(held.current?.timer), []);
+  /** Shows the blocks before the first one, at least back to `to`. The reader's place stays. */
+  const showEarlier = (to = Infinity) => {
+    if (hidden <= 0) return; // all that is here shows; what is on the way shows when it comes
+    hold(`block-${shown[0]!.index}`);
+    setFirst(Math.min(blocks[Math.max(0, hidden - SHOWN_BLOCKS)]!.index, to));
+  };
+  const atTop = useRef(showEarlier);
+  atTop.current = showEarlier;
+  const scrolls = shown.length > 0;
+  useEffect(() => {
+    const box = scroll.current;
+    if (!box) return;
+    const onScroll = () => box.scrollTop <= 0 && atTop.current();
+    box.verticalScrollBar.on("change", onScroll);
+    return () => void box.verticalScrollBar.off("change", onScroll);
+  }, [scrolls]);
   const kept = useRef({ folds, cursor });
   kept.current = { folds, cursor };
   const { view } = props;
   useLayoutEffect(() => {
     const box = scroll.current;
     if (!box || !view) return;
-    let release = () => {};
-    let timer: ReturnType<typeof setTimeout> | undefined;
     if (before?.top) {
       const { id, inset } = before.top;
       const block = box.findDescendantById(id);
@@ -108,12 +146,10 @@ export function Transcript(props: {
         box.afterLayout(() => {
           box.scrollBy(block.y - box.viewport.y - inset);
           // Highlighted code gets its height a little later: hold the block in its place meanwhile.
-          release = box.anchor(block);
-          timer = setTimeout(() => release(), 1000);
+          hold(id);
         });
     }
     return () => {
-      clearTimeout(timer);
       const { y, height } = box.viewport;
       const first = box
         .getChildren()
@@ -150,6 +186,7 @@ export function Transcript(props: {
           : Math.min(stops.length - 1, Math.max(0, at + dir))
       ];
     if (!next) return;
+    if (dir === -1 && at === 0 && hidden > 0) return showEarlier(); // the stop before it may wait above: the next press goes there
     setCursor(next.index);
     // NOTE: scrollChildIntoView keeps the row visible with stickyScroll on, up and down (app.test.tsx, "a short transcript").
     scroll.current?.scrollChildIntoView(`block-${next.index}`);
@@ -330,15 +367,30 @@ export function Transcript(props: {
             stickyStart="bottom"
             focused={props.focused}
           >
-            {blocks.map((block, i) => (
+            {first > 0 && (
+              <Clickable
+                id="earlier"
+                flexShrink={0}
+                onClick={() => showEarlier()}
+              >
+                <text attributes={textStyle.muted}>
+                  {hidden > 0
+                    ? `  ${first} earlier messages ${g.sep} scroll up, or click here`
+                    : "  Loading earlier messages…"}
+                </text>
+              </Clickable>
+            )}
+            {shown.map((block, i) => (
               // Blocks are one empty row apart; consecutive tool rows stack; a new user turn gets a 2-row break.
               <box
                 key={block.index}
                 id={`block-${block.index}`}
                 marginTop={
                   i === 0
-                    ? 0
-                    : stacks(blocks[i - 1]!, block)
+                    ? first > 0
+                      ? 1
+                      : 0
+                    : stacks(shown[i - 1]!, block)
                       ? 0
                       : block.kind === "message" &&
                           block.message.role === "user" &&
@@ -359,7 +411,7 @@ export function Transcript(props: {
                       ? props.projectPath
                       : (thread.task?.worktree ?? props.projectPath)
                   }
-                  active={live && i === blocks.length - 1}
+                  active={live && i === shown.length - 1}
                   width={props.width}
                   folded={isFolded(block.index)}
                   selected={props.focused && cursor === block.index}
@@ -380,7 +432,7 @@ export function Transcript(props: {
                   }
                   isTaskPrompt={Boolean(
                     props.parent &&
-                    i === 0 &&
+                    block.index === 0 &&
                     block.kind === "message" &&
                     block.message.role === "user",
                   )}

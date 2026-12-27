@@ -47,6 +47,7 @@ import {
 } from "../state/types";
 import {
   findReceipt,
+  forgetWritten,
   loadMessages,
   openDb,
   saveReceipt,
@@ -407,6 +408,7 @@ export function createEngine(options: EngineOptions): Engine {
         if (db) saveState(db, savedState, next);
       })();
     } catch (error) {
+      forgetWritten(receipts);
       console.error("habi: could not save the task", error);
       return false;
     }

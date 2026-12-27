@@ -3,7 +3,7 @@ import { FILE_HEADERS_ONLY, formatPatch, parsePatch } from "diff";
 import { isPastedText, type AgentImage, type ToolCall } from "../agents/types";
 import type { Message, Thread } from "./types";
 
-/** One block of the transcript. index: the first message's index, a stable key for folding. */
+/** One block of the transcript. index: the first message's place in the thread, a stable key for folding. */
 export type Block =
   | { kind: "message"; index: number; message: Message; nested?: ToolCall[] } // nested: a subagent's calls, under its Task call
   | { kind: "run"; index: number; calls: ToolCall[] }; // 2 or more tool calls in a row, no edits, shown as one summary
@@ -13,8 +13,9 @@ export type Block =
  * so what changed always shows. A call whose parentId
  * names a call of the thread (Claude's own subagent, PLAN-inline-subagents phase 3) is no block: it nests under
  * that call, which keeps a block of its own, so parallel subagents each keep their row.
+ * earlier: how many messages of the thread come before these (a terminal that has only the thread's end).
  */
-export function transcriptBlocks(messages: Message[]): Block[] {
+export function transcriptBlocks(messages: Message[], earlier = 0): Block[] {
   const blocks: Block[] = [];
   const calls = toolCalls(messages);
   const ids = new Set(calls.map((c) => c.id));
@@ -24,7 +25,8 @@ export function transcriptBlocks(messages: Message[]): Block[] {
       nested.set(c.parentId, [...(nested.get(c.parentId) ?? []), c]);
   const hasNested = (block: Block | undefined) =>
     block?.kind === "message" && Boolean(block.nested);
-  messages.forEach((message, index) => {
+  messages.forEach((message, at) => {
+    const index = earlier + at;
     const last = blocks.at(-1);
     if (message.role !== "tool")
       return blocks.push({ kind: "message", index, message });

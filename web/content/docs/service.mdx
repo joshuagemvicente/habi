@@ -31,6 +31,20 @@ Habi stops a process only if it is sure that the process is this service. If a s
 
 Restart the service after you change your PATH or an environment variable. The service keeps the environment from the time when it started.
 
+## After an update
+
+A service that started before an update keeps the old version until it stops. When you start Habi, it compares its version with the version of the service:
+
+| The service from before the update                            | What Habi does                                                                |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Has no turn in progress                                       | Habi stops the service and starts a new service. You do not do a step.        |
+| Has a turn in progress                                        | Habi uses the service and does not stop the turn. A later start replaces it.  |
+| Has a turn in progress, and this Habi cannot show its threads | Habi asks before it stops the service. If you answer no, Habi does not start. |
+
+A turn that waits for your approval is in progress.
+
+If the service is newer than the window, Habi does not stop the service. Run `habi update`, then start Habi again.
+
 ## Use a second service
 
 A named service has a separate process. Use the same name in each command:

@@ -98,6 +98,11 @@ async function connect(paths: { socketPath: string }) {
 
 const messagesOf = (client: { getState: () => AppState }, id: string) =>
   client.getState().threads.find((t) => t.id === id)!.messages;
+/** All its messages are here, and at least one. */
+const whole = (client: { getState: () => AppState }, id: string) => {
+  const t = client.getState().threads.find((t) => t.id === id)!;
+  return !t.summary && !t.earlier && t.messages.length > 0;
+};
 
 const bytes = (text: string, images?: Attachment[]) =>
   Buffer.byteLength(
@@ -143,7 +148,7 @@ test("the largest image habi attaches (20 MiB) fits, and so does the snapshot af
   expect(client.send("t1", "look", [image])).toBe(true);
   await until(() => sent.length === 1);
   const again = await connect(paths); // what the server sends is not under the client's limit
-  await again.until(() => messagesOf(again.client, "t1").length > 0);
+  await again.until(() => whole(again.client, "t1"));
   expect(messagesOf(again.client, "t1")[0]).toMatchObject({
     role: "user",
     text: "look",
@@ -162,7 +167,7 @@ test("a history of several parts arrives whole: its frames, still unsent, are no
   const { client, until } = await connect(paths);
   expect(messagesOf(client, "t2")).toEqual([]); // not opened: only its summary
   client.dispatch({ type: "thread-select", threadId: "t2" });
-  await until(() => messagesOf(client, "t2").length > 0);
+  await until(() => whole(client, "t2"));
   const got = messagesOf(client, "t2");
   expect(got.map((m) => (m as { text: string }).text.slice(0, 2))).toEqual([
     "1x",
@@ -183,7 +188,7 @@ test("an image's bytes go to a file: the agent gets the bytes, the history and a
   await until(() => sent.length === 1);
   expect(sent[0]!.images).toMatchObject([{ name: "a.png", source }]);
   const later = await connect(paths);
-  await later.until(() => messagesOf(later.client, "t1").length > 0);
+  await later.until(() => whole(later.client, "t1"));
   for (const terminal of [client, later.client]) {
     const message = messagesOf(terminal, "t1")[0] as {
       images: { source: string }[];

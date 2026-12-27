@@ -53,4 +53,8 @@ In a normal shell, outside the window:
 
 Do not run `stop`, `restart` or `update` yourself from a Habi thread: it ends your own turn and those of others. Tell the user what it interrupts, and let them do it.
 
+After an update, the next `habi` window replaces the old background service by itself, but only when no thread works or waits for an approval. While a turn is in progress, the old service stays, and so does your turn. Nobody has to run `habi service restart` after an update.
+
+A long thread opens at its end. The user sees the earlier messages when they scroll to the top of the conversation.
+
 `habi doctor` is the first step for an agent that is not found, a sign-in problem or a window that does not connect. The full documentation is at https://habicli.cc/docs.

@@ -122,6 +122,8 @@ Use this method to change Habi or to test code that is not released.
 2. Close all Habi windows.
 3. Start Habi again.
 
+If a background service from before the update is active when you start Habi, Habi replaces the service automatically. Habi does not stop a turn in progress to do this. Refer to [After an update](/docs/service#after-an-update).
+
 If you installed Habi from source, `habi update` does not change your files. It shows the commands that you must run.
 
 While Habi is open, it looks for a new version a maximum of one time each hour. If there is a new version, the status bar shows a message. Habi does not install an update automatically. To stop these checks, set [Check for updates](/docs/configuration#updates) to off.

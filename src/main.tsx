@@ -9,14 +9,13 @@ import { systemCopy } from "./core/clipboard";
 import { formatHelp, formatVersion, parseCliArgs } from "./core/cli";
 import { runDoctor } from "./core/doctor";
 import {
-  probeServiceStatus,
   runServiceCli,
   runServiceDaemon,
   spawnDetachedService,
 } from "./core/service-cli";
 import { servicePaths } from "./core/service-paths";
 import { ensureService } from "./core/service-server";
-import { availableUpdate, runUpdate } from "./core/update";
+import { availableUpdate, currentService, runUpdate } from "./core/update";
 import {
   instances,
   loadSettings,
@@ -84,18 +83,25 @@ if (command.kind === "daemon") {
       paths,
       spawnService: () => spawnDetachedService({ paths, cwd: command.cwd }),
     });
-  const slow = setTimeout(
-    () =>
-      console.error(
-        "Starting the habi service… A large history can take a minute.",
-      ),
-    1000,
-  );
-  const link = await connect().finally(() => clearTimeout(slow));
-  // A service from before an update cannot serve this window: say so here, not on a screen that never fills.
-  const { mismatch } = await probeServiceStatus(paths);
-  if (mismatch) {
-    console.error(mismatch);
+  const start = () => {
+    const slow = setTimeout(
+      () =>
+        console.error(
+          "Starting the habi service… A large history can take a minute.",
+        ),
+      1000,
+    );
+    return connect().finally(() => clearTimeout(slow));
+  };
+  // A service from before an update is replaced, or the reason is said here, not on a screen that never fills.
+  const link = await currentService({
+    version: pkg.version,
+    paths,
+    connect: start,
+    confirm: (question) => Boolean(process.stdin.isTTY) && confirm(question),
+  });
+  if (typeof link === "string") {
+    console.error(link);
     process.exit(1);
   }
 

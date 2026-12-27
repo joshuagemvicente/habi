@@ -152,6 +152,10 @@ export const clip = (text: string, from: number, max: number) => {
 };
 
 /** The prompt that wakes the parent: 'Task "<title>" on <agent>/<model> <status>: <result>' (SPEC-v2 section 6). */
+/** A thread that works or waits for the user: stopping the service would cancel its turn. */
+export const threadWorks = (t: Thread) =>
+  t.status === "running" || t.status === "waiting" || taskActive(t);
+
 export function taskReport(child: Thread, dropped = 0): string {
   const task = child.task!;
   const agent =

@@ -18,7 +18,7 @@ import {
   type ServiceFrame,
 } from "../../src/core/protocol";
 import { defaultSettings } from "../../src/core/settings";
-import type { Action } from "../../src/state/types";
+import type { Action, Message } from "../../src/state/types";
 import { sampleState } from "../fixtures/sample";
 
 const makeEvent = (seq: number): SequencedEvent => ({
@@ -332,8 +332,8 @@ describe("frame encoding and decoding", () => {
         v: PROTOCOL_VERSION,
         type: "messages",
         threadId: "t1",
+        from: 0,
         messages: [{ role: "notice", text: "hi" }],
-        last: true,
       },
       {
         v: PROTOCOL_VERSION,
@@ -484,33 +484,48 @@ test("a snapshot has no messages: a thread with some has a summary instead", () 
 });
 
 describe("a thread's messages as frames", () => {
-  const text = (n: number) => ({
-    role: "notice" as const,
+  const text = (n: number): Message => ({
+    role: "notice",
     text: "x".repeat(n),
   });
-  const history = [text(10), text(10), text(500), text(10), text(10)];
-  const sent = [...messageFrames("t1", history, 100)];
-  const parts = sent.map(
-    ([frame]) => frame as Extract<ServiceFrame, { type: "messages" }>,
-  );
-
-  test("each frame comes with its own JSON", () => {
+  const prompt: Message = { role: "user", text: "go", at: 0 };
+  const frames = (messages: Message[], chars: number, first = 3) => {
+    const sent = [...messageFrames("t1", messages, chars, first)];
     for (const [frame, data] of sent)
-      expect(JSON.parse(data)).toEqual(JSON.parse(encodeFrame(frame)));
+      expect(JSON.parse(data)).toEqual(JSON.parse(encodeFrame(frame))); // each frame comes with its own JSON
+    return sent.map(
+      ([frame]) => frame as Extract<ServiceFrame, { type: "messages" }>,
+    );
+  };
+  /** The thread as a terminal puts it together: each part goes before what is there, and must end where that starts. */
+  const joined = (parts: ReturnType<typeof frames>) =>
+    parts.reduce<Message[]>((all, part, i) => {
+      if (i) expect(part.from + part.messages.length).toBe(parts[i - 1]!.from);
+      return [...part.messages, ...all];
+    }, []);
+
+  test("the newest part comes first and each part after it is the one before, down to the first message", () => {
+    const history = [text(10), text(10), text(500), text(10), text(10)];
+    const parts = frames(history, 100, 99);
+    expect(parts.map((f) => [f.from, f.messages.length])).toEqual([
+      [3, 2],
+      [2, 1], // larger than a part: it travels alone
+      [0, 2],
+    ]);
+    expect(joined(parts)).toEqual(history);
   });
 
-  test("the parts give the messages back in order, and only the final one is the last", () => {
-    expect(parts.flatMap((f) => f.messages)).toEqual(history);
-    expect(parts.map((f) => f.last)).toEqual([false, false, true]);
-  });
-
-  test("a part stays under the limit; a message larger than it travels alone", () => {
-    expect(parts.map((f) => f.messages.length)).toEqual([2, 1, 2]);
+  test("the first part ends at a prompt, once it has enough messages; the rest is not cut there", () => {
+    const turn = [prompt, text(1), text(1)];
+    const history = [...turn, ...turn, ...turn, text(1), ...turn];
+    const parts = frames(history, 10_000, 4);
+    // 3 messages are not enough, and the 4th from the end is no prompt: the part goes back to the prompt before it.
+    expect(parts.map((f) => f.from)).toEqual([6, 0]);
+    expect(parts[0]!.messages[0]).toEqual(prompt);
+    expect(joined(parts)).toEqual(history);
   });
 
   test("a thread without messages still gets its answer", () => {
-    expect([...messageFrames("t1", [])].map(([f]) => f)).toMatchObject([
-      { messages: [], last: true },
-    ]);
+    expect(frames([], 100)).toMatchObject([{ from: 0, messages: [] }]);
   });
 });
