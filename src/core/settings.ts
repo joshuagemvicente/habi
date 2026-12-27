@@ -30,6 +30,7 @@ export type Settings = {
   thinking: Thinking; // "show": thinking blocks start open (SPEC-phase2 step 30c)
   reduceMotion: boolean; // no spinner or shimmer (SPEC-phase2 step 30d)
   sidebarOpen: boolean; // whether the thread sidebar is shown on wide terminals (SPEC-phase2 step 26)
+  sidebarWidth: number; // columns, set by dragging its edge; 0 = habi chooses
   serviceGraceSeconds: number; // idle seconds (> 0) before the background service exits (SPEC-phase3 step 7 & 29)
   updateCheck: boolean; // ask GitHub once an hour for a newer habi
   keybindings: Record<string, string>; // action id → key chord overrides (SPEC-phase3 step 23)
@@ -104,6 +105,7 @@ export const defaultSettings: Settings = {
   thinking: "hide",
   reduceMotion: false,
   sidebarOpen: true,
+  sidebarWidth: 0,
   serviceGraceSeconds: 60,
   updateCheck: true,
   keybindings: {},
@@ -439,6 +441,8 @@ export function parseSettings(raw: unknown): Settings {
   }
   if (typeof file.sidebarOpen === "boolean")
     settings.sidebarOpen = file.sidebarOpen;
+  if (Number.isInteger(file.sidebarWidth) && Number(file.sidebarWidth) > 0)
+    settings.sidebarWidth = Number(file.sidebarWidth);
   if (
     typeof file.serviceGraceSeconds === "number" &&
     Number.isFinite(file.serviceGraceSeconds) &&

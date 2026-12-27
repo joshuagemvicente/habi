@@ -64,7 +64,9 @@ test("a questionnaire shows each question with its options; Enter picks, the Sen
   expect(frame).toContain("Stack · Which runtime?");
   expect(frame).toContain("( ) Bun  fast");
   expect(frame).toContain("[ ] Docs");
-  await press(r, () => r.mockInput.pressEnter()); // picks Bun, goes to the next question (Other)
+  await press(r, () => r.mockInput.pressEnter()); // picks Bun, goes to the next question
+  expect(r.captureCharFrame()).toContain("▶ [ ] Tests");
+  await press(r, () => r.mockInput.pressArrow("up")); // its own text field
   await r.mockInput.typeText("with tests");
   await r.renderOnce();
   await press(r, () => r.mockInput.pressArrow("down")); // Tests
@@ -97,9 +99,9 @@ test("Esc skips the questionnaire; a lone pick sends only that answer", async ()
   await press(r, () => r.mockInput.pressEscape());
   expect(r.answers).toEqual([["decline", undefined]]);
   await press(r, () => r.mockInput.pressArrow("down")); // Node
-  await press(r, () => r.mockInput.pressEnter());
-  for (let i = 0; i < 3; i++)
-    await press(r, () => r.mockInput.pressArrow("down")); // Tests, Docs, Send
+  await press(r, () => r.mockInput.pressEnter()); // Tests is next
+  for (let i = 0; i < 2; i++)
+    await press(r, () => r.mockInput.pressArrow("down")); // Docs, Send
   await press(r, () => r.mockInput.pressEnter());
   expect(r.answers.at(-1)).toEqual(["accept", { question_0: "Node" }]);
   r.renderer.destroy();
@@ -263,4 +265,56 @@ test("in a narrow pane the hint gives way, so Send keeps its one row", async () 
   expect(lines.at(-1)).toContain("━━━━");
   expect(lines.at(-2)).toMatch(/Send +PgUp/);
   r.renderer.destroy();
+});
+
+test("a click picks like Enter, then goes to the next question; the last pick goes to Send", async () => {
+  const r = await open();
+  const click = async (label: string) => {
+    const lines = r.captureCharFrame().split("\n");
+    const y = lines.findIndex((l) => l.includes(label));
+    await press(r, () => {
+      void r.mockMouse.click(lines[y]!.indexOf(label) + 1, y);
+    });
+  };
+  await click("( ) Node");
+  expect(r.captureCharFrame()).toContain("(•) Node");
+  expect(r.captureCharFrame()).toContain("▶ [ ] Tests");
+  expect(r.renderer.getCursorState().visible).toBe(false); // no text field has the focus
+  await click("[ ] Docs");
+  expect(r.captureCharFrame()).toContain("▶ [x] Docs"); // more can be picked, so it stays
+  await click("[x] Docs");
+  expect(r.captureCharFrame()).toContain("▶ [ ] Docs");
+  await click("Other");
+  const y = r
+    .captureCharFrame()
+    .split("\n")
+    .findIndex((l) => l.includes("Other"));
+  await press(r, () => void r.mockMouse.click(20, y + 1)); // the text field under its title
+  await r.mockInput.typeText("why");
+  await press(r, () => r.mockInput.pressEnter());
+  expect(r.captureCharFrame()).toContain("▶ [ ] Tests");
+  await click("  Send");
+  expect(r.answers).toEqual([
+    ["accept", { question_0: "Node", question_0_custom: "why" }],
+  ]);
+  r.renderer.destroy();
+
+  const answers: unknown[] = [];
+  const one = await testRender(
+    <ApprovalBar
+      request={{ ...request, form: request.form!.slice(0, 2) }}
+      summary=""
+      width={80}
+      focused
+      onFocus={() => {}}
+      onRespond={(id, answer) => answers.push([id, answer])}
+    />,
+    { width: 80, height: 24 },
+  );
+  await one.renderOnce();
+  await press(one, () => one.mockInput.pressEnter());
+  expect(one.captureCharFrame()).toContain("▶ Send");
+  await press(one, () => one.mockInput.pressEnter());
+  expect(answers).toEqual([["accept", { question_0: "Bun" }]]);
+  one.renderer.destroy();
 });

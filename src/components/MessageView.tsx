@@ -1,16 +1,26 @@
-import { type SyntaxStyle } from "@opentui/core";
+import {
+  BoxRenderable,
+  MouseButton,
+  TextRenderable,
+  type MarkdownOptions,
+  type MouseEvent,
+  type SyntaxStyle,
+} from "@opentui/core";
 import { useRenderer } from "@opentui/react";
 import { Clickable } from "./Clickable";
-import { agentCatalog } from "../agents/catalog";
+import { agentCatalog, agentLabel } from "../agents/catalog";
 import {
   attachmentName,
   isPastedText,
   type AgentImage,
+  type Attachment,
   type ToolCall,
 } from "../agents/types";
+import { cellOffset, imageBlocks, withBlocks } from "../state/image-blocks";
 import { queueText } from "../state/tasks";
 import type { Thread } from "../state/types";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
+import { useCopy } from "../hooks/useCopy";
 import { openable, useOpenUrl } from "../hooks/useOpenUrl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MarkdownInlineSpan, MarkdownRenderable } from "@opentui/core";
@@ -32,16 +42,16 @@ import {
   type Block,
 } from "../state/transcript";
 import { type AppTheme, type GlyphSet, textStyle } from "../theme";
-import { COMMAND_COLORS, type CommandSpan } from "../workspace/skills";
+import type { ColorSpan } from "../state/rainbow";
 import { Working } from "./Working";
 
-/** The text with each span in its fixed colours (SPEC-phase2 step 29). */
-const colored = (text: string, spans: CommandSpan[]) =>
+/** The text with each span in its colours (SPEC-phase2 step 29). */
+const colored = (text: string, spans: ColorSpan[]) =>
   spans.length
     ? spans
         .flatMap((s, i) => [
           text.slice(spans[i - 1]?.end ?? 0, s.start),
-          <span key={i} {...COMMAND_COLORS[s.kind]}>
+          <span key={i} {...s.colors}>
             {text.slice(s.start, s.end)}
           </span>,
         ])
@@ -74,8 +84,9 @@ export function MessageView(props: {
   isTaskPrompt?: boolean; // the opening prompt of a delegated child thread
   onOpenTask?: () => void; // a click on a task card opens the child thread
   onOpenImage?: (image: AgentImage) => void; // a click on an image shows it at full size
+  onPreviewImage?: (image: AgentImage | null, x?: number) => void; // the mouse is on a sent image's block, at column x
   inlineImages?: boolean; // false when terminal lacks Kitty graphics and Sixel (SPEC-phase3 step 19)
-  spansOf?: (text: string) => CommandSpan[]; // a user message's skill and plugin names (SPEC-phase2 step 29)
+  spansOf?: (text: string) => ColorSpan[]; // a user message's skill and plugin names, and Claude's rainbow words
 }) {
   const theme = useTheme();
   const g = useGlyphs();
@@ -161,21 +172,13 @@ export function MessageView(props: {
             {!m.steer && props.isTaskPrompt && (
               <text fg={theme.text.accent}>Task</text>
             )}
-            {m.text.trim() && (
-              <text fg={theme.text.primary}>
-                {colored(m.text, props.spansOf?.(m.text) ?? [])}
+            <UserText {...row} text={m.text} images={m.images} />
+            {m.images?.filter(isPastedText).map((paste, i) => (
+              <text key={i}>
+                <span fg={theme.text.accent}>{g.paste}</span>{" "}
+                {attachmentName(paste)}
               </text>
-            )}
-            {m.images?.map((image, i) =>
-              isPastedText(image) ? (
-                <text key={i}>
-                  <span fg={theme.text.accent}>{g.paste}</span>{" "}
-                  {attachmentName(image)}
-                </text>
-              ) : (
-                <ImageView key={i} {...row} image={image} />
-              ),
-            )}
+            ))}
           </box>
           <text attributes={DIM}> {timeOfDay(m.at)}</text>
         </box>
@@ -349,7 +352,7 @@ export function MessageView(props: {
       return (
         <Gutter {...row}>
           <text attributes={DIM}>
-            {sym} {props.agentId} {g.sep} {word}
+            {sym} {agentLabel(props.agentId)} {g.sep} {word}
             {clock(m.ms)}
           </text>
         </Gutter>
@@ -369,6 +372,7 @@ type RowProps = {
   onToggle?: () => void;
   syntaxStyle: SyntaxStyle;
   onOpenImage?: (image: AgentImage) => void;
+  onPreviewImage?: (image: AgentImage | null, x?: number) => void;
   inlineImages?: boolean;
 };
 
@@ -421,6 +425,65 @@ function status(
     case "rejected":
       return { g: g.rejected, fg: theme.status.error, word: "rejected" };
   }
+}
+
+/** A prompt's text. Its images are "[Image #1]" blocks: the mouse on one shows a preview, a click its full size. */
+function UserText(
+  props: RowProps & {
+    text: string;
+    images?: readonly Attachment[];
+    spansOf?: (text: string) => ColorSpan[];
+  },
+) {
+  const box = useRef<TextRenderable>(null);
+  const { theme, onPreviewImage } = props;
+  const { text, images } = withBlocks({
+    text: props.text.trim() ? props.text : "",
+    images: props.images && [...props.images],
+  });
+  if (!text) return null;
+  const blocks = imageBlocks(text, images);
+  const under = (e: MouseEvent) => {
+    const t = box.current;
+    const start = t?.lineInfo.lineStartCols[e.y - t.y];
+    if (!t || start === undefined) return undefined;
+    const at = start + e.x - t.x;
+    return blocks.find(
+      (b) => cellOffset(text, b.start) <= at && at < cellOffset(text, b.end),
+    )?.image;
+  };
+  const content = (
+    <text
+      ref={box}
+      fg={theme.text.primary}
+      onMouseMove={
+        blocks.length
+          ? (e) => onPreviewImage?.(under(e) ?? null, e.x)
+          : undefined
+      }
+      onMouseOut={blocks.length ? () => onPreviewImage?.(null) : undefined}
+    >
+      {colored(
+        text,
+        [
+          ...(props.spansOf?.(text) ?? []),
+          ...blocks.map((b) => ({ ...b, colors: { fg: theme.text.accent } })),
+        ].sort((a, b) => a.start - b.start),
+      )}
+    </text>
+  );
+  if (!blocks.length) return content;
+  return (
+    <Clickable
+      quiet
+      onClick={(e) => {
+        const image = under(e);
+        if (image) props.onOpenImage?.(image);
+      }}
+    >
+      {content}
+    </Clickable>
+  );
 }
 
 /** An image: its caption, then the picture, at most 40 columns by 10 rows, aspect kept (docs/DESIGN-transcript.md). */
@@ -603,6 +666,67 @@ const linkTargets =
       };
     });
 
+/** A code block in a reply: a shaded box with its language and Copy above the code. */
+function useCodeBlocks() {
+  const theme = useTheme();
+  const renderer = useRenderer();
+  const copy = useCopy();
+  const pressed = useRef<number>(undefined); // the block whose Copy the mouse went down on; a streaming block is drawn again in between
+  return useCallback<NonNullable<MarkdownOptions["renderBlock"]>>(
+    (block, context) => {
+      const code = block.kind === "code" ? context.defaultRender() : null;
+      if (!code) return null;
+      const source = block.text; // the fences are not in it
+      const box = new BoxRenderable(renderer, {
+        width: "100%",
+        flexShrink: 0,
+        flexDirection: "column",
+        backgroundColor: theme.bg.surface,
+        paddingLeft: 1,
+        paddingRight: 1,
+      });
+      const head = new BoxRenderable(renderer, {
+        flexDirection: "row",
+        justifyContent: "space-between",
+      });
+      // Not selectable: a selection over the block has only the code.
+      head.add(
+        new TextRenderable(renderer, {
+          content: block.lang || "code",
+          fg: theme.text.muted,
+          selectable: false,
+          wrapMode: "none",
+          truncate: true,
+          flexShrink: 1,
+        }),
+      );
+      head.add(
+        new TextRenderable(renderer, {
+          content: "Copy",
+          fg: theme.text.accent,
+          selectable: false,
+          flexShrink: 0,
+          marginLeft: 1,
+          onMouseDown: (e) => {
+            pressed.current =
+              e.button === MouseButton.LEFT ? block.index : undefined;
+          },
+          onMouseUp: (e) => {
+            if (pressed.current !== block.index) return;
+            pressed.current = undefined;
+            e.stopPropagation();
+            copy(source);
+          },
+        }),
+      );
+      box.add(head);
+      box.add(code);
+      return box;
+    },
+    [theme, renderer, copy],
+  );
+}
+
 function Reply(props: {
   text: string;
   streaming: boolean;
@@ -613,6 +737,7 @@ function Reply(props: {
   const renderer = useRenderer();
   const [hover, setHover] = useState<string>();
   const inlineHook = useCallback(linkTargets(hover), [hover]);
+  const renderBlock = useCodeBlocks();
   // A ref, not the state: a mouse event can come before the render of the one before it.
   const shown = useRef<string>(undefined);
   const point = (url: string | undefined) => {
@@ -633,6 +758,7 @@ function Reply(props: {
       syntaxStyle={props.syntaxStyle}
       conceal
       inlineHook={inlineHook}
+      renderBlock={renderBlock}
       onMouseMove={(e) => point(ref.current?.targetAt(e.x, e.y))}
       onMouseOut={() => point(undefined)}
       onMouseUp={(e) => {

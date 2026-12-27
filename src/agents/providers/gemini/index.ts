@@ -8,7 +8,7 @@ export { createGeminiAgent } from "./acp";
 export const geminiProvider: ProviderDefinition = {
   id: "gemini",
   label: "Gemini CLI",
-  how: "Through ACP with `gemini --acp`, on your signed-in Gemini CLI.",
+  how: "Through ACP with `gemini --acp`, on your signed-in Gemini CLI. Google's successor to it is Antigravity.",
   phase: 3,
   binary: "gemini",
   supportsInstances: false,

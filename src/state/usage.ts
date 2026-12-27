@@ -28,7 +28,7 @@ export function contextPreview(
 ): ContextPreview | null {
   if (!usage?.size || width < 32) return null;
   const pct = Math.max(0, Math.round((usage.used / usage.size) * 100));
-  const level = pct >= 95 ? "error" : pct >= 80 ? "warning" : "normal";
+  const level = levelOf(pct);
   const text =
     width >= 52
       ? `context ${pct}% · ${formatTokens(usage.used)} / ${formatTokens(usage.size)}`
@@ -36,27 +36,83 @@ export function contextPreview(
   return { text, level };
 }
 
-/** "$0.42 · limit 62% · resets in 1h 30m": the thread's cost and the agent's busiest limit (SPEC-phase2 steps 16 & 28). */
-export function usageText(
+export type UsagePart = { text: string; level: ContextPreview["level"] };
+
+const ACCOUNT_POOLS = ["plan", "codex"]; // Claude's and Codex's; their other pools are for one model, or credits
+const WINDOWS: Record<string, string> = {
+  PT5H: "5h",
+  P1D: "day",
+  P7D: "week",
+  P1M: "month",
+};
+const levelOf = (pct: number) =>
+  pct >= 95 ? "error" : pct >= 80 ? "warning" : "normal";
+
+/** The account's limits, one per window, the shortest first. */
+function accountLimits(limits: Limit[]) {
+  const used = limits.filter((l) => l.usedPercent !== undefined);
+  const pool =
+    ACCOUNT_POOLS.find((id) => used.some((l) => l.pool === id)) ??
+    used[0]?.pool;
+  const byWindow = new Map<string, Limit>();
+  for (const l of used) {
+    if (l.pool !== pool) continue;
+    const name = WINDOWS[l.window ?? ""] ?? l.label;
+    const known = byWindow.get(name);
+    if (!known || known.usedPercent! < l.usedPercent!) byWindow.set(name, l);
+  }
+  const order = Object.values(WINDOWS);
+  const at = (name: string) => order.indexOf(name) + 1 || order.length + 1;
+  return [...byWindow]
+    .map(([name, l]) => ({ ...l, name }))
+    .sort((a, b) => at(a.name) - at(b.name));
+}
+
+/** "2h 0m", "41m", or "3d" from a day on. */
+function timeLeft(resetsAt: string | undefined, now: number): string {
+  const minutes = resetsAt
+    ? Math.max(0, Math.round((Date.parse(resetsAt) - now) / 60_000))
+    : NaN;
+  if (Number.isNaN(minutes)) return "";
+  return minutes >= 1440
+    ? `${Math.floor(minutes / 1440)}d`
+    : minutes >= 60
+      ? `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+      : `${minutes}m`;
+}
+
+/**
+ * The thread's cost and the account's limits: "$0.42", "5h 25% (2h 0m)", "week 41% (3d)". What does not fit in `room`
+ * columns goes, in this order: the reset times, the lower limit, everything. sep: how wide the text between parts is.
+ */
+export function usageParts(
   usage: Thread["usage"],
   limits: Limit[] = [],
+  room = Infinity,
   now = Date.now(),
-): string {
-  const parts: string[] = [];
-  if (usage?.cost !== undefined) parts.push(`$${usage.cost.toFixed(2)}`);
-  const top = limits
-    .filter((l) => l.usedPercent !== undefined)
-    .sort((a, b) => b.usedPercent! - a.usedPercent!)[0];
-  if (top) {
-    const left = top.resetsAt
-      ? Math.max(0, Math.round((Date.parse(top.resetsAt) - now) / 60_000))
-      : NaN;
-    const reset = Number.isNaN(left)
-      ? ""
-      : ` · resets in ${left >= 60 ? `${Math.floor(left / 60)}h ${left % 60}m` : `${left}m`}`;
-    parts.push(`limit ${Math.round(top.usedPercent!)}%${reset}`);
-  }
-  return parts.join(" · ");
+  sep = 3,
+): UsagePart[] {
+  const all = accountLimits(limits);
+  const top = Math.max(...all.map((l) => l.usedPercent!));
+  const parts = (shown: typeof all, reset: boolean): UsagePart[] => [
+    ...(usage?.cost !== undefined
+      ? [{ text: `$${usage.cost.toFixed(2)}`, level: "normal" as const }]
+      : []),
+    ...shown.map((l): UsagePart => {
+      const pct = Math.round(l.usedPercent!);
+      const left = reset ? timeLeft(l.resetsAt, now) : "";
+      return {
+        text: `${l.name} ${pct}%${left && ` (${left})`}`,
+        level: levelOf(pct),
+      };
+    }),
+  ];
+  const highest = all.filter((l) => l.usedPercent === top).slice(0, 1);
+  return (
+    [parts(all, true), parts(all, false), parts(highest, false)].find(
+      (p) => p.reduce((n, { text }) => n + text.length + sep, 0) <= room,
+    ) ?? []
+  );
 }
 
 /** Picks as many whole hints as fit inside `budget` columns, so the status bar never truncates mid-word. */

@@ -10,7 +10,7 @@ import {
   createServiceClient,
   type ServiceClient,
 } from "../../src/core/service-client";
-import type { AppState } from "../../src/state/types";
+import { queuedText, type AppState } from "../../src/state/types";
 import { createFakeAgent } from "../fixtures/fake-agent";
 import { cuttable } from "../fixtures/links";
 import { sampleState } from "../fixtures/sample";
@@ -39,14 +39,16 @@ const file: Attachment = { name: "a.png", source: new Uint8Array([1, 2, 3]) };
 
 function start(initialState: AppState = fresh(), extra: object = {}) {
   const prompts: string[] = [];
+  const attached: (Attachment[] | undefined)[] = [];
   const agent = {
     ...createFakeAgent({ id: "fake", label: "Fake", tickMs: 1 }),
     // A turn that lasts until the test ends it with a cancel.
     prompt: (
-      r: { text: string; threadId: string },
+      r: { text: string; threadId: string; images?: Attachment[] },
       emit: (e: { type: "done"; reason: "cancelled" }) => void,
     ) => {
       prompts.push(r.text);
+      attached.push(r.images);
       return new Promise<void>((resolve) => {
         ends.set(
           r.threadId,
@@ -63,7 +65,7 @@ function start(initialState: AppState = fresh(), extra: object = {}) {
     ...extra,
   });
   services.push(service);
-  return { service, prompts };
+  return { service, prompts, attached };
 }
 
 function connect(service: ServiceCore) {
@@ -308,6 +310,47 @@ describe("a link that drops before the answer", () => {
 });
 
 describe("queued prompts", () => {
+  test("a prompt with an image waits, comes back with Edit, cannot steer, and is sent with its image", async () => {
+    const { service, prompts, attached } = start();
+    const { client } = connect(service);
+    const tick = () => Bun.sleep(20);
+    const queue = () => service.engine.getState().queues[idle] ?? [];
+    client.send(idle, "one");
+    await tick();
+
+    expect(client.queue(idle, "", [])).toBe(false);
+    const block = { ...file, at: 5 };
+    client.queue(idle, "look [Image #1]", [block]);
+    client.queue(idle, "plain");
+    await tick();
+    expect(queue()).toEqual([
+      { text: "look [Image #1]", images: [block] },
+      "plain",
+    ]);
+    expect(client.getState().queues[idle]).toEqual(queue());
+    client.steerQueued(idle, 0);
+    await tick();
+    expect(queue()).toHaveLength(2);
+
+    // Send now cancels the running turn and sends the image with the text.
+    client.sendNow(idle, 0);
+    for (let i = 0; i < 100 && prompts.length < 2; i++) await Bun.sleep(10);
+    expect(prompts[1]).toBe("look [Image #1]");
+    expect(attached[1]).toEqual([block]);
+    expect(queue()).toEqual(["plain"]);
+
+    client.queue(idle, "again [Image #1]", [{ ...file, at: 6 }]);
+    await tick();
+    client.takeQueued(idle, 1);
+    await tick();
+    expect(queue()).toEqual(["plain"]);
+    // Edit: the image comes back with its text.
+    expect(client.getUnsent().at(-1)).toMatchObject({
+      text: "again [Image #1]",
+      images: [{ name: "a.png", at: 6 }],
+    });
+  });
+
   const queued = () => ({
     ...fresh(),
     queues: { [idle]: ["first", "second"] },
@@ -316,7 +359,7 @@ describe("queued prompts", () => {
   test("Send now acts on the prompt the user saw; when another terminal took it, nothing else is sent", async () => {
     const { service, prompts } = start(queued());
     const c = connect(service);
-    const row = c.client.getState().queues[idle]![0]!;
+    const row = queuedText(c.client.getState().queues[idle]![0]!);
     service.engine.dispatch({
       type: "queue-remove",
       threadId: idle,
@@ -333,13 +376,27 @@ describe("queued prompts", () => {
     expect(c.client.getState().queues[idle]).toEqual(["second"]);
   });
 
-  test("Send now that cannot start puts the prompt back first in the queue", () => {
+  test("Send now that cannot start puts the prompt first in the queue and says why", async () => {
     const state = queued();
     state.threads = state.threads.map((t) => ({ ...t, agentId: "gone" }));
     const { service } = start(state);
     const c = connect(service);
-    c.client.sendNow(idle, 1);
+    const why = c.client.sendNow(idle, 1);
     expect(service.engine.getState().queues[idle]).toEqual(["second", "first"]);
+    expect(await why).toBe("The thread's agent is not available.");
+  });
+
+  test("Send now in a folder that is gone says so, and the prompt stays queued", async () => {
+    const state = queued();
+    const { projectId } = state.threads.find((t) => t.id === idle)!;
+    state.projects = state.projects.map((p) =>
+      p.id === projectId ? { ...p, path: "/nowhere/habi-test" } : p,
+    );
+    const { service, prompts } = start(state);
+    const c = connect(service);
+    expect(await c.client.sendNow(idle, 0)).toContain("not available");
+    expect(service.engine.getState().queues[idle]).toEqual(["first", "second"]);
+    expect(prompts).toEqual([]);
   });
 
   test("Edit takes the prompt out of the queue and hands it over only when the service agrees", async () => {
@@ -399,7 +456,7 @@ describe("queued prompts", () => {
     });
     await service.engine.send(idle, "go");
     service.engine.sendNow(idle, 1);
-    expect(service.engine.getState().queues[idle]).toEqual(["first"]);
+    expect(service.engine.getState().queues[idle]).toEqual(["second", "first"]);
     await service.stop();
     const again = openDb(path);
     expect(

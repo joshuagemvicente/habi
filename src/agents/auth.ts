@@ -465,7 +465,9 @@ export function antigravityAuth(cli: Cli): ProviderAuth {
             firstLine(stderrText) || `agy login ended with ${code}`,
           );
         if (!(await auth.status()).signedIn)
-          throw new Error("agy login ended, but agy says it is not signed in.");
+          throw new Error(
+            "agy login ended, but Antigravity says it is not signed in.",
+          );
       } finally {
         io.signal?.removeEventListener("abort", stop);
       }

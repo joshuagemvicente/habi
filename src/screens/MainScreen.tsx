@@ -1,9 +1,22 @@
 import type { TextareaRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { TaskStrip } from "../components/TaskStrip";
-import { useMemo, useRef, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { agentCatalog } from "../agents/catalog";
-import type { Attachment, FormAnswer, SlashCommand } from "../agents/types";
+import type {
+  AgentImage,
+  Attachment,
+  FormAnswer,
+  Limit,
+  SlashCommand,
+} from "../agents/types";
 import { ApprovalBar } from "../components/ApprovalBar";
 import {
   Composer,
@@ -12,28 +25,36 @@ import {
   type PromptControl,
 } from "../components/Composer";
 import { GitDiffPane, type GitDiffLoader } from "../components/GitDiffPane";
+import { ImagePreview } from "../components/ImagePreview";
 import { OverlapWarnings } from "../components/OverlapWarnings";
 import { QueueList } from "../components/QueueList";
 import { Sidebar } from "../components/Sidebar";
 import { StatusBar } from "../components/StatusBar";
 import { contextPreview } from "../state/usage";
-import { Transcript } from "../components/Transcript";
+import { Transcript, type TranscriptView } from "../components/Transcript";
 import { branchLabel, type Place } from "../workspace/context";
 import type { PullRequest } from "../workspace/pulls";
 import type { Density, FollowUp, Thinking } from "../core/settings";
 import type { Unsent } from "../core/service-client";
 import type { SidebarRow } from "../state/sidebar";
+import { sendingText } from "../state/queue";
 import { unsentPrompts } from "../state/tasks";
 import { diffStat } from "../state/transcript";
 import { useKeymap } from "../hooks/useKeymap";
-import { commandSpans } from "../workspace/skills";
-import type {
-  Action,
-  FocusPane,
-  OverlapSummary,
-  Project,
-  SidebarCursor,
-  Thread,
+import { useTheme } from "../hooks/useTheme";
+import { rainbowSpans } from "../state/rainbow";
+import { COMMAND_COLORS, commandSpans } from "../workspace/skills";
+import {
+  type Action,
+  type AppState,
+  type FocusPane,
+  type OverlapSummary,
+  type Project,
+  type SidebarCursor,
+  type Thread,
+  type Workspace,
+  queuedImages,
+  type Queued,
 } from "../state/types";
 
 // A screen only arranges components. It holds no state: it gets everything through props.
@@ -49,7 +70,16 @@ import type {
 // └─────────────────────────────────────────┘
 
 const SIDEBAR_WIDTH = 28;
+const SIDEBAR_WIDE = 36; // when the conversation keeps the 80 columns of its full form
+const SIDEBAR_MIN = 24;
 const MAIN_MIN = 40;
+/** The sidebar's width: the user's, as far as the conversation keeps its minimum, or else habi's choice. */
+const sidebarColumns = (room: number, chosen: number) =>
+  chosen
+    ? Math.max(SIDEBAR_MIN, Math.min(chosen, room - MAIN_MIN))
+    : room - SIDEBAR_WIDE >= 80
+      ? SIDEBAR_WIDE
+      : SIDEBAR_WIDTH;
 /** The Ctrl+G pane takes half the terminal, at least 40 columns (SPEC-phase2 step 27, the user's choice). */
 export const gitPaneWidth = (width: number) =>
   Math.max(40, Math.floor(width / 2));
@@ -60,6 +90,8 @@ export const sidebarFits = (width: number) =>
 export function MainScreen(props: {
   width: number;
   sidebarOpen: boolean;
+  sidebarWidth: number; // the setting; 0 = habi chooses
+  onSidebarWidth: (columns: number) => void;
   thinking: Thinking; // SPEC-phase2 step 30c
   reduceMotion: boolean; // SPEC-phase2 step 30d
   density?: Density; // SPEC-phase3 step 28
@@ -84,12 +116,13 @@ export function MainScreen(props: {
   onOpenDiff?: () => void; // /diff
   onToggleLogs?: () => void; // /logs
   onOpenTasks?: () => void; // /tasks
-  usage?: string; // the status bar's cost and limit (SPEC-phase2 steps 16 & 28)
+  limits?: Limit[]; // the agent's, for the status bar
   projects: Project[];
   threads: Thread[];
   activeIndex: number;
   sidebarRows: SidebarRow[];
   sidebarCursor: SidebarCursor;
+  sidebarTab: AppState["sidebarTab"];
   sidebarFilter: string | null;
   sidebarMenu: { x: number; y: number } | null;
   queuePick: number | null; // the queued prompt picked with ↑ from an empty prompt
@@ -97,7 +130,8 @@ export function MainScreen(props: {
   drafts: Record<string, Draft>; // thread id → the prompt left in its composer
   unsent?: readonly Unsent[]; // prompts sent from this terminal and not known to be accepted
   onDismissUnsent?: (id: string) => void;
-  queue: string[]; // the active thread's queued prompts
+  queue: Queued[]; // the active thread's queued prompts
+  sendingNow?: boolean; // Send now was used on the first of them
   overlaps?: OverlapSummary; // its files that other threads changed too
   onSidebarAction: (action: Action) => void;
   onFocus: (pane: FocusPane) => void;
@@ -108,7 +142,7 @@ export function MainScreen(props: {
   onNewThread: () => void;
   onDraftChange: (threadId: string, draft: Draft) => void;
   onSend: (text: string, images?: Attachment[]) => boolean | string;
-  onQueue: (text: string) => boolean | string;
+  onQueue: (text: string, images?: Attachment[]) => boolean | string;
   canSteer: boolean; // the thread's agent can steer a running turn (SPEC-v1 step 13)
   followUp: FollowUp; // the setting: what Enter does while a turn runs
   onSteer: (text: string) => boolean | string;
@@ -122,17 +156,24 @@ export function MainScreen(props: {
   showPermission?: boolean; // false when the thread's agent has no permission modes (SPEC-phase3 D3)
   onCyclePermission: () => void;
   onTogglePlan: () => void;
+  claude?: boolean; // the thread uses Claude: "ultrathink" and "ultracode" are coloured
+  workspaces: Workspace[];
+  modelOf: (thread: Thread) => [provider: string, model: string]; // for the sidebar
   model: string; // the thread's model name, shown in the status bar
   onPickModel: () => void;
   onClear: () => void; // a bare /clear: a fresh thread on the same folder and agent (as T3 Code); the old one stays
   pulls?: (cwd: string) => Promise<PullRequest[]>; // the # popup's loader
   files?: (cwd: string) => Promise<string[]>; // the @ popup's loader
   skillNames?: (cwd: string) => Set<string>; // state/skills.ts
+  transcriptView?: RefObject<TranscriptView | null>; // the place to come back to after another screen
   promptControl?: RefObject<PromptControl | null>; // app.tsx: Esc Esc and Ctrl+C clear the prompt
 }) {
   const thread = props.threads[props.activeIndex]!;
   const input = useRef<TextareaRenderable>(null);
   const wide = props.width >= 90;
+  // The width while the edge is dragged, and until the settings have it.
+  const [dragged, setDragged] = useState<number | null>(null);
+  useEffect(() => setDragged(null), [props.sidebarWidth]);
   // NOTE: under 90 columns the sidebar replaces the main column while it has focus (spec section 3).
   // On wide terminals, Ctrl+B collapses the sidebar (SPEC-phase2 step 26) and gives its width to main.
   const gitWidth = props.gitPane ? gitPaneWidth(props.width) : 0;
@@ -140,7 +181,10 @@ export function MainScreen(props: {
     ? props.sidebarOpen && (!props.gitPane || sidebarFits(props.width))
     : props.focus === "sidebar";
   const showMain = wide || props.focus !== "sidebar";
-  const sidebarWidth = wide && showSidebar ? SIDEBAR_WIDTH : 0;
+  const sidebarWidth =
+    wide && showSidebar
+      ? sidebarColumns(props.width - gitWidth, dragged ?? props.sidebarWidth)
+      : 0;
   const mainWidth = props.width - sidebarWidth - gitWidth;
   const home = props.projects.find((p) => p.id === thread.projectId);
   const { place } = props;
@@ -157,9 +201,17 @@ export function MainScreen(props: {
     () => props.commands.map((c) => c.name),
     [props.commands],
   );
+  const { claude } = props;
+  const { mode } = useTheme();
   const spansOf = useMemo(
-    () => (text: string) => commandSpans(text, skills, commandNames, true),
-    [skills, commandNames],
+    () => (text: string) => {
+      const commands = commandSpans(text, skills, commandNames, true);
+      return [
+        ...commands.map((s) => ({ ...s, colors: COMMAND_COLORS[s.kind] })),
+        ...(claude ? rainbowSpans(text, mode, commands) : []),
+      ];
+    },
+    [skills, commandNames, claude, mode],
   );
   const { files } = props;
   const loadFiles = useMemo(
@@ -191,6 +243,19 @@ export function MainScreen(props: {
     props.queuePick !== null && props.queuePick < props.queue.length
       ? props.queuePick
       : null;
+  const [promptImage, setPromptImage] = useState<AgentImage | null>(null);
+  const [sentImage, setSentImage] = useState<{
+    image: AgentImage;
+    x?: number;
+  } | null>(null);
+  const previewSent = useCallback(
+    (image: AgentImage | null, x?: number) =>
+      setSentImage(image && { image, x }),
+    [],
+  );
+  const preview = props.focus && (sentImage?.image ?? promptImage); // a dialog hides it
+  const openImage = (image: AgentImage) =>
+    props.onSidebarAction({ type: "route", route: { name: "image", image } });
   const history = useMemo(
     () => promptHistory(thread.messages, Boolean(thread.parentId)),
     [thread.messages, thread.parentId],
@@ -225,9 +290,8 @@ export function MainScreen(props: {
     if (key.name === "up" || key.name === "k") return to(Math.max(0, pick - 1));
     if (key.name === "down" || key.name === "j")
       return to(pick + 1 < props.queue.length ? pick + 1 : null);
-    if (key.name === "return")
-      return (key.preventDefault(), props.onSendNow(pick));
-    if (key.name === "s" && canSteerQueued)
+    if (key.name === "return") return (to(null), props.onSendNow(pick));
+    if (key.name === "s" && canSteerQueued && !queuedImages(props.queue[pick]!))
       return (key.preventDefault(), props.onSteerQueued(pick));
     if (key.name === "e") return (key.preventDefault(), editQueued(pick));
     if (key.name === "x" || key.name === "delete" || key.name === "backspace")
@@ -265,6 +329,7 @@ export function MainScreen(props: {
           ? [
               "↑↓ move",
               "/ filter",
+              "w needs you",
               "a group",
               "r rename",
               "m move",
@@ -283,7 +348,9 @@ export function MainScreen(props: {
               ? [
                   "↑↓ move",
                   "Enter send now",
-                  ...(canSteerQueued ? ["s steer"] : []),
+                  ...(canSteerQueued && !queuedImages(props.queue[pick]!)
+                    ? ["s steer"]
+                    : []),
                   "e edit",
                   "x del",
                   "Esc back",
@@ -326,17 +393,28 @@ export function MainScreen(props: {
           <Sidebar
             rows={props.sidebarRows}
             cursor={props.sidebarCursor}
+            tab={props.sidebarTab}
             filter={props.sidebarFilter}
             menu={props.sidebarMenu}
             activeThreadId={thread.id}
             threads={props.threads}
             projects={props.projects}
-            width={wide ? SIDEBAR_WIDTH : undefined}
+            workspaces={props.workspaces}
+            modelOf={props.modelOf}
+            width={wide ? sidebarWidth : undefined}
+            columns={wide ? sidebarWidth : props.width}
             focused={props.focus === "sidebar"}
             onFocus={() => props.onFocus("sidebar")}
+            onResize={setDragged}
+            onResized={(columns) => {
+              const width = sidebarColumns(props.width - gitWidth, columns);
+              setDragged(width);
+              props.onSidebarWidth(width);
+            }}
             onAction={props.onSidebarAction}
             onNew={props.onNewThread}
             density={props.density}
+            reduceMotion={props.reduceMotion}
           />
         )}
         {showMain && (
@@ -357,12 +435,8 @@ export function MainScreen(props: {
               onOpenTask={(threadId) =>
                 props.onSidebarAction({ type: "thread-select", threadId })
               }
-              onOpenImage={(image) =>
-                props.onSidebarAction({
-                  type: "route",
-                  route: { name: "image", image },
-                })
-              }
+              onOpenImage={openImage}
+              onPreviewImage={previewSent}
               onCursorDiff={props.onCursorDiff}
               parent={props.threads.find((t) => t.id === thread.parentId)}
               onOpenParent={() =>
@@ -378,7 +452,19 @@ export function MainScreen(props: {
               density={props.density}
               showPermission={props.showPermission}
               inlineImages={props.inlineImages}
+              view={props.transcriptView}
             />
+            {preview && (
+              <box height={0} flexShrink={0}>
+                <ImagePreview
+                  image={preview}
+                  room={mainWidth}
+                  mouseX={sentImage?.x && sentImage.x - sidebarWidth}
+                  inline={props.inlineImages}
+                  onOpen={openImage}
+                />
+              </box>
+            )}
             {asker && approval ? (
               <ApprovalBar
                 key={approval.id}
@@ -408,6 +494,11 @@ export function MainScreen(props: {
                   steers={thread.steers?.map((s) => s.text)}
                   tasks={unsentPrompts(thread.task)}
                   items={props.queue}
+                  sending={sendingText({
+                    thread,
+                    threads: props.threads,
+                    now: Boolean(props.sendingNow),
+                  })}
                   width={mainWidth}
                   picked={pick}
                   onSteer={canSteerQueued ? props.onSteerQueued : undefined}
@@ -432,6 +523,11 @@ export function MainScreen(props: {
                           : steers(false)
                             ? "Enter steers"
                             : "Enter queues"
+                  }
+                  busyWithImages={
+                    props.canSteer
+                      ? "Enter queues · attachments cannot steer"
+                      : "Enter queues"
                   }
                   focused={props.focus === "prompt"}
                   onFocus={() => props.onFocus("prompt")}
@@ -485,15 +581,16 @@ export function MainScreen(props: {
                                             : !images.length &&
                                                 text.trim() === "/clear"
                                               ? (props.onClear(), true)
-                                              : // A queued or steered prompt is text only, so images wait in the composer until the turn ends.
-                                                thread.status === "running"
-                                                ? !images.length &&
-                                                  (steers(other)
-                                                    ? props.onSteer
-                                                    : props.onQueue)(text)
+                                              : thread.status === "running"
+                                                ? images.length
+                                                  ? props.onQueue(text, images) // a steer is text only
+                                                  : (steers(other)
+                                                      ? props.onSteer
+                                                      : props.onQueue)(text)
                                                 : props.onSend(text, images)
                   }
                   commands={props.commands}
+                  claude={claude}
                   agentCommandsPending={props.agentCommandsPending}
                   agentLabel={
                     agentCatalog.find((a) => a.id === thread.agentId)?.label
@@ -507,6 +604,7 @@ export function MainScreen(props: {
                   queued={props.queue.length > 0}
                   picking={pick !== null}
                   control={props.promptControl}
+                  onPreview={setPromptImage}
                 />
               </>
             )}
@@ -563,7 +661,8 @@ export function MainScreen(props: {
         }
         agentOff={props.agentOff}
         alert={props.alert}
-        usage={props.usage}
+        usage={thread.usage}
+        limits={props.limits}
       />
     </box>
   );

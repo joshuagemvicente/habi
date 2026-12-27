@@ -319,6 +319,8 @@ export const sampleState = (
   groups: structuredClone(seedGroups),
   ungroupedCollapsed: false,
   sidebarCursor: { kind: "thread", threadId: seedThreads[0]?.id ?? "" },
+  sidebarTab: "all",
+  sidebarShown: 10,
   sidebarFilter: null,
   sidebarMenu: null,
   queuePick: null,

@@ -91,6 +91,7 @@ describe("parseSettings", () => {
       thinking: "show" as const,
       reduceMotion: true,
       sidebarOpen: false,
+      sidebarWidth: 44,
       serviceGraceSeconds: 300,
       updateCheck: false,
       keybindings: { "git-diff": "ctrl+y" },

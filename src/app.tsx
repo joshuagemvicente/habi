@@ -1,13 +1,14 @@
 import { SessionPickDialog } from "./dialogs/SessionPickDialog";
 import { ThemeDialog } from "./dialogs/ThemeDialog";
 import type { ThemeId } from "./theme";
-import { usageText } from "./state/usage";
 import { PaletteDialog } from "./dialogs/PaletteDialog";
 import { buildKeymap, keymapWarnings, type PaletteAction } from "./keys";
 import { KeymapContext, useKeymap } from "./hooks/useKeymap";
+import { CopyContext } from "./hooks/useCopy";
 import { OpenUrlContext, openInBrowser } from "./hooks/useOpenUrl";
 import {
   useKeyboard,
+  usePaste,
   useRenderer,
   useTerminalDimensions,
 } from "@opentui/react";
@@ -23,7 +24,13 @@ import {
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { TaskHost } from "./agents/mcp/habi-server";
-import type { Agent, AgentId, Model, SlashCommand } from "./agents/types";
+import {
+  NOT_SIGNED_IN,
+  type Agent,
+  type AgentId,
+  type Model,
+  type SlashCommand,
+} from "./agents/types";
 import { MainScreen, sidebarFits } from "./screens/MainScreen";
 import { WorkspaceScreen } from "./screens/WorkspaceScreen";
 import { NewThreadScreen } from "./screens/NewThreadScreen";
@@ -39,12 +46,18 @@ import { runInTerminal } from "./hooks/runInTerminal";
 import { AddProviderDialog } from "./dialogs/AddProviderDialog";
 import { InstallAgentDialog } from "./dialogs/InstallAgentDialog";
 import { expandHome, type AgentInstance } from "./agents/instance";
-import { agentCatalog, findProvider, installSpecFor } from "./agents/catalog";
+import {
+  agentCatalog,
+  agentLabel,
+  findProvider,
+  installSpecFor,
+} from "./agents/catalog";
 import type { BinaryCheck, InstallRunner, InstallSpec } from "./agents/install";
 import { mkdirSync } from "node:fs";
 import { CatchUpScreen } from "./screens/CatchUpScreen";
 import { DiffScreen } from "./screens/DiffScreen";
 import { Toast } from "./components/Toast";
+import type { TranscriptView } from "./components/Transcript";
 import { Welcome } from "./components/Welcome";
 import type { Draft, PromptControl } from "./components/Composer";
 import { diffTarget, shortenMiddle, toolCalls } from "./state/transcript";
@@ -55,7 +68,7 @@ import {
   withEnabled,
   type Settings,
 } from "./core/settings";
-import { cursorGroup, sidebarRows } from "./state/sidebar";
+import { cursorGroup, SIDEBAR_PAGE, sidebarRows } from "./state/sidebar";
 import { taskActive } from "./state/tasks";
 import { ThemeProvider } from "./hooks/useTheme";
 import {
@@ -73,6 +86,7 @@ import {
   type AppState,
   type Route,
   type Thread,
+  queuedText,
 } from "./state/types";
 import {
   branchPull,
@@ -111,6 +125,8 @@ export const emptyState = (
   groups: [],
   ungroupedCollapsed: false,
   sidebarCursor: { kind: "group", groupId: null },
+  sidebarTab: "all",
+  sidebarShown: SIDEBAR_PAGE,
   sidebarFilter: null,
   sidebarMenu: null,
   queuePick: null,
@@ -139,6 +155,7 @@ export function App(props: {
   gitDiff?: GitDiffLoader;
   catchUpGit?: CatchUpLoader;
   openUrl?: (url: string) => void;
+  systemCopy?: ((text: string) => Promise<boolean>) | null; // copies without the terminal, beside OSC 52
   makeAgent?: (instance: AgentInstance) => Agent;
   installRunner?: InstallRunner;
   checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck>;
@@ -173,6 +190,7 @@ export function App(props: {
               gitDiff={props.gitDiff ?? workingDiff}
               catchUpGit={props.catchUpGit ?? catchUpGit}
               openUrl={props.openUrl}
+              systemCopy={props.systemCopy}
               makeAgent={props.makeAgent}
               installRunner={props.installRunner}
               checkBinary={props.checkBinary}
@@ -204,6 +222,7 @@ function Themed(props: {
 }
 
 // The commands habi runs itself (MainScreen), listed when the agent does not list them (the adapter hides /clear).
+const SIGN_IN = "\0sign-in"; // the picker's row of an agent that needs a sign-in; never a model id
 const habiCommands: SlashCommand[] = [
   {
     name: "clear",
@@ -274,6 +293,7 @@ type ScreensProps = {
   gitDiff: GitDiffLoader;
   catchUpGit: CatchUpLoader;
   openUrl?: (url: string) => void;
+  systemCopy?: ((text: string) => Promise<boolean>) | null;
   makeAgent?: (instance: AgentInstance) => AgentInfo; // an added provider instance (SPEC-providers step 8)
   installRunner?: InstallRunner;
   checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck>;
@@ -520,6 +540,7 @@ function Routed(
     changeSettings,
     quit,
     openSession,
+    listModels,
     listSessions,
     workspace,
   } = useActions();
@@ -534,7 +555,32 @@ function Routed(
       canSteer: live ? live.canSteer : (local?.canSteer ?? false),
     };
   };
+  const modelName = (t: Thread) =>
+    t.model
+      ? (metaOf(t.agentId).models.find((m) => m.id === t.model)?.name ??
+        t.model)
+      : "default model";
+  // The picker asks every agent it lists for its models: "" while it waits, else why there are none.
+  const [noModels, setNoModels] = useState<Record<AgentId, string>>({});
+  const pickFor = state.threads.find(
+    (t) => state.route.name === "model-pick" && t.id === state.route.threadId,
+  );
+  useEffect(() => {
+    if (!pickFor) return;
+    const { cwd, error } = placeOf(state, pickFor);
+    if (error) return;
+    for (const { id } of props.agents) {
+      if (!isEnabled(state.settings, id) || !props.isInstalled(id)) continue;
+      setNoModels((all) => ({ ...all, [id]: "" }));
+      void listModels(id, cwd).then((why) =>
+        setNoModels(({ [id]: _, ...rest }) =>
+          why ? { ...rest, [id]: why } : rest,
+        ),
+      );
+    }
+  }, [pickFor?.id]);
   const drafts = useRef<Record<string, Draft>>({}); // thread id → the prompt left in its composer; not state, so typing never re-renders
+  const transcriptView = useRef<TranscriptView | null>(null);
   const cursorDiff = useRef<string | undefined>(undefined); // the edit under the transcript's block cursor
   const onCursorDiff = useCallback(
     (id: string | undefined) => void (cursorDiff.current = id),
@@ -575,7 +621,7 @@ function Routed(
   const quitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(quitTimer.current), []);
   // Copy: the mouse is habi's (useMouse), so the terminal cannot select text; habi copies its own highlight with
-  // OSC 52 when the mouse is released, and again on ⌘C / Ctrl+Shift+C when the terminal passes those keys on.
+  // OSC 52 and, on macOS, pbcopy when the mouse is released, and again on ⌘C / Ctrl+Shift+C when the terminal passes those keys on.
   const [note, setNote] = useState("");
   const noteTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(noteTimer.current), []);
@@ -586,25 +632,62 @@ function Routed(
   };
   const copy = (text: string | undefined) => {
     if (!text?.trim()) return false;
-    const copied =
+    const done = (copied: boolean) =>
+      tell(
+        copied
+          ? `Copied ${text.length} character${text.length === 1 ? "" : "s"}`
+          : (copyFallbackMessage(state.capabilities) ??
+              "This terminal did not accept the copy (OSC 52)."),
+        copied ? 2000 : 5000,
+      );
+    const sent =
       hasClipboard(state.capabilities) && renderer.copyToClipboardOSC52(text);
-    tell(
-      copied
-        ? `Copied ${text.length} character${text.length === 1 ? "" : "s"}`
-        : (copyFallbackMessage(state.capabilities) ??
-            "This terminal did not accept the copy (OSC 52)."),
-      copied ? 2000 : 5000,
-    );
+    const system = props.systemCopy?.(text);
+    if (sent || !system) done(sent);
+    else void system.then(done);
     return true;
   };
   const copyRef = useRef(copy);
   copyRef.current = copy;
+  const copyText = useCallback(
+    (text: string) => void copyRef.current(text),
+    [],
+  );
   useEffect(() => {
     const onSelection = (selection: { getSelectedText: () => string } | null) =>
       void copyRef.current(selection?.getSelectedText());
     renderer.on("selection", onSelection);
     return () => void renderer.off("selection", onSelection);
   }, [renderer]);
+  // The prompt of the last Send now, until its turn begins or the user stops it with Esc.
+  const [sending, setSending] = useState<{
+    threadId: string;
+    text: string;
+    accepted?: boolean; // the service has put it first
+  } | null>(null);
+  const queued = (threadId: string, index: number) => {
+    const prompt = state.queues[threadId]?.[index];
+    return prompt === undefined ? undefined : queuedText(prompt);
+  };
+  const queue0 = (threadId: string) => queued(threadId, 0);
+  const sendingStatus = state.threads.find(
+    (t) => t.id === sending?.threadId,
+  )?.status;
+  const sendingGone =
+    sending?.accepted && queue0(sending.threadId) !== sending.text;
+  useEffect(() => {
+    if (
+      sendingGone ||
+      (sendingStatus !== "running" && sendingStatus !== "waiting")
+    )
+      setSending(null);
+  }, [sendingStatus, sendingGone]);
+  // Why a queued prompt stayed where it was; each time anew, also with the same words.
+  const [problem, setProblem] = useState<{ id: number; text: string } | null>(
+    null,
+  );
+  const failed = (why: string | undefined) =>
+    why && setProblem({ id: Date.now(), text: why });
   // SPEC-phase2 step 21, as T3 Code: a delete without a confirmation, or a move, can be undone for 5 s (u).
   const [undo, setUndo] = useState<{
     label: string;
@@ -689,10 +772,11 @@ function Routed(
   /** The thread New Thread waited for. */
   const showThread = (threadId: string, note?: string) => {
     launch.current = null;
+    dispatch({ type: "sidebar-tab", tab: "all" }); // the tab or a filter could hide it
+    dispatch({ type: "filter", text: null });
     const groupId = threads.find((t) => t.id === threadId)?.groupId;
     if (state.groups.some((g) => g.id === groupId && g.collapsed))
       dispatch({ type: "group-toggle", groupId: groupId! });
-    dispatch({ type: "filter", text: null }); // a filter could hide it
     dispatch({ type: "thread-select", threadId });
     dispatch({ type: "focus", pane: "prompt" });
     dispatch({ type: "route", route: { name: "main" } });
@@ -877,6 +961,15 @@ function Routed(
     () => keymapWarnings(keymap, state.capabilities),
     [keymap, state.capabilities],
   );
+  // A paste belongs in the prompt, also while the conversation or another pane has the focus. The filter keeps its own.
+  usePaste((event) => {
+    const control = promptControl.current;
+    if (!control || props.dialogOpen || route.name !== "main") return;
+    if (state.focus === "prompt" || state.sidebarMenu) return;
+    if (renderer.currentFocusedEditor) return; // the thread filter
+    control.paste(event);
+    dispatch({ type: "focus", pane: "prompt" });
+  });
   // NOTE: OpenTUI has no automatic Tab order: the app decides what is focused.
   useKeyboard((key) => {
     const handled = () => key.preventDefault();
@@ -994,7 +1087,8 @@ function Routed(
           : []),
         ...children.filter(taskActive),
       ];
-      if (stop.length) return (handled(), stop.forEach((t) => cancel(t.id)));
+      if (stop.length)
+        return (handled(), setSending(null), stop.forEach((t) => cancel(t.id)));
       // Nothing to stop in a subagent's thread: Esc goes back to its parent (PLAN-inline-subagents phase 2).
       if (thread.parentId)
         return (
@@ -1275,14 +1369,30 @@ function Routed(
         ...choicesOf(target.agentId, ownLabel, ownModels),
         ...others.flatMap((a) => {
           const { models } = metaOf(a.id);
-          return choicesOf(
-            a.id,
-            a.label,
-            models.length ? models : [{ id: "", name: "default model" }],
-          );
+          if (models.length) return choicesOf(a.id, a.label, models);
+          const why = noModels[a.id];
+          if (why === NOT_SIGNED_IN)
+            return {
+              id: `${a.id}\n${SIGN_IN}`,
+              group: a.label,
+              name: "Sign in to see its models",
+            };
+          return {
+            id: `${a.id}\n`,
+            group:
+              why === undefined
+                ? a.label
+                : `${a.label} · ${why || `Loading models…`}`,
+            name: "default model",
+          };
         }),
       ];
-      const byGroup = [...Map.groupBy(listed, (c) => c.group).values()].flat();
+      const byGroup = [...Map.groupBy(listed, (c) => c.group).values()]
+        .flat()
+        .map((c) => ({
+          ...c,
+          also: findProvider(c.id.split("\n")[0]!)?.binary, // agy: Antigravity
+        }));
       // The models of the threads used last, this thread's own first.
       const lastUsed = (t: Thread) =>
         t.messages.findLast((m) => m.role === "user")?.at ?? 0;
@@ -1306,6 +1416,7 @@ function Routed(
       const choices = recent.length > 1 ? [...recent, ...byGroup] : byGroup;
       const pick = (id: string | null) => {
         const [agentId, model] = (id ?? "").split("\n") as [string, string];
+        if (model === SIGN_IN) return (toMain(), props.openProvider(agentId));
         const to = props.agents.find((a) => a.id === agentId);
         if (agentId === target.agentId)
           model && dispatch({ type: "thread-model", threadId, model });
@@ -1506,123 +1617,159 @@ function Routed(
           : "";
   return (
     <>
-      <MainScreen
-        width={width}
-        projects={projects}
-        threads={threads}
-        activeIndex={active}
-        sidebarOpen={state.settings.sidebarOpen}
-        thinking={state.settings.thinking}
-        reduceMotion={state.settings.reduceMotion}
-        density={state.settings.density}
-        inlineImages={hasInlineImages(state.capabilities)}
-        kittyKeyboard={hasKittyKeyboard(state.capabilities)}
-        place={place!}
-        gitPane={gitPane ? props.gitDiff : undefined}
-        onPickCompare={() =>
-          dispatch({
-            type: "route",
-            route: { name: "workspace", threadId: thread.id, open: "compare" },
-          })
-        }
-        onOpenWorkspace={openWorkspace}
-        onCatchUp={openCatchUp}
-        onToggleSidebar={toggleSidebar}
-        focus={props.dialogOpen || overlayDialog ? null : state.focus} // a dialog over it has the keys
-        agentOff={!isEnabled(state.settings, thread.agentId)}
-        alert={
-          quitWarning ||
-          connection ||
-          note ||
-          (escArmed ? "Esc again to clear the prompt" : "") ||
-          (undo ? `${undo.label} · u undo` : "") ||
-          checkoutAlert ||
-          keymap.errors[0] ||
-          muxWarnings[0] ||
-          (newVersion !== announced ? updateNotice : "")
-        }
-        version={props.version}
-        updateHint={
-          newVersion ? `${newVersion} is out: habi update` : undefined
-        }
-        drafts={drafts.current}
-        unsent={unsent}
-        onDismissUnsent={dismiss}
-        queue={state.queues[thread.id] ?? []}
-        overlaps={state.overlapWarnings?.[thread.id]}
-        sidebarRows={sidebarRows(state)}
-        sidebarCursor={state.sidebarCursor}
-        sidebarFilter={state.sidebarFilter}
-        sidebarMenu={state.sidebarMenu}
-        queuePick={state.queuePick}
-        onSidebarAction={sidebarAction}
-        onFocus={(pane) => dispatch({ type: "focus", pane })}
-        onCursorDiff={onCursorDiff}
-        commands={withHabiCommands(metaOf(thread.agentId).commands)}
-        agentCommandsPending={metaOf(thread.agentId).commands.length === 0}
-        onSlashOpen={onSlashOpen}
-        pulls={props.pulls}
-        files={props.files}
-        skillNames={props.skillNames}
-        promptControl={promptControl}
-        onNewThread={newThread}
-        onDraftChange={(id, draft) => (drafts.current[id] = draft)}
-        onSend={(text, images) => send(thread.id, text, images)}
-        onQueue={(text) => queue(thread.id, text)}
-        canSteer={metaOf(thread.agentId).canSteer}
-        followUp={state.settings.followUp}
-        onSteer={(text) => steer(thread.id, text)}
-        onSteerQueued={(index) => steerQueued(thread.id, index)}
-        onSendNow={(index) => sendNow(thread.id, index)}
-        onEditQueued={(index) => takeQueued(thread.id, index)}
-        onDeleteQueued={(index) =>
-          dispatch({
-            type: "queue-remove",
-            threadId: thread.id,
-            index,
-            text: state.queues[thread.id]?.[index],
-          })
-        }
-        onRespond={respond}
-        onStopTask={cancel}
-        showPermission={showPermission}
-        onCyclePermission={cyclePermission}
-        onTogglePlan={() => togglePlan(thread.id)}
-        model={(() => {
-          const meta = metaOf(thread.agentId);
-          const name = thread.model
-            ? (meta.models.find((m) => m.id === thread.model)?.name ??
-              thread.model)
-            : "default model";
-          return thread.effort
-            ? `${name} · ${meta.efforts.find((e) => e.id === thread.effort)?.name ?? thread.effort}`
-            : name;
-        })()}
-        onPickModel={pickModel}
-        onPickEffort={pickEffort}
-        onResume={resume}
-        onPickTheme={pickTheme}
-        onOpenHelp={() => dispatch({ type: "route", route: { name: "help" } })}
-        onOpenSettings={() =>
-          dispatch({ type: "route", route: { name: "settings" } })
-        }
-        onConnect={() => props.openProvider(thread.agentId)}
-        onOpenDiff={openDiff}
-        onToggleLogs={() => renderer.console.toggle()}
-        onOpenTasks={() => toRoute("tasks")}
-        usage={usageText(thread.usage, metaOf(thread.agentId).limits)}
-        onClear={() =>
-          dispatch({
-            type: "thread-create",
-            id: crypto.randomUUID(),
-            projectId: thread.projectId,
-            agentId: thread.agentId,
-            workspaceId: thread.workspaceId,
-            subdir: thread.subdir,
-          })
-        }
-      />
+      <CopyContext.Provider value={copyText}>
+        <MainScreen
+          width={width}
+          projects={projects}
+          threads={threads}
+          activeIndex={active}
+          sidebarOpen={state.settings.sidebarOpen}
+          sidebarWidth={state.settings.sidebarWidth}
+          onSidebarWidth={(sidebarWidth) =>
+            changeSettings({ ...state.settings, sidebarWidth })
+          }
+          thinking={state.settings.thinking}
+          reduceMotion={state.settings.reduceMotion}
+          density={state.settings.density}
+          inlineImages={hasInlineImages(state.capabilities)}
+          kittyKeyboard={hasKittyKeyboard(state.capabilities)}
+          place={place!}
+          gitPane={gitPane ? props.gitDiff : undefined}
+          onPickCompare={() =>
+            dispatch({
+              type: "route",
+              route: {
+                name: "workspace",
+                threadId: thread.id,
+                open: "compare",
+              },
+            })
+          }
+          onOpenWorkspace={openWorkspace}
+          onCatchUp={openCatchUp}
+          onToggleSidebar={toggleSidebar}
+          focus={props.dialogOpen || overlayDialog ? null : state.focus} // a dialog over it has the keys
+          agentOff={!isEnabled(state.settings, thread.agentId)}
+          alert={
+            quitWarning ||
+            connection ||
+            note ||
+            (escArmed ? "Esc again to clear the prompt" : "") ||
+            (undo ? `${undo.label} · u undo` : "") ||
+            checkoutAlert ||
+            keymap.errors[0] ||
+            muxWarnings[0] ||
+            (newVersion !== announced ? updateNotice : "")
+          }
+          version={props.version}
+          updateHint={
+            newVersion ? `${newVersion} is out: habi update` : undefined
+          }
+          drafts={drafts.current}
+          unsent={unsent}
+          onDismissUnsent={dismiss}
+          queue={state.queues[thread.id] ?? []}
+          overlaps={state.overlapWarnings?.[thread.id]}
+          sidebarRows={sidebarRows(state)}
+          sidebarCursor={state.sidebarCursor}
+          sidebarTab={state.sidebarTab}
+          sidebarFilter={state.sidebarFilter}
+          sidebarMenu={state.sidebarMenu}
+          queuePick={state.queuePick}
+          onSidebarAction={sidebarAction}
+          onFocus={(pane) => dispatch({ type: "focus", pane })}
+          onCursorDiff={onCursorDiff}
+          commands={withHabiCommands(metaOf(thread.agentId).commands)}
+          agentCommandsPending={metaOf(thread.agentId).commands.length === 0}
+          claude={
+            (instances(state.settings).find((p) => p.id === thread.agentId)
+              ?.agent ?? thread.agentId) === "claude"
+          }
+          onSlashOpen={onSlashOpen}
+          pulls={props.pulls}
+          files={props.files}
+          skillNames={props.skillNames}
+          promptControl={promptControl}
+          transcriptView={transcriptView}
+          onNewThread={newThread}
+          onDraftChange={(id, draft) => (drafts.current[id] = draft)}
+          onSend={(text, images) => send(thread.id, text, images)}
+          onQueue={(text, images) => queue(thread.id, text, images)}
+          canSteer={metaOf(thread.agentId).canSteer}
+          followUp={state.settings.followUp}
+          onSteer={(text) => steer(thread.id, text)}
+          sendingNow={
+            sending?.threadId === thread.id &&
+            queue0(thread.id) === sending.text
+          }
+          onSteerQueued={(index) =>
+            void steerQueued(thread.id, index).then(failed)
+          }
+          onSendNow={(index) => {
+            const text = queued(thread.id, index);
+            if (text === undefined) return;
+            setSending({ threadId: thread.id, text });
+            void sendNow(thread.id, index).then((why) => {
+              setSending((s) => (why || !s ? null : { ...s, accepted: true }));
+              failed(why);
+            });
+          }}
+          onEditQueued={(index) => takeQueued(thread.id, index)}
+          onDeleteQueued={(index) =>
+            dispatch({
+              type: "queue-remove",
+              threadId: thread.id,
+              index,
+              text: queued(thread.id, index),
+            })
+          }
+          onRespond={respond}
+          onStopTask={cancel}
+          showPermission={showPermission}
+          onCyclePermission={cyclePermission}
+          onTogglePlan={() => togglePlan(thread.id)}
+          workspaces={state.workspaces}
+          modelOf={(t) => [
+            instances(state.settings).find((p) => p.id === t.agentId)?.name ??
+              agentLabel(t.agentId),
+            t.model ? modelName(t) : "default",
+          ]}
+          model={(() => {
+            const meta = metaOf(thread.agentId);
+            const name = modelName(thread);
+            return thread.effort
+              ? `${name} · ${meta.efforts.find((e) => e.id === thread.effort)?.name ?? thread.effort}`
+              : name;
+          })()}
+          onPickModel={pickModel}
+          onPickEffort={pickEffort}
+          onResume={resume}
+          onPickTheme={pickTheme}
+          onOpenHelp={() =>
+            dispatch({ type: "route", route: { name: "help" } })
+          }
+          onOpenSettings={() =>
+            dispatch({ type: "route", route: { name: "settings" } })
+          }
+          onConnect={() => props.openProvider(thread.agentId)}
+          onOpenDiff={openDiff}
+          onToggleLogs={() => renderer.console.toggle()}
+          onOpenTasks={() => toRoute("tasks")}
+          limits={metaOf(thread.agentId).limits}
+          onClear={() =>
+            dispatch({
+              type: "thread-create",
+              id: crypto.randomUUID(),
+              projectId: thread.projectId,
+              agentId: thread.agentId,
+              workspaceId: thread.workspaceId,
+              subdir: thread.subdir,
+            })
+          }
+        />
+      </CopyContext.Provider>
       {toast && <Toast key={`${thread.id} ${toast}`} text={toast} />}
+      {problem && <Toast key={`problem-${problem.id}`} text={problem.text} />}
       {overlayDialog}
     </>
   );

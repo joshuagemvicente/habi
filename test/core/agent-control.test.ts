@@ -1,6 +1,7 @@
 // The service owns every agent process: terminals ask it to restart, add or remove agents and to list sessions.
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Agent, SavedSession } from "../../src/agents/types";
+import { openDb, saveState } from "../../src/core/db";
 import { AGENT_BUSY } from "../../src/core/protocol";
 import { createServiceCore, type ServiceCore } from "../../src/core/service";
 import {
@@ -215,5 +216,44 @@ describe("accounts", () => {
     await a.removeProvider("claude_dad");
     b.changeSettings(withDad);
     expect(ids(a)).toEqual([]);
+  });
+});
+
+describe("model lists", () => {
+  test("an agent is asked once, a failure is asked again, and a restart asks again", async () => {
+    let asked = 0;
+    let fail = true;
+    const models: { id: string; name: string }[] = [];
+    const { a, agents } = start({
+      listModels: async () => {
+        asked++;
+        if (fail) throw new Error("no network");
+        models.push({ id: "m1", name: "Model 1" });
+      },
+    });
+    Object.defineProperty(agents[0]!, "models", { get: () => models });
+    expect(await a.listModels("fake", "/")).toBe("no network");
+    fail = false;
+    expect(await a.listModels("fake", "/")).toBeUndefined();
+    expect(await a.listModels("fake", "/")).toBeUndefined();
+    expect(asked).toBe(2);
+    await a.restartAgent("fake");
+    await a.listModels("fake", "/");
+    expect(asked).toBe(3);
+    expect(await a.listModels("gone", "/")).toBe(
+      "This agent is not available.",
+    );
+  });
+
+  test("the last list is saved and shows after a restart of the service, before the agent answers", async () => {
+    const db = openDb(":memory:");
+    saveState(db, null, sampleState());
+    const models = [{ id: "m1", name: "Model 1" }];
+    const first = start({ models }, { db });
+    await until(() => Boolean(first.a.getAgentMeta().fake));
+    expect(first.a.getAgentMeta().fake!.models).toEqual(models);
+    const later = start({ models: [] }, { db });
+    await until(() => Boolean(later.a.getAgentMeta().fake));
+    expect(later.a.getAgentMeta().fake!.models).toEqual(models);
   });
 });

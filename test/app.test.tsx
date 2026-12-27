@@ -337,7 +337,8 @@ test("sidebar and status bar show thread status; a waiting thread shows the appr
   await renderOnce();
   let frame = captureCharFrame();
   expect(frame).toContain("◆ add dark mode");
-  expect(frame).toContain("◐ fix login bug •");
+  expect(frame).toMatch(/[⠋⠙⠹] fix login bug/);
+  expect(frame).toMatch(/Working · \d+s/);
   expect(frame).toContain("✕ bump deps");
   expect(frame).toContain("◐ 1 running · ◆ 1 waiting");
 
@@ -581,25 +582,24 @@ test("a pasted image file path becomes an attachment, not text; it goes with the
   );
   (await Bun.sleep(50), await renderOnce());
   let frame = captureCharFrame();
-  expect(frame).toContain("▣ sample.png ×");
+  expect(frame).toContain("[Image #1]");
   expect(frame).not.toContain("fixtures/sample.png"); // not inserted as text
   const lines = frame.split("\n");
-  const at = lines.findIndex((l) => l.includes("▣ sample.png ×"));
+  const at = lines.findIndex((l) => l.includes("[Image #1]"));
   expect(lines[at - 1]).toContain("Prompt"); // inside the prompt box: its title row is just above
   expect(lines[at]!.slice(28).trimStart()[0]).toMatch(/[┃│]/); // and its border is on the left
-  await mockInput.typeText("what is this");
+  await mockInput.typeText(" what is this");
   mockInput.pressEnter();
-  (await Bun.sleep(100), await renderOnce());
-  expect(sent).toHaveLength(1);
-  expect(sent[0]!.text).toBe("what is this");
+  await eventually(() => sent.length > 0);
+  await renderOnce();
+  expect(sent[0]!.text).toBe("[Image #1] what is this");
   expect(sent[0]!.images).toHaveLength(1);
   frame = captureCharFrame();
-  expect(frame).not.toContain("▣ sample.png ×"); // the attachment row is empty again
-  expect(frame).toContain("▣ image   sample.png"); // in your prompt in the transcript
+  expect(frame).toMatch(/\[Image #1\] what is this +\d+:\d+/); // in your prompt in the transcript
   renderer.destroy();
 });
 
-test("Backspace in an empty prompt removes the last attachment; pasted text stays text", async () => {
+test("one Backspace removes an image's block; pasted text stays text", async () => {
   const { mockInput, renderOnce, captureCharFrame, renderer } =
     await testRender(<App />, { width: 120, height: 40 });
   await renderOnce();
@@ -607,10 +607,10 @@ test("Backspace in an empty prompt removes the last attachment; pasted text stay
     `${process.cwd()}/test/fixtures/sample.png`,
   );
   (await Bun.sleep(50), await renderOnce());
-  expect(captureCharFrame()).toContain("▣ sample.png ×");
+  expect(captureCharFrame()).toContain("[Image #1]");
   mockInput.pressBackspace();
   await renderOnce();
-  expect(captureCharFrame()).not.toContain("▣ sample.png ×");
+  expect(captureCharFrame()).not.toContain("[Image");
   await mockInput.pasteBracketedText("just words");
   await renderOnce();
   expect(captureCharFrame()).toContain("just words");
@@ -1052,13 +1052,13 @@ test("groups: the sidebar shows groups; Enter folds one; a adds, m moves, r rena
   await renderOnce();
   await step(() => mockInput.pressTab()); // prompt → threads
   let frame = captureCharFrame();
-  for (const text of ["▾ ui (2)", "▾ auth (1)", "bump deps", "◆ add dark mode"])
+  for (const text of ["▾ ui  2", "▾ auth  1", "bump deps", "◆ add dark mode"])
     expect(frame).toContain(text);
 
   await step(() => mockInput.pressArrow("up")); // design demo → the ui header
   await step(() => mockInput.pressEnter()); // fold it
   frame = captureCharFrame();
-  expect(frame).toContain("▸ ui (2)  ◆1"); // a folded group still shows its waiting thread
+  expect(frame).toContain("▸ ui  2  ◆1"); // a folded group still shows its waiting thread
   expect(frame).not.toContain("◆ add dark mode");
   await step(() => mockInput.pressEnter()); // open it again
 
@@ -1066,7 +1066,7 @@ test("groups: the sidebar shows groups; Enter folds one; a adds, m moves, r rena
   expect(captureCharFrame()).toContain("New group");
   await mockInput.typeText("docs");
   await step(() => mockInput.pressEnter());
-  expect(captureCharFrame()).toContain("▾ docs (0)");
+  expect(captureCharFrame()).toContain("▾ docs  0");
 
   await step(() => mockInput.pressKey("HOME")); // the ui header
   await step(() => mockInput.pressArrow("down")); // design demo
@@ -1076,8 +1076,8 @@ test("groups: the sidebar shows groups; Enter folds one; a adds, m moves, r rena
   await step(() => mockInput.pressArrow("down")); // → docs
   await step(() => mockInput.pressEnter());
   frame = captureCharFrame();
-  expect(frame).toContain("▾ ui (1)");
-  expect(frame).toContain("▾ docs (1)");
+  expect(frame).toContain("▾ ui  1");
+  expect(frame).toContain("▾ docs  1");
 
   await step(() => mockInput.pressArrow("left")); // from design demo to its group header, docs
   await step(() => mockInput.pressKey("r"));
@@ -1085,7 +1085,7 @@ test("groups: the sidebar shows groups; Enter folds one; a adds, m moves, r rena
   for (let i = 0; i < 4; i++) await step(() => mockInput.pressBackspace());
   await mockInput.typeText("notes");
   await step(() => mockInput.pressEnter());
-  expect(captureCharFrame()).toContain("▾ notes (1)");
+  expect(captureCharFrame()).toContain("▾ notes  1");
 
   await step(() => mockInput.pressKey("x"));
   frame = captureCharFrame();
@@ -1119,12 +1119,12 @@ test("threads: r renames the thread under the cursor; x asks first, Esc keeps it
   mockInput.pressEscape();
   await Bun.sleep(50); // a lone Esc is held briefly in case a key sequence follows
   await renderOnce();
-  expect(captureCharFrame()).toContain("▾ ui (2)");
+  expect(captureCharFrame()).toContain("▾ ui  2");
 
   await step(() => mockInput.pressKey("x"));
   await step(() => mockInput.pressKey("y"));
   const frame = captureCharFrame();
-  expect(frame).toContain("▾ ui (1)");
+  expect(frame).toContain("▾ ui  1");
   expect(frame).not.toContain("intro");
   expect(frame).toContain("add dark mode · fake"); // the next thread is now open
   renderer.destroy();
@@ -1230,7 +1230,7 @@ test("threads: deleting a thread that waits for approval cancels its turn first"
     await renderOnce();
     expect(cancelled).toHaveLength(1);
     expect(captureCharFrame()).not.toContain("edit the settings page");
-    expect(captureCharFrame()).toContain("▾ ui (1)");
+    expect(captureCharFrame()).toContain("▾ ui  1");
   } finally {
     renderer.destroy();
   }
@@ -1276,7 +1276,7 @@ test("threads: / filters the sidebar by title; Enter goes to the first match; Es
   await renderOnce();
   let frame = sidebar();
   expect(frame).toContain("/ DARK");
-  expect(frame).toContain("▾ ui (1)");
+  expect(frame).toContain("▾ ui  1");
   expect(frame).toContain("◆ add dark mode");
   for (const gone of [
     "design demo",
@@ -1339,9 +1339,9 @@ test("groups: a click on a header folds it; an empty group name is not saved", a
     const row = lines.findIndex((line) => line.includes(text));
     return [lines[row]!.indexOf(text), row] as const;
   };
-  await mockMouse.click(...at("auth (1)"));
+  await mockMouse.click(...at("auth  1"));
   await renderOnce();
-  expect(captureCharFrame()).toContain("▸ auth (1)  ◐1"); // fix login bug runs inside it
+  expect(captureCharFrame()).toContain("▸ auth  1  ◐1"); // fix login bug runs inside it
   expect(captureCharFrame()).not.toContain("fix login bug");
 
   mockInput.pressTab(); // the click focused the sidebar; Tab → transcript, Shift+Tab goes back
@@ -1436,14 +1436,14 @@ test("new thread: the default agent is highlighted; ↓ then Enter picks another
     width: 120,
     height: 40,
   });
-  for (const id of ["claude", "fake"]) {
+  for (const name of ["Claude Code", "fake"]) {
     expect(await agentStep(ui)).toMatch(/Claude Code +Default/);
-    if (id === "fake") ui.mockInput.pressArrow("down");
+    if (name === "fake") ui.mockInput.pressArrow("down");
     await ui.renderOnce();
     ui.mockInput.pressEnter();
     await startReviewed(ui);
     expect(ui.captureCharFrame()).toContain(
-      `New thread · ${id} · ${basename(process.cwd())}`,
+      `New thread · ${name} · ${basename(process.cwd())}`,
     );
   }
   ui.renderer.destroy();
@@ -1618,11 +1618,11 @@ test("the mouse wheel scrolls a long thread list in the sidebar", async () => {
       },
     );
   await renderOnce();
-  expect(captureCharFrame()).toContain("▾ ui (2)");
+  expect(captureCharFrame()).toContain("▾ ui  2");
   expect(captureCharFrame()).not.toContain("extra 19");
   for (let i = 0; i < 80; i++) await mockMouse.scroll(5, 8, "down");
   await renderOnce();
-  expect(captureCharFrame()).not.toContain("▾ ui (2)");
+  expect(captureCharFrame()).not.toContain("▾ ui  2");
   expect(captureCharFrame()).toContain("extra 19");
   expect(captureCharFrame()).toContain("▸ Prompt");
   renderer.destroy();
@@ -2057,7 +2057,7 @@ test("new thread: a saved Default agent of Codex is chosen first", async () => {
   expect(await agentStep(ui)).toMatch(/Codex +Default/);
   ui.mockInput.pressEnter();
   await startReviewed(ui);
-  expect(ui.captureCharFrame()).toContain("New thread · codex");
+  expect(ui.captureCharFrame()).toContain("New thread · Codex");
   ui.renderer.destroy();
 });
 
@@ -2276,10 +2276,10 @@ test("right-click menu: a thread row opens Rename, Move to group, Delete; Esc cl
   await Bun.sleep(50);
 
   f = await frame();
-  await mockMouse.click(...at(f, "auth (1)"), MouseButtons.RIGHT);
+  await mockMouse.click(...at(f, "auth  1"), MouseButtons.RIGHT);
   f = await frame();
   expect(f).toContain("Delete group");
-  expect(f).toContain("▾ auth (1)"); // not folded
+  expect(f).toContain("▾ auth  1"); // not folded
   mockInput.pressKey("j"); // the keys move in the menu: Rename → Delete group
   await renderOnce();
   mockInput.pressEnter();
@@ -2306,7 +2306,7 @@ test("groups: a click on + New group asks for a name and adds the group", async 
   await mockInput.typeText("infra");
   mockInput.pressEnter();
   await renderOnce();
-  expect(captureCharFrame()).toContain("▾ infra (0)");
+  expect(captureCharFrame()).toContain("▾ infra  0");
   renderer.destroy();
 });
 
@@ -2444,6 +2444,38 @@ test("SPEC-phase2 10a: a second Send now before the cancelled turn ends keeps th
     await Bun.sleep(20);
   expect(f).toContain("┃ alpha"); // the second Send now is sent
   expect(f).toContain("queued 1  bravo"); // the first is not lost: it waits at the queue's front
+  renderer.destroy();
+});
+
+test("Send now shows that it is stopping the agent until its turn begins; a refusal says why", async () => {
+  const agent = createFakeAgent({ tickMs: 20 });
+  const cancel = agent.cancel.bind(agent);
+  agent.cancel = (threadId) => void setTimeout(() => cancel(threadId), 400);
+  const s0 = sampleState({ ...defaultSettings, followUp: "queue" });
+  const { mockInput, mockMouse, renderOnce, captureCharFrame, renderer } =
+    await testRender(
+      <RealApp
+        agents={[agent]}
+        initialState={{ ...s0, queues: {} }}
+        skillNames={noSkills}
+      />,
+      { width: 120, height: 40 },
+    );
+  const ui = { mockInput, renderOnce, captureCharFrame };
+  await renderOnce();
+  await mockInput.typeText("long job");
+  mockInput.pressEnter();
+  await shows(ui, "Enter queues");
+  await mockInput.typeText("urgent");
+  mockInput.pressEnter();
+  await shows(ui, "queued 1  urgent");
+  const lines = captureCharFrame().split("\n");
+  const y = lines.findIndex((l) => l.includes("queued 1  urgent"));
+  await mockMouse.click(lines[y]!.indexOf("Send now") + 1, y);
+  await shows(ui, "Sending now · stopping fake… · urgent");
+  expect(captureCharFrame()).not.toContain("  Send now ");
+  await shows(ui, "┃ urgent");
+  expect(captureCharFrame()).not.toContain("Sending now");
   renderer.destroy();
 });
 
@@ -2776,8 +2808,8 @@ describe("SPEC-v2 steps 6 to 10: delegate_task, the task tools, approvals and Es
       .findIndex((line) => line.includes("‹ back to design demo"));
     expect(back).toBeGreaterThan(-1);
     await ui.mockMouse.click(40, back);
-    expect(await ui.until("design demo · claude")).toContain(
-      "design demo · claude",
+    expect(await ui.until("design demo · Claude Code")).toContain(
+      "design demo · Claude Code",
     ); // the parent again
     // Esc in the child, which has nothing to stop, goes back too (the first Esc moves focus to the prompt).
     const card = (await ui.frame())
@@ -3762,11 +3794,11 @@ test("x on a group deletes it with an undo; u puts the group and its threads bac
   await renderOnce();
   mockInput.pressKey("x");
   let frame = await show();
-  expect(frame).not.toContain("▾ auth (1)");
+  expect(frame).not.toContain("▾ auth  1");
   expect(frame).toContain('Deleted group "auth" · u undo');
   mockInput.pressKey("u");
   frame = await show();
-  expect(frame).toContain("▾ auth (1)");
+  expect(frame).toContain("▾ auth  1");
   renderer.destroy();
 });
 
@@ -3808,7 +3840,7 @@ test("p pins a thread to the top of its group, with ▴; p again unpins (SPEC-ph
   renderer.destroy();
 });
 
-test("the composer bottom border shows the context window; the status bar shows cost and the busiest limit (SPEC-phase2 steps 16 & 28)", async () => {
+test("the composer bottom border shows the context window; the status bar shows cost and the account's limits (SPEC-phase2 steps 16 & 28)", async () => {
   const s = sampleState();
   const t1 = {
     ...s.threads[0]!,
@@ -3817,21 +3849,24 @@ test("the composer bottom border shows the context window; the status bar shows 
   const agent = Object.assign(createFakeAgent({ tickMs: 1 }), {
     limits: [
       {
-        label: "Current session",
+        label: "5-hour limit",
+        pool: "plan",
+        window: "PT5H",
         usedPercent: 62,
         resetsAt: new Date(Date.now() + 90 * 60_000).toISOString(),
       },
-      { label: "Week", usedPercent: 20 },
+      { label: "Weekly limit", pool: "plan", window: "P7D", usedPercent: 85 },
     ],
   });
-  const { renderOnce, captureCharFrame, renderer } = await testRender(
-    <RealApp
-      agents={[agent]}
-      initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }}
-      skillNames={noSkills}
-    />,
-    { width: 160, height: 32 },
-  );
+  const { renderOnce, captureCharFrame, captureSpans, resize, renderer } =
+    await testRender(
+      <RealApp
+        agents={[agent]}
+        initialState={{ ...s, threads: [t1, ...s.threads.slice(1)] }}
+        skillNames={noSkills}
+      />,
+      { width: 160, height: 32 },
+    );
   await renderOnce();
   const frame = captureCharFrame();
   const lines = frame.trimEnd().split("\n");
@@ -3840,7 +3875,15 @@ test("the composer bottom border shows the context window; the status bar shows 
   expect(composerBottom).toContain("context 25% · 50k / 200k");
   expect(last).not.toContain("ctx ");
   expect(last).toContain("$0.42");
-  expect(last).toContain("limit 62% · resets in 1h 30m");
+  expect(last).toContain("5h 62% (1h 30m) · week 85% · default model");
+  const spans = captureSpans().lines.at(-1)!.spans;
+  const fg = (text: string) =>
+    spans.find((s) => s.text.includes(text))!.fg.toInts();
+  expect(fg("week 85%")).not.toEqual(fg("5h 62%")); // from 80% in the warning colour
+  resize(100, 32);
+  await renderOnce();
+  const narrow = captureCharFrame().trimEnd().split("\n").at(-1)!;
+  expect(narrow).toContain("$0.42 · 5h 62% · week 85% · default model");
   renderer.destroy();
 });
 
@@ -4074,7 +4117,8 @@ test("user prompts render as elevated surface cards and agent replies use the �
     .split("\n")
     .findIndex((l) => l.includes("All edge cases look good."));
   const hasRaisedBg = (row: number) =>
-    lines[row]!.spans.some(
+    lines[row]!.spans.slice(-3).some(
+      // the transcript, not the sidebar
       (sp) => sp.bg.a > 0 && (sp.bg.r > 0 || sp.bg.g > 0 || sp.bg.b > 0),
     );
   expect(hasRaisedBg(promptRow)).toBe(true);
@@ -4303,7 +4347,7 @@ test("Ctrl+L groups OpenCode's models by provider and starts with the models the
     expect(found, text).toBeGreaterThan(-1);
     from = found + text.length;
   }
-  expect(frame).not.toContain("gone/model");
+  expect(frame.split("gone/model")).toHaveLength(2); // only in the sidebar, for the thread that uses it
   renderer.destroy();
 });
 
@@ -4640,7 +4684,7 @@ describe("in-app agent installation and hiding uninstalled agents", () => {
     expect(shown).toMatch(/Claude Code +Not installed/);
     mockInput.pressEnter();
     shown = await startReviewed(ui);
-    expect(shown).toContain("New thread · codex");
+    expect(shown).toContain("New thread · Codex");
 
     // Ctrl+L model switcher must also omit uninstalled Claude Code
     mockInput.pressKey("l", { ctrl: true });

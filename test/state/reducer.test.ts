@@ -36,6 +36,8 @@ const start = (): AppState => ({
   groups: [],
   ungroupedCollapsed: false,
   sidebarCursor: { kind: "thread", threadId: "t1" },
+  sidebarTab: "all",
+  sidebarShown: 10,
   sidebarFilter: null,
   sidebarMenu: null,
   queuePick: null,
@@ -462,7 +464,9 @@ describe("groups", () => {
     sidebarRows(s).map((r) =>
       r.kind === "group"
         ? `[${r.group?.name ?? "Ungrouped"} ${r.count} ◐${r.running} ◆${r.waiting}]`
-        : r.thread.id,
+        : r.kind === "thread"
+          ? r.thread.id
+          : "Show more",
     );
   const move = (s: AppState, dir: number) =>
     reducer(s, { type: "sidebar-move", dir });
@@ -494,7 +498,9 @@ describe("groups", () => {
     const rows = sidebarRows(tree);
     expect(
       rows.map((r) =>
-        r.kind === "group" ? `[${r.group?.name ?? "Ungrouped"}]` : r.thread.id,
+        r.kind === "thread"
+          ? r.thread.id
+          : `[${r.kind === "group" ? (r.group?.name ?? "Ungrouped") : "Show more"}]`,
       ),
     ).toEqual(["[ui]", "a", "b", "[auth]", "e"]);
     expect(

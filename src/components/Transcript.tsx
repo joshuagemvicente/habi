@@ -1,9 +1,16 @@
 import { type ScrollBoxRenderable } from "@opentui/core";
-import type { CommandSpan } from "../workspace/skills";
+import type { ColorSpan } from "../state/rainbow";
 import { useKeyboard } from "@opentui/react";
 import { homedir } from "node:os";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { agentCatalog } from "../agents/catalog";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
+import { agentCatalog, agentLabel } from "../agents/catalog";
 import { permissionModes, type AgentImage } from "../agents/types";
 import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
@@ -28,7 +35,16 @@ import { Working } from "./Working";
 import type { Density, Thinking } from "../core/settings";
 
 // One thread's conversation as blocks (docs/DESIGN-transcript.md). Folding and the block cursor are
-// view state, kept here: the parent keys this component by thread, so they reset on a thread switch.
+// view state, kept here: the parent keys this component by thread, so they reset on a thread switch. Another screen
+// over it (an image, a diff, help) unmounts it too: TranscriptView brings the same thread back to the same place.
+
+/** Where the reader was. top: the first block in view and how far below the top edge it starts; null: at the end. */
+export type TranscriptView = {
+  threadId: string;
+  top: { id: string; inset: number } | null;
+  folds: Record<number, boolean>;
+  cursor: number | null;
+};
 
 export function Transcript(props: {
   thread: Thread;
@@ -45,15 +61,17 @@ export function Transcript(props: {
   onOpenTask?: (threadId: string) => void;
   onCursorDiff?: (toolCallId: string | undefined) => void;
   onOpenImage?: (image: AgentImage) => void; // a click on an image, or o on its block: full size
+  onPreviewImage?: (image: AgentImage | null, x?: number) => void; // the sent image to show small; x: the mouse's column
   parent?: Thread; // a subagent's thread: the row back to its parent (PLAN-inline-subagents phase 2)
   onOpenParent?: () => void;
-  spansOf?: (text: string) => CommandSpan[]; // skill and plugin names in user messages (SPEC-phase2 step 29)
+  spansOf?: (text: string) => ColorSpan[]; // the coloured words in user messages
   thinking?: Thinking; // "show": thinking blocks start open (SPEC-phase2 step 30c)
   reduceMotion?: boolean;
   density?: Density;
   /** False when the thread's agent has no permission modes (SPEC-phase3 D3). */
   showPermission?: boolean;
   inlineImages?: boolean; // false when terminal lacks Kitty graphics and Sixel (SPEC-phase3 step 19)
+  view?: RefObject<TranscriptView | null>;
 }) {
   const { thread } = props;
   const syntaxStyle = useSyntaxStyle();
@@ -68,9 +86,46 @@ export function Transcript(props: {
   const stops = blocks.filter(
     (b) => isFoldable(b) || blockImages(b).length > 0,
   ); // where [ and ] stop
-  const [folds, setFolds] = useState<Record<number, boolean>>({}); // block index → folded, when changed by hand
-  const [cursor, setCursor] = useState<number | null>(null); // block index of the block cursor
+  const left = props.view?.current;
+  const before = left?.threadId === thread.id ? left : null; // back from another screen, e.g. an image
+  const [folds, setFolds] = useState<Record<number, boolean>>(
+    before?.folds ?? {},
+  ); // block index → folded, when changed by hand
+  const [cursor, setCursor] = useState<number | null>(before?.cursor ?? null); // block index of the block cursor
   const scroll = useRef<ScrollBoxRenderable>(null);
+  const kept = useRef({ folds, cursor });
+  kept.current = { folds, cursor };
+  const { view } = props;
+  useLayoutEffect(() => {
+    const box = scroll.current;
+    if (!box || !view) return;
+    let release = () => {};
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (before?.top) {
+      const { id, inset } = before.top;
+      const block = box.findDescendantById(id);
+      if (block)
+        box.afterLayout(() => {
+          box.scrollBy(block.y - box.viewport.y - inset);
+          // Highlighted code gets its height a little later: hold the block in its place meanwhile.
+          release = box.anchor(block);
+          timer = setTimeout(() => release(), 1000);
+        });
+    }
+    return () => {
+      clearTimeout(timer);
+      const { y, height } = box.viewport;
+      const first = box
+        .getChildren()
+        .find((b) => b.id.startsWith("block-") && b.y + b.height > y);
+      const atEnd = box.scrollTop + height >= box.scrollHeight;
+      view.current = {
+        ...kept.current,
+        threadId: thread.id,
+        top: atEnd || !first ? null : { id: first.id, inset: first.y - y },
+      };
+    };
+  }, []);
   const live = thread.status === "running" || thread.status === "waiting";
   const now = useNow(live || Boolean(props.tasks?.some(taskActive))); // a card's timer ticks too
 
@@ -111,6 +166,22 @@ export function Transcript(props: {
         ? cursorBlock.calls
         : toolCalls([cursorBlock.message]),
     );
+  // A sent image is only "[Image #1]" in the text: the mouse on it, or the block cursor on its message, shows it.
+  const [hovered, setHovered] = useState<{
+    image: AgentImage;
+    x?: number;
+  } | null>(null);
+  const cursorImage =
+    cursorBlock?.kind === "message" && cursorBlock.message.role === "user"
+      ? blockImages(cursorBlock)[0]
+      : undefined;
+  const preview = hovered?.image ?? cursorImage ?? null;
+  const { onPreviewImage } = props;
+  useEffect(
+    () => onPreviewImage?.(preview, hovered?.x),
+    [preview, hovered?.x, onPreviewImage],
+  );
+  useEffect(() => () => onPreviewImage?.(null), [onPreviewImage]);
   const { onCursorDiff } = props;
   useEffect(() => onCursorDiff?.(cursorDiff), [cursorDiff, onCursorDiff]);
 
@@ -145,7 +216,7 @@ export function Transcript(props: {
   const branchRoom =
     props.width -
     Bun.stringWidth(
-      `${props.focused ? `${g.focus} ` : ""}${thread.title} ${g.sep} ${thread.agentId} ${g.sep} ${props.projectName} ${g.sep} `,
+      `${props.focused ? `${g.focus} ` : ""}${thread.title} ${g.sep} ${agentLabel(thread.agentId)} ${g.sep} ${props.projectName} ${g.sep} `,
     ) -
     (statusBadge ? Bun.stringWidth(statusBadge.text) : 0) -
     (props.sidebarHidden ? 13 : 0) -
@@ -179,7 +250,7 @@ export function Transcript(props: {
           </span>
           <span
             attributes={textStyle.muted}
-          >{` ${g.sep} ${thread.agentId} ${g.sep} ${props.projectName}${branch}`}</span>
+          >{` ${g.sep} ${agentLabel(thread.agentId)} ${g.sep} ${props.projectName}${branch}`}</span>
         </text>
         {statusBadge && (
           <text flexShrink={0} fg={statusBadge.fg}>
@@ -315,6 +386,9 @@ export function Transcript(props: {
                       : undefined
                   }
                   onOpenImage={props.onOpenImage}
+                  onPreviewImage={(image, x) =>
+                    setHovered(image && { image, x })
+                  }
                   inlineImages={props.inlineImages}
                   spansOf={props.spansOf}
                 />
@@ -324,12 +398,12 @@ export function Transcript(props: {
               <box marginTop={compact ? 0 : 1}>
                 {thread.status === "waiting" ? (
                   <text attributes={textStyle.muted}>
-                    {`  ${g.waiting} ${thread.agentId} ${g.sep} waiting for approval ${g.sep} ${clock(now - (thread.turnStartedAt ?? now))}`}
+                    {`  ${g.waiting} ${agentLabel(thread.agentId)} ${g.sep} waiting for approval ${g.sep} ${clock(now - (thread.turnStartedAt ?? now))}`}
                   </text>
                 ) : (
                   <Working
                     indent="  "
-                    label={thread.agentId}
+                    label={agentLabel(thread.agentId)}
                     sep={` ${g.sep} `}
                     since={thread.turnStartedAt ?? now}
                     reduceMotion={Boolean(props.reduceMotion)}

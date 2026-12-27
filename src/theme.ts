@@ -25,6 +25,28 @@ export type TextRole = keyof typeof textStyle;
 
 export type ThemeMode = "dark" | "light";
 
+/** One colour per letter of "ultrathink" and "ultracode"; at least 4.5:1 on every theme's backgrounds of the mode. */
+export const RAINBOW: Record<ThemeMode, readonly string[]> = {
+  dark: [
+    "#ff8f8f",
+    "#ffb066",
+    "#f2d45c",
+    "#8fdc8f",
+    "#6fd3e0",
+    "#8fb8ff",
+    "#d3a6ff",
+  ],
+  light: [
+    "#b3202a",
+    "#9a4a00",
+    "#775800",
+    "#256b25",
+    "#00666f",
+    "#1f4fc4",
+    "#7a2fb8",
+  ],
+};
+
 export interface AppTheme {
   name: string;
   mode: ThemeMode;
@@ -336,7 +358,7 @@ export const glyphSets: Record<GlyphMode, GlyphSet> = {
     error: "✕",
     done: "✓",
     rejected: "⊘",
-    unread: "•",
+    unread: "●",
     user: "┃",
     focus: "▸",
     image: "▣",

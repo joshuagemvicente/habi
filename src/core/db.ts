@@ -2,12 +2,16 @@
 import { Database } from "bun:sqlite";
 import { chmodSync, mkdirSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import type { Attachment, Model } from "../agents/types";
 import { habiHome, type Settings } from "./settings";
 import { reducer } from "../state/reducer";
+import { SIDEBAR_PAGE } from "../state/sidebar";
 import { interruptTask, taskActive, taskReport } from "../state/tasks";
 import { attachmentOf, savedPath } from "../workspace/context";
 import {
   operationEnded,
+  queuedImages,
+  queuedText,
   type AppState,
   type Group,
   type Message,
@@ -19,7 +23,7 @@ import {
 } from "../state/types";
 
 export const dbPath = join(habiHome, "habi.db");
-const version = 9; // 2: the queue table (feedback.md E2); 3: threads.model (SPEC-v2 step 3); 4: threads.parent_id and task; 5: threads.handoff (SPEC-phase2 step 25); 6: threads.pinned (step 22); 7: threads.effort (step 18); 8: separate workspace/task development schemas; 9: combined workspace and task request schema
+const version = 10; // 2: the queue table (feedback.md E2); 3: threads.model (SPEC-v2 step 3); 4: threads.parent_id and task; 5: threads.handoff (SPEC-phase2 step 25); 6: threads.pinned (step 22); 7: threads.effort (step 18); 8: separate workspace/task development schemas; 9: combined workspace and task request schema; 10: queue.images
 
 export function openDb(path = dbPath): Database {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -111,6 +115,7 @@ function migrateWorkspaces(db: Database) {
   };
   add("threads", ["workspace_id", "subdir", "context"]);
   add("projects", ["workspace"]);
+  add("queue", ["images"]);
 }
 
 /**
@@ -154,11 +159,11 @@ export function savedOperation(
 }
 
 // Image bytes (an image message's, a tool result's or a prompt's) cannot go into JSON as they are, so they are saved as base64.
-const toJson = (m: Message) =>
+const toJson = (m: Message | Attachment[]) =>
   JSON.stringify(m, (_, v) =>
     v instanceof Uint8Array ? { base64: Buffer.from(v).toString("base64") } : v,
   );
-const fromJson = (json: string): Message =>
+const fromJson = <T = Message>(json: string): T =>
   JSON.parse(json, (_, v) =>
     v &&
     typeof v === "object" &&
@@ -254,9 +259,13 @@ export function loadState(
   }));
   const queues: AppState["queues"] = {};
   for (const q of db
-    .query("SELECT thread_id, text FROM queue ORDER BY thread_id, seq")
-    .all() as { thread_id: string; text: string }[])
-    (queues[q.thread_id] ??= []).push(q.text);
+    .query("SELECT thread_id, text, images FROM queue ORDER BY thread_id, seq")
+    .all() as { thread_id: string; text: string; images: string | null }[])
+    (queues[q.thread_id] ??= []).push(
+      q.images
+        ? { text: q.text, images: fromJson<Attachment[]>(q.images) }
+        : q.text,
+    );
   // A child's task that ran or waited when habi stopped is interrupted; its parent learns it from a queued prompt
   // (SPEC-v2 step 4). Both are written now, so a crash before the next save does not report it twice.
   const ids = new Set(threads.map((t) => t.id));
@@ -272,7 +281,7 @@ export function loadState(
       db.query("INSERT INTO queue (thread_id, seq, text) VALUES (?, ?, ?)").run(
         t.parentId,
         queue.length - 1,
-        queue.at(-1)!,
+        taskReport(t),
       );
     }
     db.run(
@@ -310,6 +319,8 @@ export function loadState(
     sidebarCursor: active
       ? { kind: "thread", threadId: active.id }
       : { kind: "group", groupId: null },
+    sidebarTab: "all",
+    sidebarShown: SIDEBAR_PAGE,
     sidebarFilter: null,
     sidebarMenu: null,
     queuePick: null,
@@ -409,7 +420,7 @@ export function saveState(
     if (prev?.queues !== next.queues) {
       // Rewrites the queue of each thread whose list changed. WHERE EXISTS: a thread not written yet gets no rows (foreign key).
       const insert = db.query(
-        "INSERT INTO queue (thread_id, seq, text) SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM threads WHERE id = ?1)",
+        "INSERT INTO queue (thread_id, seq, text, images) SELECT ?1, ?2, ?3, ?4 WHERE EXISTS (SELECT 1 FROM threads WHERE id = ?1)",
       );
       for (const id of new Set([
         ...Object.keys(prev?.queues ?? {}),
@@ -417,7 +428,10 @@ export function saveState(
       ])) {
         if (prev?.queues[id] === next.queues[id]) continue;
         db.query("DELETE FROM queue WHERE thread_id = ?").run(id);
-        next.queues[id]?.forEach((text, i) => insert.run(id, i, text));
+        next.queues[id]?.forEach((q, i) => {
+          const images = queuedImages(q);
+          insert.run(id, i, queuedText(q), images ? toJson(images) : null);
+        });
       }
     }
     if (
@@ -432,6 +446,23 @@ export function saveState(
     }
   })();
 }
+
+/** The last model list of each agent, by agent id. */
+export function loadModels(db: Database): Record<string, Model[]> {
+  const rows = db
+    .query("SELECT key, value FROM meta WHERE key LIKE 'models:%'")
+    .all() as { key: string; value: string }[];
+  return Object.fromEntries(
+    rows.map((r) => [r.key.slice("models:".length), JSON.parse(r.value)]),
+  );
+}
+
+export const saveModels = (db: Database, agentId: string, models: Model[]) =>
+  void db
+    .query(
+      "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )
+    .run(`models:${agentId}`, JSON.stringify(models));
 
 const writeTask = (db: Database, t: Thread) =>
   db

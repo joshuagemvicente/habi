@@ -12,6 +12,7 @@
 // FAKE_MODEL_EFFORTS=1: as OpenCode, a model has its own effort levels (fake-b: only "max"), and a new model resets the effort.
 // FAKE_STUBBORN=1: ignore stdin EOF and SIGTERM, so only SIGKILL stops it.
 // FAKE_NO_INIT=1: never answer initialize, and start a `sleep` in the process group (REVIEW-acp X1).
+// FAKE_LOG=<path>: write "new <id>" and "delete <id>" there; then sessions can be deleted. FAKE_SIGNED_OUT=1: no session without a sign-in.
 // FAKE_PID_FILE=<path>: write "<own pid> <sleep pid>" there at start (the sleep only with FAKE_NO_INIT).
 import {
   agent,
@@ -24,6 +25,7 @@ import {
   type StopReason,
 } from "@agentclientprotocol/sdk/unstable";
 import { spawn } from "node:child_process";
+import { appendFileSync } from "node:fs";
 import { Readable, Writable } from "node:stream";
 
 // FAKE_MODES: another adapter's mode ids, e.g. codex-acp's.
@@ -149,6 +151,7 @@ const app = agent()
               sessionCapabilities: {
                 ...(noResume ? {} : { resume: {} }),
                 list: {},
+                ...(process.env.FAKE_LOG ? { delete: {} } : {}),
               },
             },
             authMethods: [],
@@ -168,8 +171,15 @@ const app = agent()
     },
   )
   .onNotification("mcp/message", caller.handleNotification)
+  .onRequest("session/delete", ({ params }) => {
+    appendFileSync(process.env.FAKE_LOG!, `delete ${params.sessionId}\n`);
+    return {};
+  })
   .onRequest("session/new", ({ params, client }) => {
+    if (process.env.FAKE_SIGNED_OUT) throw RequestError.authRequired();
     const sessionId = crypto.randomUUID();
+    if (process.env.FAKE_LOG)
+      appendFileSync(process.env.FAKE_LOG, `new ${sessionId}\n`);
     made++;
     sendCommands(client, sessionId);
     noteServers(sessionId, params.mcpServers);
@@ -322,12 +332,14 @@ const app = agent()
               {
                 meterId: "five_hour",
                 label: "Current session",
+                window: "PT5H",
                 usedPercent: 62,
                 resetsAt: "2026-12-20T18:00:00Z",
               },
               {
                 meterId: "seven_day",
                 label: "Week",
+                window: "P7D",
                 usedPercent: 20,
                 resetsAt: "2026-12-24T00:00:00Z",
               },

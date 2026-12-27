@@ -40,6 +40,9 @@ import {
   type QueueReason,
   type Thread,
   type Workspace,
+  queuedText,
+  queuedImages,
+  type Queued,
 } from "../state/types";
 import {
   findReceipt,
@@ -76,7 +79,7 @@ export type EngineActions = {
   ) => Promise<boolean>; // id: the command's, kept in the message
   cancel: (threadId: string) => void;
   /** Adds the prompt to the thread's queue; it is sent when a turn ends with "end" (SPEC-v1 step 12). */
-  queue: (threadId: string, text: string) => void;
+  queue: (threadId: string, text: string, images?: Attachment[]) => void;
   /** Puts the prompt into the running turn (SPEC-v1 step 13). If the agent does not take it: queued while a turn runs, else sent. */
   steer: (threadId: string, text: string) => void;
   /** Takes a queued prompt out and sends it: at once when idle, else it cancels the turn and sends it after. */
@@ -207,8 +210,8 @@ export function createEngine(options: EngineOptions): Engine {
     turns.has(threadId) || starting.has(threadId);
   // Settings writes run sequentially so a fast second change can never be overwritten by the first.
   let saving = Promise.resolve();
-  // Thread id → prompt that Send now sends once the cancelled turn finishes.
-  const afterCancel = new Map<string, string>();
+  // Thread id → the prompt of a Send now, first in the queue, that goes once the turn it stopped is over.
+  const afterCancel = new Map<string, Queued>();
   // Steers the agent has not answered yet: in no queue and no history, so quit puts them back.
   const steering = new Set<{ threadId: string; text: string }>();
   const handoffs = handoffDir ? handoffFiles(handoffDir) : null;
@@ -785,11 +788,9 @@ export function createEngine(options: EngineOptions): Engine {
       if (quitting) return; // a prompt started now would be lost with the agents
       const next = afterCancel.get(threadId);
       afterCancel.delete(threadId);
-      if (next !== undefined) {
-        startOrQueue(threadId, next);
-        return void onTurnChange?.();
-      }
-      if (ended === "end" && state.queues[threadId]?.length)
+      const first = state.queues[threadId]?.[0];
+      // Not when the user took that prompt out meanwhile.
+      if (first !== undefined && (ended === "end" || first === next))
         startOrWait(threadId);
       onTurnChange?.();
     };
@@ -804,9 +805,13 @@ export function createEngine(options: EngineOptions): Engine {
       ]);
   };
 
-  const queueFirst = (threadId: string, text: string) => {
+  const queueFirst = (
+    threadId: string,
+    text: string,
+    images?: Attachment[],
+  ) => {
     if (find(threadId).thread)
-      dispatch({ type: "queue-add", threadId, text, front: true });
+      dispatch({ type: "queue-add", threadId, text, images, front: true });
   };
   /** The prompt is first in the queue until its turn begins, so nothing that happens before can lose it. */
   function startOrQueue(threadId: string, text: string) {
@@ -819,14 +824,19 @@ export function createEngine(options: EngineOptions): Engine {
   }
   /** Starts the thread's first queued prompt. One that cannot start stays there. */
   async function startQueued(threadId: string) {
-    const text = state.queues[threadId]?.[0];
-    if (text === undefined) return;
+    const prompt = state.queues[threadId]?.[0];
+    if (prompt === undefined) return;
     let refused = false;
     const started = await start(threadId, (handoff) => {
       // The queue may have changed since; a prompt the user took out is not sent.
-      const index = state.queues[threadId]?.indexOf(text) ?? -1;
+      const index = state.queues[threadId]?.indexOf(prompt) ?? -1;
       if (index < 0) return false;
-      refused = !beginTurn(threadId, handoff, text);
+      refused = !beginTurn(
+        threadId,
+        handoff,
+        queuedText(prompt),
+        queuedImages(prompt),
+      );
       if (!refused) dispatch({ type: "queue-remove", threadId, index });
       return !refused;
     });
@@ -1020,6 +1030,7 @@ export function createEngine(options: EngineOptions): Engine {
     const place = starting.get(threadId);
     if (place) place.stopped = true;
     stops.set(threadId, (stops.get(threadId) ?? 0) + 1);
+    afterCancel.delete(threadId); // Esc after Send now: its prompt stays in the queue
     agent?.cancel(threadId);
   };
 
@@ -1551,42 +1562,51 @@ export function createEngine(options: EngineOptions): Engine {
       if (thread?.status === "running" || thread?.status === "waiting")
         return false;
       if (
-        !images?.length &&
-        text.trim() &&
+        (text.trim() || images?.length) &&
         find(threadId).agent &&
         mustWait(threadId)
       ) {
-        commit({ type: "queue-add", threadId, text }); // accepted, so a crash must not lose it
+        commit({ type: "queue-add", threadId, text, images }); // accepted, so a crash must not lose it
         waitForCheckout(threadId);
         return true;
       }
-      if (images?.length && mustWait(threadId)) return false;
       const started = await start(threadId, (handoff) =>
         beginTurn(threadId, handoff, text, images, id),
       );
       if (!started) startWaiting();
       return started;
     },
-    queue(threadId, text) {
-      dispatch({ type: "queue-add", threadId, text });
+    queue(threadId, text, images) {
+      dispatch({ type: "queue-add", threadId, text, images });
     },
     steer: (threadId, text) => steer(threadId, text),
     steerQueued(threadId, index) {
       const text = state.queues[threadId]?.[index];
-      if (text === undefined) return;
+      if (typeof text !== "string") return; // a steer is text only: a prompt with images waits
       dispatch({ type: "queue-remove", threadId, index });
       steer(threadId, text, true);
     },
     sendNow(threadId, index) {
-      const text = state.queues[threadId]?.[index];
-      if (text === undefined) return;
-      dispatch({ type: "queue-remove", threadId, index });
-      if (starting.has(threadId)) return queueFirst(threadId, text); // that turn is not there to stop yet
-      if (!turns.has(threadId)) return startOrQueue(threadId, text);
-      const earlier = afterCancel.get(threadId);
-      if (earlier !== undefined) queueFirst(threadId, earlier);
-      afterCancel.set(threadId, text);
-      find(threadId).agent?.cancel(threadId);
+      const chosen = state.queues[threadId]?.[index];
+      if (chosen === undefined) return;
+      // First in the queue until its turn begins, so nothing that happens before can lose it. Added before it is taken
+      // out, so it is never gone in between.
+      if (index > 0) {
+        queueFirst(threadId, queuedText(chosen), queuedImages(chosen));
+        dispatch({ type: "queue-remove", threadId, index: index + 1 });
+      }
+      const prompt = state.queues[threadId]![0]!;
+      const place = starting.get(threadId);
+      if (!place && !turns.has(threadId)) return startOrWait(threadId);
+      afterCancel.set(threadId, prompt);
+      const stop = () => {
+        if (afterCancel.get(threadId) !== prompt) return;
+        if (turns.has(threadId)) return find(threadId).agent?.cancel(threadId);
+        afterCancel.delete(threadId); // the turn that was starting did not begin
+        if (state.queues[threadId]?.[0] === prompt) startOrWait(threadId);
+      };
+      if (place) void place.done.then(stop);
+      else stop();
     },
     cancel: cancelTurn,
     openSession(
@@ -1709,8 +1729,7 @@ export function createEngine(options: EngineOptions): Engine {
       // Prompts that wait for a cancel or for the agent's answer are in no saved list yet.
       for (const { threadId, text } of steering) queueFirst(threadId, text);
       steering.clear();
-      for (const [threadId, text] of afterCancel) queueFirst(threadId, text);
-      afterCancel.clear();
+      afterCancel.clear(); // those prompts are in the queue
       for (const id of turns.keys()) find(id).agent?.cancel(id);
       for (const buffer of turns.values()) buffer.stop();
       try {

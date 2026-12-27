@@ -37,6 +37,9 @@ export type ProviderDefinition = {
 export type TaskStatus =
   "queued" | "running" | "done" | "failed" | "cancelled" | "interrupted";
 
+/** The message of a listModels that needs a sign-in first. */
+export const NOT_SIGNED_IN = "Not signed in";
+
 /** A model the agent offers (ACP's "model" config option): id is what habi sends back, name is shown. */
 export type Model = { id: string; name: string };
 
@@ -58,6 +61,7 @@ export type AgentImage = {
   source: string | Uint8Array;
   width?: number;
   height?: number;
+  at?: number; // where its "[Image #1]" starts in the prompt's text (state/image-blocks.ts)
 };
 /** A paste of 32 KiB or more (SPEC-phase2 step 19): an attachment, sent as an embedded text resource. */
 export type PastedText = { name: string; text: string };
@@ -164,7 +168,13 @@ export type SavedSession = {
 export const sessionTitle = (s: SavedSession) => s.title ?? "Untitled session";
 
 /** One usage limit of the account, as T3 Code's rate-limit row (SPEC-phase2 step 16). */
-export type Limit = { label: string; usedPercent?: number; resetsAt?: string };
+export type Limit = {
+  label: string;
+  pool?: string; // the provider's id of what is limited: the whole account, or one model
+  window?: string; // how long it counts, as an ISO 8601 duration: "PT5H", "P7D"
+  usedPercent?: number;
+  resetsAt?: string;
+};
 
 export type PromptRequest = {
   threadId: string;
@@ -195,6 +205,8 @@ export interface Agent {
   readonly canSteer: boolean;
   /** Sets up the thread's session without a prompt, so its commands and models are known before the first turn. Never rejects. */
   open?(request: Omit<PromptRequest, "text">): Promise<void>;
+  /** Asks for the models in a session of its own, which is not kept, and puts them in `models`. Rejects with the reason. */
+  listModels?(cwd: string): Promise<void>;
   /** The effort levels of the last session's model (ACP thought_level select); empty when it has none (SPEC-phase2 step 18). */
   readonly efforts?: Model[];
   /** The model id `efforts` belongs to: another model can have other levels. */

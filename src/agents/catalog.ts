@@ -32,6 +32,9 @@ export const providerRegistry: readonly ProviderDefinition[] = [
 export const findProvider = (id: string): ProviderDefinition | undefined =>
   providerRegistry.find((p) => p.id === id);
 
+/** The name to show for an agent id: "Antigravity", never "antigravity" or "agy". An added account keeps its id. */
+export const agentLabel = (id: string): string => findProvider(id)?.label ?? id;
+
 /** Providers that support adding extra accounts / instances in F2 › Providers. */
 export const instanceProviders = (): readonly ProviderDefinition[] =>
   providerRegistry.filter((p) => p.supportsInstances);

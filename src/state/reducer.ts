@@ -1,7 +1,14 @@
 // Every state change of the app, as one pure function: no React, no timers, no agent (spec section 7).
 import { permissionModes, type AgentEvent } from "../agents/types";
+import { withoutBlocks } from "./image-blocks";
 import { operationEnded } from "./types";
-import { cursorGroup, cursorIndex, rowCursor, sidebarRows } from "./sidebar";
+import {
+  cursorGroup,
+  cursorIndex,
+  rowCursor,
+  SIDEBAR_PAGE,
+  sidebarRows,
+} from "./sidebar";
 import { endRun, interruptTask } from "./tasks";
 import type {
   Action,
@@ -23,6 +30,8 @@ const closesMenu = new Set<Action["type"]>([
   "sidebar-cursor",
   "group-toggle",
   "filter",
+  "sidebar-tab",
+  "sidebar-more",
 ]);
 
 const KEPT_OPERATIONS = 50; // ended ones a terminal still sees
@@ -82,6 +91,14 @@ function apply(state: AppState, action: Action): AppState {
     }
     case "sidebar-cursor":
       return { ...state, sidebarCursor: action.cursor };
+    case "sidebar-tab":
+      return {
+        ...state,
+        sidebarTab:
+          action.tab ?? (state.sidebarTab === "all" ? "needs-you" : "all"),
+      };
+    case "sidebar-more":
+      return { ...state, sidebarShown: state.sidebarShown + SIDEBAR_PAGE };
     case "filter":
       return { ...state, sidebarFilter: action.text };
     case "sidebar-menu":
@@ -126,8 +143,9 @@ function apply(state: AppState, action: Action): AppState {
       };
     }
     case "group-toggle": {
-      // A filter shows every group open; a fold now would show only after the filter closes.
-      if (state.sidebarFilter?.trim()) return state;
+      // A filter and the Needs you tab show every group open; a fold now would show only after they close.
+      if (state.sidebarFilter?.trim() || state.sidebarTab === "needs-you")
+        return state;
       const cursor = { kind: "group", groupId: action.groupId } as const;
       if (action.groupId === null)
         return {
@@ -274,8 +292,9 @@ function apply(state: AppState, action: Action): AppState {
         threads: [...state.threads, thread],
         focus: "prompt",
         route: { name: "main" },
+        sidebarTab: "all",
         sidebarFilter: null,
-      }; // a filter could hide it
+      }; // the tab or a filter could hide it
       return select(expand(next, thread.groupId), thread.id);
     }
     case "permission-cycle":
@@ -407,8 +426,8 @@ function apply(state: AppState, action: Action): AppState {
           title:
             t.messages.length === 0 &&
             t.title === "New thread" &&
-            action.text.trim()
-              ? action.text.slice(0, 40)
+            withoutBlocks(action.text, action.images).trim()
+              ? withoutBlocks(action.text, action.images).slice(0, 40)
               : t.title, // a renamed thread keeps its name
           status: "running",
           turnStartedAt: action.at,
@@ -444,17 +463,22 @@ function apply(state: AppState, action: Action): AppState {
         approval: null,
         status: t.status === "waiting" ? "running" : t.status,
       }));
-    case "queue-add":
-      if (!action.text.trim()) return state;
+    case "queue-add": {
+      if (!action.text.trim() && !action.images?.length) return state;
+      const prompt = action.images?.length
+        ? { text: action.text, images: action.images }
+        : action.text;
+      const waiting = state.queues[action.threadId] ?? [];
       return {
         ...state,
         queues: {
           ...state.queues,
           [action.threadId]: action.front
-            ? [action.text, ...(state.queues[action.threadId] ?? [])]
-            : [...(state.queues[action.threadId] ?? []), action.text],
+            ? [prompt, ...waiting]
+            : [...waiting, prompt],
         },
       };
+    }
     case "queue-remove": {
       const queue = (state.queues[action.threadId] ?? []).filter(
         (_, i) => i !== action.index,

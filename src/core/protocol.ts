@@ -16,7 +16,8 @@ import type { WorkspaceAnswer, WorkspaceCommand } from "../workspace/requests";
 // 2: receipts, guarded queue commands and service-owned agent control; a v1 service would misread them.
 // 3: workspaces, their operations and commands; a v2 service would run a thread in its project's folder.
 // 3: task runs (task-update, queued and interrupted tasks); a v2 terminal has no case for them.
-export const PROTOCOL_VERSION = 3 as const;
+// 4: queued prompts with images; an older one would show and send only their text.
+export const PROTOCOL_VERSION = 4 as const;
 export type ProtocolVersion = typeof PROTOCOL_VERSION;
 
 /**
@@ -39,6 +40,8 @@ export const UI_ACTION_TYPES = [
   "sidebar-move",
   "sidebar-cursor",
   "filter",
+  "sidebar-tab",
+  "sidebar-more",
   "sidebar-menu",
   "queue-pick",
   "capabilities",
@@ -118,6 +121,8 @@ export type ServiceCommand =
   | { type: "open-folder"; path: string }
   /** The ack carries the sessions. */
   | { type: "list-sessions"; agentId: AgentId; cwd: string }
+  /** The models come as agent-meta; the ack says that the agent answered, or why not. */
+  | { type: "list-models"; agentId: AgentId; cwd: string }
   /** Refused with AGENT_BUSY while a turn of the agent runs, unless force. */
   | { type: "restart-agent"; agentId: AgentId; force?: boolean }
   | { type: "provider-add"; instance: AgentInstance }
@@ -138,13 +143,13 @@ export const AGENT_BUSY = "A turn of this agent is running.";
 
 export type Receipt = { ok: boolean; error?: string };
 
-/** Client-to-service WebSocket frames (every frame carries v: 3). */
+/** Client-to-service WebSocket frames (every frame carries v: 4). */
 export type ClientFrame =
   | { v: ProtocolVersion; type: "hello"; clientId: string }
   | { v: ProtocolVersion; type: "subscribe"; afterSeq?: number }
   | { v: ProtocolVersion; type: "command"; commandId: string; cmd: Command };
 
-/** Service-to-client WebSocket frames (every frame carries v: 3). */
+/** Service-to-client WebSocket frames (every frame carries v: 4). */
 export type ServiceFrame =
   | {
       v: ProtocolVersion;

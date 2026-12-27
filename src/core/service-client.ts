@@ -11,7 +11,13 @@ import type {
   SavedSession,
 } from "../agents/types";
 import { reducer } from "../state/reducer";
-import type { Action, AppState, SidebarCursor } from "../state/types";
+import {
+  type Action,
+  type AppState,
+  type SidebarCursor,
+  queuedText,
+  queuedImages,
+} from "../state/types";
 import type { EngineActions } from "./engine";
 import {
   encodeFrame,
@@ -94,7 +100,7 @@ const UNKNOWN =
 
 export type ServiceClient = Omit<
   EngineActions,
-  "send" | "queue" | "steer" | "openSession"
+  "send" | "queue" | "steer" | "openSession" | "sendNow" | "steerQueued"
 > & {
   /** true: it left the composer (getUnsent has it until the service answers). false or why not: keep it there. */
   send: (
@@ -102,8 +108,15 @@ export type ServiceClient = Omit<
     text: string,
     images?: Attachment[],
   ) => boolean | string;
-  queue: (threadId: string, text: string) => boolean | string;
+  queue: (
+    threadId: string,
+    text: string,
+    images?: Attachment[],
+  ) => boolean | string;
   steer: (threadId: string, text: string) => boolean | string;
+  /** Both resolve with why it stays in the queue; undefined: it goes, or waits for its folder. */
+  sendNow: (threadId: string, index: number) => Promise<string | undefined>;
+  steerQueued: (threadId: string, index: number) => Promise<string | undefined>;
   /** Takes a queued prompt out to edit it: it comes back through getUnsent once the service agrees. */
   takeQueued: (threadId: string, index: number) => void;
   getUnsent: () => readonly Unsent[];
@@ -125,6 +138,8 @@ export type ServiceClient = Omit<
   ) => Promise<WorkspaceAnswer & { unknown?: boolean }>;
   /** Rejects with why the agent could not list them. */
   listSessions: (agentId: AgentId, cwd: string) => Promise<SavedSession[]>;
+  /** Asks an agent for its models, which come as agent meta. Resolves with why there are none, if so. */
+  listModels: (agentId: AgentId, cwd: string) => Promise<string | undefined>;
   /** The user has the prompt back, or does not want it. */
   dismiss: (id: string) => void;
   /** Why prompts cannot be sent now; empty while connected. */
@@ -145,6 +160,7 @@ function reconcileCursor(
   cursor: SidebarCursor,
   state: AppState,
 ): SidebarCursor {
+  if (cursor.kind === "more") return cursor;
   if (
     cursor.kind === "thread" &&
     state.threads.some((t) => t.id === cursor.threadId)
@@ -230,7 +246,8 @@ export function createServiceClient(
       note: `Message was not sent. ${receipt.error ?? ""}`.trim(),
     });
   };
-  const inQueue = (u: Unsent) => state.queues[u.threadId]?.includes(u.text);
+  const inQueue = (u: Unsent) =>
+    state.queues[u.threadId]?.some((q) => queuedText(q) === u.text);
   const settleUnknown = (u: Tracked) =>
     settle(
       u.id,
@@ -367,6 +384,8 @@ export function createServiceClient(
         activeThreadId,
         route: prev.route,
         focus: prev.focus,
+        sidebarTab: prev.sidebarTab,
+        sidebarShown: prev.sidebarShown,
         sidebarFilter: prev.sidebarFilter,
         sidebarMenu: prev.sidebarMenu,
         queuePick: prev.queuePick,
@@ -553,6 +572,11 @@ export function createServiceClient(
     return ack.ok ? undefined : (ack.error ?? "The habi service refused it.");
   };
 
+  const textAt = (threadId: string, index: number) => {
+    const prompt = state.queues[threadId]?.[index];
+    return prompt === undefined ? undefined : queuedText(prompt);
+  };
+
   const ready = () => synced && !down && !quitting;
 
   return {
@@ -602,26 +626,40 @@ export function createServiceClient(
         return "The last message is still being sent.";
       return submit({ type: "send", threadId, text, images }, text, images);
     },
-    queue(threadId, text) {
-      if (!ready() || !text.trim()) return false;
-      return submit({ type: "queue-add", threadId, text }, text);
+    queue(threadId, text, images) {
+      if (!ready() || (!text.trim() && !images?.length)) return false;
+      return submit(
+        {
+          type: "queue-add",
+          threadId,
+          text,
+          ...(images?.length ? { images } : {}),
+        },
+        text,
+        images,
+      );
     },
     steer(threadId, text) {
       if (!ready() || !text.trim()) return false;
       return submit({ type: "steer", threadId, text }, text);
     },
     takeQueued(threadId, index) {
-      const text = state.queues[threadId]?.[index];
-      if (!ready() || text === undefined) return;
-      submit({ type: "queue-remove", threadId, index, text }, text);
+      const prompt = state.queues[threadId]?.[index];
+      if (!ready() || prompt === undefined) return;
+      const text = queuedText(prompt);
+      submit(
+        { type: "queue-remove", threadId, index, text },
+        text,
+        queuedImages(prompt),
+      );
     },
     sendNow(threadId, index) {
-      const text = state.queues[threadId]?.[index];
-      void sendCommand({ type: "send-now", threadId, index, text });
+      const text = textAt(threadId, index);
+      return whyNot({ type: "send-now", threadId, index, text });
     },
     steerQueued(threadId, index) {
-      const text = state.queues[threadId]?.[index];
-      void sendCommand({ type: "steer-queued", threadId, index, text });
+      const text = textAt(threadId, index);
+      return whyNot({ type: "steer-queued", threadId, index, text });
     },
     cancel(threadId) {
       void sendCommand({ type: "cancel", threadId });
@@ -671,6 +709,7 @@ export function createServiceClient(
       if (!ack.ok) throw new Error(ack.error);
       return ack.sessions ?? [];
     },
+    listModels: (agentId, cwd) => whyNot({ type: "list-models", agentId, cwd }),
     deleteThread(threadId) {
       void sendCommand({ type: "thread-delete", threadId });
     },
