@@ -24,7 +24,7 @@ import { sampleState } from "../fixtures/sample";
 import { reducer } from "../../src/state/reducer";
 import { defaultSettings } from "../../src/core/settings";
 import { summaryOf } from "../../src/state/summary";
-import type { Action, AppState } from "../../src/state/types";
+import type { Action, AppState, Message } from "../../src/state/types";
 import { placeOf } from "../../src/workspace/context";
 import { makeRepo, sh, tempDir } from "../fixtures/repo";
 
@@ -232,6 +232,112 @@ describe("habi.db", () => {
     const again = thread(loadState(db, defaultSettings, cwd), "t1");
     expect(again).toMatchObject({ title: "new", pinned: true, groupId: null });
     expect(again.summary).toEqual(thread(state, "t1").summary);
+  });
+
+  describe("only the rows from the first changed message on are written", () => {
+    const text = (n: number): Message => ({ role: "notice", text: `m${n}` });
+    const one = (messages: Message[]): AppState => {
+      const s = sampleState();
+      return {
+        ...s,
+        threads: [
+          { ...s.threads[0]!, status: "idle", approval: null, messages },
+        ],
+      };
+    };
+    /** A database with the thread saved, and the seq of each row written since. */
+    const start = (messages: Message[]) => {
+      const db = saved(one(messages));
+      db.run(
+        "CREATE TEMP TABLE written (seq); CREATE TEMP TRIGGER w AFTER INSERT ON messages BEGIN INSERT INTO written VALUES (new.seq); END",
+      );
+      const rows = () => {
+        const seqs = db.query("SELECT seq FROM written").values().flat();
+        db.run("DELETE FROM written");
+        return seqs;
+      };
+      let state = one(messages);
+      const save = (next: Message[]) => {
+        const to = {
+          ...state,
+          threads: [{ ...state.threads[0]!, messages: next }],
+        };
+        saveState(db, state, to);
+        state = to;
+        expect(loadMessages(openDb(db.filename), "t1")).toEqual(next);
+        return rows();
+      };
+      return { db, save };
+    };
+    const file = () => join(tempDir(), "habi.db");
+    const saved = (state: AppState) => {
+      const db = openDb(file());
+      saveState(db, null, state);
+      return db;
+    };
+
+    test("a turn's end adds its rows; a change in the middle writes from there; a shorter thread loses its end", () => {
+      const first = [text(0), text(1), text(2)];
+      const { save } = start(first);
+      expect(save([...first, text(3), text(4)])).toEqual([3, 4]);
+      const changed = [first[0]!, first[1]!, text(22), text(3)];
+      expect(save(changed)).toEqual([2, 3]);
+      expect(save(changed.slice(0, 2))).toEqual([]);
+      expect(save([...changed.slice(0, 2), text(5)])).toEqual([2]);
+      expect(save([])).toEqual([]);
+    });
+
+    test("a thread opened from the database is not written again whole", () => {
+      const { db } = start([text(0), text(1)]);
+      const again = openDb(db.filename);
+      again.run(
+        "CREATE TEMP TABLE written (seq); CREATE TEMP TRIGGER w AFTER INSERT ON messages BEGIN INSERT INTO written VALUES (new.seq); END",
+      );
+      const unloaded = loadState(again, defaultSettings, cwd);
+      const loaded = withMessages(unloaded, "t1", loadMessages(again, "t1"));
+      const next = reducer(loaded, {
+        type: "user-message",
+        threadId: "t1",
+        text: "more",
+        at: 1,
+      });
+      saveState(again, loaded, next, true);
+      expect(again.query("SELECT seq FROM written").values().flat()).toEqual([
+        2,
+      ]);
+      expect(loadMessages(openDb(db.filename), "t1")).toHaveLength(3);
+    });
+
+    test("rows that something else changed, and a save that failed, are no base: all is written", () => {
+      const first = [text(0), text(1)];
+      const { db, save } = start(first);
+      db.run("DELETE FROM messages WHERE seq = 1"); // another habi on the same file
+      expect(save([...first, text(2)])).toEqual([0, 1, 2]);
+
+      const kept = [...first, text(2)];
+      const failing = start(kept);
+      failing.db.run(
+        "CREATE TEMP TRIGGER fail BEFORE INSERT ON queue BEGIN SELECT RAISE(ABORT, 'no'); END",
+      );
+      const state = one(kept);
+      const next = {
+        ...state,
+        queues: { t1: ["later"] },
+        threads: [
+          {
+            ...state.threads[0]!,
+            messages: [...kept.slice(0, 2), text(9)],
+          },
+        ],
+      };
+      // The thread is written, then the queue fails and the transaction takes the thread's rows back.
+      expect(() => saveState(failing.db, state, next)).toThrow("no");
+      expect(loadMessages(openDb(failing.db.filename), "t1")).toEqual(kept);
+      failing.db.run("DROP TRIGGER fail");
+      expect(failing.save([...kept.slice(0, 2), text(9), text(10)])).toEqual([
+        0, 1, 2, 3,
+      ]);
+    });
   });
 
   test("a removed thread is deleted with its messages", () => {

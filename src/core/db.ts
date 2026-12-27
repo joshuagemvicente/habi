@@ -210,16 +210,35 @@ const messageRows = (db: Database, threadId: string) =>
     .query("SELECT seq, json FROM messages WHERE thread_id = ? ORDER BY seq")
     .all(threadId) as Row[];
 
+// The messages each open database holds of a thread, as last read or written. writeThread compares them by identity
+// (the reducer never changes a message in place), so it writes only the rows from the first one that changed.
+const written = new WeakMap<Database, Map<string, Message[]>>();
+const writtenIn = (db: Database) => {
+  const known = written.get(db) ?? new Map<string, Message[]>();
+  written.set(db, known);
+  return known;
+};
+/** After a write that may have been rolled back: the next write of each thread writes all its messages. */
+export const forgetWritten = (db: Database) => void written.delete(db);
+
 /** A thread's messages. imageDir: bytes that are still in a row become a file, and the row is written with the thread. */
-export const loadMessages = (
+export function loadMessages(
   db: Database,
   threadId: string,
   imageDir?: string | null,
-): Message[] =>
-  messageRows(db, threadId).map((row) => {
-    const message = fromJson(row.json);
-    return imageDir ? fileImages(message, imageDir) : message;
+): Message[] {
+  let asSaved = true;
+  const messages = messageRows(db, threadId).map((row) => {
+    const saved = fromJson<Message>(row.json);
+    const message = imageDir ? fileImages(saved, imageDir) : saved;
+    asSaved &&= message === saved;
+    return message;
   });
+  // A row that still holds bytes must be written again, so such a thread is written whole.
+  if (asSaved) writtenIn(db).set(threadId, messages);
+  else writtenIn(db).delete(threadId);
+  return messages;
+}
 
 /** The state with a thread's messages in it. Both keep one object where they had one: saveState compares by that. */
 export function withMessages(
@@ -459,7 +478,7 @@ export function saveState(
   next: AppState,
   all = false,
 ): void {
-  db.transaction(() => {
+  const save = db.transaction(() => {
     if (prev?.projects !== next.projects) {
       const upsert = db.query(
         "INSERT INTO projects (id, name, path, workspace) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, path = excluded.path, workspace = excluded.workspace",
@@ -521,7 +540,10 @@ export function saveState(
       }
       const kept = new Set(next.threads.map((t) => t.id));
       for (const id of before.keys())
-        if (!kept.has(id)) db.query("DELETE FROM threads WHERE id = ?").run(id);
+        if (!kept.has(id)) {
+          db.query("DELETE FROM threads WHERE id = ?").run(id);
+          written.get(db)?.delete(id);
+        }
     }
     if (prev?.queues !== next.queues) {
       // Rewrites the queue of each thread whose list changed. WHERE EXISTS: a thread not written yet gets no rows (foreign key).
@@ -550,7 +572,13 @@ export function saveState(
       set.run("active_thread_id", next.activeThreadId);
       set.run("ungrouped_collapsed", next.ungroupedCollapsed ? "1" : "0");
     }
-  })();
+  });
+  try {
+    save();
+  } catch (error) {
+    forgetWritten(db); // what it wrote is gone again
+    throw error;
+  }
 }
 
 /** The last model list of each agent, by agent id. */
@@ -636,10 +664,26 @@ function writeThread(db: Database, t: Thread): void {
     summary ? JSON.stringify(summary) : null,
   );
   if (t.summary) return; // its messages are only in the database: they must stay
-  // shortcut: rewrites all messages of the thread, change to append-only if long threads get slow.
-  db.query("DELETE FROM messages WHERE thread_id = ?").run(t.id);
+  // Only the rows from the first changed message on, so a turn's end does not write a long thread again whole.
+  const known = writtenIn(db);
+  const base = known.get(t.id);
+  const { rows } = db
+    .query("SELECT count(*) AS rows FROM messages WHERE thread_id = ?")
+    .get(t.id) as { rows: number };
+  let from = 0;
+  // Another count than what this habi wrote: something else changed the rows, so all are written.
+  if (base?.length === rows)
+    while (from < rows && base[from] === t.messages[from]) from++;
+  if (from < rows)
+    db.query("DELETE FROM messages WHERE thread_id = ? AND seq >= ?").run(
+      t.id,
+      from,
+    );
   const insert = db.query(
     "INSERT INTO messages (thread_id, seq, json) VALUES (?, ?, ?)",
   );
-  t.messages.forEach((m, i) => insert.run(t.id, i, toJson(m)));
+  t.messages
+    .slice(from)
+    .forEach((m, i) => insert.run(t.id, from + i, toJson(m)));
+  known.set(t.id, t.messages);
 }
