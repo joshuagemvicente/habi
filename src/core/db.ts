@@ -46,12 +46,15 @@ export function openDb(path = dbPath): Database {
 }
 
 /** Makes the file as small as what it holds, once most of it is free (the images moved to files). */
-export function compactDb(db: Database) {
+export function compactDb(path = dbPath) {
+  const db = new Database(path);
   const count = (pragma: string) =>
     Object.values(db.query(`PRAGMA ${pragma}`).get() as object)[0] as number;
   try {
     if (count("freelist_count") * 2 > count("page_count")) db.run("VACUUM");
-  } catch {} // another habi has the file open: it stays large, and nothing is lost
+  } finally {
+    db.close();
+  }
 }
 
 /** A whole copy of the database before its schema changes, with what is still in the WAL. */
