@@ -1,6 +1,7 @@
 // What a terminal may send: a bounded frame, refused before the composer clears; and an undo that carries only itself.
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { dirname } from "node:path";
 import type { Attachment } from "../../src/agents/types";
 import {
   encodeFrame,
@@ -38,7 +39,7 @@ const idle = (): AppState => {
   };
 };
 
-function start(initialState = idle()) {
+function start(initialState = idle(), imageDir?: string) {
   const sent: { text: string; images?: Attachment[] }[] = [];
   const core = createServiceCore({
     agents: [
@@ -51,6 +52,7 @@ function start(initialState = idle()) {
       },
     ],
     initialState,
+    imageDir,
   });
   const home = mkdtempSync("/tmp/habi-p-");
   const paths = servicePaths({ name: "payload", home });
@@ -128,6 +130,44 @@ test("the largest image habi attaches (20 MiB) fits, and so does the snapshot af
   expect(
     again.client.getState().threads.find((t) => t.id === "t1")!.messages[0],
   ).toMatchObject({ role: "user", text: "look" });
+});
+
+test("a history of several parts arrives whole: its frames, still unsent, are not a slow client", async () => {
+  const state = idle();
+  const text = (n: number) =>
+    ({ role: "notice", text: String(n) + "x".repeat(5 * MiB) }) as const;
+  const messages = [text(1), text(2), text(3), text(4)]; // 5 MiB each: a part (8 MiB) takes one
+  const { paths } = start({
+    ...state,
+    threads: state.threads.map((t) => (t.id === "t2" ? { ...t, messages } : t)),
+  });
+  const { client } = await connect(paths);
+  const got = client.getState().threads.find((t) => t.id === "t2")!.messages;
+  expect(got.map((m) => (m as { text: string }).text.slice(0, 2))).toEqual([
+    "1x",
+    "2x",
+    "3x",
+    "4x",
+  ]);
+  expect(got).toEqual(messages);
+});
+
+test("an image's bytes go to a file: the agent gets the bytes, the history and a new terminal's snapshot name the file", async () => {
+  const dir = mkdtempSync("/tmp/habi-i-");
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  const { sent, paths } = start(idle(), dir);
+  const { client, until } = await connect(paths);
+  const source = Uint8Array.from([1, 2, 3]);
+  expect(client.send("t1", "look", [{ name: "a.png", source }])).toBe(true);
+  await until(() => sent.length === 1);
+  expect(sent[0]!.images).toMatchObject([{ name: "a.png", source }]);
+  for (const terminal of [client, (await connect(paths)).client]) {
+    const message = terminal.getState().threads.find((t) => t.id === "t1")!
+      .messages[0] as { images: { source: string }[] };
+    const file = message.images[0]!.source;
+    expect(dirname(file)).toBe(dir);
+    expect(readFileSync(file)).toEqual(Buffer.from(source));
+  }
 });
 
 test("a client that ignores the limit is cut off, and the service goes on", async () => {

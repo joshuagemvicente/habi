@@ -1,7 +1,13 @@
 // SPEC-v1 step 3: saving and loading in habi.db.
 import { describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { attachThreads, loadState, openDb, saveState } from "../../src/core/db";
@@ -106,6 +112,53 @@ describe("habi.db", () => {
       loadState(saved({ ...s, threads: [t1] }), defaultSettings, cwd)
         .threads[0]!.messages,
     ).toEqual([{ role: "tool", call }]);
+  });
+
+  test("image bytes an older habi saved move to files once, and the rows then hold the path", () => {
+    const s = sampleState();
+    const bytes = new Uint8Array(300_000).fill(7);
+    const call = {
+      id: "r1",
+      title: "a.png",
+      kind: "read" as const,
+      status: "done" as const,
+      images: [{ name: "image.png", source: bytes }],
+    };
+    const t1 = {
+      ...s.threads[0]!,
+      messages: [
+        { role: "tool" as const, call },
+        { role: "image" as const, image: { name: "a.png", source: bytes } },
+      ],
+    };
+    const prompt = { text: "q", images: [{ name: "p.png", source: bytes }] };
+    const db = saved({ ...s, threads: [t1], queues: { t1: [prompt] } });
+    const size = () =>
+      (
+        db.query("SELECT sum(length(json)) AS n FROM messages").get() as {
+          n: number;
+        }
+      ).n;
+    expect(size()).toBeGreaterThan(2 * 300_000);
+    const dir = join(tempDir(), "images");
+    const after = loadState(db, defaultSettings, cwd, dir);
+    const [file] = readdirSync(dir);
+    const source = join(dir, file!);
+    expect(readFileSync(source)).toEqual(Buffer.from(bytes));
+    expect(after.threads[0]!.messages).toEqual([
+      {
+        role: "tool",
+        call: { ...call, images: [{ name: "image.png", source }] },
+      },
+      { role: "image", image: { name: "a.png", source } },
+    ]);
+    expect(after.queues).toEqual({
+      t1: [{ text: "q", images: [{ name: "p.png", source }] }],
+    });
+    expect(size()).toBeLessThan(1000);
+    expect(
+      loadState(db, defaultSettings, cwd, dir).threads[0]!.messages,
+    ).toEqual(after.threads[0]!.messages);
   });
 
   test("only what changed is written; a deleted group leaves its threads ungrouped", () => {

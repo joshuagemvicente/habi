@@ -214,7 +214,7 @@ describe("reconnect after the service goes away", () => {
     return {
       link,
       sent,
-      drop: () => closeListener?.("closed"),
+      drop: (reason = "closed") => closeListener?.(reason),
       isClosed: () => closed,
     };
   };
@@ -299,6 +299,23 @@ describe("reconnect after the service goes away", () => {
     expect(
       next.sent.some((f) => (f as { type: string }).type === "command"),
     ).toBe(true);
+    client.detach();
+  });
+
+  test("a link this terminal closed for a frame too big is not tried again: the reason is shown", async () => {
+    const first = fakeLink();
+    let tries = 0;
+    const client = createServiceClient({
+      link: first.link,
+      initialState: sampleState(),
+      reconnect: async () => (tries++, fakeLink().link),
+    });
+    first.drop("Message too big"); // what Bun's WebSocket says of a message over 128 MiB (close 1009)
+    await Bun.sleep(20); // a retry would start at once
+    expect(tries).toBe(0);
+    expect(client.getConnection()).toBe(
+      "habi service disconnected: Message too big",
+    );
     client.detach();
   });
 

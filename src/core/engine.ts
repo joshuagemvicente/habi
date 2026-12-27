@@ -63,6 +63,7 @@ import {
   type Located,
 } from "../workspace/context";
 import { changedFiles } from "../workspace/changed";
+import { fileImages } from "../workspace/images";
 import { overlapsIn, type Overlaps } from "../workspace/overlap";
 import { worktreeOf } from "../workspace/worktree";
 import { handoffFiles } from "./handoff-file";
@@ -153,6 +154,8 @@ export type EngineOptions = {
   settingsPath?: string | null;
   /** The folder of the handoff files; none = the next agent gets only the text in its prompt. */
   handoffDir?: string | null;
+  /** The folder of the images' files; none = an image stays in the state as its bytes. */
+  imageDir?: string | null;
   db?: Database | null;
   /** Called synchronously after every state-changing action (used by ServiceCore to sequence and broadcast events). */
   onAction?: (action: Action) => void;
@@ -180,6 +183,7 @@ export function createEngine(options: EngineOptions): Engine {
     tasks,
     settingsPath = null,
     handoffDir = null,
+    imageDir = null,
     db = null,
     onAction,
     onTurnChange,
@@ -343,7 +347,16 @@ export function createEngine(options: EngineOptions): Engine {
     if (state.activeThreadId !== prevActive) openActive();
     emitChange();
   };
-  const dispatch = (action: Action) => {
+  // Image bytes leave an action before it is reduced, saved and sent to the terminals: each of those keeps a path.
+  const filed = (action: Action): Action =>
+    imageDir &&
+    (action.type === "user-message" ||
+      action.type === "queue-add" ||
+      action.type === "agent-events")
+      ? fileImages(action, imageDir)
+      : action;
+  const dispatch = (given: Action) => {
+    const action = filed(given);
     const next = reducer(state, action);
     if (next !== state) apply(action, next);
   };
@@ -365,7 +378,8 @@ export function createEngine(options: EngineOptions): Engine {
     return true;
   };
 
-  const commit = (action: Action) => {
+  const commit = (given: Action) => {
+    const action = filed(given);
     const next = reducer(state, action);
     if (next === state) return;
     if (db) {

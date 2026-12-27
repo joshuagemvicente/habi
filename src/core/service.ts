@@ -25,6 +25,7 @@ import {
   encodeFrame,
   isDomainAction,
   PROTOCOL_VERSION,
+  snapshotFrames,
   toDomainState,
   type AgentMeta,
   type ClientFrame,
@@ -60,6 +61,7 @@ export type ServiceCoreOptions = {
   listTimeoutMs?: number;
   settingsPath?: string | null;
   handoffDir?: string | null;
+  imageDir?: string | null;
   db?: Database | null;
   serviceId?: string;
   maxRingEvents?: number;
@@ -306,6 +308,7 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     tasks: options.tasks,
     settingsPath: options.settingsPath,
     handoffDir: options.handoffDir,
+    imageDir: options.imageDir,
     db: options.db,
     quitTimeoutMs: options.quitTimeoutMs,
     onAction: (action) => {
@@ -609,15 +612,11 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
           ring,
         });
         if (decision.kind === "snapshot") {
-          if (
-            !sendToPeer(peer, {
-              v: PROTOCOL_VERSION,
-              type: "snapshot",
-              seq,
-              state: toDomainState(engine.getState()),
-            })
-          )
-            return;
+          for (const part of snapshotFrames(
+            seq,
+            toDomainState(engine.getState()),
+          ))
+            if (!sendToPeer(peer, part)) return;
         } else {
           for (const ev of decision.events) {
             if (

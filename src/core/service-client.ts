@@ -416,7 +416,17 @@ export function createServiceClient(
       case "snapshot":
         lastSeq = frame.seq;
         state = mergeSnapshot(state, frame.state);
-        emitChange();
+        return; // its messages follow, then "synced": the screen is drawn once, with all of them
+
+      case "messages":
+        state = {
+          ...state,
+          threads: state.threads.map((t) =>
+            t.id === frame.threadId
+              ? { ...t, messages: t.messages.concat(frame.messages) }
+              : t,
+          ),
+        };
         return;
 
       case "event":
@@ -479,8 +489,13 @@ export function createServiceClient(
     if (quitting) return;
     synced = false;
     down = true;
-    // A version mismatch would close every new link too: say so once instead of looping.
-    if (!reconnect || reason?.includes("version mismatch"))
+    // A version mismatch would close every new link too, and so would a frame this terminal's WebSocket refuses
+    // (Bun: one over 128 MiB): say so once instead of looping, as each try makes the service send it all again.
+    if (
+      !reconnect ||
+      reason?.includes("version mismatch") ||
+      reason === "Message too big"
+    )
       closed = `habi service disconnected: ${reason ?? "closed"}`;
     for (const [id, resolve] of pendingAcks)
       resolve({
