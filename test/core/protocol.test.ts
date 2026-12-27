@@ -486,7 +486,13 @@ describe("a snapshot's frames", () => {
       messages: i === 0 ? history : i === 1 ? [text(10)] : [],
     })),
   };
-  const [first, ...parts] = snapshotFrames(3, state, 100);
+  const sent = [...snapshotFrames(3, state, 100)];
+  const [first, ...parts] = sent.map(([frame]) => frame);
+
+  test("each frame comes with its own JSON", () => {
+    for (const [frame, data] of sent)
+      expect(JSON.parse(data)).toEqual(JSON.parse(encodeFrame(frame)));
+  });
 
   test("the snapshot comes first, without messages: no frame holds the whole history", () => {
     expect(first).toMatchObject({ type: "snapshot", seq: 3 });

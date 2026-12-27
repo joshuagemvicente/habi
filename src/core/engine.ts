@@ -63,7 +63,7 @@ import {
   type Located,
 } from "../workspace/context";
 import { changedFiles } from "../workspace/changed";
-import { fileImages } from "../workspace/images";
+import { fileImages, touchImages } from "../workspace/images";
 import { overlapsIn, type Overlaps } from "../workspace/overlap";
 import { worktreeOf } from "../workspace/worktree";
 import { handoffFiles } from "./handoff-file";
@@ -337,6 +337,19 @@ export function createEngine(options: EngineOptions): Engine {
       scanOverlaps(placeOfThread(state, action.threadId));
   };
 
+  /** Undo can bring a deleted thread back, and a prompt taken from the queue is in a composer: their images stay a day. */
+  const keepImages = (action: Action, prev: AppState) => {
+    if (!imageDir) return;
+    if (action.type === "queue-remove")
+      touchImages(prev.queues[action.threadId], imageDir);
+    else if (action.type === "thread-delete") {
+      const left = new Set(state.threads.map((t) => t.id)); // its children went with it
+      for (const t of prev.threads)
+        if (!left.has(t.id))
+          touchImages([t.messages, prev.queues[t.id]], imageDir);
+    }
+  };
+
   const apply = (action: Action, next: AppState) => {
     const prev = state;
     const prevActive = state.activeThreadId;
@@ -344,6 +357,7 @@ export function createEngine(options: EngineOptions): Engine {
     persist(savedState, state);
     onAction?.(action);
     watchOverlaps(action, prev);
+    keepImages(action, prev);
     if (state.activeThreadId !== prevActive) openActive();
     emitChange();
   };
@@ -390,6 +404,7 @@ export function createEngine(options: EngineOptions): Engine {
     state = next;
     onAction?.(action);
     watchOverlaps(action, prev);
+    keepImages(action, prev);
     emitChange();
   };
 

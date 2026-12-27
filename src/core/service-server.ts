@@ -98,11 +98,11 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
           let largest = 0;
           let snapshot = 0; // the bytes of the snapshot being sent, all its frames
           const peer: ServicePeer = {
-            send(frame) {
+            send(frame, json) {
               try {
                 if (ws.getBufferedAmount() > SLOW_CLIENT_MAX_BUFFER + largest)
                   return false;
-                const data = encodeFrame(frame);
+                const data = json ?? encodeFrame(frame);
                 const bytes = Buffer.byteLength(data);
                 snapshot =
                   frame.type === "snapshot"

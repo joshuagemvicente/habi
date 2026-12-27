@@ -1,7 +1,15 @@
 // What a terminal may send: a bounded frame, refused before the composer clears; and an undo that carries only itself.
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { dirname } from "node:path";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
 import type { Attachment } from "../../src/agents/types";
 import {
   encodeFrame,
@@ -17,6 +25,7 @@ import {
   startSocketServer,
 } from "../../src/core/service-server";
 import type { AppState, Thread } from "../../src/state/types";
+import { sweepImages } from "../../src/workspace/images";
 import { createFakeAgent } from "../fixtures/fake-agent";
 import { sampleState } from "../fixtures/sample";
 
@@ -168,6 +177,41 @@ test("an image's bytes go to a file: the agent gets the bytes, the history and a
     expect(dirname(file)).toBe(dir);
     expect(readFileSync(file)).toEqual(Buffer.from(source));
   }
+});
+
+test("an old image stays a day after its queued prompt is taken out or its thread is deleted: an undo finds it", () => {
+  const dir = mkdtempSync("/tmp/habi-i-");
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  const { core } = start(idle(), dir);
+  const files = ["queued.png", "sent.png"].map((name) => join(dir, name));
+  const [queued, sent] = files as [string, string];
+  const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
+  for (const file of files) {
+    writeFileSync(file, "x");
+    utimesSync(file, old, old);
+  }
+  const images = (source: string) => [{ name: "a.png", source }];
+  const { dispatch, getState } = core.engine;
+  dispatch({
+    type: "user-message",
+    threadId: "t1",
+    text: "look",
+    at: 1,
+    images: images(sent),
+  });
+  dispatch({
+    type: "queue-add",
+    threadId: "t1",
+    text: "next",
+    images: images(queued),
+  });
+  dispatch({ type: "queue-remove", threadId: "t1", index: 0 });
+  sweepImages(dir, getState());
+  expect(readdirSync(dir).sort()).toEqual(["queued.png", "sent.png"]);
+  expect(statSync(sent).mtimeMs).toBeLessThan(Date.now() - 60_000); // still named: nothing to do yet
+  dispatch({ type: "thread-delete", threadId: "t1" });
+  sweepImages(dir, getState());
+  expect(readdirSync(dir).sort()).toEqual(["queued.png", "sent.png"]);
 });
 
 test("a client that ignores the limit is cut off, and the service goes on", async () => {

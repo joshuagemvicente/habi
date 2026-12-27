@@ -257,46 +257,52 @@ const encode = (value: unknown): string =>
 /** Encodes a protocol frame to JSON, preserving Uint8Array payloads (e.g. image attachments). */
 export const encodeFrame = (frame: ProtocolFrame): string => encode(frame);
 
-/** A snapshot as its frames: the state without messages, then each thread's messages in parts of partChars. */
-export function snapshotFrames(
+/**
+ * A snapshot as its frames, each with its JSON: the state without messages, then each thread's messages in parts of
+ * partChars. A message is encoded once, to measure and to send it; a part is made only when the one before is sent.
+ */
+export function* snapshotFrames(
   seq: number,
   state: DomainState,
   partChars = SNAPSHOT_PART_CHARS,
-): ServiceFrame[] {
+): Generator<[frame: ServiceFrame, data: string]> {
   const v = PROTOCOL_VERSION;
-  const frames: ServiceFrame[] = [
-    {
-      v,
-      type: "snapshot",
-      seq,
-      state: {
-        ...state,
-        threads: state.threads.map((t) => ({ ...t, messages: [] })),
-      },
+  const snapshot: ServiceFrame = {
+    v,
+    type: "snapshot",
+    seq,
+    state: {
+      ...state,
+      threads: state.threads.map((t) => ({ ...t, messages: [] })),
     },
-  ];
+  };
+  yield [snapshot, encodeFrame(snapshot)];
   for (const { id: threadId, messages } of state.threads) {
-    let from = 0;
-    let chars = 0;
-    messages.forEach((m, i) => {
-      const size = encode(m).length;
-      if (i > from && chars + size > partChars) {
-        const part = messages.slice(from, i);
-        frames.push({ v, type: "messages", threadId, messages: part });
-        from = i;
-        chars = 0;
-      }
-      chars += size;
-    });
-    if (from < messages.length)
-      frames.push({
+    const part = (from: number, json: string[]): [ServiceFrame, string] => [
+      {
         v,
         type: "messages",
         threadId,
-        messages: messages.slice(from),
-      });
+        messages: messages.slice(from, from + json.length),
+      },
+      `{"v":${v},"type":"messages","threadId":${JSON.stringify(threadId)},"messages":[${json.join(",")}]}`,
+    ];
+    let from = 0;
+    let chars = 0;
+    let json: string[] = [];
+    for (const m of messages) {
+      const one = encode(m);
+      if (json.length && chars + one.length > partChars) {
+        yield part(from, json);
+        from += json.length;
+        chars = 0;
+        json = [];
+      }
+      json.push(one);
+      chars += one.length;
+    }
+    if (json.length) yield part(from, json);
   }
-  return frames;
 }
 
 export type DecodeResult =

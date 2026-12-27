@@ -38,8 +38,8 @@ import {
 
 /** Server-side handle for one connected terminal client (WebSocket or in-memory link). */
 export type ServicePeer = {
-  /** Returns false when the peer's send buffer is full or closed (slow-consumer disconnect). */
-  send: (frame: ServiceFrame) => boolean;
+  /** data: the frame's JSON, if it is made already. Returns false when the peer's send buffer is full or closed (slow-consumer disconnect). */
+  send: (frame: ServiceFrame, data?: string) => boolean;
   close: (code?: number, reason?: string) => void;
 };
 
@@ -143,8 +143,12 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
 
-  const sendToPeer = (peer: ServicePeer, frame: ServiceFrame): boolean => {
-    const ok = peer.send(frame);
+  const sendToPeer = (
+    peer: ServicePeer,
+    frame: ServiceFrame,
+    data?: string,
+  ): boolean => {
+    const ok = peer.send(frame, data);
     if (!ok) {
       peers.delete(peer);
       try {
@@ -612,11 +616,11 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
           ring,
         });
         if (decision.kind === "snapshot") {
-          for (const part of snapshotFrames(
+          for (const [part, data] of snapshotFrames(
             seq,
             toDomainState(engine.getState()),
           ))
-            if (!sendToPeer(peer, part)) return;
+            if (!sendToPeer(peer, part, data)) return;
         } else {
           for (const ev of decision.events) {
             if (
@@ -683,11 +687,11 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     let closed = false;
 
     const peer: ServicePeer = {
-      send(frame) {
+      send(frame, data) {
         if (closed) return false;
         let delivered = frame;
         if (serialize) {
-          const decoded = decodeFrame(encodeFrame(frame));
+          const decoded = decodeFrame(data ?? encodeFrame(frame));
           if (!decoded.ok) return false;
           delivered = decoded.frame as ServiceFrame;
         }

@@ -10,6 +10,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { basename, extname, join } from "node:path";
@@ -148,9 +149,22 @@ export function fileImages<T>(value: T, dir: string): T {
   });
 }
 
+/** Dates the files in dir that value's images name as of now: value was let go, and sweepImages counts its day from here. */
+export function touchImages(value: unknown, dir: string) {
+  const now = new Date();
+  mapImages(value, (image) => {
+    if (typeof image.source === "string")
+      try {
+        utimesSync(join(dir, basename(image.source)), now, now);
+      } catch {} // not a file of dir
+    return image;
+  });
+}
+
 /**
- * Removes the files in dir that no image in kept names: their thread was deleted. A file of the last day stays:
- * a prompt still in a composer, or a deleted thread the user can still put back, may name it.
+ * Removes the files in dir that no image in kept names: their thread was deleted. A file made or let go
+ * (touchImages) in the last day stays: a prompt still in a composer, or a deleted thread the user can still put
+ * back, may name it.
  */
 export function sweepImages(dir: string, kept: unknown) {
   if (!existsSync(dir)) return;
