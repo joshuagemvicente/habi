@@ -25,7 +25,7 @@ import {
   encodeFrame,
   isDomainAction,
   PROTOCOL_VERSION,
-  snapshotFrames,
+  messageFrames,
   toDomainState,
   type AgentMeta,
   type ClientFrame,
@@ -616,11 +616,15 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
           ring,
         });
         if (decision.kind === "snapshot") {
-          for (const [part, data] of snapshotFrames(
-            seq,
-            toDomainState(engine.getState()),
-          ))
-            if (!sendToPeer(peer, part, data)) return;
+          if (
+            !sendToPeer(peer, {
+              v: PROTOCOL_VERSION,
+              type: "snapshot",
+              seq,
+              state: toDomainState(engine.getState()),
+            })
+          )
+            return;
         } else {
           for (const ev of decision.events) {
             if (
@@ -636,6 +640,17 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
         }
         meta.subscribed = true;
         sendToPeer(peer, { v: PROTOCOL_VERSION, type: "synced" });
+        return;
+      }
+
+      case "load": {
+        engine.loadThread(frame.threadId);
+        const thread = engine
+          .getState()
+          .threads.find((t) => t.id === frame.threadId);
+        if (!thread) return; // deleted meanwhile: the terminal has that event
+        for (const [part, data] of messageFrames(thread.id, thread.messages))
+          if (!sendToPeer(peer, part, data)) return;
         return;
       }
 

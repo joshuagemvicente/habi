@@ -48,6 +48,10 @@ const idle = (): AppState => {
   };
 };
 
+/** The names of the test's image files that the state holds, as sweepImages takes them. */
+const namedIn = (state: AppState) =>
+  new Set(JSON.stringify(state).match(/\w+\.png/g));
+
 function start(initialState = idle(), imageDir?: string) {
   const sent: { text: string; images?: Attachment[] }[] = [];
   const core = createServiceCore({
@@ -92,6 +96,9 @@ async function connect(paths: { socketPath: string }) {
   return { client, frames, until };
 }
 
+const messagesOf = (client: { getState: () => AppState }, id: string) =>
+  client.getState().threads.find((t) => t.id === id)!.messages;
+
 const bytes = (text: string, images?: Attachment[]) =>
   Buffer.byteLength(
     encodeFrame({
@@ -135,10 +142,12 @@ test("the largest image habi attaches (20 MiB) fits, and so does the snapshot af
   const image = { name: "big.png", source: new Uint8Array(20 * MiB) };
   expect(client.send("t1", "look", [image])).toBe(true);
   await until(() => sent.length === 1);
-  const again = await connect(paths); // the server's snapshot is not under the client's limit
-  expect(
-    again.client.getState().threads.find((t) => t.id === "t1")!.messages[0],
-  ).toMatchObject({ role: "user", text: "look" });
+  const again = await connect(paths); // what the server sends is not under the client's limit
+  await again.until(() => messagesOf(again.client, "t1").length > 0);
+  expect(messagesOf(again.client, "t1")[0]).toMatchObject({
+    role: "user",
+    text: "look",
+  });
 });
 
 test("a history of several parts arrives whole: its frames, still unsent, are not a slow client", async () => {
@@ -150,8 +159,11 @@ test("a history of several parts arrives whole: its frames, still unsent, are no
     ...state,
     threads: state.threads.map((t) => (t.id === "t2" ? { ...t, messages } : t)),
   });
-  const { client } = await connect(paths);
-  const got = client.getState().threads.find((t) => t.id === "t2")!.messages;
+  const { client, until } = await connect(paths);
+  expect(messagesOf(client, "t2")).toEqual([]); // not opened: only its summary
+  client.dispatch({ type: "thread-select", threadId: "t2" });
+  await until(() => messagesOf(client, "t2").length > 0);
+  const got = messagesOf(client, "t2");
   expect(got.map((m) => (m as { text: string }).text.slice(0, 2))).toEqual([
     "1x",
     "2x",
@@ -170,9 +182,12 @@ test("an image's bytes go to a file: the agent gets the bytes, the history and a
   expect(client.send("t1", "look", [{ name: "a.png", source }])).toBe(true);
   await until(() => sent.length === 1);
   expect(sent[0]!.images).toMatchObject([{ name: "a.png", source }]);
-  for (const terminal of [client, (await connect(paths)).client]) {
-    const message = terminal.getState().threads.find((t) => t.id === "t1")!
-      .messages[0] as { images: { source: string }[] };
+  const later = await connect(paths);
+  await later.until(() => messagesOf(later.client, "t1").length > 0);
+  for (const terminal of [client, later.client]) {
+    const message = messagesOf(terminal, "t1")[0] as {
+      images: { source: string }[];
+    };
     const file = message.images[0]!.source;
     expect(dirname(file)).toBe(dir);
     expect(readFileSync(file)).toEqual(Buffer.from(source));
@@ -206,11 +221,11 @@ test("an old image stays a day after its queued prompt is taken out or its threa
     images: images(queued),
   });
   dispatch({ type: "queue-remove", threadId: "t1", index: 0 });
-  sweepImages(dir, getState());
+  sweepImages(dir, namedIn(getState()));
   expect(readdirSync(dir).sort()).toEqual(["queued.png", "sent.png"]);
   expect(statSync(sent).mtimeMs).toBeLessThan(Date.now() - 60_000); // still named: nothing to do yet
   dispatch({ type: "thread-delete", threadId: "t1" });
-  sweepImages(dir, getState());
+  sweepImages(dir, namedIn(getState()));
   expect(readdirSync(dir).sort()).toEqual(["queued.png", "sent.png"]);
 });
 

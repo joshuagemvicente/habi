@@ -162,21 +162,15 @@ export function touchImages(value: unknown, dir: string) {
 }
 
 /**
- * Removes the files in dir that no image in kept names: their thread was deleted. A file made or let go
- * (touchImages) in the last day stays: a prompt still in a composer, or a deleted thread the user can still put
- * back, may name it.
+ * Removes the files in dir whose hash is not in named: their thread was deleted. A file made or let go (touchImages)
+ * in the last day stays: a prompt still in a composer, or a deleted thread the user can still put back, may name it.
  */
-export function sweepImages(dir: string, kept: unknown) {
+export function sweepImages(dir: string, named: ReadonlySet<string>) {
   if (!existsSync(dir)) return;
-  const named = new Set<string>(); // by file name: the hash, however the folder is spelled
-  mapImages(kept, (image) => {
-    if (typeof image.source === "string") named.add(basename(image.source));
-    return image;
-  });
   const old = Date.now() - 24 * 60 * 60 * 1000;
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
-    if (!named.has(name) && statSync(path).mtimeMs < old)
+    if (!named.has(name.slice(0, 32)) && statSync(path).mtimeMs < old)
       rmSync(path, { force: true });
   }
 }

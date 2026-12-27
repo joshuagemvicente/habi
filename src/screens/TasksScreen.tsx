@@ -7,6 +7,7 @@ import { taskState } from "../components/MessageView";
 import { Pane } from "../components/Pane";
 import { useNow } from "../components/Transcript";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
+import { lastTurn } from "../state/summary";
 import { taskActive } from "../state/tasks";
 import { clock, shortenMiddle } from "../state/transcript";
 import type { Project, Thread } from "../state/types";
@@ -93,7 +94,7 @@ export function TasksScreen(props: {
                 const task = t.task!;
                 const on = t === rows[at];
                 const [state, fg] = taskState(t, now, g, theme);
-                const end = t.messages.findLast((m) => m.role === "turn-end");
+                const ms = lastTurn(t);
                 const agent =
                   agentCatalog.find((a) => a.id === t.agentId)?.label ??
                   t.agentId;
@@ -115,7 +116,7 @@ export function TasksScreen(props: {
                       >{`${on ? g.cursor : " "} ${task.title}`}</span>
                       <span
                         fg={fg}
-                      >{`  ${state}${!taskActive(t) && end ? ` ${clock(end.ms)}` : ""}`}</span>
+                      >{`  ${state}${!taskActive(t) && ms !== undefined ? ` ${clock(ms)}` : ""}`}</span>
                       <span
                         attributes={textStyle.muted}
                       >{`  ${agent}/${t.model ?? "default model"} ${g.sep} ${task.mode}`}</span>

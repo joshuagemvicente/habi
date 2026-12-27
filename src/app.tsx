@@ -69,6 +69,7 @@ import {
   type Settings,
 } from "./core/settings";
 import { cursorGroup, SIDEBAR_PAGE, sidebarRows } from "./state/sidebar";
+import { isEmpty, lastPrompt } from "./state/summary";
 import { taskActive } from "./state/tasks";
 import { ThemeProvider } from "./hooks/useTheme";
 import {
@@ -712,7 +713,7 @@ function Routed(
       // A thread with messages (or children) still asks first; an empty one goes at once.
       if (
         t &&
-        !t.messages.length &&
+        isEmpty(t) &&
         !state.threads.some((x) => x.parentId === threadId)
       )
         return undoable(
@@ -1394,8 +1395,7 @@ function Routed(
           also: findProvider(c.id.split("\n")[0]!)?.binary, // agy: Antigravity
         }));
       // The models of the threads used last, this thread's own first.
-      const lastUsed = (t: Thread) =>
-        t.messages.findLast((m) => m.role === "user")?.at ?? 0;
+      const lastUsed = (t: Thread) => lastPrompt(t) ?? 0;
       const recent = [
         ...new Set([
           `${target.agentId}\n${currentModel}`,

@@ -92,18 +92,8 @@ test("sweepImages: a file no image names goes once it is a day old; a named one 
     writeFileSync(join(dir, name), "x");
     if (name !== "new.png") utimesSync(join(dir, name), old, old);
   }
-  // Named under another spelling of the folder: the file name decides.
-  const threads = [
-    {
-      messages: [
-        {
-          role: "image",
-          image: { name: "a.png", source: "/elsewhere/named.png" },
-        },
-      ],
-    },
-  ];
-  sweepImages(dir, { threads });
+  const named = new Set(["named.png"]);
+  sweepImages(dir, named);
   expect(readdirSync(dir).sort()).toEqual(["named.png", "new.png"]);
-  sweepImages(join(dir, "none"), {}); // no folder yet: nothing to do
+  sweepImages(join(dir, "none"), named); // no folder yet: nothing to do
 });

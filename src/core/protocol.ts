@@ -10,6 +10,7 @@ import type {
   SavedSession,
   SlashCommand,
 } from "../agents/types";
+import { withoutMessages } from "../state/summary";
 import type { Action, AppState, Message } from "../state/types";
 import type { WorkspaceAnswer, WorkspaceCommand } from "../workspace/requests";
 
@@ -18,7 +19,8 @@ import type { WorkspaceAnswer, WorkspaceCommand } from "../workspace/requests";
 // 3: task runs (task-update, queued and interrupted tasks); a v2 terminal has no case for them.
 // 4: queued prompts with images; an older one would show and send only their text.
 // 5: a snapshot's messages come after it, in parts; an older terminal would show every thread empty.
-export const PROTOCOL_VERSION = 5 as const;
+// 6: a snapshot has no messages: a terminal asks for those of the threads it shows.
+export const PROTOCOL_VERSION = 6 as const;
 export type ProtocolVersion = typeof PROTOCOL_VERSION;
 
 /**
@@ -27,10 +29,10 @@ export type ProtocolVersion = typeof PROTOCOL_VERSION;
  */
 export const MAX_CLIENT_FRAME_BYTES = 32 * 1024 * 1024;
 /**
- * About the most a part of a snapshot's messages takes, in characters of JSON. The whole history in one frame ends
- * the link: Bun's WebSocket client refuses a message over 128 MiB (close 1009), however fast the terminal is.
+ * About the most a part of a thread's messages takes, in characters of JSON. A long thread in one frame could end the
+ * link: Bun's WebSocket client refuses a message over 128 MiB, however fast the terminal is.
  */
-export const SNAPSHOT_PART_CHARS = 8 * 1024 * 1024;
+export const MESSAGES_PART_CHARS = 8 * 1024 * 1024;
 
 export const DEFAULT_RING_MAX_EVENTS = 128;
 export const DEFAULT_RING_MAX_BYTES = 1024 * 1024; // 1 MiB
@@ -63,7 +65,7 @@ export const isUiAction = (action: Action): action is UiAction =>
 export const isDomainAction = (action: Action): action is DomainAction =>
   !uiActionSet.has(action.type);
 
-/** The shared domain slice of AppState owned by the service and sent in snapshots. */
+/** The shared domain slice of AppState owned by the service and sent in snapshots. Its threads have no messages. */
 export type DomainState = Pick<
   AppState,
   | "projects"
@@ -85,7 +87,7 @@ export function toDomainState(state: AppState): DomainState {
     workspaces: state.workspaces,
     operations: state.operations,
     overlapWarnings: state.overlapWarnings,
-    threads: state.threads,
+    threads: state.threads.map(withoutMessages),
     settings: state.settings,
     groups: state.groups,
     ungroupedCollapsed: state.ungroupedCollapsed,
@@ -148,13 +150,15 @@ export const AGENT_BUSY = "A turn of this agent is running.";
 
 export type Receipt = { ok: boolean; error?: string };
 
-/** Client-to-service WebSocket frames (every frame carries v: 5). */
+/** Client-to-service WebSocket frames (every frame carries v: 6). */
 export type ClientFrame =
   | { v: ProtocolVersion; type: "hello"; clientId: string }
   | { v: ProtocolVersion; type: "subscribe"; afterSeq?: number }
+  /** Asks for a thread's messages. */
+  | { v: ProtocolVersion; type: "load"; threadId: string }
   | { v: ProtocolVersion; type: "command"; commandId: string; cmd: Command };
 
-/** Service-to-client WebSocket frames (every frame carries v: 5). */
+/** Service-to-client WebSocket frames (every frame carries v: 6). */
 export type ServiceFrame =
   | {
       v: ProtocolVersion;
@@ -163,14 +167,15 @@ export type ServiceFrame =
       pid: number;
       agents?: AgentMeta[];
     }
-  /** Its threads have no messages: those follow as "messages" frames, before "synced". */
+  /** Its threads have no messages: one with some has a summary, and "load" gets them. */
   | { v: ProtocolVersion; type: "snapshot"; seq: number; state: DomainState }
-  /** The next messages of a thread of the snapshot. */
+  /** The answer to "load". No event comes between its parts, so with the last one the thread is as it is now. */
   | {
       v: ProtocolVersion;
       type: "messages";
       threadId: string;
       messages: Message[];
+      last: boolean;
     }
   | { v: ProtocolVersion; type: "event"; seq: number; action: DomainAction }
   | { v: ProtocolVersion; type: "synced" }
@@ -258,51 +263,44 @@ const encode = (value: unknown): string =>
 export const encodeFrame = (frame: ProtocolFrame): string => encode(frame);
 
 /**
- * A snapshot as its frames, each with its JSON: the state without messages, then each thread's messages in parts of
- * partChars. A message is encoded once, to measure and to send it; a part is made only when the one before is sent.
+ * A thread's messages as frames of about partChars, each with its JSON. A message is encoded once, to measure and to
+ * send it; a part is made only when the one before is sent.
  */
-export function* snapshotFrames(
-  seq: number,
-  state: DomainState,
-  partChars = SNAPSHOT_PART_CHARS,
+export function* messageFrames(
+  threadId: string,
+  messages: Message[],
+  partChars = MESSAGES_PART_CHARS,
 ): Generator<[frame: ServiceFrame, data: string]> {
   const v = PROTOCOL_VERSION;
-  const snapshot: ServiceFrame = {
-    v,
-    type: "snapshot",
-    seq,
-    state: {
-      ...state,
-      threads: state.threads.map((t) => ({ ...t, messages: [] })),
+  const part = (
+    from: number,
+    json: string[],
+    last: boolean,
+  ): [ServiceFrame, string] => [
+    {
+      v,
+      type: "messages",
+      threadId,
+      messages: messages.slice(from, from + json.length),
+      last,
     },
-  };
-  yield [snapshot, encodeFrame(snapshot)];
-  for (const { id: threadId, messages } of state.threads) {
-    const part = (from: number, json: string[]): [ServiceFrame, string] => [
-      {
-        v,
-        type: "messages",
-        threadId,
-        messages: messages.slice(from, from + json.length),
-      },
-      `{"v":${v},"type":"messages","threadId":${JSON.stringify(threadId)},"messages":[${json.join(",")}]}`,
-    ];
-    let from = 0;
-    let chars = 0;
-    let json: string[] = [];
-    for (const m of messages) {
-      const one = encode(m);
-      if (json.length && chars + one.length > partChars) {
-        yield part(from, json);
-        from += json.length;
-        chars = 0;
-        json = [];
-      }
-      json.push(one);
-      chars += one.length;
+    `{"v":${v},"type":"messages","threadId":${JSON.stringify(threadId)},"messages":[${json.join(",")}],"last":${last}}`,
+  ];
+  let from = 0;
+  let chars = 0;
+  let json: string[] = [];
+  for (const m of messages) {
+    const one = encode(m);
+    if (json.length && chars + one.length > partChars) {
+      yield part(from, json, false);
+      from += json.length;
+      chars = 0;
+      json = [];
     }
-    if (json.length) yield part(from, json);
+    json.push(one);
+    chars += one.length;
   }
+  yield part(from, json, true);
 }
 
 export type DecodeResult =
@@ -334,6 +332,8 @@ function isValidFrameShape(raw: Record<string, unknown>): boolean {
       return typeof raw.seq === "number" && isRecord(raw.state);
     case "messages":
       return typeof raw.threadId === "string" && Array.isArray(raw.messages);
+    case "load":
+      return typeof raw.threadId === "string";
     case "event":
       return (
         typeof raw.seq === "number" &&

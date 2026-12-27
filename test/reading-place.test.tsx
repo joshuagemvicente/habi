@@ -173,3 +173,26 @@ test("inside a long answer, with a fold opened, and after new text arrived", asy
   expect(await frame()).toBe(opened);
   r.renderer.destroy();
 });
+
+test("a thread whose messages are still on the way says so, and does not look like a new one", async () => {
+  const thread = {
+    ...sampleState().threads[0]!,
+    messages: [],
+    summary: { turns: [] },
+  };
+  const r = await testRender(
+    <Transcript
+      thread={thread}
+      projectName="p"
+      projectPath="/p"
+      width={76}
+      focused
+      onFocus={() => {}}
+    />,
+    { width: 80, height: 20 },
+  );
+  await r.renderOnce();
+  expect(r.captureCharFrame()).toContain("Loading the conversation…");
+  expect(r.captureCharFrame()).not.toContain("agent ");
+  r.renderer.destroy();
+});

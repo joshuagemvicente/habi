@@ -12,13 +12,13 @@ import type { Density } from "../core/settings";
 import {
   cursorIndex,
   dayOrTime,
-  lastActivity,
   runTime,
   twoNames,
   threadState,
   type SidebarRow,
   type ThreadState,
 } from "../state/sidebar";
+import { lastActivity } from "../state/summary";
 import { taskActive } from "../state/tasks";
 import type {
   Action,

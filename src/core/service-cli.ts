@@ -12,8 +12,7 @@ import { dirname, join } from "node:path";
 import { createAgentForInstance, providerRegistry } from "../agents/catalog";
 import { startingHost } from "../agents/mcp/habi-server";
 import type { Agent } from "../agents/types";
-import { sweepImages } from "../workspace/images";
-import { attachThreads, compactDb, loadState, openDb } from "./db";
+import { attachThreads, loadState, openDb, tidyDb } from "./db";
 import { DEFAULT_IDLE_GRACE_SECONDS, PROTOCOL_VERSION } from "./protocol";
 import { createServiceCore, type ClientLink } from "./service";
 import {
@@ -403,9 +402,9 @@ export async function runServiceDaemon(options?: {
       void socketServer
         ?.stop(() => {
           try {
-            compactDb();
+            tidyDb(undefined, imageDir);
           } catch (error) {
-            log(`Could not make habi.db smaller. ${(error as Error).message}`); // nothing is lost
+            log(`Could not tidy habi.db. ${(error as Error).message}`); // nothing is lost
           }
         })
         .then(() => process.exit(0));
@@ -421,14 +420,6 @@ export async function runServiceDaemon(options?: {
     installSignals: true,
     onLog: log,
   });
-  // Only now: the lock is held, so no other service is saving an image that the state here does not name.
-  try {
-    const { threads, queues } = core.engine.getState();
-    sweepImages(imageDir, { threads, queues });
-  } catch (error) {
-    log(`Could not remove unused images. ${(error as Error).message}`);
-  }
-
   log(
     `Started pid=${process.pid} socket=${paths.socketPath} idleGrace=${idleGraceMs}ms`,
   );
