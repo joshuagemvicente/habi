@@ -84,7 +84,14 @@ if (command.kind === "daemon") {
       paths,
       spawnService: () => spawnDetachedService({ paths, cwd: command.cwd }),
     });
-  const link = await connect();
+  const slow = setTimeout(
+    () =>
+      console.error(
+        "Starting the habi service… A large history can take a minute.",
+      ),
+    1000,
+  );
+  const link = await connect().finally(() => clearTimeout(slow));
   // A service from before an update cannot serve this window: say so here, not on a screen that never fills.
   const { mismatch } = await probeServiceStatus(paths);
   if (mismatch) {

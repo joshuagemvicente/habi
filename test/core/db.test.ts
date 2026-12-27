@@ -7,10 +7,17 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { attachThreads, loadState, openDb, saveState } from "../../src/core/db";
+import {
+  attachThreads,
+  compactDb,
+  loadState,
+  openDb,
+  saveState,
+} from "../../src/core/db";
 import { sampleState } from "../fixtures/sample";
 import { reducer } from "../../src/state/reducer";
 import { defaultSettings } from "../../src/core/settings";
@@ -159,6 +166,20 @@ describe("habi.db", () => {
     expect(
       loadState(db, defaultSettings, cwd, dir).threads[0]!.messages,
     ).toEqual(after.threads[0]!.messages);
+  });
+
+  test("compactDb: a file that is mostly free gets small; one in use is left as it is", () => {
+    const path = join(tempDir(), "habi.db");
+    const change = (sql: string) => {
+      const db = openDb(path);
+      db.run(sql);
+      db.close();
+      compactDb(path);
+      return statSync(path).size;
+    };
+    const full = change("CREATE TABLE big AS SELECT zeroblob(1000000) AS x");
+    expect(full).toBeGreaterThan(1_000_000);
+    expect(change("DELETE FROM big")).toBeLessThan(full / 2);
   });
 
   test("only what changed is written; a deleted group leaves its threads ungrouped", () => {

@@ -94,6 +94,7 @@ export type Unsent = {
 };
 type Tracked = Unsent & { take: boolean; seq: number; serviceId?: string };
 
+const MAX_FAILED_TRIES = 5;
 const RECONNECTING = "Reconnecting… Your draft is safe.";
 const UNKNOWN =
   "Connection lost before confirmation. Check the conversation before retrying.";
@@ -447,6 +448,7 @@ export function createServiceClient(
 
       case "synced":
         synced = true;
+        failedTries = 0;
         openActive();
         emitChange();
         void reconcile();
@@ -483,20 +485,24 @@ export function createServiceClient(
   let unsubFrame = link.onFrame(handleServiceFrame);
   let unsubClose: (() => void) | undefined;
 
+  // Links in a row that ended before "synced". Whatever ends them (a frame this terminal refuses, a service that
+  // crashes) would end the next ones too, and each try makes the service load or send everything again.
+  let failedTries = 0;
+  const tryFailed = (reason = "closed") => {
+    if (++failedTries >= MAX_FAILED_TRIES)
+      closed = `habi service disconnected: ${MAX_FAILED_TRIES} tries failed (${reason}). Run "habi service restart", then open habi again.`;
+  };
+
   // The service went away (crash, stop, restart): fail the commands it will never ack, then connect again
   // and take a fresh snapshot, so the screen never sits on a dead socket.
   const onLinkClosed = (reason?: string) => {
     if (quitting) return;
     synced = false;
     down = true;
-    // A version mismatch would close every new link too, and so would a frame this terminal's WebSocket refuses
-    // (Bun: one over 128 MiB): say so once instead of looping, as each try makes the service send it all again.
-    if (
-      !reconnect ||
-      reason?.includes("version mismatch") ||
-      reason === "Message too big"
-    )
+    // A version mismatch would close every new link too: say so once instead of looping.
+    if (!reconnect || reason?.includes("version mismatch"))
       closed = `habi service disconnected: ${reason ?? "closed"}`;
+    else tryFailed(reason);
     for (const [id, resolve] of pendingAcks)
       resolve({
         commandId: id,
@@ -509,7 +515,10 @@ export function createServiceClient(
     if (closed || !reconnect) return void onNotify?.(closed);
     onNotify?.("habi service disconnected; reconnecting");
     void (async () => {
-      for (let wait = 250; !quitting; wait = Math.min(wait * 2, 5000)) {
+      while (!quitting) {
+        // At once after the first failure, then 250 ms, 500 ms, 1 s.
+        if (failedTries > 1) await Bun.sleep(250 * 2 ** (failedTries - 2));
+        if (quitting) return;
         try {
           const next = await reconnect();
           if (quitting) return next.close();
@@ -524,8 +533,9 @@ export function createServiceClient(
           link.send({ v: PROTOCOL_VERSION, type: "hello", clientId });
           link.send({ v: PROTOCOL_VERSION, type: "subscribe" });
           return;
-        } catch {
-          await Bun.sleep(wait);
+        } catch (error) {
+          tryFailed((error as Error).message.split("\n")[0]);
+          if (closed) return (emitChange(), onNotify?.(closed));
         }
       }
     })();

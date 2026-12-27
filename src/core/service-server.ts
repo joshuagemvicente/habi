@@ -1,7 +1,7 @@
 // Phase 3 Part A (Steps 5, 6, 7): Unix socket WebSocket server, client connector,
 // protocol version check, slow-consumer protection, singleton lock, and auto-start.
 import type { ServerWebSocket } from "bun";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import {
   decodeFrame,
   encodeFrame,
@@ -16,6 +16,7 @@ import {
   ensureSocketDir,
   readServiceInfo,
   removeServiceInfo,
+  SERVICE_BUSY_EXIT,
   writeServiceInfo,
   type ServiceLock,
   type ServicePaths,
@@ -33,6 +34,8 @@ export type SocketServerOptions = {
   socketPath: string;
   socketDir: string;
   lockPath?: string;
+  /** The lock of lockPath, if the caller has it already. */
+  lock?: ServiceLock;
   infoPath?: string;
   /** Attach SIGTERM/SIGINT handlers for graceful shutdown (true in daemon mode). */
   installSignals?: boolean;
@@ -41,7 +44,8 @@ export type SocketServerOptions = {
 
 export type SocketServer = {
   readonly socketPath: string;
-  stop: () => Promise<void>;
+  /** last: runs when nothing can connect any more and the lock is still held, so no new service has started. */
+  stop: (last?: () => void) => Promise<void>;
 };
 
 /**
@@ -62,8 +66,8 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
 
   ensureSocketDir(socketDir);
 
-  let lock: ServiceLock | null = null;
-  if (lockPath) {
+  let lock: ServiceLock | null = options.lock ?? null;
+  if (!lock && lockPath) {
     lock = acquireServiceLock(lockPath);
     if (!lock) {
       throw new Error(
@@ -184,7 +188,7 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
     process.on("SIGINT", onSignal);
   }
 
-  const stop = async () => {
+  const stop = async (last?: () => void) => {
     if (stopped) return;
     stopped = true;
     if (installSignals) {
@@ -199,7 +203,11 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
       rmSync(socketPath, { force: true });
     } catch {}
     if (infoPath) removeServiceInfo(infoPath);
-    lock?.release();
+    try {
+      last?.();
+    } finally {
+      lock?.release();
+    }
   };
 
   return { socketPath, stop };
@@ -371,17 +379,35 @@ async function reclaimOrphanedService(paths: ServicePaths): Promise<boolean> {
   return true;
 }
 
+/** A started service process, as Bun.spawn gives it. */
+export type SpawnedService = {
+  readonly exitCode: number | null;
+  readonly signalCode: string | number | null;
+};
+
+/** What the log got since `from` (bytes): its last lines, for the error of a service that stopped. */
+const logSince = (logPath: string, from: number) => {
+  try {
+    const text = readFileSync(logPath).subarray(from).toString("utf8").trim();
+    return text.split("\n").slice(-15).join("\n");
+  } catch {
+    return "";
+  }
+};
+
 /**
- * Step 6: Connects to the running service, or races safely under the SQLite lock so only one
- * detached background service is spawned when multiple terminals start simultaneously.
+ * Step 6: Connects to the running service, or starts one. A service loads the history before it listens, which can
+ * take long, so this waits for as long as the service lives (at most timeoutMs) and fails at once when it stops.
+ * Several windows may each spawn one: the service that gets the lock loads, the others exit with SERVICE_BUSY_EXIT.
  */
 export async function ensureService(options: {
   paths: ServicePaths;
-  spawnService: () => void | Promise<void>;
+  /** Gives the process, so that its end is seen. Nothing: only the time limit ends the wait. */
+  spawnService: () => SpawnedService | void | Promise<SpawnedService | void>;
   timeoutMs?: number;
   pollMs?: number;
 }): Promise<ClientLink> {
-  const { paths, spawnService, timeoutMs = 5000, pollMs = 40 } = options;
+  const { paths, spawnService, timeoutMs = 120_000, pollMs = 40 } = options;
 
   // Fast path: service is already listening.
   try {
@@ -389,35 +415,48 @@ export async function ensureService(options: {
   } catch {}
 
   ensureSocketDir(paths.socketDir);
+  const logFrom = existsSync(paths.logPath) ? statSync(paths.logPath).size : 0;
 
-  // Coordinate startup via the SQLite singleton lock: only the winner spawns the service.
-  let startLock = acquireServiceLock(paths.lockPath);
-  if (!startLock && (await reclaimOrphanedService(paths)))
-    startLock = acquireServiceLock(paths.lockPath);
-  if (startLock) {
-    // Re-check once after taking the lock in case another service finished starting right before.
-    try {
-      const existing = await connectSocketClient(paths.socketPath, {
-        timeoutMs: 250,
-      });
-      startLock.release();
-      return existing;
-    } catch {}
-    startLock.release();
-    await spawnService();
-  }
-
-  const deadline = Date.now() + timeoutMs;
+  let child: SpawnedService | void | null = null; // null: this call has none, so another habi has the lock
+  let reclaimed = false;
   let lastError: unknown;
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    if (child === null) {
+      let startLock = acquireServiceLock(paths.lockPath);
+      if (!startLock && !reclaimed) {
+        reclaimed = true;
+        if (await reclaimOrphanedService(paths))
+          startLock = acquireServiceLock(paths.lockPath);
+      }
+      if (startLock) {
+        // Re-check once after taking the lock in case another service finished starting right before.
+        try {
+          const existing = await connectSocketClient(paths.socketPath, {
+            timeoutMs: 250,
+          });
+          startLock.release();
+          return existing;
+        } catch {}
+        startLock.release();
+        child = await spawnService();
+      }
+    }
     try {
       return await connectSocketClient(paths.socketPath, { timeoutMs: 400 });
     } catch (err) {
       lastError = err;
-      await Bun.sleep(pollMs);
     }
+    if (child && (child.exitCode !== null || child.signalCode !== null)) {
+      if (child.exitCode !== SERVICE_BUSY_EXIT)
+        throw new Error(
+          `habi service stopped while it started (${child.signalCode ?? `exit code ${child.exitCode}`}). Its log: ${paths.logPath}\n${logSince(paths.logPath, logFrom)}`.trim(),
+        );
+      child = null;
+    }
+    await Bun.sleep(pollMs);
   }
   throw new Error(
-    `habi service did not start within ${timeoutMs} ms (${lastError instanceof Error ? lastError.message : String(lastError)}).`,
+    `habi service did not start within ${timeoutMs / 1000} s (${lastError instanceof Error ? lastError.message : String(lastError)}). Its log: ${paths.logPath}`,
   );
 }

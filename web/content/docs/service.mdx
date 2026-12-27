@@ -62,6 +62,7 @@ If the service stops while a window is open, Habi starts it again and connects a
 
 - The status bar shows **Reconnecting… Your draft is safe.** You can type, but Habi does not send the prompt.
 - Habi examines each prompt that has no confirmation. If the service did not accept it, the prompt comes back to you with its files.
+- If 5 tries in a row fail, Habi stops and shows the reason. Run `habi service restart`, then open Habi again.
 - If Habi cannot find the result, it shows **Connection lost before confirmation. Check the conversation before retrying.** Habi does not send the prompt again automatically.
 
 ## Local data

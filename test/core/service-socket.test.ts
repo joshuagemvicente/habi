@@ -4,13 +4,14 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createServiceCore, type ClientLink } from "../../src/core/service";
 import { createServiceClient } from "../../src/core/service-client";
 import {
@@ -302,20 +303,53 @@ describe("reconnect after the service goes away", () => {
     client.detach();
   });
 
-  test("a link this terminal closed for a frame too big is not tried again: the reason is shown", async () => {
+  test("links that all end before the history is there: after 5 the client stops and says why", async () => {
     const first = fakeLink();
     let tries = 0;
     const client = createServiceClient({
       link: first.link,
       initialState: sampleState(),
-      reconnect: async () => (tries++, fakeLink().link),
+      reconnect: async () => {
+        const next = fakeLink();
+        tries++;
+        setTimeout(() => next.drop(""), 1); // Bun 1.5 gives no reason for a message over 128 MiB
+        return next.link;
+      },
     });
-    first.drop("Message too big"); // what Bun's WebSocket says of a message over 128 MiB (close 1009)
-    await Bun.sleep(20); // a retry would start at once
-    expect(tries).toBe(0);
-    expect(client.getConnection()).toBe(
-      "habi service disconnected: Message too big",
-    );
+    first.drop();
+    for (
+      let i = 0;
+      i < 200 && !client.getConnection().includes("tries failed");
+      i++
+    )
+      await Bun.sleep(20);
+    expect(client.getConnection()).toContain("5 tries failed");
+    expect(tries).toBe(4); // and the first link
+    await Bun.sleep(50);
+    expect(tries).toBe(4);
+    client.detach();
+  });
+
+  test("a service that cannot start: the client stops after 5 tries and says why", async () => {
+    const first = fakeLink();
+    let tries = 0;
+    const client = createServiceClient({
+      link: first.link,
+      initialState: sampleState(),
+      reconnect: async () => {
+        tries++;
+        throw new Error("no service\nits log");
+      },
+    });
+    first.drop();
+    for (
+      let i = 0;
+      i < 200 && !client.getConnection().includes("tries failed");
+      i++
+    )
+      await Bun.sleep(20);
+    expect(client.getConnection()).toContain("5 tries failed (no service)");
+    expect(tries).toBe(4);
     client.detach();
   });
 
@@ -374,6 +408,27 @@ setInterval(() => {}, 1000);
     const acquired = acquireServiceLock(lockPath);
     expect(acquired).not.toBeNull();
     acquired!.release();
+  });
+
+  test("the last work of a service that leaves: no window can connect, and no new service can start yet", async () => {
+    const paths = servicePaths({ name: "leaves", home: tempDir() });
+    const core = createServiceCore({
+      agents: [],
+      initialState: sampleState(),
+    });
+    const server = startSocketServer({ core, ...paths });
+    let seen: unknown;
+    await server.stop(() => {
+      seen = [
+        existsSync(paths.socketPath),
+        acquireServiceLock(paths.lockPath),
+        existsSync(paths.infoPath), // else a waiting window would take it for an orphan and kill it
+      ];
+    });
+    expect(seen).toEqual([false, null, false]);
+    const free = acquireServiceLock(paths.lockPath);
+    expect(free).not.toBeNull();
+    free!.release();
   });
 
   test("ensureService kills a live service whose socket file was deleted, then starts a new one", async () => {
@@ -497,6 +552,71 @@ startSocketServer({
     expect(spawns).toBe(1);
     link1.close();
     link2.close();
+  });
+});
+
+describe("a service that loads for a long time, or stops while it starts", () => {
+  const src = (file: string) =>
+    JSON.stringify(join(import.meta.dir, "../../src", file));
+  const spawnScript = (
+    paths: ReturnType<typeof servicePaths>,
+    code: string,
+  ) => {
+    const script = join(dirname(paths.infoPath), "slow.ts");
+    writeFileSync(script, code);
+    return () => {
+      const log = openSync(paths.logPath, "a");
+      const proc = Bun.spawn([process.execPath, script], {
+        stdio: ["ignore", log, log],
+      });
+      childPids.push(proc.pid);
+      return proc;
+    };
+  };
+
+  test("three windows at once: one service loads, and all three get it", async () => {
+    const home = tempDir();
+    const paths = servicePaths({ name: "slow", home });
+    const loads = join(home, "loads");
+    const spawnService = spawnScript(
+      paths,
+      `
+import { appendFileSync } from "node:fs";
+import { createServiceCore } from ${src("core/service.ts")};
+import { lockForStart, SERVICE_BUSY_EXIT } from ${src("core/service-paths.ts")};
+import { startSocketServer } from ${src("core/service-server.ts")};
+import { defaultSettings } from ${src("core/settings.ts")};
+import { emptyState } from ${src("app.tsx")};
+const paths = ${JSON.stringify(paths)};
+const lock = await lockForStart(paths.lockPath, 200);
+if (!lock) process.exit(SERVICE_BUSY_EXIT);
+appendFileSync(${JSON.stringify(loads)}, "x");
+Bun.sleepSync(1500); // as bun:sqlite does while it reads the history
+startSocketServer({ core: createServiceCore({ agents: [], initialState: emptyState(defaultSettings) }), ...paths, lock });
+`,
+    );
+    const links = await Promise.all(
+      [1, 2, 3].map(() => ensureService({ paths, spawnService })),
+    );
+    expect(readFileSync(loads, "utf8")).toBe("x");
+    for (const link of links) link.close();
+  }, 20_000);
+
+  test("a service that stops while it starts fails the wait at once, with the end of its log", async () => {
+    const paths = servicePaths({ name: "broken", home: tempDir() });
+    writeFileSync(paths.logPath, "an older line\n");
+    const spawnService = spawnScript(
+      paths,
+      `console.error("the database is from a newer habi"); process.exit(3);`,
+    );
+    const error = await ensureService({ paths, spawnService }).then(
+      () => "",
+      (e: Error) => e.message,
+    );
+    expect(error).toContain("exit code 3");
+    expect(error).toContain("the database is from a newer habi");
+    expect(error).toContain(paths.logPath);
+    expect(error).not.toContain("an older line");
   });
 });
 
