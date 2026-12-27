@@ -8,7 +8,7 @@ import { createFakeAgent } from "../fixtures/fake-agent";
 import type { Agent, AgentEvent } from "../../src/agents/types";
 import { makeRepo, sh } from "../fixtures/repo";
 import { sampleState } from "../fixtures/sample";
-import { loadState, openDb, saveState } from "../../src/core/db";
+import { loadMessages, openDb, saveState } from "../../src/core/db";
 import { createEngine } from "../../src/core/engine";
 import { attachmentOf } from "../../src/workspace/context";
 import { defaultSettings } from "../../src/core/settings";
@@ -42,10 +42,8 @@ describe("createEngine (headless orchestrator)", () => {
     expect(notices).toEqual(["bump deps finished"]);
 
     // Reload from SQLite: the turn was persisted.
-    const reloaded = loadState(db, defaultSettings, initial.projects[0]!.path);
-    const t4 = reloaded.threads.find((t) => t.id === "t4")!;
     expect(
-      t4.messages.some(
+      loadMessages(db, "t4").some(
         (m) => m.role === "user" && m.text === "hello background",
       ),
     ).toBe(true);

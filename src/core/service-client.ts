@@ -17,6 +17,7 @@ import {
   type SidebarCursor,
   queuedText,
   queuedImages,
+  type Message,
 } from "../state/types";
 import type { EngineActions } from "./engine";
 import {
@@ -230,7 +231,28 @@ export function createServiceClient(
   let closed = ""; // the link will not come back: why
   let unsent: readonly Tracked[] = [];
 
-  const emitChange = () => listeners.forEach((l) => l());
+  // The threads whose messages are on the way, with the parts that came.
+  const loads = new Map<string, Message[]>();
+  const load = (threadId: string) => {
+    if (loads.has(threadId) || !synced || down || quitting) return;
+    loads.set(threadId, []);
+    link.send({ v: PROTOCOL_VERSION, type: "load", threadId });
+  };
+  /** Asks for the messages of what the screen shows: the open thread, a diff or summary of another, an approval. */
+  const loadShown = () => {
+    const { activeThreadId, route } = state;
+    const routed = "threadId" in route ? route.threadId : undefined;
+    for (const t of state.threads)
+      if (
+        t.summary &&
+        (t.id === activeThreadId || t.id === routed || t.approval)
+      )
+        load(t.id);
+  };
+  const emitChange = () => {
+    loadShown();
+    listeners.forEach((l) => l());
+  };
 
   const settle = (id: string, to: Partial<Unsent> | null) => {
     unsent = to
@@ -302,7 +324,12 @@ export function createServiceClient(
 
   /** After a reconnect: which prompts without an answer did a service accept? Nothing is sent again. */
   const reconcile = async () => {
-    const checking = unsent.filter((u) => u.state === "checking");
+    const loaded = (u: Tracked) => {
+      const waits = state.threads.some((t) => t.id === u.threadId && t.summary);
+      if (waits) load(u.threadId); // it is looked at again when they are here
+      return !waits;
+    };
+    const checking = unsent.filter((u) => u.state === "checking" && loaded(u));
     if (!checking.length) return;
     const inHistory = new Set(
       state.threads.flatMap((t) =>
@@ -416,19 +443,29 @@ export function createServiceClient(
 
       case "snapshot":
         lastSeq = frame.seq;
+        loads.clear();
         state = mergeSnapshot(state, frame.state);
-        return; // its messages follow, then "synced": the screen is drawn once, with all of them
+        return; // "synced" follows: the screen is drawn once
 
-      case "messages":
+      case "messages": {
+        const messages = [
+          ...(loads.get(frame.threadId) ?? []),
+          ...frame.messages,
+        ];
+        if (!frame.last) return void loads.set(frame.threadId, messages);
+        loads.delete(frame.threadId);
         state = {
           ...state,
           threads: state.threads.map((t) =>
             t.id === frame.threadId
-              ? { ...t, messages: t.messages.concat(frame.messages) }
+              ? { ...t, messages, summary: undefined }
               : t,
           ),
         };
+        emitChange();
+        void reconcile();
         return;
+      }
 
       case "event":
         if (lastSeq !== undefined && frame.seq <= lastSeq) return; // already applied
@@ -499,6 +536,7 @@ export function createServiceClient(
     if (quitting) return;
     synced = false;
     down = true;
+    loads.clear();
     // A version mismatch would close every new link too: say so once instead of looping.
     if (!reconnect || reason?.includes("version mismatch"))
       closed = `habi service disconnected: ${reason ?? "closed"}`;

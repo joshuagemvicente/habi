@@ -97,7 +97,7 @@ export function CatchUpScreen(props: {
           .filter(Boolean)
           .join(" · "),
       );
-  }, [git, thread?.id, root, cwd]);
+  }, [git, thread?.id, thread?.summary, root, cwd]);
 
   const room = Math.max(20, props.width - LABEL - 6); // the borders, the padding and the scrollbar
   const summary =

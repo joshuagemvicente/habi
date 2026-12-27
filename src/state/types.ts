@@ -157,6 +157,14 @@ export type Task = {
   waitingFor?: QueueReason; // only while queued
 };
 
+/** What the lists show of a thread whose messages are not loaded. Saved with the thread, so a start reads no messages. */
+export type ThreadSummary = {
+  at?: number; // of the last message that has a time
+  promptAt?: number; // of the last prompt
+  turnMs?: number; // how long the last ended turn took
+  turns: [from: number, to: number][]; // when its turns ran (workspace/overlap.ts)
+};
+
 export type Thread = {
   id: string;
   title: string;
@@ -169,7 +177,8 @@ export type Thread = {
   waitingCheckout?: boolean; // its next queued prompt starts when the checkout is free; not saved
   groupId: string | null; // null = Ungrouped; independent of projectId
   status: ThreadStatus;
-  messages: Message[];
+  messages: Message[]; // with a summary: not here yet, or only what came since
+  summary?: ThreadSummary; // set while the messages are only in the database (the service) or in the service (a terminal)
   approval: ApprovalRequest | null;
   unread: boolean; // got events while it was not the active thread
   turnStartedAt: number | null; // set when a prompt is sent, cleared when the turn ends (E-02)

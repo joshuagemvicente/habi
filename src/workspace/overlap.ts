@@ -1,6 +1,7 @@
 // Which files of a thread's checkout another thread has also changed (docs/specs/1-file-overlap-warnings.md). No React.
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
+import { turnsOf } from "../state/summary";
 import type {
   AppState,
   OverlapRow,
@@ -21,13 +22,8 @@ const CLOCK_MS = 20; // Linux dates files with a clock that is a few ms behind D
 
 /** Did a turn of this thread run at that time? The turns are saved with the messages, so this also works after a restart. */
 export function workedAt(thread: Thread, time: number, now: number): boolean {
-  let from: number | undefined;
-  for (const m of thread.messages) {
-    if (m.role === "user" && !m.steer) from = m.at;
-    if (m.role !== "turn-end" || from === undefined) continue;
-    if (time >= from - CLOCK_MS && time <= from + m.ms + SLACK_MS) return true;
-    from = undefined;
-  }
+  for (const [from, to] of turnsOf(thread))
+    if (time >= from - CLOCK_MS && time <= to + SLACK_MS) return true;
   return thread.turnStartedAt !== null &&
     time >= thread.turnStartedAt - CLOCK_MS
     ? time <= now + SLACK_MS

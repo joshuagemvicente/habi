@@ -22,7 +22,7 @@ import {
   type ServicePaths,
 } from "./service-paths";
 
-const SLOW_CLIENT_MAX_BUFFER = 2 * 1024 * 1024; // 2 MiB send buffer ceiling, on top of the largest frame or snapshot sent
+const SLOW_CLIENT_MAX_BUFFER = 2 * 1024 * 1024; // 2 MiB send buffer ceiling, on top of the largest frame or thread sent
 export const VERSION_MISMATCH_CLOSE_CODE = 4000;
 
 type WsData = {
@@ -97,10 +97,10 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
         maxPayloadLength: MAX_CLIENT_FRAME_BYTES, // over it Bun ends the connection; the client checks first
         backpressureLimit: 1024 ** 3, // Bun drops a frame over its 16 MiB default; the ceiling below is habi's own
         open(ws: ServerWebSocket<WsData>) {
-          // The snapshot and its messages are the whole history. Still unsent, they must not make a client look slow:
-          // it would be dropped, connect again and get the same snapshot, for ever.
+          // A long thread, still unsent, must not make a client look slow: it would be dropped, connect again and ask
+          // for the same thread, for ever.
           let largest = 0;
-          let snapshot = 0; // the bytes of the snapshot being sent, all its frames
+          let thread = 0; // the bytes of the thread being sent, all its frames
           const peer: ServicePeer = {
             send(frame, json) {
               try {
@@ -108,13 +108,8 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
                   return false;
                 const data = json ?? encodeFrame(frame);
                 const bytes = Buffer.byteLength(data);
-                snapshot =
-                  frame.type === "snapshot"
-                    ? bytes
-                    : frame.type === "messages"
-                      ? snapshot + bytes
-                      : 0;
-                largest = Math.max(largest, bytes, snapshot);
+                thread = frame.type === "messages" ? thread + bytes : 0;
+                largest = Math.max(largest, bytes, thread);
                 const sent = ws.send(data);
                 return sent !== 0;
               } catch {
@@ -152,6 +147,7 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
           if (
             frame.type !== "hello" &&
             frame.type !== "subscribe" &&
+            frame.type !== "load" &&
             frame.type !== "command"
           ) {
             ws.close(1003, "Unexpected service frame from client");
@@ -276,6 +272,7 @@ export function connectSocketClient(
       if (
         frame.type === "hello" ||
         frame.type === "subscribe" ||
+        frame.type === "load" ||
         frame.type === "command"
       )
         return;

@@ -13,7 +13,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   attachThreads,
-  compactDb,
+  loadMessages,
+  withMessages,
+  tidyDb,
   loadState,
   openDb,
   saveState,
@@ -21,7 +23,8 @@ import {
 import { sampleState } from "../fixtures/sample";
 import { reducer } from "../../src/state/reducer";
 import { defaultSettings } from "../../src/core/settings";
-import type { AppState } from "../../src/state/types";
+import { summaryOf } from "../../src/state/summary";
+import type { Action, AppState } from "../../src/state/types";
 import { placeOf } from "../../src/workspace/context";
 import { makeRepo, sh, tempDir } from "../fixtures/repo";
 
@@ -33,11 +36,18 @@ const saved = (state: AppState) => {
   return db;
 };
 const thread = (s: AppState, id: string) => s.threads.find((t) => t.id === id)!;
+/** The state with every thread opened. */
+const opened = (db: ReturnType<typeof openDb>, state: AppState): AppState =>
+  state.threads.reduce(
+    (s, t) => withMessages(s, t.id, loadMessages(db, t.id)),
+    state,
+  );
 
 describe("habi.db", () => {
   test("projects, groups, idle and failed threads come back as they were", () => {
     const before = sampleState();
-    const after = loadState(saved(before), defaultSettings, cwd);
+    const db = saved(before);
+    const after = opened(db, loadState(db, defaultSettings, cwd));
     expect(after.projects).toEqual(before.projects);
     expect(after.groups).toEqual(before.groups);
     expect(after.threads.map((t) => t.id)).toEqual(["t1", "t4"]); // t2 waits and t3 runs: written when their turn ends
@@ -92,12 +102,8 @@ describe("habi.db", () => {
         { role: "image" as const, image: { name: "a.png", source: bytes } },
       ],
     };
-    const after = loadState(
-      saved({ ...s, threads: [t1] }),
-      defaultSettings,
-      cwd,
-    );
-    expect(after.threads[0]!.messages).toEqual([
+    const db = saved({ ...s, threads: [t1] });
+    expect(loadMessages(db, t1.id)).toEqual([
       { role: "image", image: { name: "a.png", source: bytes } },
     ]);
   });
@@ -115,10 +121,9 @@ describe("habi.db", () => {
       ...s.threads[0]!,
       messages: [{ role: "tool" as const, call }],
     };
-    expect(
-      loadState(saved({ ...s, threads: [t1] }), defaultSettings, cwd)
-        .threads[0]!.messages,
-    ).toEqual([{ role: "tool", call }]);
+    expect(loadMessages(saved({ ...s, threads: [t1] }), t1.id)).toEqual([
+      { role: "tool", call },
+    ]);
   });
 
   test("image bytes an older habi saved move to files once, and the rows then hold the path", () => {
@@ -140,6 +145,7 @@ describe("habi.db", () => {
     };
     const prompt = { text: "q", images: [{ name: "p.png", source: bytes }] };
     const db = saved({ ...s, threads: [t1], queues: { t1: [prompt] } });
+    db.run("UPDATE threads SET summary = NULL"); // as it was before schema 11
     const size = () =>
       (
         db.query("SELECT sum(length(json)) AS n FROM messages").get() as {
@@ -152,7 +158,8 @@ describe("habi.db", () => {
     const [file] = readdirSync(dir);
     const source = join(dir, file!);
     expect(readFileSync(source)).toEqual(Buffer.from(bytes));
-    expect(after.threads[0]!.messages).toEqual([
+    const messages = loadMessages(db, t1.id);
+    expect(messages).toEqual([
       {
         role: "tool",
         call: { ...call, images: [{ name: "image.png", source }] },
@@ -163,18 +170,17 @@ describe("habi.db", () => {
       t1: [{ text: "q", images: [{ name: "p.png", source }] }],
     });
     expect(size()).toBeLessThan(1000);
-    expect(
-      loadState(db, defaultSettings, cwd, dir).threads[0]!.messages,
-    ).toEqual(after.threads[0]!.messages);
+    loadState(db, defaultSettings, cwd, dir);
+    expect(loadMessages(db, t1.id)).toEqual(messages);
   });
 
-  test("compactDb: a file that is mostly free gets small; one in use is left as it is", () => {
+  test("tidyDb: a file that is mostly free gets small; one in use is left as it is", () => {
     const path = join(tempDir(), "habi.db");
     const change = (sql: string) => {
       const db = openDb(path);
       db.run(sql);
       db.close();
-      compactDb(path);
+      tidyDb(path);
       return statSync(path).size;
     };
     const full = change("CREATE TABLE big AS SELECT zeroblob(1000000) AS x");
@@ -197,6 +203,35 @@ describe("habi.db", () => {
     expect(after.groups.map((g) => g.id)).toEqual(["g2"]);
     expect(thread(after, "t1").groupId).toBeNull();
     expect(thread(after, "t4").groupId).toBe("g2");
+  });
+
+  test("a start reads no messages, and what changes in an unopened thread leaves its history as it is", () => {
+    const s0 = sampleState();
+    const db = saved(s0);
+    const history = () => loadMessages(db, "t1");
+    const before = history();
+    expect(before.length).toBeGreaterThan(1);
+    let state = loadState(db, defaultSettings, cwd);
+    expect(state.threads.flatMap((t) => t.messages)).toEqual([]);
+    expect(thread(state, "t1").summary).toEqual(
+      summaryOf(thread(s0, "t1").messages),
+    );
+    for (const action of [
+      { type: "thread-rename", threadId: "t1", title: "new" },
+      { type: "thread-pin", threadId: "t1" },
+      { type: "thread-move", threadId: "t1", groupId: "g2" },
+      { type: "group-delete", groupId: "g2" },
+    ] as Action[]) {
+      const next = reducer(state, action);
+      saveState(db, state, next);
+      state = next;
+      expect(history()).toEqual(before);
+    }
+    saveState(db, state, state, true); // quit writes every thread
+    expect(history()).toEqual(before);
+    const again = thread(loadState(db, defaultSettings, cwd), "t1");
+    expect(again).toMatchObject({ title: "new", pinned: true, groupId: null });
+    expect(again.summary).toEqual(thread(state, "t1").summary);
   });
 
   test("a removed thread is deleted with its messages", () => {
@@ -303,7 +338,7 @@ describe("E2: the queue is saved", () => {
     old.run("PRAGMA user_version = 1");
     old.close();
     const db = openDb(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 10 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
     expect(db.query("SELECT count(*) AS n FROM queue").get()).toEqual({ n: 0 });
     db.close();
   });
@@ -335,7 +370,7 @@ describe("SPEC-v2 step 3: the thread's model", () => {
       PRAGMA user_version = 2;`);
     old.close();
     const db = openDb(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 10 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
     const loaded = loadState(db, defaultSettings, cwd);
     expect(thread(loaded, "old")).toMatchObject({
       title: "Old",
@@ -445,7 +480,7 @@ describe("SPEC-v2 step 4: child threads", () => {
       PRAGMA user_version = 3;`);
     old.close();
     const db = openDb(path);
-    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 10 });
+    expect(db.query("PRAGMA user_version").get()).toEqual({ user_version: 11 });
     const columns = (
       db.query("PRAGMA table_info(threads)").all() as { name: string }[]
     ).map((c) => c.name);
@@ -612,7 +647,8 @@ describe("schema 8: workspaces", () => {
 
     const loaded = loadState(db, defaultSettings, repo);
     const { messages, sessionId } = thread(before, "t1");
-    expect(thread(loaded, "t1")).toMatchObject({ messages, sessionId });
+    expect(thread(loaded, "t1")).toMatchObject({ messages: [], sessionId });
+    expect(loadMessages(db, "t1")).toEqual(messages);
     expect(loaded.queues.t1).toHaveLength(1);
     attachThreads(db, loaded);
     const now = loadState(db, defaultSettings, repo); // as the next start reads it

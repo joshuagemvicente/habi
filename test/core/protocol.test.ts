@@ -10,7 +10,7 @@ import {
   encodeFrame,
   isDomainAction,
   isUiAction,
-  snapshotFrames,
+  messageFrames,
   toDomainState,
   type ClientFrame,
   type DomainAction,
@@ -34,7 +34,7 @@ const makeRange = (from: number, to: number): SequencedEvent[] => {
 
 describe("protocol constants", () => {
   test("exports version 1 and confirmed ring/grace defaults", () => {
-    expect(PROTOCOL_VERSION).toBe(5);
+    expect(PROTOCOL_VERSION).toBe(6);
     expect(DEFAULT_RING_MAX_EVENTS).toBe(128);
     expect(DEFAULT_RING_MAX_BYTES).toBe(1024 * 1024);
     expect(DEFAULT_IDLE_GRACE_SECONDS).toBe(60);
@@ -126,7 +126,9 @@ describe("action and state classification", () => {
       "workspaces",
     ]);
     expect(domain.projects).toBe(full.projects);
-    expect(domain.threads).toBe(full.threads);
+    expect(domain.threads.map((t) => t.id)).toEqual(
+      full.threads.map((t) => t.id),
+    );
     expect(domain.settings).toBe(full.settings);
     expect(domain.groups).toBe(full.groups);
     expect(domain.ungroupedCollapsed).toBe(full.ungroupedCollapsed);
@@ -331,6 +333,7 @@ describe("frame encoding and decoding", () => {
         type: "messages",
         threadId: "t1",
         messages: [{ role: "notice", text: "hi" }],
+        last: true,
       },
       {
         v: PROTOCOL_VERSION,
@@ -411,7 +414,7 @@ describe("frame encoding and decoding", () => {
       ok: false,
       reason: "version-mismatch",
       found: 1,
-      expected: 5,
+      expected: 6,
     });
     expect(
       decodeFrame(JSON.stringify({ type: "hello", clientId: "c1" })),
@@ -472,58 +475,42 @@ describe("frame encoding and decoding", () => {
   });
 });
 
-describe("a snapshot's frames", () => {
+test("a snapshot has no messages: a thread with some has a summary instead", () => {
+  const { threads } = toDomainState(sampleState());
+  expect(threads.flatMap((t) => t.messages)).toEqual([]);
+  expect(threads.map((t) => Boolean(t.summary))).toEqual(
+    sampleState().threads.map((t) => t.messages.length > 0),
+  );
+});
+
+describe("a thread's messages as frames", () => {
   const text = (n: number) => ({
     role: "notice" as const,
     text: "x".repeat(n),
   });
-  const domain = toDomainState(sampleState());
   const history = [text(10), text(10), text(500), text(10), text(10)];
-  const state = {
-    ...domain,
-    threads: domain.threads.map((t, i) => ({
-      ...t,
-      messages: i === 0 ? history : i === 1 ? [text(10)] : [],
-    })),
-  };
-  const sent = [...snapshotFrames(3, state, 100)];
-  const [first, ...parts] = sent.map(([frame]) => frame);
+  const sent = [...messageFrames("t1", history, 100)];
+  const parts = sent.map(
+    ([frame]) => frame as Extract<ServiceFrame, { type: "messages" }>,
+  );
 
   test("each frame comes with its own JSON", () => {
     for (const [frame, data] of sent)
       expect(JSON.parse(data)).toEqual(JSON.parse(encodeFrame(frame)));
   });
 
-  test("the snapshot comes first, without messages: no frame holds the whole history", () => {
-    expect(first).toMatchObject({ type: "snapshot", seq: 3 });
-    const { threads } = (first as { state: typeof state }).state;
-    expect(threads.map((t) => t.id)).toEqual(state.threads.map((t) => t.id));
-    expect(threads.flatMap((t) => t.messages)).toEqual([]);
-    expect(parts.every((f) => f.type === "messages")).toBe(true);
-  });
-
-  test("the parts give each thread its messages back in order; a thread without messages gets none", () => {
-    for (const t of state.threads)
-      expect(
-        parts.flatMap((f) =>
-          f.type === "messages" && f.threadId === t.id ? f.messages : [],
-        ),
-      ).toEqual(t.messages);
-    expect(
-      new Set(parts.map((f) => f.type === "messages" && f.threadId)),
-    ).toEqual(new Set(state.threads.slice(0, 2).map((t) => t.id)));
+  test("the parts give the messages back in order, and only the final one is the last", () => {
+    expect(parts.flatMap((f) => f.messages)).toEqual(history);
+    expect(parts.map((f) => f.last)).toEqual([false, false, true]);
   });
 
   test("a part stays under the limit; a message larger than it travels alone", () => {
-    const sizes = parts.map((f) =>
-      f.type === "messages"
-        ? f.messages.map((m) => JSON.stringify(m).length)
-        : [],
-    );
-    expect(sizes.length).toBe(4); // 10+10 | 500 | 10+10, and the other thread's one
-    for (const part of sizes)
-      expect(part.length === 1 || part.reduce((a, b) => a + b) <= 100).toBe(
-        true,
-      );
+    expect(parts.map((f) => f.messages.length)).toEqual([2, 1, 2]);
+  });
+
+  test("a thread without messages still gets its answer", () => {
+    expect([...messageFrames("t1", [])].map(([f]) => f)).toMatchObject([
+      { messages: [], last: true },
+    ]);
   });
 });

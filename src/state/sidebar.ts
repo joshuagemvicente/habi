@@ -1,4 +1,5 @@
 // The rows the sidebar draws: group headers and their threads, flattened. No React (spec section 7).
+import { lastActivity } from "./summary";
 import { shortenMiddle, timeOfDay } from "./transcript";
 import type { AppState, Group, SidebarCursor, Thread } from "./types";
 
@@ -30,12 +31,6 @@ export const threadState = (t: Thread, threads: Thread[]): ThreadState =>
         : t.unread
           ? "new"
           : "ready";
-
-/** When something last happened in a thread: the time of its last message that has one. */
-export const lastActivity = (t: Thread): number | undefined => {
-  const last = t.messages.findLast((m) => "at" in m);
-  return last && "at" in last ? last.at : undefined;
-};
 
 /** "21:18" today, "Dec 24" this year, else "Dec 24, 2025". */
 export function dayOrTime(at: number, now: number): string {

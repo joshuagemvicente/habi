@@ -6,9 +6,10 @@ import type { Attachment, Model } from "../agents/types";
 import { habiHome, type Settings } from "./settings";
 import { reducer } from "../state/reducer";
 import { SIDEBAR_PAGE } from "../state/sidebar";
+import { summaryOf } from "../state/summary";
 import { interruptTask, taskActive, taskReport } from "../state/tasks";
 import { attachmentOf, savedPath } from "../workspace/context";
-import { fileImages } from "../workspace/images";
+import { fileImages, sweepImages } from "../workspace/images";
 import {
   operationEnded,
   queuedImages,
@@ -19,12 +20,13 @@ import {
   type Project,
   type Repository,
   type Thread,
+  type ThreadSummary,
   type Workspace,
   type WorkspaceOperation,
 } from "../state/types";
 
 export const dbPath = join(habiHome, "habi.db");
-const version = 10; // 2: the queue table (feedback.md E2); 3: threads.model (SPEC-v2 step 3); 4: threads.parent_id and task; 5: threads.handoff (SPEC-phase2 step 25); 6: threads.pinned (step 22); 7: threads.effort (step 18); 8: separate workspace/task development schemas; 9: combined workspace and task request schema; 10: queue.images
+const version = 11; // 2: the queue table (feedback.md E2); 3: threads.model (SPEC-v2 step 3); 4: threads.parent_id and task; 5: threads.handoff (SPEC-phase2 step 25); 6: threads.pinned (step 22); 7: threads.effort (step 18); 8: separate workspace/task development schemas; 9: combined workspace and task request schema; 10: queue.images; 11: threads.summary
 
 export function openDb(path = dbPath): Database {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -45,12 +47,27 @@ export function openDb(path = dbPath): Database {
   return db;
 }
 
-/** Makes the file as small as what it holds, once most of it is free (the images moved to files). */
-export function compactDb(path = dbPath) {
+/**
+ * For a service that leaves: removes the images nothing names any more, and makes the file as small as what it holds
+ * once most of it is free (the images moved to files). It reads every message, so no window may wait for it.
+ */
+export function tidyDb(path = dbPath, imageDir?: string) {
   const db = new Database(path);
   const count = (pragma: string) =>
     Object.values(db.query(`PRAGMA ${pragma}`).get() as object)[0] as number;
   try {
+    if (imageDir) {
+      const named = new Set<string>();
+      for (const sql of [
+        "SELECT json AS text FROM messages",
+        "SELECT images AS text FROM queue WHERE images IS NOT NULL",
+      ])
+        for (const { text } of db.query(sql).iterate() as Iterable<{
+          text: string;
+        }>)
+          for (const [hash] of text.matchAll(/[0-9a-f]{32}/g)) named.add(hash);
+      sweepImages(imageDir, named);
+    }
     if (count("freelist_count") * 2 > count("page_count")) db.run("VACUUM");
   } finally {
     db.close();
@@ -98,6 +115,7 @@ function migrate(db: Database) {
     "handoff",
     "pinned",
     "effort",
+    "summary",
   ])
     if (!columns.includes(column))
       db.run(`ALTER TABLE threads ADD COLUMN ${column} TEXT`);
@@ -186,8 +204,77 @@ const fromJson = <T = Message>(json: string): T =>
       : v,
   );
 
+type Row = { seq: number; json: string };
+const messageRows = (db: Database, threadId: string) =>
+  db
+    .query("SELECT seq, json FROM messages WHERE thread_id = ? ORDER BY seq")
+    .all(threadId) as Row[];
+
+/** A thread's messages. imageDir: bytes that are still in a row become a file, and the row is written with the thread. */
+export const loadMessages = (
+  db: Database,
+  threadId: string,
+  imageDir?: string | null,
+): Message[] =>
+  messageRows(db, threadId).map((row) => {
+    const message = fromJson(row.json);
+    return imageDir ? fileImages(message, imageDir) : message;
+  });
+
+/** The state with a thread's messages in it. Both keep one object where they had one: saveState compares by that. */
+export function withMessages(
+  state: AppState,
+  threadId: string,
+  messages: Message[],
+  known = new Map<Thread, Thread>(),
+): AppState {
+  const loaded = (t: Thread) => {
+    const full = known.get(t) ?? { ...t, messages, summary: undefined };
+    known.set(t, full);
+    return full;
+  };
+  return {
+    ...state,
+    threads: state.threads.map((t) =>
+      t.id === threadId && t.summary ? loaded(t) : t,
+    ),
+  };
+}
+
+/** Reads a thread's messages for its summary and saves that; image bytes in the rows move to files. */
+function summarize(db: Database, threadId: string, imageDir?: string) {
+  const moved: [string, number, number, string][] = []; // thread, seq, the bytes of the row as read, the new row
+  const messages = messageRows(db, threadId).map((row) => {
+    const saved = fromJson(row.json);
+    const next = imageDir ? fileImages(saved, imageDir) : saved;
+    if (next !== saved)
+      moved.push([
+        threadId,
+        row.seq,
+        Buffer.byteLength(row.json),
+        toJson(next),
+      ]);
+    return next;
+  });
+  const summary = summaryOf(messages);
+  if (!summary) return undefined;
+  db.transaction(() => {
+    // Only a row that is still as it was read: another habi that started too may have written the thread since.
+    const move = db.query(
+      "UPDATE messages SET json = ?4 WHERE thread_id = ?1 AND seq = ?2 AND length(CAST(json AS BLOB)) = ?3",
+    );
+    for (const row of moved) move.run(...row);
+    db.query("UPDATE threads SET summary = ? WHERE id = ?").run(
+      JSON.stringify(summary),
+      threadId,
+    );
+  })();
+  return summary;
+}
+
 /**
- * Loads the saved state. The folder habi starts in becomes a project (and is saved) if it is not one.
+ * Loads the saved state, without the messages: a thread with some has a summary, and loadMessages gives them.
+ * The folder habi starts in becomes a project (and is saved) if it is not one.
  * A thread that was running or waiting loads as ended (cancelled), so no turn seems to run without an agent.
  * imageDir: image bytes an older habi saved in the rows move to files there (workspace/images.ts), once.
  */
@@ -228,17 +315,17 @@ export function loadState(
       .query("SELECT id, name, collapsed FROM groups ORDER BY position")
       .all() as { id: string; name: string; collapsed: number }[]
   ).map((g): Group => ({ ...g, collapsed: g.collapsed === 1 }));
-  const message = db.query(
-    "SELECT seq, json FROM messages WHERE thread_id = ? ORDER BY seq",
-  );
   const rows = db.query("SELECT * FROM threads ORDER BY rowid").all() as Record<
     string,
     string | number | null
   >[];
   const filed = <T>(value: T) =>
     imageDir ? fileImages(value, imageDir) : value;
-  // Rows that held image bytes: thread, seq, the bytes of the row as read, and the row that names the files.
-  const moved: [string, number, number, string][] = [];
+  // A row from before schema 11 has no summary: its messages are read once, and their images move to files.
+  const summarized = (r: (typeof rows)[number]): ThreadSummary | undefined =>
+    r.summary
+      ? JSON.parse(r.summary as string)
+      : summarize(db, r.id as string, imageDir);
   const threads = rows.map((r): Thread => ({
     id: r.id as string,
     title: r.title as string,
@@ -246,20 +333,8 @@ export function loadState(
     projectId: r.project_id as string,
     groupId: r.group_id as string | null,
     status: r.status as Thread["status"],
-    messages: (
-      message.all(r.id as string) as { seq: number; json: string }[]
-    ).map((m) => {
-      const saved = fromJson(m.json);
-      const next = filed(saved);
-      if (next !== saved)
-        moved.push([
-          r.id as string,
-          m.seq,
-          Buffer.byteLength(m.json),
-          toJson(next),
-        ]);
-      return next;
-    }),
+    messages: [],
+    summary: summarized(r),
     approval: null,
     unread: false,
     turnStartedAt: null,
@@ -317,11 +392,6 @@ export function loadState(
     db.run(
       "DELETE FROM task_requests WHERE parent_id NOT IN (SELECT id FROM threads)",
     );
-    // Only a row that is still as it was read: another habi that started too may have written the thread since.
-    const move = db.query(
-      "UPDATE messages SET json = ?4 WHERE thread_id = ?1 AND seq = ?2 AND length(CAST(json AS BLOB)) = ?3",
-    );
-    for (const row of moved) move.run(...row);
   })();
   const meta = Object.fromEntries(
     (
@@ -365,6 +435,7 @@ export function loadState(
   for (const t of threads.filter(
     (t) => t.status === "running" || t.status === "waiting",
   )) {
+    state = withMessages(state, t.id, loadMessages(db, t.id, imageDir)); // the end of its turn changes them
     state = reducer(state, {
       type: "agent-events",
       threadId: t.id,
@@ -528,12 +599,13 @@ export const saveReceipt = (db: Database, r: TaskReceipt) =>
     .run(r.parentId, r.requestId, r.intent, r.taskId, r.run);
 
 function writeThread(db: Database, t: Thread): void {
+  const summary = t.summary ?? summaryOf(t.messages);
   db.query(
-    `INSERT INTO threads (id, project_id, group_id, title, agent_id, status, permission, plan, session_id, updated_at, model, parent_id, task, handoff, pinned, effort, workspace_id, subdir, context) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO threads (id, project_id, group_id, title, agent_id, status, permission, plan, session_id, updated_at, model, parent_id, task, handoff, pinned, effort, workspace_id, subdir, context, summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, group_id = excluded.group_id, title = excluded.title, agent_id = excluded.agent_id,
        status = excluded.status, permission = excluded.permission, plan = excluded.plan, session_id = excluded.session_id, updated_at = excluded.updated_at, model = excluded.model,
        parent_id = excluded.parent_id, task = excluded.task, handoff = excluded.handoff, pinned = excluded.pinned, effort = excluded.effort,
-       workspace_id = excluded.workspace_id, subdir = excluded.subdir, context = excluded.context`,
+       workspace_id = excluded.workspace_id, subdir = excluded.subdir, context = excluded.context, summary = excluded.summary`,
   ).run(
     t.id,
     t.projectId,
@@ -561,7 +633,9 @@ function writeThread(db: Database, t: Thread): void {
     t.compareRef || t.pull
       ? JSON.stringify({ compareRef: t.compareRef, pull: t.pull })
       : null,
+    summary ? JSON.stringify(summary) : null,
   );
+  if (t.summary) return; // its messages are only in the database: they must stay
   // shortcut: rewrites all messages of the thread, change to append-only if long threads get slow.
   db.query("DELETE FROM messages WHERE thread_id = ?").run(t.id);
   const insert = db.query(

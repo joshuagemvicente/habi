@@ -80,8 +80,8 @@ export function Transcript(props: {
   const compact = props.density === "compact";
   const keymap = useKeymap();
   const blocks = useMemo(
-    () => transcriptBlocks(thread.messages),
-    [thread.messages],
+    () => (thread.summary ? [] : transcriptBlocks(thread.messages)),
+    [thread.messages, thread.summary],
   );
   const stops = blocks.filter(
     (b) => isFoldable(b) || blockImages(b).length > 0,
@@ -283,7 +283,11 @@ export function Transcript(props: {
         </Clickable>
       )}
 
-      {blocks.length === 0 ? (
+      {thread.summary ? (
+        <box flexGrow={1} paddingLeft={1}>
+          <text attributes={textStyle.muted}>Loading the conversation…</text>
+        </box>
+      ) : blocks.length === 0 ? (
         <Welcome
           title={props.projectName}
           subtitle={shortenMiddle(

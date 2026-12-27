@@ -9,6 +9,7 @@ import {
   SIDEBAR_PAGE,
   sidebarRows,
 } from "./sidebar";
+import { isEmpty } from "./summary";
 import { endRun, interruptTask } from "./tasks";
 import type {
   Action,
@@ -240,7 +241,7 @@ function apply(state: AppState, action: Action): AppState {
               ...(t.task ? { task: { ...t.task, worktree: undefined } } : {}),
               sessionId: undefined,
               agentSessions: undefined,
-              handoffFrom: t.messages.length ? 0 : undefined,
+              handoffFrom: isEmpty(t) ? undefined : 0,
               pull: undefined,
             };
           })
@@ -424,7 +425,7 @@ function apply(state: AppState, action: Action): AppState {
           ...t,
           // A new thread is named after its first prompt (spec section 4).
           title:
-            t.messages.length === 0 &&
+            isEmpty(t) &&
             t.title === "New thread" &&
             withoutBlocks(action.text, action.images).trim()
               ? withoutBlocks(action.text, action.images).slice(0, 40)

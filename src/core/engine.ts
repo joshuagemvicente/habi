@@ -22,6 +22,7 @@ import {
 import { editedPaths } from "../state/edited";
 import { handoffMarkdown, handoffText } from "../state/handoff";
 import { reducer } from "../state/reducer";
+import { isEmpty } from "../state/summary";
 import {
   addRun,
   dropQueued,
@@ -46,10 +47,12 @@ import {
 } from "../state/types";
 import {
   findReceipt,
+  loadMessages,
   openDb,
   saveReceipt,
   saveState,
   type TaskReceipt,
+  withMessages,
 } from "./db";
 import {
   attachmentOf,
@@ -118,6 +121,8 @@ export type Engine = EngineActions & {
   subscribe: (listener: () => void) => () => void;
   /** Opens the active thread's session without a prompt so / commands and models arrive early. */
   openActive: () => void;
+  /** Brings a thread's messages from the database into the state, if they are not there. */
+  loadThread: (threadId: string) => void;
   /** Opens a specific thread's session without a prompt (used by the background service). */
   openThread: (threadId: string) => void;
   /** True while a turn runs or a prompt/task waits to start. */
@@ -369,7 +374,24 @@ export function createEngine(options: EngineOptions): Engine {
       action.type === "agent-events")
       ? fileImages(action, imageDir)
       : action;
+  /** A thread's messages come from the database before anything reads or changes them. They stay loaded. */
+  const loadThread = (threadId: string) => {
+    if (!db || !find(threadId).thread?.summary) return;
+    const messages = loadMessages(db, threadId, imageDir);
+    const same = new Map<Thread, Thread>();
+    state = withMessages(state, threadId, messages, same);
+    savedState = withMessages(savedState, threadId, messages, same);
+  };
+  /** Any action on one thread may change its messages. A deleted thread's images are read from them, also its children's. */
+  const loadFor = (action: Action) => {
+    if (!("threadId" in action) || !action.threadId) return;
+    loadThread(action.threadId);
+    if (action.type === "thread-delete")
+      for (const t of state.threads)
+        if (t.parentId === action.threadId) loadThread(t.id);
+  };
   const dispatch = (given: Action) => {
+    loadFor(given);
     const action = filed(given);
     const next = reducer(state, action);
     if (next !== state) apply(action, next);
@@ -377,6 +399,7 @@ export function createEngine(options: EngineOptions): Engine {
 
   /** Accepts an agent's call: the change and its receipt are saved together first. false: not saved, so nothing happened. */
   const admit = (action: Action, receipt: TaskReceipt): boolean => {
+    loadFor(action);
     const next = reducer(state, action);
     try {
       receipts.transaction(() => {
@@ -393,6 +416,7 @@ export function createEngine(options: EngineOptions): Engine {
   };
 
   const commit = (given: Action) => {
+    loadFor(given);
     const action = filed(given);
     const next = reducer(state, action);
     if (next === state) return;
@@ -596,6 +620,7 @@ export function createEngine(options: EngineOptions): Engine {
    * could not be saved, undefined when none is due.
    */
   const saveHandoff = async (threadId: string, place: { stopped: boolean }) => {
+    loadThread(threadId);
     const { thread, agent } = find(threadId);
     if (!handoffs || !thread || !agent || place.stopped) return undefined;
     // A move to another checkout also hands off, but to the same agent; so does a switch there and back.
@@ -635,6 +660,7 @@ export function createEngine(options: EngineOptions): Engine {
     threadId: string,
     begin: (handoff: Handoff) => boolean,
   ): Promise<boolean> => {
+    loadThread(threadId);
     const { thread } = find(threadId);
     if (!thread || busy(threadId)) return Promise.resolve(false);
     attach(threadId);
@@ -1501,7 +1527,7 @@ export function createEngine(options: EngineOptions): Engine {
         followUpFrom: label ?? parent.agentId,
         // Its agent never started: without the first prompt, the follow-up alone would make no sense to it.
         unsent:
-          child.messages.length || task.status === "queued"
+          !isEmpty(child) || task.status === "queued"
             ? undefined
             : task.mode === "review"
               ? promptBody(runsOf(task)[0]!.prompt ?? "") || undefined
@@ -1529,6 +1555,7 @@ export function createEngine(options: EngineOptions): Engine {
       return () => void listeners.delete(listener);
     },
     openActive,
+    loadThread,
     openThread,
     commit,
     attach,

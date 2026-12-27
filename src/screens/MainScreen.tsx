@@ -421,7 +421,7 @@ export function MainScreen(props: {
           <box flexDirection="column" flexGrow={1}>
             <Transcript
               version={props.version}
-              key={thread.id}
+              key={`${thread.id}${thread.summary ? " loading" : ""}`} // loaded: it starts at its end, or where it was left
               thread={thread}
               projectName={project?.name ?? "?"}
               projectPath={project?.path ?? "?"}

@@ -12,7 +12,7 @@ import { agentCatalog } from "../src/agents/catalog";
 import type { ProviderAuth } from "../src/agents/auth";
 import type { Agent, AgentEvent } from "../src/agents/types";
 import { App as RealApp } from "../src/app";
-import { loadState, openDb, saveState } from "../src/core/db";
+import { loadMessages, loadState, openDb, saveState } from "../src/core/db";
 import {
   acceptSteps,
   agentStep,
@@ -1497,11 +1497,12 @@ test("restart: a thread made and answered with a database comes back from it", a
     status: "idle",
     agentId: "fake",
   });
-  expect(again.threads[0]!.messages[0]).toMatchObject({
+  const messages = loadMessages(db, again.threads[0]!.id);
+  expect(messages[0]).toMatchObject({
     role: "user",
     text: "hello",
   });
-  expect(again.threads[0]!.messages.at(-1)).toMatchObject({
+  expect(messages.at(-1)).toMatchObject({
     role: "turn-end",
     reason: "end",
   });

@@ -187,7 +187,7 @@ for (const from of ["workspaces", "orchestration"] as const) {
     db.close();
     const migrated = openDb(path);
     expect(migrated.query("PRAGMA user_version").get()).toEqual({
-      user_version: 10,
+      user_version: 11,
     });
     for (const table of [
       "task_requests",
