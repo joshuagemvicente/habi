@@ -400,12 +400,15 @@ export async function runServiceDaemon(options?: {
     idleGraceMs,
     onIdleShutdown: () => {
       log("Idle grace expired with no clients or active turns; exiting.");
-      try {
-        compactDb(); // now, as it blocks the service and no window waits for it
-      } catch (error) {
-        log(`Could not make habi.db smaller. ${(error as Error).message}`); // nothing is lost
-      }
-      void socketServer?.stop().then(() => process.exit(0));
+      void socketServer
+        ?.stop(() => {
+          try {
+            compactDb();
+          } catch (error) {
+            log(`Could not make habi.db smaller. ${(error as Error).message}`); // nothing is lost
+          }
+        })
+        .then(() => process.exit(0));
     },
   });
 

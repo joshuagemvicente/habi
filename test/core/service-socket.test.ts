@@ -410,6 +410,27 @@ setInterval(() => {}, 1000);
     acquired!.release();
   });
 
+  test("the last work of a service that leaves: no window can connect, and no new service can start yet", async () => {
+    const paths = servicePaths({ name: "leaves", home: tempDir() });
+    const core = createServiceCore({
+      agents: [],
+      initialState: sampleState(),
+    });
+    const server = startSocketServer({ core, ...paths });
+    let seen: unknown;
+    await server.stop(() => {
+      seen = [
+        existsSync(paths.socketPath),
+        acquireServiceLock(paths.lockPath),
+        existsSync(paths.infoPath), // else a waiting window would take it for an orphan and kill it
+      ];
+    });
+    expect(seen).toEqual([false, null, false]);
+    const free = acquireServiceLock(paths.lockPath);
+    expect(free).not.toBeNull();
+    free!.release();
+  });
+
   test("ensureService kills a live service whose socket file was deleted, then starts a new one", async () => {
     const home = tempDir();
     const paths = servicePaths({ name: "orphan", home });

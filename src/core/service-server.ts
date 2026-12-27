@@ -44,7 +44,8 @@ export type SocketServerOptions = {
 
 export type SocketServer = {
   readonly socketPath: string;
-  stop: () => Promise<void>;
+  /** last: runs when nothing can connect any more and the lock is still held, so no new service has started. */
+  stop: (last?: () => void) => Promise<void>;
 };
 
 /**
@@ -187,7 +188,7 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
     process.on("SIGINT", onSignal);
   }
 
-  const stop = async () => {
+  const stop = async (last?: () => void) => {
     if (stopped) return;
     stopped = true;
     if (installSignals) {
@@ -202,7 +203,11 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
       rmSync(socketPath, { force: true });
     } catch {}
     if (infoPath) removeServiceInfo(infoPath);
-    lock?.release();
+    try {
+      last?.();
+    } finally {
+      lock?.release();
+    }
   };
 
   return { socketPath, stop };
