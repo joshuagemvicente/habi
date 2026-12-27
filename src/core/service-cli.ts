@@ -12,6 +12,7 @@ import { dirname, join } from "node:path";
 import { createAgentForInstance, providerRegistry } from "../agents/catalog";
 import { startingHost } from "../agents/mcp/habi-server";
 import type { Agent } from "../agents/types";
+import { sweepImages } from "../workspace/images";
 import { attachThreads, loadState, openDb } from "./db";
 import { DEFAULT_IDLE_GRACE_SECONDS, PROTOCOL_VERSION } from "./protocol";
 import { createServiceCore, type ClientLink } from "./service";
@@ -356,7 +357,8 @@ export async function runServiceDaemon(options?: {
   await moveOldSettings();
   const settings = await loadSettings(settingsPath);
   const db = openDb();
-  let initialState = loadState(db, settings, process.cwd());
+  const imageDir = join(habiHome, "images");
+  let initialState = loadState(db, settings, process.cwd(), imageDir);
   try {
     initialState = attachThreads(db, initialState);
   } catch (error) {
@@ -385,6 +387,7 @@ export async function runServiceDaemon(options?: {
     initialState,
     settingsPath,
     handoffDir: join(habiHome, "handoffs"),
+    imageDir,
     db,
     idleGraceMs,
     onIdleShutdown: () => {
@@ -402,6 +405,13 @@ export async function runServiceDaemon(options?: {
     installSignals: true,
     onLog: log,
   });
+  // Only now: the lock is held, so no other service is saving an image that the state here does not name.
+  try {
+    const { threads, queues } = core.engine.getState();
+    sweepImages(imageDir, { threads, queues });
+  } catch (error) {
+    log(`Could not remove unused images. ${(error as Error).message}`);
+  }
 
   log(
     `Started pid=${process.pid} socket=${paths.socketPath} idleGrace=${idleGraceMs}ms`,

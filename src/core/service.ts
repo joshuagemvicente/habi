@@ -25,6 +25,7 @@ import {
   encodeFrame,
   isDomainAction,
   PROTOCOL_VERSION,
+  snapshotFrames,
   toDomainState,
   type AgentMeta,
   type ClientFrame,
@@ -37,8 +38,8 @@ import {
 
 /** Server-side handle for one connected terminal client (WebSocket or in-memory link). */
 export type ServicePeer = {
-  /** Returns false when the peer's send buffer is full or closed (slow-consumer disconnect). */
-  send: (frame: ServiceFrame) => boolean;
+  /** data: the frame's JSON, if it is made already. Returns false when the peer's send buffer is full or closed (slow-consumer disconnect). */
+  send: (frame: ServiceFrame, data?: string) => boolean;
   close: (code?: number, reason?: string) => void;
 };
 
@@ -60,6 +61,7 @@ export type ServiceCoreOptions = {
   listTimeoutMs?: number;
   settingsPath?: string | null;
   handoffDir?: string | null;
+  imageDir?: string | null;
   db?: Database | null;
   serviceId?: string;
   maxRingEvents?: number;
@@ -141,8 +143,12 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   let stopped = false;
 
-  const sendToPeer = (peer: ServicePeer, frame: ServiceFrame): boolean => {
-    const ok = peer.send(frame);
+  const sendToPeer = (
+    peer: ServicePeer,
+    frame: ServiceFrame,
+    data?: string,
+  ): boolean => {
+    const ok = peer.send(frame, data);
     if (!ok) {
       peers.delete(peer);
       try {
@@ -306,6 +312,7 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     tasks: options.tasks,
     settingsPath: options.settingsPath,
     handoffDir: options.handoffDir,
+    imageDir: options.imageDir,
     db: options.db,
     quitTimeoutMs: options.quitTimeoutMs,
     onAction: (action) => {
@@ -609,15 +616,11 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
           ring,
         });
         if (decision.kind === "snapshot") {
-          if (
-            !sendToPeer(peer, {
-              v: PROTOCOL_VERSION,
-              type: "snapshot",
-              seq,
-              state: toDomainState(engine.getState()),
-            })
-          )
-            return;
+          for (const [part, data] of snapshotFrames(
+            seq,
+            toDomainState(engine.getState()),
+          ))
+            if (!sendToPeer(peer, part, data)) return;
         } else {
           for (const ev of decision.events) {
             if (
@@ -684,11 +687,11 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     let closed = false;
 
     const peer: ServicePeer = {
-      send(frame) {
+      send(frame, data) {
         if (closed) return false;
         let delivered = frame;
         if (serialize) {
-          const decoded = decodeFrame(encodeFrame(frame));
+          const decoded = decodeFrame(data ?? encodeFrame(frame));
           if (!decoded.ok) return false;
           delivered = decoded.frame as ServiceFrame;
         }

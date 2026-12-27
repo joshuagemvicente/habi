@@ -10,6 +10,7 @@ import {
   encodeFrame,
   isDomainAction,
   isUiAction,
+  snapshotFrames,
   toDomainState,
   type ClientFrame,
   type DomainAction,
@@ -33,7 +34,7 @@ const makeRange = (from: number, to: number): SequencedEvent[] => {
 
 describe("protocol constants", () => {
   test("exports version 1 and confirmed ring/grace defaults", () => {
-    expect(PROTOCOL_VERSION).toBe(4);
+    expect(PROTOCOL_VERSION).toBe(5);
     expect(DEFAULT_RING_MAX_EVENTS).toBe(128);
     expect(DEFAULT_RING_MAX_BYTES).toBe(1024 * 1024);
     expect(DEFAULT_IDLE_GRACE_SECONDS).toBe(60);
@@ -327,6 +328,12 @@ describe("frame encoding and decoding", () => {
       { v: PROTOCOL_VERSION, type: "snapshot", seq: 7, state: domain },
       {
         v: PROTOCOL_VERSION,
+        type: "messages",
+        threadId: "t1",
+        messages: [{ role: "notice", text: "hi" }],
+      },
+      {
+        v: PROTOCOL_VERSION,
         type: "event",
         seq: 8,
         action: { type: "thread-pin", threadId: "t1" },
@@ -404,7 +411,7 @@ describe("frame encoding and decoding", () => {
       ok: false,
       reason: "version-mismatch",
       found: 1,
-      expected: 4,
+      expected: 5,
     });
     expect(
       decodeFrame(JSON.stringify({ type: "hello", clientId: "c1" })),
@@ -426,6 +433,7 @@ describe("frame encoding and decoding", () => {
       { v: PROTOCOL_VERSION, type: "command", commandId: "c1", cmd: null },
       { v: PROTOCOL_VERSION, type: "welcome", serviceId: "s1", pid: "123" },
       { v: PROTOCOL_VERSION, type: "snapshot", seq: "1", state: {} },
+      { v: PROTOCOL_VERSION, type: "messages", threadId: "t1", messages: {} },
       { v: PROTOCOL_VERSION, type: "event", seq: 1, action: {} },
       { v: PROTOCOL_VERSION, type: "ack", commandId: "c1", ok: "yes" },
       {
@@ -461,5 +469,61 @@ describe("frame encoding and decoding", () => {
         .extra;
       expect(extra instanceof Uint8Array).toBe(false);
     }
+  });
+});
+
+describe("a snapshot's frames", () => {
+  const text = (n: number) => ({
+    role: "notice" as const,
+    text: "x".repeat(n),
+  });
+  const domain = toDomainState(sampleState());
+  const history = [text(10), text(10), text(500), text(10), text(10)];
+  const state = {
+    ...domain,
+    threads: domain.threads.map((t, i) => ({
+      ...t,
+      messages: i === 0 ? history : i === 1 ? [text(10)] : [],
+    })),
+  };
+  const sent = [...snapshotFrames(3, state, 100)];
+  const [first, ...parts] = sent.map(([frame]) => frame);
+
+  test("each frame comes with its own JSON", () => {
+    for (const [frame, data] of sent)
+      expect(JSON.parse(data)).toEqual(JSON.parse(encodeFrame(frame)));
+  });
+
+  test("the snapshot comes first, without messages: no frame holds the whole history", () => {
+    expect(first).toMatchObject({ type: "snapshot", seq: 3 });
+    const { threads } = (first as { state: typeof state }).state;
+    expect(threads.map((t) => t.id)).toEqual(state.threads.map((t) => t.id));
+    expect(threads.flatMap((t) => t.messages)).toEqual([]);
+    expect(parts.every((f) => f.type === "messages")).toBe(true);
+  });
+
+  test("the parts give each thread its messages back in order; a thread without messages gets none", () => {
+    for (const t of state.threads)
+      expect(
+        parts.flatMap((f) =>
+          f.type === "messages" && f.threadId === t.id ? f.messages : [],
+        ),
+      ).toEqual(t.messages);
+    expect(
+      new Set(parts.map((f) => f.type === "messages" && f.threadId)),
+    ).toEqual(new Set(state.threads.slice(0, 2).map((t) => t.id)));
+  });
+
+  test("a part stays under the limit; a message larger than it travels alone", () => {
+    const sizes = parts.map((f) =>
+      f.type === "messages"
+        ? f.messages.map((m) => JSON.stringify(m).length)
+        : [],
+    );
+    expect(sizes.length).toBe(4); // 10+10 | 500 | 10+10, and the other thread's one
+    for (const part of sizes)
+      expect(part.length === 1 || part.reduce((a, b) => a + b) <= 100).toBe(
+        true,
+      );
   });
 });

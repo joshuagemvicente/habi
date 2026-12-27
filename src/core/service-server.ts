@@ -21,7 +21,7 @@ import {
   type ServicePaths,
 } from "./service-paths";
 
-const SLOW_CLIENT_MAX_BUFFER = 2 * 1024 * 1024; // 2 MiB send buffer ceiling, on top of the largest frame sent
+const SLOW_CLIENT_MAX_BUFFER = 2 * 1024 * 1024; // 2 MiB send buffer ceiling, on top of the largest frame or snapshot sent
 export const VERSION_MISMATCH_CLOSE_CODE = 4000;
 
 type WsData = {
@@ -93,16 +93,24 @@ export function startSocketServer(options: SocketServerOptions): SocketServer {
         maxPayloadLength: MAX_CLIENT_FRAME_BYTES, // over it Bun ends the connection; the client checks first
         backpressureLimit: 1024 ** 3, // Bun drops a frame over its 16 MiB default; the ceiling below is habi's own
         open(ws: ServerWebSocket<WsData>) {
-          // The snapshot is the whole history. Still unsent, it must not make a client look slow: it would be dropped,
-          // connect again and get the same snapshot, for ever.
+          // The snapshot and its messages are the whole history. Still unsent, they must not make a client look slow:
+          // it would be dropped, connect again and get the same snapshot, for ever.
           let largest = 0;
+          let snapshot = 0; // the bytes of the snapshot being sent, all its frames
           const peer: ServicePeer = {
-            send(frame) {
+            send(frame, json) {
               try {
                 if (ws.getBufferedAmount() > SLOW_CLIENT_MAX_BUFFER + largest)
                   return false;
-                const data = encodeFrame(frame);
-                largest = Math.max(largest, Buffer.byteLength(data));
+                const data = json ?? encodeFrame(frame);
+                const bytes = Buffer.byteLength(data);
+                snapshot =
+                  frame.type === "snapshot"
+                    ? bytes
+                    : frame.type === "messages"
+                      ? snapshot + bytes
+                      : 0;
+                largest = Math.max(largest, bytes, snapshot);
                 const sent = ws.send(data);
                 return sent !== 0;
               } catch {

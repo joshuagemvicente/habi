@@ -8,6 +8,7 @@ import { reducer } from "../state/reducer";
 import { SIDEBAR_PAGE } from "../state/sidebar";
 import { interruptTask, taskActive, taskReport } from "../state/tasks";
 import { attachmentOf, savedPath } from "../workspace/context";
+import { fileImages } from "../workspace/images";
 import {
   operationEnded,
   queuedImages,
@@ -176,11 +177,13 @@ const fromJson = <T = Message>(json: string): T =>
 /**
  * Loads the saved state. The folder habi starts in becomes a project (and is saved) if it is not one.
  * A thread that was running or waiting loads as ended (cancelled), so no turn seems to run without an agent.
+ * imageDir: image bytes an older habi saved in the rows move to files there (workspace/images.ts), once.
  */
 export function loadState(
   db: Database,
   settings: Settings,
   cwd: string,
+  imageDir?: string,
 ): AppState {
   const projects = (
     db
@@ -214,12 +217,16 @@ export function loadState(
       .all() as { id: string; name: string; collapsed: number }[]
   ).map((g): Group => ({ ...g, collapsed: g.collapsed === 1 }));
   const message = db.query(
-    "SELECT json FROM messages WHERE thread_id = ? ORDER BY seq",
+    "SELECT seq, json FROM messages WHERE thread_id = ? ORDER BY seq",
   );
   const rows = db.query("SELECT * FROM threads ORDER BY rowid").all() as Record<
     string,
     string | number | null
   >[];
+  const filed = <T>(value: T) =>
+    imageDir ? fileImages(value, imageDir) : value;
+  // Rows that held image bytes: thread, seq, the bytes of the row as read, and the row that names the files.
+  const moved: [string, number, number, string][] = [];
   const threads = rows.map((r): Thread => ({
     id: r.id as string,
     title: r.title as string,
@@ -227,9 +234,20 @@ export function loadState(
     projectId: r.project_id as string,
     groupId: r.group_id as string | null,
     status: r.status as Thread["status"],
-    messages: (message.all(r.id as string) as { json: string }[]).map((m) =>
-      fromJson(m.json),
-    ),
+    messages: (
+      message.all(r.id as string) as { seq: number; json: string }[]
+    ).map((m) => {
+      const saved = fromJson(m.json);
+      const next = filed(saved);
+      if (next !== saved)
+        moved.push([
+          r.id as string,
+          m.seq,
+          Buffer.byteLength(m.json),
+          toJson(next),
+        ]);
+      return next;
+    }),
     approval: null,
     unread: false,
     turnStartedAt: null,
@@ -263,7 +281,7 @@ export function loadState(
     .all() as { thread_id: string; text: string; images: string | null }[])
     (queues[q.thread_id] ??= []).push(
       q.images
-        ? { text: q.text, images: fromJson<Attachment[]>(q.images) }
+        ? { text: q.text, images: filed(fromJson<Attachment[]>(q.images)) } // its row is written again when the queue changes
         : q.text,
     );
   // A child's task that ran or waited when habi stopped is interrupted; its parent learns it from a queued prompt
@@ -287,7 +305,16 @@ export function loadState(
     db.run(
       "DELETE FROM task_requests WHERE parent_id NOT IN (SELECT id FROM threads)",
     );
+    // Only a row that is still as it was read: another habi that started too may have written the thread since.
+    const move = db.query(
+      "UPDATE messages SET json = ?4 WHERE thread_id = ?1 AND seq = ?2 AND length(CAST(json AS BLOB)) = ?3",
+    );
+    for (const row of moved) move.run(...row);
   })();
+  if (moved.length)
+    try {
+      db.run("VACUUM"); // the bytes left the rows: the file gets as small as what it holds
+    } catch {} // another habi has the file open: it stays large, and nothing is lost
   const meta = Object.fromEntries(
     (
       db.query("SELECT key, value FROM meta").all() as {

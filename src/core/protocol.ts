@@ -10,22 +10,27 @@ import type {
   SavedSession,
   SlashCommand,
 } from "../agents/types";
-import type { Action, AppState } from "../state/types";
+import type { Action, AppState, Message } from "../state/types";
 import type { WorkspaceAnswer, WorkspaceCommand } from "../workspace/requests";
 
 // 2: receipts, guarded queue commands and service-owned agent control; a v1 service would misread them.
 // 3: workspaces, their operations and commands; a v2 service would run a thread in its project's folder.
 // 3: task runs (task-update, queued and interrupted tasks); a v2 terminal has no case for them.
 // 4: queued prompts with images; an older one would show and send only their text.
-export const PROTOCOL_VERSION = 4 as const;
+// 5: a snapshot's messages come after it, in parts; an older terminal would show every thread empty.
+export const PROTOCOL_VERSION = 5 as const;
 export type ProtocolVersion = typeof PROTOCOL_VERSION;
 
 /**
  * The largest frame a terminal may send, as UTF-8 JSON: one prompt with its text and all its files. Files travel as
- * base64 (a third larger), so habi's largest image (20 MiB) takes 26.7 MiB of it. The service's own frames are not
- * under it: a snapshot is the whole history.
+ * base64 (a third larger), so habi's largest image (20 MiB) takes 26.7 MiB of it.
  */
 export const MAX_CLIENT_FRAME_BYTES = 32 * 1024 * 1024;
+/**
+ * About the most a part of a snapshot's messages takes, in characters of JSON. The whole history in one frame ends
+ * the link: Bun's WebSocket client refuses a message over 128 MiB (close 1009), however fast the terminal is.
+ */
+export const SNAPSHOT_PART_CHARS = 8 * 1024 * 1024;
 
 export const DEFAULT_RING_MAX_EVENTS = 128;
 export const DEFAULT_RING_MAX_BYTES = 1024 * 1024; // 1 MiB
@@ -143,13 +148,13 @@ export const AGENT_BUSY = "A turn of this agent is running.";
 
 export type Receipt = { ok: boolean; error?: string };
 
-/** Client-to-service WebSocket frames (every frame carries v: 4). */
+/** Client-to-service WebSocket frames (every frame carries v: 5). */
 export type ClientFrame =
   | { v: ProtocolVersion; type: "hello"; clientId: string }
   | { v: ProtocolVersion; type: "subscribe"; afterSeq?: number }
   | { v: ProtocolVersion; type: "command"; commandId: string; cmd: Command };
 
-/** Service-to-client WebSocket frames (every frame carries v: 4). */
+/** Service-to-client WebSocket frames (every frame carries v: 5). */
 export type ServiceFrame =
   | {
       v: ProtocolVersion;
@@ -158,7 +163,15 @@ export type ServiceFrame =
       pid: number;
       agents?: AgentMeta[];
     }
+  /** Its threads have no messages: those follow as "messages" frames, before "synced". */
   | { v: ProtocolVersion; type: "snapshot"; seq: number; state: DomainState }
+  /** The next messages of a thread of the snapshot. */
+  | {
+      v: ProtocolVersion;
+      type: "messages";
+      threadId: string;
+      messages: Message[];
+    }
   | { v: ProtocolVersion; type: "event"; seq: number; action: DomainAction }
   | { v: ProtocolVersion; type: "synced" }
   | { v: ProtocolVersion; type: "agent-meta"; agents: AgentMeta[] }
@@ -234,13 +247,62 @@ const U8_KEY = "$habi_u8";
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** Encodes a protocol frame to JSON, preserving Uint8Array payloads (e.g. image attachments). */
-export function encodeFrame(frame: ProtocolFrame): string {
-  return JSON.stringify(frame, (_, value: unknown) =>
-    value instanceof Uint8Array
-      ? { [U8_KEY]: Buffer.from(value).toString("base64") }
-      : value,
+const encode = (value: unknown): string =>
+  JSON.stringify(value, (_, v: unknown) =>
+    v instanceof Uint8Array
+      ? { [U8_KEY]: Buffer.from(v).toString("base64") }
+      : v,
   );
+
+/** Encodes a protocol frame to JSON, preserving Uint8Array payloads (e.g. image attachments). */
+export const encodeFrame = (frame: ProtocolFrame): string => encode(frame);
+
+/**
+ * A snapshot as its frames, each with its JSON: the state without messages, then each thread's messages in parts of
+ * partChars. A message is encoded once, to measure and to send it; a part is made only when the one before is sent.
+ */
+export function* snapshotFrames(
+  seq: number,
+  state: DomainState,
+  partChars = SNAPSHOT_PART_CHARS,
+): Generator<[frame: ServiceFrame, data: string]> {
+  const v = PROTOCOL_VERSION;
+  const snapshot: ServiceFrame = {
+    v,
+    type: "snapshot",
+    seq,
+    state: {
+      ...state,
+      threads: state.threads.map((t) => ({ ...t, messages: [] })),
+    },
+  };
+  yield [snapshot, encodeFrame(snapshot)];
+  for (const { id: threadId, messages } of state.threads) {
+    const part = (from: number, json: string[]): [ServiceFrame, string] => [
+      {
+        v,
+        type: "messages",
+        threadId,
+        messages: messages.slice(from, from + json.length),
+      },
+      `{"v":${v},"type":"messages","threadId":${JSON.stringify(threadId)},"messages":[${json.join(",")}]}`,
+    ];
+    let from = 0;
+    let chars = 0;
+    let json: string[] = [];
+    for (const m of messages) {
+      const one = encode(m);
+      if (json.length && chars + one.length > partChars) {
+        yield part(from, json);
+        from += json.length;
+        chars = 0;
+        json = [];
+      }
+      json.push(one);
+      chars += one.length;
+    }
+    if (json.length) yield part(from, json);
+  }
 }
 
 export type DecodeResult =
@@ -270,6 +332,8 @@ function isValidFrameShape(raw: Record<string, unknown>): boolean {
       return typeof raw.serviceId === "string" && typeof raw.pid === "number";
     case "snapshot":
       return typeof raw.seq === "number" && isRecord(raw.state);
+    case "messages":
+      return typeof raw.threadId === "string" && Array.isArray(raw.messages);
     case "event":
       return (
         typeof raw.seq === "number" &&

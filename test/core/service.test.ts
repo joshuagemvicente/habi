@@ -209,7 +209,7 @@ describe("Phase 3 Part A, Step 2: ServiceCore (in-memory link)", () => {
     expect((replayFrames[0] as { seq: number }).seq).toBe(4);
     expect((replayFrames[1] as { seq: number }).seq).toBe(5);
 
-    // Client behind by 4 (afterSeq = 1, evicted from ring) gets snapshot + synced
+    // Client behind by 4 (afterSeq = 1, evicted from ring) gets the snapshot, its messages, and synced
     const snapFrames: ServiceFrame[] = [];
     const snapPeer: ServicePeer = {
       send: (f) => (snapFrames.push(f), true),
@@ -221,7 +221,11 @@ describe("Phase 3 Part A, Step 2: ServiceCore (in-memory link)", () => {
       type: "subscribe",
       afterSeq: 1,
     });
-    expect(snapFrames.map((f) => f.type)).toEqual(["snapshot", "synced"]);
+    expect([...new Set(snapFrames.map((f) => f.type))]).toEqual([
+      "snapshot",
+      "messages",
+      "synced",
+    ]);
     expect((snapFrames[0] as { seq: number }).seq).toBe(5);
   });
 
