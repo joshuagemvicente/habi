@@ -47,6 +47,7 @@ export type PromptControl = {
   filled: () => boolean;
   clear: () => void;
   paste: (event: PasteEvent) => void; // one that arrived while another pane had the focus
+  quote: (text: string) => void; // puts it at the cursor as "> " lines, with room for the answer below
 };
 export type Entry = { text: string; images?: Attachment[] };
 /** What a composer leaves when its thread is not shown. earlier: cleared or replaced prompts, for ↑. */
@@ -546,6 +547,22 @@ export function Composer(props: {
         paste(event);
         if (!event.defaultPrevented) ref.current?.handlePaste(event);
         event.preventDefault();
+      },
+      quote: (text) => {
+        const ta = ref.current;
+        if (!ta) return;
+        const before = searchRef.current;
+        if (before) (setSearching(null), put(before, "end")); // the search's words are no prompt
+        const at = ta.editBuffer.cellOffsetToStringIndex(ta.cursorOffset);
+        const typed = ta.plainText.slice(0, at);
+        const gap = !typed || typed.endsWith("\n\n") ? "" : "\n";
+        const lines = text
+          .trim()
+          .split("\n")
+          .map((l) => `> ${l}`.trimEnd());
+        ta.insertText(
+          `${gap}${gap && !typed.endsWith("\n") ? "\n" : ""}${lines.join("\n")}\n\n`,
+        );
       },
     };
   const { control } = props;

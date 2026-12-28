@@ -295,6 +295,18 @@ describe("Step 23: user keybindings with conflict checks", () => {
     expect(km.matches({ name: "g", ctrl: true }, "git-diff")).toBe(true);
   });
 
+  test("the quote key gives way to a user's binding, in any scope, and can be rebound", () => {
+    for (const id of ["git-diff", "model"] as const) {
+      const km = buildKeymap({ [id]: "ctrl+y" });
+      expect(km.errors).toEqual([]);
+      expect(km.matches({ name: "y", ctrl: true }, id)).toBe(true);
+      expect(km.matches({ name: "y", ctrl: true }, "quote")).toBe(false);
+    }
+    const both = buildKeymap({ quote: "ctrl+s", "git-diff": "ctrl+y" });
+    expect(both.errors).toEqual([]);
+    expect(both.matches({ name: "s", ctrl: true }, "quote")).toBe(true);
+  });
+
   test("detects duplicate new bindings across two actions", () => {
     const km = buildKeymap({ "git-diff": "ctrl+y", threads: "ctrl+y" });
     expect(km.matches({ name: "y", ctrl: true }, "git-diff")).toBe(true);
