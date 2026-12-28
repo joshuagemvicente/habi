@@ -1,14 +1,15 @@
 # 11. Review and reply
 
-Status: draft for review · Priority: High · Four pull requests: the bug (25) first, then 22 to 24
+Status: draft for review · Priority: High · Three pull requests: the bug (25), then 22, then 24
 
-Read a change, point at a part of it, then answer, accept or reject it, without leaving Habi. Today the diff views only show changes, and the only way to answer one sentence of a reply is to copy it by hand.
+Answer one part of a reply, and accept or reject a change block by block, without leaving Habi. Today the diff views only show changes, and the only way to answer one sentence of a reply is to copy it by hand.
 
-| PR  | Item                              | Size   | Needs                    |
-| --- | --------------------------------- | ------ | ------------------------ |
-| 22  | Quote the agent and reply         | Small  | –                        |
-| 23  | Comments on diff lines            | Medium | –                        |
-| 24  | Accept and reject, block by block | Large  | 23, for the block cursor |
+Comments on diff lines (PR 23) were in this spec. The user dropped them on 28 December 2026.
+
+| PR  | Item                              | Size  | Needs |
+| --- | --------------------------------- | ----- | ----- |
+| 22  | Quote the agent and reply         | Small | –     |
+| 24  | Accept and reject, block by block | Large | –     |
 
 None of them changes the database or the service protocol: everything reaches the agent as text in a normal prompt, so queueing, Send now and every agent work as they do today.
 
@@ -33,32 +34,6 @@ Copying stays as it is. A selection in the prompt, the sidebar or a diff offers 
 
 **Done when** tests cover one line, several lines, a code block, a quote into a half-typed prompt, two quotes, and a selection outside the replies.
 
-## PR 23. Comments on diff lines
-
-**Now.** `Ctrl+G` scrolls, and `n` `p` jump between changes. No line or block is selected.
-
-**Change.**
-
-- `n` `p` select a block, which is highlighted. A block is one run of added and removed lines. A click selects a line, and a drag selects several lines of one file.
-- `c` opens a one-line field for a comment on the selected lines, or on the block when no line is selected. `Enter` keeps it, `Esc` drops it.
-- Comments wait above the prompt as rows, such as `src/settings.ts:24 · why 20?`. `×` removes one, a click goes back to its lines. They belong to the thread and to its draft.
-- The next prompt sends them all, and then the rows are gone. A prompt of only comments can be sent.
-
-The agent gets the place, the lines and the comment, so it still makes sense after the file moves on:
-
-````text
-Comment on src/settings.ts, new line 24:
-```diff
--const limit = 10
-+const limit = 20
-```
-why 20?
-````
-
-Comments work in every view of `Ctrl+G`. `Ctrl+D` gets them later, if they are missed there. Like the rest of an unsent draft, they are lost when Habi closes.
-
-**Done when** tests cover an added, a removed and an unchanged line, a range, two files, removing one, sending with and without text, queueing, and switching threads. The line numbers are right in a file with several blocks.
-
 ## PR 24. Accept and reject, block by block
 
 **What accept means.** The agent has already written the file, as in Cursor's review.
@@ -70,6 +45,8 @@ Staging needs no storage of its own: what is accepted survives a restart, shows 
 
 **Change.** A new first view in `Ctrl+G`, `To review`: everything that is not staged, with new files. An accepted or rejected block leaves it, and the next one is selected. When it is empty it says `Nothing left to review`.
 
+`n` `p`, or a click, select a block, which is highlighted. A block is one run of added and removed lines.
+
 | Key | Function                       |
 | --- | ------------------------------ |
 | `a` | Accept the block               |
@@ -78,14 +55,14 @@ Staging needs no storage of its own: what is accepted survives a restart, shows 
 | `X` | Reject the file, after a `y`   |
 | `u` | Undo the last accept or reject |
 
-A row under the file list has the same as buttons: `Block 2 of 5 · Accept · Reject · Comment`.
+A row under the file list has the same as buttons: `Block 2 of 5 · Accept · Reject`.
 
-**Tell the agent.** A rejected block becomes a row above the prompt, like a comment: `Rejected src/settings.ts:24`. The next prompt sends it, so the agent does not write the same thing again. The row can be removed.
+**Tell the agent.** A rejected block becomes a row above the prompt: `Rejected src/settings.ts:24`. The next prompt sends its place and lines, so the agent does not write the same thing again. `×` removes the row. The rows belong to the thread and to its draft, and are lost when Habi closes.
 
 ### Rules that protect files
 
 - **Read again first.** Before each action Habi reads the diff of that file again. If it differs from what is on the screen, nothing happens and the view shows the new one. Git alone is not enough: in a trial, `git apply` changed a file that had moved on since the diff was read, in 7 of 12 cases.
-- **Not during a turn.** While a turn that can edit runs in the same checkout, accept and reject say `Wait until the turn ends`. Comments still work.
+- **Not during a turn.** While a turn that can edit runs in the same checkout, accept and reject say `Wait until the turn ends`.
 - **Keep what is rejected.** The patch is saved in `~/.habi/rejected/` before the file changes, the last 50 of them. `u` uses it, also after a restart of the pane.
 - **New files.** Rejecting one deletes it, so it asks for `y`, and its content is saved the same way.
 - **Whole files only** for a binary file, a rename, a mode change, or one that is too large to show. A submodule and a link can be accepted, not rejected.
@@ -94,7 +71,7 @@ A row under the file list has the same as buttons: `Block 2 of 5 · Accept · Re
 ### What it cannot do
 
 - It works on what is in the checkout, not on who wrote it. Your own unstaged lines are in `To review` too.
-- Changes that the agent already committed or staged itself are not in the view. They can only be commented on.
+- Changes that the agent already committed or staged itself are not in the view.
 - An approval request is for a whole edit. Agents do not let Habi approve a part of it.
 - It needs a Git repository.
 
@@ -106,7 +83,7 @@ Made with Git and Habi's own `diff` package, outside the app: one block out of t
 
 ## PR 25. Bug: the prompt's line goes down when an image is pasted
 
-Status: investigated, not fixed. Reproduced with the real `Composer` in OpenTUI's test renderer, on v0.6.2. Build it first: it is small, and quotes and comments put more text in the same box.
+Status: investigated, not fixed. Reproduced with the real `Composer` in OpenTUI's test renderer, on v0.6.2. Build it first: it is small, and quotes put more text in the same box.
 
 **Cause 1: the block is split.** Near the right edge, a part of `[Image #1]` goes to the next line:
 

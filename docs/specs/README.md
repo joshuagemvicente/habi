@@ -44,9 +44,9 @@ From the user's feedback of 26 December 2026. One item is one pull request.
 
 ## After v0.6.2
 
-| Spec                                           | Pull requests     |
-| ---------------------------------------------- | ----------------- |
-| [11. Review and reply](11-review-and-reply.md) | 25, then 22 to 24 |
+| Spec                                           | Pull requests |
+| ---------------------------------------------- | ------------- |
+| [11. Review and reply](11-review-and-reply.md) | 25, 22, 24    |
 
 ### How each one is built
 
@@ -56,4 +56,4 @@ From the user's feedback of 26 December 2026. One item is one pull request.
 4. The user merges. `main` is protected.
 5. Delete the branch on GitHub and locally, then start the next item.
 
-Build in the order of the numbers, except in spec 11: 25 comes before 22 to 24. Two items need an answer from the user first: 12 (the database format changes) and 14 (if typing `ultracode` does nothing).
+Build in the order of the numbers, except in spec 11: 25 comes first, and there is no 23. Two items need an answer from the user first: 12 (the database format changes) and 14 (if typing `ultracode` does nothing).
