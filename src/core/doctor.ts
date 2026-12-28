@@ -76,7 +76,7 @@ export function formatDoctorReport(input: DoctorInput): string {
     `  ${pad("Kitty keyboard")}${hasKittyKeyboard(c) ? "supported (⌘/^Enter)" : `missing → fallback: ${otherFollowUpKey(c)} for alternate steer/queue`}`,
   );
   lines.push(
-    `  ${pad("OSC 8 hyperlinks")}${hasHyperlinks(c) ? "supported (Ctrl+click)" : "missing → fallback: URLs shown as text"}`,
+    `  ${pad("OSC 8 hyperlinks")}${hasHyperlinks(c) ? "supported (click)" : "missing → fallback: URLs shown as text"}`,
   );
   lines.push(
     `  ${pad("Notifications")}${hasNotifications(c) ? "supported (OSC 9/777)" : "missing → fallback: terminal bell or none (F2 › General)"}`,
