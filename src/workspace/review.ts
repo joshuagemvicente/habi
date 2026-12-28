@@ -20,7 +20,7 @@ import { cleanError, git, type GitOptions } from "./git";
 import { changed, DIFF, untracked, type GitFileDiff } from "./gitdiff";
 
 export type Block = {
-  row: number; // of its first line in the diff as it is drawn, the hunk header is row 0
+  row: number; // of its first line in the diff as OpenTUI draws it: without the hunk headers
   oldStart: number;
   newStart: number;
   lines: string[]; // with their + and -
@@ -58,7 +58,6 @@ export function blocksOf(patch: string): Block[] {
   const blocks: Block[] = [];
   let row = -1;
   for (const hunk of parsePatch(patch)[0]?.hunks ?? []) {
-    row++;
     let [old, now] = [hunk.oldStart, hunk.newStart];
     let block: Block | null = null;
     for (const line of hunk.lines) {
