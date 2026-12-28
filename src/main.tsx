@@ -14,12 +14,14 @@ import {
   spawnDetachedService,
 } from "./core/service-cli";
 import { servicePaths } from "./core/service-paths";
+import { createReviews } from "./workspace/review";
 import { ensureService } from "./core/service-server";
 import { availableUpdate, currentService, runUpdate } from "./core/update";
 import {
   instances,
   loadSettings,
   moveOldSettings,
+  reviewDir,
   settingsPath,
 } from "./core/settings";
 
@@ -130,6 +132,7 @@ if (command.kind === "daemon") {
       openPath={process.cwd()}
       reconnect={connect}
       systemCopy={systemCopy()}
+      reviews={createReviews(reviewDir)}
       version={`v${pkg.version}`}
       checkUpdate={
         settings.updateCheck

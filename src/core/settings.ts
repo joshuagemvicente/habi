@@ -115,6 +115,7 @@ export const defaultSettings: Settings = {
 
 /** All of habi's files (SPEC-v1 section 3). HABI_HOME replaces it, for tests and a second habi. */
 export const habiHome = process.env.HABI_HOME || join(homedir(), ".habi");
+export const reviewDir = join(habiHome, "review"); // the service and its windows use it
 export const settingsPath = join(habiHome, "settings.json");
 const oldSettingsPath = join(homedir(), ".config", "habi", "settings.json");
 

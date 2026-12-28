@@ -349,7 +349,7 @@ const DEFAULT_BINDINGS: readonly BindingSpec[] = [
     scope: "Global",
     chords: ["ctrl+g"],
     label:
-      "git diff pane: each changed file whole (v view, b base, [ ] file, n p change, r reload)",
+      "git diff pane: review changes (a accept, x reject, A X whole file, u undo, n p change, [ ] file, v view, b base, r reload)",
     palette: "git diff pane",
     action: "git-diff",
     rebindable: true,
