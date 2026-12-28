@@ -32,4 +32,4 @@ If your shell cannot run Git, or the user did not agree to a worktree, run the e
 
 ## Afterwards
 
-Habi does not commit, merge or push, and it does not undo file changes. In `/workspace`, the user can explicitly remove a clean worktree Habi created, keeping its branch; deleting a thread never removes its files. Look at the child's diff in its folder, then tell the user the path and branch and ask what to do with them. Remove a worktree only when the user says so and `git status` in it is clean. Do not use `--force`.
+Habi does not commit, merge or push, and it undoes a change only when the user rejects it in `Ctrl+G`. In `/workspace`, the user can explicitly remove a clean worktree Habi created, keeping its branch; deleting a thread never removes its files. Look at the child's diff in its folder, then tell the user the path and branch and ask what to do with them. Remove a worktree only when the user says so and `git status` in it is clean. Do not use `--force`.
