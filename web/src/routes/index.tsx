@@ -171,7 +171,7 @@ function Home() {
 
   return (
     <div className="landing">
-      <header className="landing-header landing-wrap">
+      <header className="landing-header landing-wrap landing-night">
         <Brand />
         <nav aria-label="Main navigation">
           <a href="#workflow">Workflow</a>
@@ -186,20 +186,22 @@ function Home() {
 
       <main>
         <section
-          className="landing-hero landing-wrap"
+          className="landing-hero landing-night"
           aria-labelledby="landing-title"
         >
-          <h1 id="landing-title">
-            Your coding agents.
-            <br className="landing-hero-break" /> One terminal.
-          </h1>
-          <p className="landing-intro">
-            Run <Product name="claudecode" />, <Product name="codex" />,{" "}
-            <Product name="opencode" />, and more in threads, review commands,
-            and delegate tasks in this open-source alpha.
-          </p>
-          <InstallCommand />
-          <QuickstartLink className="landing-primary" />
+          <div className="landing-wrap">
+            <h1 id="landing-title">
+              Your coding agents.
+              <br className="landing-hero-break" /> One terminal.
+            </h1>
+            <p className="landing-intro">
+              Run <Product name="claudecode" />, <Product name="codex" />,{" "}
+              <Product name="opencode" />, and more in threads, review commands,
+              and delegate tasks in this open-source alpha.
+            </p>
+            <InstallCommand />
+            <QuickstartLink className="landing-primary" />
+          </div>
         </section>
 
         <section
@@ -392,14 +394,11 @@ function Home() {
         </section>
       </main>
 
-      <footer className="landing-footer">
-        <div className="landing-footer-media">
-          <AmbientVideo variant="coast" />
-          <div className="landing-birds" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </div>
+      <footer className="landing-footer landing-night">
+        <div className="landing-birds" aria-hidden="true">
+          <i />
+          <i />
+          <i />
         </div>
         <div className="landing-footer-inner landing-wrap">
           <div className="landing-footer-copy">

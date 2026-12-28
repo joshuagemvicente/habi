@@ -2,6 +2,40 @@
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
 
+/* Habi's gradient: black, the amber of the app's default theme (src/theme.ts), white. Every use on the site is
+   radial-gradient(<ellipse> in oklab, var(--habi-gradient)): one arc, with the text on its black side. */
+:root {
+  --habi-black: oklch(12% 0 0);
+  --habi-white: oklch(97.5% 0 0);
+  --habi-amber: #ffb454;
+  --habi-gradient:
+    var(--habi-black) 54%, oklch(16.5% 0.028 43) 60%, oklch(31% 0.084 44) 67%,
+    oklch(52.5% 0.139 49) 74%, oklch(70% 0.155 60) 79.5%,
+    var(--habi-amber) 84.5%, oklch(90.5% 0.08 80) 89.5%,
+    oklch(95.5% 0.028 85) 94.5%, var(--habi-white) 100%;
+}
+
+/* A docs page's title and description. It is dark in both themes, so its text has its own colours. */
+.docs-masthead {
+  padding: 1.75rem 1.75rem 5.5rem;
+  border-radius: 1rem;
+  background:
+    radial-gradient(
+        ellipse 130rem 150% at 6rem -30% in oklab,
+        var(--habi-gradient)
+      )
+      bottom / 100% 11rem no-repeat,
+    linear-gradient(var(--habi-black) 0 0) top / 100% calc(100% - 5.5rem)
+      no-repeat,
+    var(--habi-amber);
+  color: var(--habi-white);
+}
+.docs-masthead > p {
+  max-width: 36rem; /* the arc rises to the right */
+  margin: 0.75rem 0 0;
+  color: oklch(80% 0 0);
+}
+
 html {
   scrollbar-gutter: stable;
 }

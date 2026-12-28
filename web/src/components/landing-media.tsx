@@ -54,12 +54,12 @@ export function TerminalBackdrop() {
         <Suspense fallback={null}>
           <GrainGradient
             className="landing-shader"
-            colors={["#151515", "#575757", "#aeaeae", "#e6e6e6"]}
-            colorBack="#121212"
+            colors={["#0a0a0a", "#c2560c", "#ffb454", "#f7f7f7"]}
+            colorBack="#0a0a0a"
             shape="wave"
-            softness={0.66}
-            intensity={0.55}
-            noise={0.26}
+            softness={1}
+            intensity={0}
+            noise={0}
             speed={isHovered ? 0.26 : 0}
           />
         </Suspense>
