@@ -18,8 +18,8 @@ None of them changes the database or the service protocol: everything reaches th
 
 **Change.** Two ways to quote:
 
-- Select text in a reply with the mouse. The `Copied` message also offers `Quote`, as a button and as `Ctrl+Y`.
-- With the transcript focused and a reply selected, press `c` to quote the whole reply.
+- Select text in a reply with the mouse. A `Quote` button shows beside the place where the mouse was released, for 8 seconds or until the next key. `Ctrl+Y` does the same.
+- With nothing selected, `Ctrl+Y` quotes the whole last reply. (The block cursor of the conversation stops at tool calls and images, not at replies, so there is no key for a chosen reply.)
 
 The text goes into the prompt at the cursor as `> ` lines, with an empty line below, and the prompt gets the focus. What is already typed stays. Several quotes in one prompt are allowed. The quote is ordinary text: it can be edited or deleted.
 
