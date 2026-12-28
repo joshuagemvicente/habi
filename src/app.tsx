@@ -1022,10 +1022,16 @@ function Routed(
       const last = thread?.messages.findLast(
         (m) => m.role === "agent" && m.text.trim(),
       );
-      const text =
-        replyText(renderer.getSelection()) ??
-        (last?.role === "agent" ? last.text : undefined);
-      return text ? quote(text) : tell("No reply to quote yet.", 2000);
+      const highlight = renderer.getSelection();
+      if (highlight?.getSelectedText().trim()) {
+        const text = replyText(highlight);
+        return text
+          ? quote(text)
+          : tell("Only text from a reply can be quoted.", 3000);
+      }
+      return last?.role === "agent"
+        ? quote(last.text)
+        : tell("No reply to quote yet.", 2000);
     }
     if (
       undo &&

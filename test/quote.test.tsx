@@ -128,6 +128,20 @@ test("no button for the user's own message or the prompt; a key takes the button
   t.renderer.destroy();
 });
 
+test("Ctrl+Y on a highlight outside the replies quotes nothing and says why", async () => {
+  const t = await setup([
+    { role: "user", text: "My own words", at: 0 } as Message,
+    agent("The answer."),
+  ]);
+  await t.mockInput.typeText("typed");
+  await t.highlight("My own");
+  await t.quoteKey();
+  const frame = await t.frame();
+  expect(frame).toContain("Only text from a reply can be quoted");
+  expect(frame).not.toContain("> The answer");
+  t.renderer.destroy();
+});
+
 test("Ctrl+Y without a reply says so", async () => {
   const t = await setup([]);
   await t.quoteKey();
