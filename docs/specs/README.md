@@ -42,6 +42,12 @@ From the user's feedback of 26 December 2026. One item is one pull request.
 | [9. Code blocks and rainbow words](9-code-blocks-and-rainbow.md) | 13, 14          |
 | [10. Sidebar and usage](10-sidebar-and-usage.md)                 | 15 to 21        |
 
+## After v0.6.2
+
+| Spec                                           | Pull requests |
+| ---------------------------------------------- | ------------- |
+| [11. Review and reply](11-review-and-reply.md) | 22 to 24      |
+
 ### How each one is built
 
 1. Branch from the updated `main` and build only that item.
