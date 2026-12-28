@@ -15,6 +15,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
+import { lockForStart } from "../core/service-paths";
 import { cleanError, git, type GitOptions } from "./git";
 import { changed, DIFF, untracked, type GitFileDiff } from "./gitdiff";
 
@@ -50,6 +51,7 @@ type Undo = {
 
 const MAX_FILE = 5 * 1024 * 1024;
 const MAX_UNDO = 20;
+const LOCK_MS = 10_000;
 
 /** The runs of added and removed lines of one file's patch. */
 export function blocksOf(patch: string): Block[] {
@@ -123,10 +125,20 @@ const missing = (e: NodeJS.ErrnoException) => {
 };
 
 export function createReviews(dir: string) {
-  // One at a time in a checkout; git's own lock keeps habi's service and its windows apart.
+  // One at a time in a checkout, also between habi's service and its windows, which share the folder.
   const last = new Map<string, Promise<unknown>>();
   const next = <T>(id: string, work: () => Promise<T>): Promise<T> => {
-    const done = (last.get(id) ?? Promise.resolve()).then(work);
+    const done = (last.get(id) ?? Promise.resolve()).then(async () => {
+      const { home } = at(id);
+      await mkdir(home, { recursive: true, mode: 0o700 }); // it has copies of files
+      const lock = await lockForStart(join(home, "lock"), LOCK_MS);
+      if (!lock) throw new Error("Another habi is busy with this review.");
+      try {
+        return await work();
+      } finally {
+        lock.release();
+      }
+    });
     last.set(
       id,
       done.catch(() => {}),
@@ -428,6 +440,10 @@ export function createReviews(dir: string) {
       }
     }
     await writeJson(p.undo, steps);
+    // A turn that ended after the decision did not count the file.
+    const state = await readJson<State>(p.state);
+    if (state && !state.touched.includes(path))
+      await writeJson(p.state, { ...state, touched: [...state.touched, path] });
     return { path, decision, line };
   };
 

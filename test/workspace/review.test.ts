@@ -299,3 +299,40 @@ test("a repository without a commit, and prune", async () => {
   await r.reviews().prune(new Set());
   expect(existsSync(join(r.home, "w"))).toBe(false);
 });
+
+test("a window and the service share the folder: a decision during the start of a turn is not lost", async () => {
+  const r = repo({ "a.ts": "1\n2\n3\n", "b.ts": "1\n" });
+  await r.turn(() => {
+    r.write("a.ts", "one\n2\nthree\n");
+    r.write("b.ts", "one\n");
+  });
+  const window = createReviews(r.home); // as in another process: it knows nothing of the first one's queue
+  for (const path of ["a.ts", "b.ts"]) {
+    const shown = await r.file(path);
+    await Promise.all([
+      r.begin("t"),
+      window.decide("w", r.root, shown, "accept", 0),
+      r.end("t"),
+    ]);
+  }
+  expect((await r.pending()).files.map((f) => f.path)).toEqual(["a.ts"]);
+  expect((await r.file("a.ts")).stat).toBe("+1 −1");
+  await window.undo("w", r.root);
+  expect((await r.pending()).files.map((f) => f.path)).toEqual([
+    "a.ts",
+    "b.ts",
+  ]);
+}, 20_000);
+
+for (const decision of ["accept", "reject"] as const)
+  test(`undo after the turn ended: what was ${decision}ed during it is to be reviewed again`, async () => {
+    const r = repo({ "a.ts": "1\n" });
+    await r.begin();
+    r.write("a.ts", "one\n");
+    const window = createReviews(r.home);
+    await window.decide("w", r.root, await r.file("a.ts"), decision, 0);
+    await r.end();
+    expect((await r.pending()).files).toEqual([]);
+    await window.undo("w", r.root);
+    expect((await r.file("a.ts")).stat).toBe("+1 −1");
+  });
