@@ -132,4 +132,4 @@ The text wraps by words, and OpenTUI may break after `[` and at the space. The b
 
 **Does Accept stage the block?** Recommended: yes. The other way is that Accept only hides the block in Habi. That leaves the Git index alone, but needs a new table in the database, and Git does not know what was accepted.
 
-**How does an image block stay in one piece?** Recommended: keep `[Image #1]` and put a line break before it when it does not fit. The break is part of the text, so after a resize or an edit before it, it can be in a place where it is not needed, and an edit can still split a block. The other way is a name that never splits, such as `Image_1`, which no longer looks like Claude Code's.
+**How does an image block stay in one piece?** Decided on 28 December 2026: keep `[Image #1]`, and put a line break before it when it does not fit. The break is part of the text, so after a resize or an edit before it, it can be in a place where it is not needed, and an edit can still split a block. A name that never splits, such as `Image_1`, was turned down.
