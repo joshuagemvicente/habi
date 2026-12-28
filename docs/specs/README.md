@@ -56,4 +56,4 @@ From the user's feedback of 26 December 2026. One item is one pull request.
 4. The user merges. `main` is protected.
 5. Delete the branch on GitHub and locally, then start the next item.
 
-Build in the order of the numbers. Two items need an answer from the user first: 12 (the database format changes) and 14 (if typing `ultracode` does nothing).
+Build in the order of the numbers, except in spec 11: 25 comes before 22 to 24. Two items need an answer from the user first: 12 (the database format changes) and 14 (if typing `ultracode` does nothing).
