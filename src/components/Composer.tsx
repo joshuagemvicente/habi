@@ -124,6 +124,9 @@ export function Composer(props: {
   const ref = props.inputRef ?? own;
   const draft = useRef(props.initialDraft.text);
   const [lines, setLines] = useState(rows(props.initialDraft.text, 80)); // wrapped lines, so the box grows with the text
+  // NOTE: not virtualLineCount, which stays within the box's current height.
+  const countLines = () =>
+    setLines(ref.current?.editorView.getTotalVirtualLineCount() ?? 1);
   const save = useRef(props.onDraftChange);
   save.current = props.onDraftChange;
   // NOTE: the renderable may be gone by cleanup time, so the latest text is kept in a ref.
@@ -295,7 +298,17 @@ export function Composer(props: {
       const at = ta.editBuffer.cellOffsetToStringIndex(ta.cursorOffset);
       const block = blockText(++lastImage.current);
       ta.insertText(block);
-      markImage(at, at + block.length, image);
+      // The wrapping knows no blocks: one that it splits starts on a line of its own instead.
+      const start = ta.editBuffer.stringIndexToCellOffset(at);
+      const split = ta.editorView
+        .getLogicalLineInfo()
+        .lineStartCols.some((c) => c > start && c < start + block.length);
+      if (split) {
+        ta.undo();
+        ta.insertText(`\n${block}`);
+      }
+      const from = split ? at + 1 : at;
+      markImage(from, from + block.length, image);
     }
     draft.current = ta.plainText;
     readImages();
@@ -776,7 +789,12 @@ export function Composer(props: {
               ))}
             </box>
           )}
-          <box flexDirection="row" flexGrow={1}>
+          {/* The textarea reports no resize of its own; it has its new width once this layout is done. */}
+          <box
+            flexDirection="row"
+            flexGrow={1}
+            onSizeChange={() => queueMicrotask(countLines)}
+          >
             <text
               flexShrink={0}
               fg={props.focused ? theme.text.accent : theme.text.muted}
@@ -796,7 +814,7 @@ export function Composer(props: {
                 readImages();
                 findNear();
                 draft.current = ref.current?.plainText ?? "";
-                setLines(rows(draft.current, ref.current?.width ?? 80));
+                countLines();
                 setText(draft.current);
                 setClosed(false);
                 setSel(0);
