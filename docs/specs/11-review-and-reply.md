@@ -1,6 +1,6 @@
 # 11. Review and reply
 
-Status: draft for review · Priority: High · Three pull requests, in this order
+Status: draft for review · Priority: High · Four pull requests: the bug (25) first, then 22 to 24
 
 Read a change, point at a part of it, then answer, accept or reject it, without leaving Habi. Today the diff views only show changes, and the only way to answer one sentence of a reply is to copy it by hand.
 
@@ -104,6 +104,32 @@ Made with Git and Habi's own `diff` package, outside the app: one block out of t
 
 **Done when** those cases are tests, together with: a new, a deleted, a renamed and a binary file, a file that changed after it was read, a running turn, an undo after a restart of the pane, a file that is partly staged, and a checkout whose thread works in a subfolder.
 
-## Decision for the user
+## PR 25. Bug: the prompt's line goes down when an image is pasted
+
+Status: investigated, not fixed. Reproduced with the real `Composer` in OpenTUI's test renderer, on v0.6.2. Build it first: it is small, and quotes and comments put more text in the same box.
+
+**Cause 1: the block is split.** Near the right edge, a part of `[Image #1]` goes to the next line:
+
+```text
+❯ please have a look at this one [
+  Image #1]
+```
+
+The text wraps by words, and OpenTUI may break after `[` and at the space. The block is one piece for the cursor and Backspace, but not for the wrapping. With one sentence cut at each length, in windows of 80 and 100 columns, 18 of 248 pastes split it. Typing the same characters splits it too. A no-break space does not help (9 of 30 lengths, the same as now). A name without brackets and spaces, `Image_1`, was never split (0 of 30).
+
+**Cause 2: the box is one row too low.** `rows()` in `src/components/Composer.tsx` counts characters, not wrapped words, as its comment says. When the words need one more row than the count, the box scrolls and the first line is out of sight. Long words in a narrow window show it: three rows are needed, two are shown. It is rare in a wide window (0 of the 248). Typing does it too; a paste makes it visible because the whole block comes at once.
+
+**Change.**
+
+- A block that does not fit on the line starts on the next line in one piece.
+- The box gets its height from the real wrapped lines, up to 6. `virtualLineCount` cannot be used, since it stays within the present height; `editorView.getTotalVirtualLineCount()` gave the right number in the trials.
+
+**Not checked.** A real terminal, and a paste that brings text and an image together.
+
+**Done when** the two cases above are tests, with a paste at the start, in the middle and at the end, several images, a resize, and a text of more than 6 rows.
+
+## Decisions for the user
 
 **Does Accept stage the block?** Recommended: yes. The other way is that Accept only hides the block in Habi. That leaves the Git index alone, but needs a new table in the database, and Git does not know what was accepted.
+
+**How does an image block stay in one piece?** Recommended: keep `[Image #1]` and put a line break before it when it does not fit. The break is part of the text, so after a resize or an edit before it, it can be in a place where it is not needed, and an edit can still split a block. The other way is a name that never splits, such as `Image_1`, which no longer looks like Claude Code's.

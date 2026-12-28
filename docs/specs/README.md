@@ -44,9 +44,9 @@ From the user's feedback of 26 December 2026. One item is one pull request.
 
 ## After v0.6.2
 
-| Spec                                           | Pull requests |
-| ---------------------------------------------- | ------------- |
-| [11. Review and reply](11-review-and-reply.md) | 22 to 24      |
+| Spec                                           | Pull requests     |
+| ---------------------------------------------- | ----------------- |
+| [11. Review and reply](11-review-and-reply.md) | 25, then 22 to 24 |
 
 ### How each one is built
 
