@@ -776,7 +776,10 @@ function Reply(props: {
       inlineHook={inlineHook}
       renderBlock={renderBlock}
       onMouseMove={(e) => point(ref.current?.targetAt(e.x, e.y))}
-      onMouseOut={() => point(undefined)}
+      onMouseOut={() => {
+        point(undefined);
+        pressed.current = undefined; // released elsewhere, it would open a later click
+      }}
       onMouseDown={(e) => {
         pressed.current =
           e.button === MouseButton.LEFT ? { x: e.x, y: e.y } : undefined;

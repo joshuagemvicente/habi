@@ -59,6 +59,10 @@ test("a file is shown, never opened", () => {
     ...["open", "-R", "/a/run.command"],
   ]);
   expect(revealCommand("/a/b.ts", "linux")).toEqual(["xdg-open", "/a"]);
+  // The path on its own: Explorer cannot read "/select,C:\\my notes.md" quoted as one.
+  expect(revealCommand("C:\\my notes.md", "win32")).toEqual([
+    ...["explorer", "/select,", "C:\\my notes.md"],
+  ]);
 });
 
 test("pathLike: words that can be paths", () => {
@@ -110,6 +114,11 @@ test("a click on a path in a reply: in code, in plain text and as a link; not on
   await click("plain src/app.ts", 8);
   await click("title");
   expect(opened).toEqual(Array(3).fill(url(root, "src/app.ts")));
+  // A press dragged out of the reply is over: a drag from elsewhere that ends on the same path opens nothing.
+  const x = lines[y]!.indexOf("src/app.ts:3") + 1;
+  await mockMouse.drag(x, y, 1, 39);
+  await mockMouse.drag(1, 39, x, y);
+  expect(opened).toHaveLength(3);
   renderer.destroy();
   rmSync(root, { recursive: true });
 });

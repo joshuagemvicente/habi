@@ -9,7 +9,7 @@ export const revealCommand = (path: string, platform = process.platform) =>
   platform === "darwin"
     ? ["open", "-R", path]
     : platform === "win32"
-      ? ["explorer", `/select,${path}`]
+      ? ["explorer", "/select,", path]
       : ["xdg-open", dirname(path)];
 
 /** Opens a link in the browser (sign-in pages, links in replies), and shows a file: link in Finder. Tests pass their own. */
