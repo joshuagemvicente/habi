@@ -740,8 +740,8 @@ const INFO_ROWS: readonly InformationalRow[] = [
   },
   {
     scope: "Transcript",
-    keys: "Ctrl+click",
-    label: "open a link of a reply in the browser",
+    keys: "click, ⌘click",
+    label: "a link of a reply opens; a file path shows in Finder",
     afterId: "transcript-prev",
   },
 ];

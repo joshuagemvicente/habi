@@ -1679,7 +1679,7 @@ test("F1 opens help with the real keys; F1 and Esc close it", async () => {
       "filter the threads",
       "Esc close",
       "undo a delete",
-      "Ctrl+click",
+      "⌘click",
       "a project file,",
       "twice while",
     ])
@@ -3393,7 +3393,7 @@ describe("provider dialog", () => {
   });
 });
 
-test("a Ctrl+click on a link in an agent reply opens it; a plain click and a non-web link do not (SPEC-phase2 step 24)", async () => {
+test("a click on a link in an agent reply opens it (⌘click comes as a plain click); a drag and a non-web link do not (SPEC-phase2 step 24)", async () => {
   const s = sampleState();
   const text =
     "Read [the docs](https://opentui.dev/docs) or [mail](mailto:a@b.c) now.";
@@ -3425,13 +3425,15 @@ test("a Ctrl+click on a link in an agent reply opens it; a plain click and a non
   expect(y).toBeGreaterThan(-1);
   const docs = lines[y]!.indexOf("the docs") + 2;
   const mail = lines[y]!.indexOf("mail now") + 1;
-  await mockMouse.click(docs, y);
+  await mockMouse.drag(docs, y, docs + 4, y);
+  await mockMouse.click(docs, y, MouseButtons.RIGHT);
+  await mockMouse.click(mail, y);
   await renderOnce();
   expect(opened).toEqual([]);
+  await mockMouse.click(docs, y);
   await mockMouse.click(docs, y, undefined, { modifiers: { ctrl: true } });
-  await mockMouse.click(mail, y, undefined, { modifiers: { ctrl: true } });
   await renderOnce();
-  expect(opened).toEqual(["https://opentui.dev/docs"]);
+  expect(opened).toEqual(Array(2).fill("https://opentui.dev/docs"));
   renderer.destroy();
 });
 

@@ -21,7 +21,7 @@ import { queueText } from "../state/tasks";
 import type { Thread } from "../state/types";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { useCopy } from "../hooks/useCopy";
-import { openable, useOpenUrl } from "../hooks/useOpenUrl";
+import { pathLike, useOpenUrl, whereTo } from "../hooks/useOpenUrl";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MarkdownInlineSpan, MarkdownRenderable } from "@opentui/core";
 import type { Density } from "../core/settings";
@@ -218,6 +218,7 @@ export function MessageView(props: {
         <Gutter {...row} marker={g.reply}>
           <Reply
             text={m.text}
+            root={props.root}
             streaming={m.streaming}
             syntaxStyle={props.syntaxStyle}
           />
@@ -648,22 +649,31 @@ function Preview(props: RowProps & { call: ToolCall; folded: boolean }) {
 const seconds = (ms: number) =>
   ms < 60_000 ? `${Math.round(ms / 1000)}s` : clock(ms);
 
-// A link's URL becomes its span's click target. NOTE: terminals send no Cmd in mouse reports (OpenTUI's
-// MouseEvent has shift, alt and ctrl only), so Ctrl+click opens a link; a plain click stays a block select.
-// Only the link under the mouse is underlined (the theme underlines every link), and the pointer becomes a hand
-// in terminals that support it. A link that does not open (mailto:) is never underlined.
+// A link's URL, or a word that can be a path, becomes its span's click target. NOTE: terminals send no Cmd in mouse
+// reports, and Ghostty does not open links itself while an app has the mouse: a ⌘click comes here as a plain click.
+// So every click opens, except a drag. Only what opens is underlined, and only under the mouse (the theme underlines
+// every link); the pointer becomes a hand in terminals that support it.
 const linkTargets =
   (hover: string | undefined) => (spans: MarkdownInlineSpan[]) =>
-    spans.map((s) => {
-      if (!s.link) return s;
-      const url = s.link.url;
+    spans.flatMap((s) => {
       const rest = (s.attributes ?? 0) & ~textStyle.link;
-      if (!openable(url)) return { ...s, attributes: rest };
-      return {
+      const to = (target: string, text = s.text) => ({
         ...s,
-        target: url,
-        attributes: url === hover ? rest | textStyle.link : rest,
-      };
+        text,
+        target,
+        attributes: target === hover ? rest | textStyle.link : rest,
+      });
+      if (s.link) return to(s.link.url);
+      if (s.code) {
+        const word = s.text.replace(/^`+|`+$/g, "").trim();
+        return pathLike(word) ? to(word) : s;
+      }
+      return s.text.split(/([^\s"'<>()|,;]+)/).flatMap((part) => {
+        const word = part.replace(/[.:!?]+$/, "");
+        if (!pathLike(word)) return part ? { ...s, text: part } : [];
+        const after = part.slice(word.length);
+        return [to(word, word), ...(after ? [{ ...s, text: after }] : [])];
+      });
     });
 
 /** A code block in a reply: a shaded box with its language and Copy above the code. */
@@ -729,6 +739,7 @@ function useCodeBlocks() {
 
 function Reply(props: {
   text: string;
+  root: string; // the thread's folder: paths are relative to it
   streaming: boolean;
   syntaxStyle: SyntaxStyle;
 }) {
@@ -740,7 +751,12 @@ function Reply(props: {
   const renderBlock = useCodeBlocks();
   // A ref, not the state: a mouse event can come before the render of the one before it.
   const shown = useRef<string>(undefined);
-  const point = (url: string | undefined) => {
+  const pointed = useRef<string>(undefined); // so the disk is asked once per word, not per mouse move
+  const pressed = useRef<{ x: number; y: number }>(undefined);
+  const point = (target: string | undefined) => {
+    if (target === pointed.current) return;
+    pointed.current = target;
+    const url = target && whereTo(target, props.root) ? target : undefined;
     if (url === shown.current) return;
     shown.current = url;
     setHover(url);
@@ -761,10 +777,18 @@ function Reply(props: {
       renderBlock={renderBlock}
       onMouseMove={(e) => point(ref.current?.targetAt(e.x, e.y))}
       onMouseOut={() => point(undefined)}
+      onMouseDown={(e) => {
+        pressed.current =
+          e.button === MouseButton.LEFT ? { x: e.x, y: e.y } : undefined;
+      }}
       onMouseUp={(e) => {
-        const url = e.modifiers.ctrl
-          ? ref.current?.targetAt(e.x, e.y)
-          : undefined;
+        // OpenTUI can keep the press of a Ctrl+click for itself, to extend a selection.
+        const from = pressed.current ?? (e.modifiers.ctrl ? e : undefined);
+        pressed.current = undefined;
+        // One cell is not a drag, as in Clickable.
+        if (!from || Math.abs(e.x - from.x) > 1 || e.y !== from.y) return;
+        const target = ref.current?.targetAt(e.x, e.y);
+        const url = target && whereTo(target, props.root);
         if (url) openUrl(url);
       }}
     />
