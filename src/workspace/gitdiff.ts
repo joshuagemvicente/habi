@@ -34,7 +34,7 @@ const PATCH_BYTES = 8 * 1024 * 1024;
 const FILE_BYTES = 512 * 1024;
 const MAX_UNTRACKED = 300;
 // Whatever the user's git config says: no program of theirs runs, and the names keep the form parsed here.
-const DIFF = [
+export const DIFF = [
   "diff",
   "--no-color",
   "--no-ext-diff",
@@ -111,8 +111,15 @@ export function threadFiles<F extends { path: string; savedAt?: number }>(
   );
 }
 
-async function changed(root: string, what: string[]): Promise<GitFileDiff[]> {
-  const list = await git(root, [...DIFF, "--numstat", "-z", ...what, "--"]);
+/** env: another index to compare with (review.ts). */
+export async function changed(
+  root: string,
+  what: string[],
+  env?: Record<string, string>,
+): Promise<GitFileDiff[]> {
+  const list = await git(root, [...DIFF, "--numstat", "-z", ...what, "--"], {
+    env,
+  });
   if (list.code !== 0)
     throw new Error(cleanError(list.err) || "git diff failed");
   if (!list.out) return [];
@@ -121,6 +128,7 @@ async function changed(root: string, what: string[]): Promise<GitFileDiff[]> {
   for (const context of ["-U1000000", "-U3"]) {
     const run = await git(root, [...DIFF, context, ...what, "--"], {
       maxBytes: PATCH_BYTES,
+      env,
     });
     if (run.stopped === "too-much") continue;
     if (run.code !== 0)
@@ -162,13 +170,15 @@ async function changed(root: string, what: string[]): Promise<GitFileDiff[]> {
   return files;
 }
 
-async function untracked(root: string): Promise<GitFileDiff[]> {
-  const list = await git(root, [
-    "ls-files",
-    "--others",
-    "--exclude-standard",
-    "-z",
-  ]);
+export async function untracked(
+  root: string,
+  env?: Record<string, string>,
+): Promise<GitFileDiff[]> {
+  const list = await git(
+    root,
+    ["ls-files", "--others", "--exclude-standard", "-z"],
+    { env },
+  );
   if (list.code !== 0)
     throw new Error(cleanError(list.err) || "git ls-files failed");
   const paths = list.out.split("\0").filter(Boolean);
