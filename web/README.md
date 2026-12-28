@@ -16,13 +16,13 @@ Run `bun run build` to export the static site into `.output/public`. Run `bun ru
 
 ## Website plan
 
-1. Start with the monochrome homepage and the searchable Fumadocs quickstart.
+1. Start with the homepage and the searchable Fumadocs quickstart.
 2. Expand the docs with agent setup, keyboard shortcuts, permissions, delegation, troubleshooting, and contribution instructions.
 3. Show the real terminal interface and link to the local quickstart.
 
 ### Landing page motion
 
-Keep the palette monochrome. Use [Sarthak’s coding-agent refresh](https://designeer.xyz/finds/msarthak29-2122150994897518721) and [Muddasir’s scroll-motion study](https://designeer.xyz/finds/hussain-mu20778-2118589523240366163) as references. Keep the headline and quickstart link on a solid surface and give the terminal preview its own space for motion.
+Keep the palette black and white, with amber only in the shared gradient. Use [Sarthak’s coding-agent refresh](https://designeer.xyz/finds/msarthak29-2122150994897518721) and [Muddasir’s scroll-motion study](https://designeer.xyz/finds/hussain-mu20778-2118589523240366163) as references. Keep the headline and quickstart link on a solid surface and give the terminal preview its own space for motion.
 
 The hero uses [Paper Shaders’ Grain Gradient](https://shaders.paper.design/grain-gradient) behind a screenshot of the real Habi terminal. The locally hosted workflow video is a silent, compressed excerpt from [Mixkit’s white ink footage](https://mixkit.co/free-stock-video/over-a-black-liquid-background-a-stream-of-pristine-white-99929/) under the Mixkit Stock Video Free License. See [landing page design engineering](LANDING-DESIGN.md) for motion behavior and checks.
 
