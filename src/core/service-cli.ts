@@ -37,6 +37,7 @@ import {
   instances,
   loadSettings,
   moveOldSettings,
+  reviewDir,
   settingsPath,
 } from "./settings";
 
@@ -405,6 +406,7 @@ export async function runServiceDaemon(options?: {
     initialState,
     settingsPath,
     handoffDir: join(habiHome, "handoffs"),
+    reviewDir,
     imageDir,
     db,
     idleGraceMs,

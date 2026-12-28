@@ -8,7 +8,7 @@ Habi has two views for changes:
 | View     | Key      | Shows                                          |
 | -------- | -------- | ---------------------------------------------- |
 | Edit     | `Ctrl+D` | One edit that the agent made or wants to make. |
-| Git diff | `Ctrl+G` | All changes in the checkout of the thread.     |
+| Git diff | `Ctrl+G` | The changes in the checkout of the thread.     |
 
 ## Examine one edit
 
@@ -29,11 +29,39 @@ The view shows one file at a time. When the edit changes more than one file, a l
 | `↑`, `↓`        | Move through the file.                          |
 | `Ctrl+D`, `Esc` | Close the view.                                 |
 
+## Accept or reject changes
+
+Press `Ctrl+G` to open the Git diff pane. It starts with **To review**: what agents changed and you have not accepted yet. You can review while the agent works.
+
+A mark at the left shows the selected block of changed lines. Use the keys, or click a block and the buttons.
+
+| Key      | Function                                                 |
+| -------- | -------------------------------------------------------- |
+| `n`, `p` | Go to the next or previous block, also in other files.   |
+| `a`      | Accept the block. The change stays, and leaves the list. |
+| `x`      | Reject the block. Habi puts the old lines back.          |
+| `A`, `X` | Accept or reject the whole file.                         |
+| `u`      | Take the last decision back.                             |
+
+Habi asks before it rejects a whole file or a new file. To reject a new file deletes it.
+
+When you reject a change, Habi adds a line about it to the prompt. Add the reason if you want, and press `Enter`. If the agent works and can be steered, it gets the line at once. To say nothing, delete the line.
+
+- To accept does not stage or commit. Your Git index does not change.
+- If the file changed after Habi read it, Habi does not change it. It shows the file again.
+- Changes that you made between turns are not in the list. A change that you make while an agent works is.
+- The list is for the checkout. If threads share a checkout, it has the changes of all of them.
+- A commit by the agent does not remove its changes from the list. If you change the branch between turns, the review starts again with the next turn.
+- Habi can take back the last 20 decisions. When you accepted everything and a new turn starts, you can no longer take back what you accepted.
+- For a binary file, or text that is not UTF-8, you can only accept or reject the whole file. You cannot reject links and files larger than 5 MB.
+
+Habi keeps the accepted state in `~/.habi/review`. This includes copies of changed files. It is only on your computer.
+
 ## Examine all project changes
 
-Press `Ctrl+G` to open the Git diff pane. The pane shows the full checkout of the thread, also when the thread works in a subfolder. It does not include ignored files.
+In the Git diff pane, press `v` to see all changes that are not committed. The pane shows the full checkout of the thread, also when the thread works in a subfolder. It does not include ignored files.
 
-The pane starts with all changes that are not committed. Press `v` to see only the files that this thread changed. Press it again for the staged, unstaged, or untracked files, or the commits of the branch.
+Press `v` again to see only the files that this thread changed. Press it again for the staged, unstaged, or untracked files, or the commits of the branch.
 
 | Key      | Function                           |
 | -------- | ---------------------------------- |
@@ -64,7 +92,7 @@ If the project is not a Git repository, the pane shows **Not a git repository**.
 
 ## Undo a change
 
-Habi does not undo file changes. Use Git, or tell the agent to undo its work.
+To undo a change of an agent, reject it in **To review**. For other changes, use Git, or tell the agent to undo its work.
 
 <Callout type="error" title="This command deletes your changes">
   `git restore` deletes all unstaged changes in the file, not only the changes

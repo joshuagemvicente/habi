@@ -33,6 +33,7 @@ import { StatusBar } from "../components/StatusBar";
 import { contextPreview } from "../state/usage";
 import { Transcript, type TranscriptView } from "../components/Transcript";
 import { branchLabel, type Place } from "../workspace/context";
+import type { Done, Reviews } from "../workspace/review";
 import type { PullRequest } from "../workspace/pulls";
 import type { Density, FollowUp, Thinking } from "../core/settings";
 import type { Unsent } from "../core/service-client";
@@ -166,6 +167,8 @@ export function MainScreen(props: {
   files?: (cwd: string) => Promise<string[]>; // the @ popup's loader
   skillNames?: (cwd: string) => Set<string>; // state/skills.ts
   transcriptView?: RefObject<TranscriptView | null>; // the place to come back to after another screen
+  reviews?: Reviews;
+  onReviewed?: (done: Done, undone: boolean) => void;
   promptControl?: RefObject<PromptControl | null>; // app.tsx: Esc Esc and Ctrl+C clear the prompt
 }) {
   const thread = props.threads[props.activeIndex]!;
@@ -316,9 +319,9 @@ export function MainScreen(props: {
   const hints: string[] =
     props.focus === "diff"
       ? [
+          "n p change",
           "[ ] file",
           "v view",
-          "n p change",
           "r reload",
           `${kGit} close`,
           "? help",
@@ -631,6 +634,8 @@ export function MainScreen(props: {
             compare={thread.compareRef}
             onPickCompare={props.onPickCompare}
             load={props.gitPane}
+            reviews={place.workspace?.repositoryId ? props.reviews : undefined}
+            onReviewed={props.onReviewed}
             refresh={gitRefresh}
             width={gitWidth}
             focused={props.focus === "diff"}

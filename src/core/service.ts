@@ -63,6 +63,7 @@ export type ServiceCoreOptions = {
   listTimeoutMs?: number;
   settingsPath?: string | null;
   handoffDir?: string | null;
+  reviewDir?: string | null;
   imageDir?: string | null;
   db?: Database | null;
   serviceId?: string;
@@ -316,6 +317,7 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
     tasks: options.tasks,
     settingsPath: options.settingsPath,
     handoffDir: options.handoffDir,
+    reviewDir: options.reviewDir,
     imageDir: options.imageDir,
     db: options.db,
     quitTimeoutMs: options.quitTimeoutMs,

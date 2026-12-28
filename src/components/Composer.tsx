@@ -48,6 +48,7 @@ export type PromptControl = {
   clear: () => void;
   paste: (event: PasteEvent) => void; // one that arrived while another pane had the focus
   quote: (text: string) => void; // puts it at the cursor as "> " lines, with room for the answer below
+  edit: (change: (text: string) => string) => void; // from outside, while the user can be elsewhere
 };
 export type Entry = { text: string; images?: Attachment[] };
 /** What a composer leaves when its thread is not shown. earlier: cleared or replaced prompts, for ↑. */
@@ -560,6 +561,11 @@ export function Composer(props: {
         paste(event);
         if (!event.defaultPrevented) ref.current?.handlePaste(event);
         event.preventDefault();
+      },
+      edit: (change) => {
+        const entry = contents();
+        if (searchRef.current) setSearching(null);
+        put({ ...entry, text: change(entry.text) }, "end");
       },
       quote: (text) => {
         const ta = ref.current;

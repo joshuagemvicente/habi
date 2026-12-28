@@ -62,6 +62,7 @@ import { Toast } from "./components/Toast";
 import type { TranscriptView } from "./components/Transcript";
 import { Welcome } from "./components/Welcome";
 import type { Draft, PromptControl } from "./components/Composer";
+import { addLine, takeLine, type Done, type Reviews } from "./workspace/review";
 import { diffTarget, shortenMiddle, toolCalls } from "./state/transcript";
 import {
   defaultSettings,
@@ -156,6 +157,7 @@ export function App(props: {
   files?: (cwd: string) => Promise<string[]>;
   skillNames?: (cwd: string) => Set<string>;
   gitDiff?: GitDiffLoader;
+  reviews?: Reviews; // not set: Ctrl+G only shows changes (tests)
   catchUpGit?: CatchUpLoader;
   openUrl?: (url: string) => void;
   systemCopy?: ((text: string) => Promise<boolean>) | null; // copies without the terminal, beside OSC 52
@@ -191,6 +193,7 @@ export function App(props: {
               files={props.files ?? projectFiles}
               skillNames={props.skillNames ?? skillNames}
               gitDiff={props.gitDiff ?? workingDiff}
+              reviews={props.reviews}
               catchUpGit={props.catchUpGit ?? catchUpGit}
               openUrl={props.openUrl}
               systemCopy={props.systemCopy}
@@ -294,6 +297,7 @@ type ScreensProps = {
   files: (cwd: string) => Promise<string[]>;
   skillNames: (cwd: string) => Set<string>;
   gitDiff: GitDiffLoader;
+  reviews?: Reviews;
   catchUpGit: CatchUpLoader;
   openUrl?: (url: string) => void;
   systemCopy?: ((text: string) => Promise<boolean>) | null;
@@ -692,6 +696,15 @@ function Routed(
     renderer.on("selection", onSelection);
     return () => void renderer.off("selection", onSelection);
   }, [renderer]);
+  // A rejected change is named in the prompt: the user says why, or only presses Enter, and the agent is steered.
+  const reviewed = (threadId: string, { line }: Done, undone: boolean) => {
+    if (!line) return;
+    const change = (text: string) => (undone ? takeLine : addLine)(text, line);
+    if (promptControl.current && shownThread.current === threadId)
+      return promptControl.current.edit(change);
+    const draft = drafts.current[threadId];
+    drafts.current[threadId] = { ...draft, text: change(draft?.text ?? "") };
+  };
   // The prompt of the last Send now, until its turn begins or the user stops it with Esc.
   const [sending, setSending] = useState<{
     threadId: string;
@@ -1689,6 +1702,8 @@ function Routed(
           kittyKeyboard={hasKittyKeyboard(state.capabilities)}
           place={place!}
           gitPane={gitPane ? props.gitDiff : undefined}
+          reviews={props.reviews}
+          onReviewed={(done, undone) => reviewed(thread.id, done, undone)}
           onPickCompare={() =>
             dispatch({
               type: "route",

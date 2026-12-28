@@ -1659,7 +1659,7 @@ test("the mouse wheel moves the highlight in a long folder list", async () => {
 test("F1 opens help with the real keys; F1 and Esc close it", async () => {
   // Tall enough that every row shows without scrolling (help scrolls with ↑↓ when it does not fit).
   const { mockInput, renderOnce, captureCharFrame, renderer } =
-    await testRender(<App />, { width: 120, height: 54 });
+    await testRender(<App />, { width: 120, height: 56 });
   await renderOnce();
   expect(captureCharFrame()).toContain("/help");
   for (const close of [

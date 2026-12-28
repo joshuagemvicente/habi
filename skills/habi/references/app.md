@@ -31,7 +31,11 @@ New Thread uses Where → Workspace → Agent → Review. The current checkout i
 
 ## Changes
 
-`Ctrl+D` shows the diff of an edit, `Ctrl+G` the Git diff of the checkout, with staged, unstaged, untracked and committed views. Habi does not undo file changes, commit or push. The user does that with Git, or asks you to.
+`Ctrl+D` shows the diff of an edit, `Ctrl+G` the Git diff of the checkout. Its first view, To review, has what agents changed and the user has not accepted yet: there the user accepts or rejects each block, also while you work. The other views show all, staged, unstaged, untracked and committed changes. Habi does not stage, commit or push. The user does that with Git, or asks you to.
+
+A prompt line such as "I rejected your change at src/a.ts:24" means that the user took that change out of the file. Do not write it again. Read the file before you edit it, because it differs from what you wrote.
+
+The user can highlight a part of your reply and press `Ctrl+Y` to quote it in the prompt.
 
 ## Accounts and settings
 

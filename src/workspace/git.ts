@@ -14,6 +14,9 @@ export type GitOptions = {
   signal?: AbortSignal;
   /** May contact a remote for missing objects (partial clones). Only an explicit fetch may. */
   network?: boolean;
+  /** Variables on top of habi's own, such as another index (review.ts). */
+  env?: Record<string, string>;
+  stdin?: string;
 };
 
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -130,15 +133,22 @@ async function run(
   options: GitOptions = {},
   hooks: string[] = [],
 ): Promise<GitResult> {
-  const { timeoutMs = 10_000, maxBytes = MAX_BYTES, signal, network } = options;
+  const {
+    timeoutMs = 10_000,
+    maxBytes = MAX_BYTES,
+    signal,
+    network,
+    env,
+    stdin,
+  } = options;
   if (signal?.aborted)
     return { code: -1, out: "", err: "Cancelled.", stopped: "cancelled" };
   let child;
   try {
     child = Bun.spawn(["git", ...args], {
       cwd,
-      env: gitEnv(network, hooks),
-      stdin: "ignore",
+      env: { ...gitEnv(network, hooks), ...env },
+      stdin: stdin === undefined ? "ignore" : new Blob([stdin]),
       stdout: "pipe",
       stderr: "pipe",
       detached: true, // its own group: a stop ends the children git started too, and nothing else

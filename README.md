@@ -48,7 +48,7 @@ habi runs the agents that are installed on your computer, with your own accounts
 - **Switch agents in a thread.** Press `Ctrl+L`, and the next agent gets the conversation so far.
 - **Agents that work together.** One agent can give a task to another, in a thread that you can follow.
 - **Worktrees.** Give a thread its own branch and folder, so parallel work stays apart.
-- **Review.** Press `Ctrl+D` for one edit and `Ctrl+G` for all changes in the project.
+- **Review.** Press `Ctrl+D` for one edit. Press `Ctrl+G` to accept or reject what the agents changed, block by block, and to see all changes in the project.
 - **You decide.** Choose for each thread what the agent may do without asking.
 
 ### Documentation

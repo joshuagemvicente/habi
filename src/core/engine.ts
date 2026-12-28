@@ -68,6 +68,7 @@ import {
 } from "../workspace/context";
 import { changedFiles } from "../workspace/changed";
 import { fileImages, touchImages } from "../workspace/images";
+import { createReviews } from "../workspace/review";
 import { overlapsIn, type Overlaps } from "../workspace/overlap";
 import { worktreeOf } from "../workspace/worktree";
 import { handoffFiles } from "./handoff-file";
@@ -160,6 +161,8 @@ export type EngineOptions = {
   settingsPath?: string | null;
   /** The folder of the handoff files; none = the next agent gets only the text in its prompt. */
   handoffDir?: string | null;
+  /** The folder of what is kept to accept and reject changes; none = there is no review. */
+  reviewDir?: string | null;
   /** The folder of the images' files; none = an image stays in the state as its bytes. */
   imageDir?: string | null;
   db?: Database | null;
@@ -189,6 +192,7 @@ export function createEngine(options: EngineOptions): Engine {
     tasks,
     settingsPath = null,
     handoffDir = null,
+    reviewDir = null,
     imageDir = null,
     db = null,
     onAction,
@@ -225,6 +229,33 @@ export function createEngine(options: EngineOptions): Engine {
   // Steers the agent has not answered yet: in no queue and no history, so quit puts them back.
   const steering = new Set<{ threadId: string; text: string }>();
   const handoffs = handoffDir ? handoffFiles(handoffDir) : null;
+  const reviews = reviewDir ? createReviews(reviewDir) : null;
+  const reviewError = (error: unknown) =>
+    console.error("habi: could not keep the changes for a review", error);
+  const reviewing = new Map<string, string>(); // thread id → the checkout its turn is in
+  void reviews
+    ?.prune(
+      new Set(
+        state.workspaces.filter((w) => w.state !== "removed").map((w) => w.id),
+      ),
+    )
+    .catch(reviewError);
+  /** Before the agent has the prompt: what differs from now on is to be reviewed. A failure does not stop the turn. */
+  const beginReview = async (threadId: string) => {
+    const { root, workspace } = whereIs(threadId);
+    const id = workspace?.repositoryId ? workspace.id : undefined;
+    if (!reviews || reviewing.get(threadId) === id) return;
+    await endReview(threadId); // it was moved while its turn waited
+    if (!id) return;
+    reviewing.set(threadId, id);
+    await reviews.begin(id, root, threadId).catch(reviewError);
+  };
+  const endReview = async (threadId: string) => {
+    const id = reviewing.get(threadId);
+    if (!id) return;
+    reviewing.delete(threadId);
+    await reviews?.end(id, threadId).catch(reviewError);
+  };
   let quitting = false;
   let detached = false;
   let closed = false; // the database is: nothing can be saved any more
@@ -677,6 +708,7 @@ export function createEngine(options: EngineOptions): Engine {
       do {
         seen = workspaceId();
         if (seen) await observe(seen);
+        await beginReview(threadId);
         messages = find(threadId).thread?.messages;
         handoff = await saveHandoff(threadId, place);
         // It was moved, or its agent switched, meanwhile.
@@ -694,7 +726,9 @@ export function createEngine(options: EngineOptions): Engine {
       .then((checked) => {
         starting.delete(threadId);
         editing.delete(threadId);
-        return checked && !place.stopped && !quitting && begin(handoff);
+        const began = checked && !place.stopped && !quitting && begin(handoff);
+        if (!began) void endReview(threadId);
+        return began;
       });
     return place.done;
   };
@@ -830,6 +864,7 @@ export function createEngine(options: EngineOptions): Engine {
         await observe(ranIn, true).catch((error) =>
           console.error("habi: could not check the checkout", error),
         );
+      await endReview(threadId);
       ending.delete(threadId);
       turns.delete(threadId);
       editing.delete(threadId);
