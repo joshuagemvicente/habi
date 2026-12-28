@@ -12,6 +12,7 @@ import {
   useRenderer,
   useTerminalDimensions,
 } from "@opentui/react";
+import type { Selection } from "@opentui/core";
 import type { Database } from "bun:sqlite";
 import {
   useCallback,
@@ -56,6 +57,7 @@ import type { BinaryCheck, InstallRunner, InstallSpec } from "./agents/install";
 import { mkdirSync } from "node:fs";
 import { CatchUpScreen } from "./screens/CatchUpScreen";
 import { DiffScreen } from "./screens/DiffScreen";
+import { QuoteButton, replyText } from "./components/QuoteButton";
 import { Toast } from "./components/Toast";
 import type { TranscriptView } from "./components/Transcript";
 import { Welcome } from "./components/Welcome";
@@ -654,9 +656,39 @@ function Routed(
     (text: string) => void copyRef.current(text),
     [],
   );
+  // Quote: a highlighted part of a reply goes into the prompt, with a button where the mouse was released.
+  const [quoteAt, setQuoteAt] = useState<{
+    threadId: string;
+    text: string;
+    x: number;
+    y: number;
+  } | null>(null);
   useEffect(() => {
-    const onSelection = (selection: { getSelectedText: () => string } | null) =>
-      void copyRef.current(selection?.getSelectedText());
+    if (!quoteAt) return;
+    const timer = setTimeout(() => setQuoteAt(null), 8000);
+    return () => clearTimeout(timer);
+  }, [quoteAt]);
+  const quote = (text: string) => {
+    if (!promptControl.current) return;
+    promptControl.current.quote(text);
+    renderer.clearSelection();
+    setQuoteAt(null);
+    dispatch({ type: "focus", pane: "prompt" });
+  };
+  const shownThread = useRef<string | null>(null);
+  shownThread.current =
+    state.route.name === "main" ? state.activeThreadId : null;
+  useEffect(() => {
+    const onSelection = (selection: Selection | null) => {
+      copyRef.current(selection?.getSelectedText());
+      const text = replyText(selection);
+      const threadId = shownThread.current;
+      setQuoteAt(
+        text && threadId && promptControl.current
+          ? { threadId, text, ...selection!.focus }
+          : null,
+      );
+    };
     renderer.on("selection", onSelection);
     return () => void renderer.off("selection", onSelection);
   }, [renderer]);
@@ -979,6 +1011,28 @@ function Routed(
       copy(renderer.getSelection()?.getSelectedText())
     )
       return handled();
+    if (quoteAt) setQuoteAt(null); // the button goes with the next key; the highlight stays
+    if (
+      keymap.matches(key, "quote") &&
+      route.name === "main" &&
+      !props.dialogOpen &&
+      promptControl.current
+    ) {
+      handled();
+      const last = thread?.messages.findLast(
+        (m) => m.role === "agent" && m.text.trim(),
+      );
+      const highlight = renderer.getSelection();
+      if (highlight?.getSelectedText().trim()) {
+        const text = replyText(highlight);
+        return text
+          ? quote(text)
+          : tell("Only text from a reply can be quoted.", 3000);
+      }
+      return last?.role === "agent"
+        ? quote(last.text)
+        : tell("No reply to quote yet.", 2000);
+    }
     if (
       undo &&
       keymap.matches(key, "undo") &&
@@ -1768,6 +1822,13 @@ function Routed(
           }
         />
       </CopyContext.Provider>
+      {quoteAt?.threadId === thread.id && !props.dialogOpen && (
+        <QuoteButton
+          x={quoteAt.x}
+          y={quoteAt.y}
+          onClick={() => quote(quoteAt.text)}
+        />
+      )}
       {toast && <Toast key={`${thread.id} ${toast}`} text={toast} />}
       {problem && <Toast key={`problem-${problem.id}`} text={problem.text} />}
       {overlayDialog}

@@ -38,6 +38,7 @@ export type KeyActionId =
   | "prompt-history"
   | "attach-image"
   | "copy"
+  | "quote"
   | "sidebar-down"
   | "sidebar-up"
   | "sidebar-first"
@@ -101,6 +102,8 @@ type BindingSpec = {
   palette?: string;
   action?: PaletteAction;
   rebindable?: boolean;
+  /** A default newer than some users' settings: an action that they gave its key keeps it, and this one has none. */
+  yields?: boolean;
 };
 
 type InformationalRow = {
@@ -417,6 +420,14 @@ const DEFAULT_BINDINGS: readonly BindingSpec[] = [
     label:
       "copy the highlighted text (releasing the mouse after a highlight copies it too)",
     rebindable: true,
+  },
+  {
+    id: "quote",
+    scope: "Global",
+    chords: ["ctrl+y"],
+    label: "quote the highlighted part of a reply, or the whole last reply",
+    rebindable: true,
+    yields: true,
   },
 
   // Prompt
@@ -806,6 +817,14 @@ export function buildKeymap(overrides: Record<string, string> = {}): Keymap {
     }
 
     const sig = chordSignature(chord);
+    for (const other of resolved.values())
+      if (
+        other.id !== spec.id &&
+        !other.overridden &&
+        byId.get(other.id)!.yields &&
+        other.chords.some((c) => chordSignature(c) === sig)
+      )
+        resolved.set(other.id, { ...other, chords: [] });
     let conflict: ResolvedBinding | null = null;
     for (const other of resolved.values()) {
       if (other.id === spec.id) continue;
