@@ -36,16 +36,15 @@ Copying stays as it is. A selection in the prompt, the sidebar or a diff offers 
 
 ## PR 24. Accept and reject, block by block
 
-**What accept means.** The agent has already written the file, as in Cursor's review.
+**What accept means.** Decided by the user on 28 December 2026: as in Cursor. The agent has already written the file.
 
-- **Accept** stages the block (`git add`, for that block only). The file does not change.
-- **Reject** takes the block out of the file.
+- **Accept** keeps the change and takes it out of the review. Nothing is staged, and the user's Git index is never written.
+- **Reject** takes the block out of the file, and steers the agent.
+- Both work while the agent is still working.
 
-Staging needs no storage of its own: what is accepted survives a restart, shows in every Git program, and `git commit` commits exactly that.
+**Change.** A new first view in `Ctrl+G`, `To review`: what differs from the accepted state. An accepted or rejected block leaves it, and the next one is selected. When it is empty it says `Nothing to review.`
 
-**Change.** A new first view in `Ctrl+G`, `To review`: everything that is not staged, with new files. An accepted or rejected block leaves it, and the next one is selected. When it is empty it says `Nothing left to review`.
-
-`n` `p`, or a click, select a block, which is highlighted. A block is one run of added and removed lines.
+`n` `p`, or a click, select a block, which has a mark at its left. A block is one run of added and removed lines.
 
 | Key | Function                       |
 | --- | ------------------------------ |
@@ -55,31 +54,38 @@ Staging needs no storage of its own: what is accepted survives a restart, shows 
 | `X` | Reject the file, after a `y`   |
 | `u` | Undo the last accept or reject |
 
-A row under the file list has the same as buttons: `Block 2 of 5 · Accept · Reject`.
+A row under the file list has the same as buttons: `2 of 5  Accept (a)  Reject (x)`.
 
-**Tell the agent.** A rejected block becomes a row above the prompt: `Rejected src/settings.ts:24`. The next prompt sends its place and lines, so the agent does not write the same thing again. `×` removes the row. The rows belong to the thread and to its draft, and are lost when Habi closes.
+**Steer the agent.** A rejected block adds a line to the prompt, such as ``I rejected your change at src/settings.ts:24 (`const limit = 20` and 6 more lines).`` The user can add the reason. `Enter` sends it the normal way: it steers a running agent that can be steered, and is queued or sent otherwise. Nothing is sent without `Enter`. Undo takes the line out again.
+
+### How it knows what to review
+
+Each checkout has a Git index of Habi's own in `~/.habi/review/`, with its own object store. It holds what was there before the first turn, plus what was accepted since.
+
+- Before a turn, Habi takes the user's own changes into it, so they are not in the review.
+- Accept applies the block to that index. Reject applies it backwards to the file.
+- When nothing waits for a review, the next turn starts from a new copy of the repository's index.
+- The folder of a checkout that Habi no longer knows is removed when the service starts.
+
+There is no change to the database or the service protocol. If the snapshot fails, the turn starts anyway, without a review.
 
 ### Rules that protect files
 
-- **Read again first.** Before each action Habi reads the diff of that file again. If it differs from what is on the screen, nothing happens and the view shows the new one. Git alone is not enough: in a trial, `git apply` changed a file that had moved on since the diff was read, in 7 of 12 cases.
-- **Not during a turn.** While a turn that can edit runs in the same checkout, accept and reject say `Wait until the turn ends`.
-- **Keep what is rejected.** The patch is saved in `~/.habi/rejected/` before the file changes, the last 50 of them. `u` uses it, also after a restart of the pane.
-- **New files.** Rejecting one deletes it, so it asks for `y`, and its content is saved the same way.
-- **Whole files only** for a binary file, a rename, a mode change, or one that is too large to show. A submodule and a link can be accepted, not rejected.
+- **Read again first.** Before each action Habi reads the diff of that file again. If its lines differ from what is on the screen, nothing happens and the view shows the new one. Git alone is not enough: in a trial, `git apply` changed a file that had moved on since the diff was read, in 7 of 12 cases.
+- **Keep what is rejected.** The file is saved before it changes. The last 20 decisions can be undone, also after a restart. If the file changed since, undo leaves it as it is and says so. Accepted changes can be undone until a turn starts with nothing left to review.
+- **New files.** Rejecting one deletes it, so it asks for `y`.
+- **Whole files only** for a binary file, a mode change, text that is not UTF-8, or a file too large to show. A link, or a file of more than 5 MB, can be accepted, not rejected.
 - One command at a time. If Git fails, its reason shows and the view is read again.
 
 ### What it cannot do
 
-- It works on what is in the checkout, not on who wrote it. Your own unstaged lines are in `To review` too.
-- Changes that the agent already committed or staged itself are not in the view.
+- It works per checkout, not per thread. Threads that share a checkout share the review.
+- What the user changes while an agent works counts as the agent's.
+- A change of branch between turns ends the review. It starts again with the next turn. What the agent commits itself stays in the review.
 - An approval request is for a whole edit. Agents do not let Habi approve a part of it.
 - It needs a Git repository.
 
-### Trial
-
-Made with Git and Habi's own `diff` package, outside the app: one block out of two was accepted, rejected and undone in 12 cases (separate blocks, blocks one line apart, added and removed lines, Windows line endings, no newline at the end). All 12 gave exactly the expected file and index.
-
-**Done when** those cases are tests, together with: a new, a deleted, a renamed and a binary file, a file that changed after it was read, a running turn, an undo after a restart of the pane, a file that is partly staged, and a checkout whose thread works in a subfolder.
+**Done when** tests cover 12 kinds of blocks (accepted, rejected and undone), new, deleted, binary and executable files, a file that changed after it was read, a running turn, two threads, a restart, a change of branch, and the line in the prompt that steers the agent.
 
 ## PR 25. Bug: the prompt's line goes down when an image is pasted
 
@@ -107,6 +113,6 @@ The text wraps by words, and OpenTUI may break after `[` and at the space. The b
 
 ## Decisions for the user
 
-**Does Accept stage the block?** Recommended: yes. The other way is that Accept only hides the block in Habi. That leaves the Git index alone, but needs a new table in the database, and Git does not know what was accepted.
+**Does Accept stage the block?** Decided on 28 December 2026: no, as in Cursor. See PR 24.
 
 **How does an image block stay in one piece?** Decided on 28 December 2026: keep `[Image #1]`, and put a line break before it when it does not fit. The break is part of the text, so after a resize or an edit before it, it can be in a place where it is not needed, and an edit can still split a block. A name that never splits, such as `Image_1`, was turned down.
