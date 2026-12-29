@@ -8,7 +8,7 @@ Before you open a pull request, run `bun test` and `bun check`.
 
 ```bash
 bun install    # install the dependencies
-bun dev        # run, and restart when a file changes
+bun dev        # run with a DEVELOPMENT BUILD banner, and restart when a file changes
 bun test       # run tests offline (uses test fixtures)
 bun check      # type check
 bun src/index.tsx   # run once from the repository

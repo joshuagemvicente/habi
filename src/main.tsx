@@ -25,6 +25,11 @@ import {
   settingsPath,
 } from "./core/settings";
 
+// `bun dev` of habi itself; NODE_ENV alone can also be set in the shell of someone who runs an installed habi.
+const devBuild =
+  process.env.NODE_ENV === "development" &&
+  process.env.npm_package_name === pkg.name;
+
 const command = parseCliArgs(process.argv.slice(2), process.cwd());
 
 if (command.kind === "help") {
@@ -83,7 +88,13 @@ if (command.kind === "daemon") {
   const connect = () =>
     ensureService({
       paths,
-      spawnService: () => spawnDetachedService({ paths, cwd: command.cwd }),
+      spawnService: () =>
+        spawnDetachedService({
+          paths,
+          cwd: command.cwd,
+          // Its agents would inherit it, and their own builds would run as development ones.
+          env: devBuild ? { NODE_ENV: undefined } : undefined,
+        }),
     });
   const start = () => {
     const slow = setTimeout(
@@ -134,6 +145,7 @@ if (command.kind === "daemon") {
       systemCopy={systemCopy()}
       reviews={createReviews(reviewDir)}
       version={`v${pkg.version}`}
+      devBuild={devBuild}
       checkUpdate={
         settings.updateCheck
           ? () => availableUpdate({ version: pkg.version })

@@ -1,7 +1,8 @@
-import { useKeyboard, useTerminalDimensions } from "@opentui/react";
+import { useKeyboard } from "@opentui/react";
 import { useState } from "react";
 import { Backdrop } from "../components/Backdrop";
 import { Clickable } from "../components/Clickable";
+import { useAppHeight } from "../components/DevBanner";
 import { Pane } from "../components/Pane";
 import { useKeymap } from "../hooks/useKeymap";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
@@ -27,7 +28,7 @@ export function PaletteDialog(props: {
       .includes(query.trim().toLowerCase()),
   );
   const at = Math.min(cursor, Math.max(0, shown.length - 1));
-  const room = Math.max(1, useTerminalDimensions().height - 9); // the rows left by the border, padding, search and hint
+  const room = Math.max(1, useAppHeight() - 9); // the rows left by the border, padding, search and hint
   const start = Math.max(0, at - room + 1); // the chosen action stays in view
   useKeyboard((key) => {
     if (key.name === "down" || key.name === "up")

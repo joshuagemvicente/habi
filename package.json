@@ -10,7 +10,7 @@
   "private": true,
   "license": "MIT",
   "scripts": {
-    "dev": "bun run --watch src/index.tsx",
+    "dev": "NODE_ENV=development bun run --watch src/index.tsx",
     "start": "bun src/index.tsx",
     "typecheck": "bun check",
     "format": "prettier --write ."

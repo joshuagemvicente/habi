@@ -2,6 +2,7 @@ import { textStyle } from "../theme";
 import type { KeyEvent, ScrollBoxRenderable } from "@opentui/core";
 import { useKeyboard, useTerminalDimensions } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
+import { useAppHeight } from "../components/DevBanner";
 import { Pane } from "../components/Pane";
 import { useSyntaxStyle } from "../hooks/useSyntaxStyle";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
@@ -16,7 +17,8 @@ const LIST_WIDTH = 32; // the file list beside the diff, from 100 columns
 export function DiffScreen(props: { call: ToolCall | undefined }) {
   const theme = useTheme();
   const g = useGlyphs();
-  const { width, height } = useTerminalDimensions();
+  const { width } = useTerminalDimensions();
+  const height = useAppHeight();
   const syntaxStyle = useSyntaxStyle();
   const [view, setView] = useState<(typeof views)[number]>("unified");
   const [pick, setPick] = useState(0);
