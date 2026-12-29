@@ -5,14 +5,14 @@ import { App } from "../src/app";
 import { shows } from "./fixtures/new-thread";
 import { sampleState } from "./fixtures/sample";
 
-const open = async (devBuild: boolean) => {
+const open = async (devBuild: boolean, height = 30) => {
   const ui = await testRender(
     <App
       initialState={sampleState()}
       devBuild={devBuild}
       skillNames={() => new Set<string>()}
     />,
-    { width: 100, height: 30, useMouse: true },
+    { width: 100, height, useMouse: true },
   );
   await ui.renderOnce();
   return ui;
@@ -47,4 +47,16 @@ test("the banner stays on the first row: over the thread, a dialog and another s
   expect(lines().at(-2)).toContain("Esc back"); // the list took no row of the hint
   plain.renderer.destroy();
   ui.renderer.destroy();
+});
+
+test("the banner's row counts in the smallest size", async () => {
+  for (const [height, fits] of [
+    [24, false],
+    [25, true],
+  ] as const) {
+    const ui = await open(true, height);
+    const small = ui.captureCharFrame().includes("habi needs 80x25");
+    expect(small).toBe(!fits);
+    ui.renderer.destroy();
+  }
 });

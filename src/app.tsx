@@ -1217,10 +1217,10 @@ function Routed(
     if (keymap.matches(key, "model") && thread) return (handled(), pickModel());
   });
 
-  if (width < 80 || height < 24) {
+  if (width < 80 || height - bannerRows < 24) {
     return (
       <text>
-        habi needs 80x24 (now {width}x{height})
+        habi needs 80x{24 + bannerRows} (now {width}x{height})
       </text>
     );
   }
