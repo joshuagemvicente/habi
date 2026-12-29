@@ -106,6 +106,12 @@ function BrandIcon({ slug }: { slug: string }) {
     );
   }
 
+  // Its press kit has the icon as an image only.
+  if (slug === "rex")
+    return (
+      <img className="landing-product-icon" src="/brands/rex.png" alt="" />
+    );
+
   return (
     <span
       className="landing-product-icon landing-brand-swatch"
@@ -128,6 +134,7 @@ function Product({ name }: { name: keyof typeof productNames }) {
 
 const terminals = [
   ["ghostty", "Ghostty"],
+  ["rex", "Rex"],
   ["alacritty", "Alacritty"],
   ["iterm2", "iTerm2"],
   ["kitty", "Kitty"],

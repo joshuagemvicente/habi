@@ -22,7 +22,7 @@ import {
   type ServiceClient,
   type Unsent,
 } from "../core/service-client";
-import { hasNotifications } from "../core/terminal";
+import { hasNotifications, rexNotification } from "../core/terminal";
 import type { AppState } from "./types";
 
 export type Actions = Omit<ServiceClient, "subscribe">;
@@ -82,7 +82,9 @@ export function AppProvider(props: {
       stopOwnedService: ownedService ? () => ownedService.stop() : undefined,
       onNotify: (message) => {
         const current = clientRef.current?.getState();
-        if (hasNotifications(current?.capabilities ?? null)) {
+        const rex = rexNotification(current?.capabilities ?? null, message);
+        if (rex) process.stdout.write(rex);
+        else if (hasNotifications(current?.capabilities ?? null)) {
           try {
             renderer.triggerNotification(message, "habi");
           } catch {} // throws while the terminal is not up; a missed note must not stop the reconnect that sent it

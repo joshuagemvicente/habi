@@ -19,6 +19,7 @@ import {
   hasSyncOutput,
   multiplexerWarnings,
   otherFollowUpKey,
+  rexNotification,
 } from "../../src/core/terminal";
 import { AppProvider, useAppState } from "../../src/state/store";
 import { defaultSettings } from "../../src/core/settings";
@@ -27,7 +28,7 @@ import { createFakeAgent } from "../fixtures/fake-agent";
 import { isDomainAction, isUiAction } from "../../src/core/protocol";
 
 describe("terminal support table (Step 17)", () => {
-  test("covers all 9 spec terminals plus tmux and Zellij", () => {
+  test("covers all 9 spec terminals plus Rex, tmux and Zellij", () => {
     const names = TERMINAL_SUPPORT_TABLE.map((t) => t.name);
     for (const required of [
       "Ghostty",
@@ -39,6 +40,7 @@ describe("terminal support table (Step 17)", () => {
       "Warp",
       "VS Code",
       "Windows Terminal",
+      "Rex",
       "tmux",
       "Zellij",
     ]) {
@@ -133,6 +135,20 @@ describe("capability helpers (Step 18)", () => {
     expect(multiplexerWarnings(none)).toEqual([]);
   });
 
+  test("Rex gets its notification from habi, with no control character of the message, and only while OpenTUI has none", () => {
+    const caps = (name: string, notifications: boolean) =>
+      createTerminalCapabilities({
+        notifications,
+        terminal: { name, version: "1.0.1", from_xtversion: true },
+      });
+    expect(rexNotification(caps("rex", false), "done:\x1b]0;x\x07 a; b")).toBe(
+      "\x1b]777;notify;habi;done: ]0;x  a; b\x1b\\",
+    );
+    expect(rexNotification(caps("rex", true), "a")).toBeNull();
+    expect(rexNotification(caps("Ghostty", false), "a")).toBeNull();
+    expect(rexNotification(null, "a")).toBeNull();
+  });
+
   test("detectCapabilitiesFromEnv infers terminal features for non-TUI CLI checks", () => {
     const ghostty = detectCapabilitiesFromEnv({
       TERM: "xterm-ghostty",
@@ -145,6 +161,20 @@ describe("capability helpers (Step 18)", () => {
     expect(ghostty.kitty_graphics).toBe(true);
     expect(ghostty.rgb).toBe(true);
     expect(ghostty.multiplexer).toBe("none");
+
+    // What Rex 1.0.1 sets, before and after `rex terminfo setup`.
+    for (const TERM of ["xterm-256color", "xterm-rex"]) {
+      const rex = detectCapabilitiesFromEnv({
+        TERM,
+        TERM_PROGRAM: "rex",
+        TERM_PROGRAM_VERSION: "1.0.1",
+        COLORTERM: "truecolor",
+      });
+      expect(rex.terminal.name).toBe("Rex");
+      expect(rex.kitty_keyboard).toBe(true);
+      expect(rex.kitty_graphics).toBe(true);
+      expect(rex.notifications).toBe(true);
+    }
 
     const appleTmux = detectCapabilitiesFromEnv({
       TERM: "tmux-256color",

@@ -15,7 +15,7 @@ export type TerminalSupportEntry = {
 };
 
 /**
- * Documented feature matrix for the 9 target terminals plus tmux and Zellij (SPEC-phase3 section 5, Step 17).
+ * Documented feature matrix for the 9 target terminals plus Rex, tmux and Zellij (SPEC-phase3 section 5, Step 17).
  * Runtime behaviour always prefers live OpenTUI `renderer.capabilities` over static defaults.
  */
 export const TERMINAL_SUPPORT_TABLE: readonly TerminalSupportEntry[] = [
@@ -28,6 +28,18 @@ export const TERMINAL_SUPPORT_TABLE: readonly TerminalSupportEntry[] = [
     inlineImages: "kitty",
     osc52: true,
     syncOutput: true,
+  },
+  {
+    // Asked of Rex 1.0.1 itself; its docs name the notifications and links.
+    name: "Rex",
+    kittyKeyboard: true,
+    hyperlinks: true,
+    notifications: true,
+    truecolor: true,
+    inlineImages: "kitty",
+    osc52: true,
+    syncOutput: true,
+    notes: "Takes Cmd+Enter to split the pane; Ctrl+Enter reaches habi.",
   },
   {
     name: "iTerm2",
@@ -153,6 +165,15 @@ export const hasHyperlinks = (caps: TerminalCapabilities | null): boolean =>
   caps === null || caps.hyperlinks;
 export const hasNotifications = (caps: TerminalCapabilities | null): boolean =>
   caps === null || caps.notifications;
+
+/** OSC 777 for Rex, which shows it, while OpenTUI does not know Rex and sends it nothing. Null: OpenTUI's own way. */
+export const rexNotification = (
+  caps: TerminalCapabilities | null,
+  message: string,
+): string | null =>
+  caps?.terminal.name.toLowerCase() === "rex" && !caps.notifications
+    ? `\x1b]777;notify;habi;${message.replace(/\p{Cc}+/gu, " ")}\x1b\\`
+    : null;
 export const hasClipboard = (caps: TerminalCapabilities | null): boolean =>
   caps === null || caps.osc52;
 export const hasSyncOutput = (caps: TerminalCapabilities | null): boolean =>
@@ -238,7 +259,9 @@ export function detectCapabilitiesFromEnv(
                     ? findEntry("VS Code")
                     : env.WT_SESSION
                       ? findEntry("Windows Terminal")
-                      : null;
+                      : program === "rex"
+                        ? findEntry("Rex")
+                        : null;
 
   const rgb =
     colorterm === "truecolor" ||
