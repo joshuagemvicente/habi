@@ -1,9 +1,10 @@
 // Rows, buttons and focus for the screens made of steps. The chosen row is highlighted: no marker in front of it.
-import { useKeyboard, useTerminalDimensions } from "@opentui/react";
+import { useKeyboard } from "@opentui/react";
 import { useRef, useState, type ReactNode } from "react";
 import { useTheme } from "../hooks/useTheme";
 import { textStyle } from "../theme";
 import { Clickable } from "./Clickable";
+import { useAppHeight } from "./DevBanner";
 
 /** Tab, Shift+Tab and (without a list) ↑↓ go through the fields that are shown. */
 export function useFields(
@@ -232,4 +233,4 @@ export function TextField(props: {
 
 /** The rows a step's list may use at this terminal size, besides `used` other lines. */
 export const useRoom = (used: number) =>
-  Math.max(3, useTerminalDimensions().height - 2 - 3 - used); // border, error and hints
+  Math.max(3, useAppHeight() - 2 - 3 - used); // border, error and hints

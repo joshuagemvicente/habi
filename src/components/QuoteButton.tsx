@@ -8,6 +8,7 @@ import { useKeymap } from "../hooks/useKeymap";
 import { useTheme } from "../hooks/useTheme";
 import { textStyle } from "../theme";
 import { Clickable } from "./Clickable";
+import { useBannerRows } from "./DevBanner";
 
 const inReply = (r: Renderable | null): boolean =>
   r !== null && (r instanceof MarkdownRenderable || inReply(r.parent));
@@ -27,6 +28,7 @@ export function QuoteButton(props: {
 }) {
   const theme = useTheme();
   const { width } = useTerminalDimensions();
+  const y = props.y - useBannerRows(); // the mouse counts from the terminal's top
   const label = " Quote ";
   const shown = useKeymap().displayKeys("quote"); // empty when the user gave its key to another action
   const keys = shown && `${shown} `;
@@ -35,7 +37,7 @@ export function QuoteButton(props: {
       position="absolute"
       zIndex={15}
       left={Math.max(0, Math.min(props.x, width - label.length - keys.length))}
-      top={props.y > 0 ? props.y - 1 : 1}
+      top={y > 0 ? y - 1 : 1}
       backgroundColor={theme.bg.overlay}
       onClick={props.onClick}
     >

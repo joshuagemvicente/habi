@@ -57,6 +57,7 @@ import type { BinaryCheck, InstallRunner, InstallSpec } from "./agents/install";
 import { mkdirSync } from "node:fs";
 import { CatchUpScreen } from "./screens/CatchUpScreen";
 import { DiffScreen } from "./screens/DiffScreen";
+import { DevBanner, useBannerRows } from "./components/DevBanner";
 import { QuoteButton, replyText } from "./components/QuoteButton";
 import { Toast } from "./components/Toast";
 import type { TranscriptView } from "./components/Transcript";
@@ -166,6 +167,7 @@ export function App(props: {
   checkBinary?: (spec: InstallSpec) => BinaryCheck | Promise<BinaryCheck>;
   version?: string; // the running habi's
   checkUpdate?: () => Promise<string | null>; // a newer habi, if there is one
+  devBuild?: boolean; // started with `bun dev`
 }) {
   const agents = useRef(props.agents ?? []).current;
   return (
@@ -183,8 +185,8 @@ export function App(props: {
       makeAgent={props.makeAgent}
     >
       <Themed>
-        {(onPreviewTheme) => (
-          <OpenUrlContext.Provider value={props.openUrl ?? openInBrowser}>
+        {(onPreviewTheme) => {
+          const screens = (
             <Screens
               agents={agents}
               openPath={props.openPath}
@@ -204,8 +206,13 @@ export function App(props: {
               checkUpdate={props.checkUpdate}
               onPreviewTheme={onPreviewTheme}
             />
-          </OpenUrlContext.Provider>
-        )}
+          );
+          return (
+            <OpenUrlContext.Provider value={props.openUrl ?? openInBrowser}>
+              {props.devBuild ? <DevBanner>{screens}</DevBanner> : screens}
+            </OpenUrlContext.Provider>
+          );
+        }}
       </Themed>
     </AppProvider>
   );
@@ -528,6 +535,7 @@ function Routed(
 ) {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
+  const bannerRows = useBannerRows();
   const state = useAppState();
   const agentMeta = useAgentMeta();
   const { unsent, connection } = useDelivery();
@@ -1209,10 +1217,10 @@ function Routed(
     if (keymap.matches(key, "model") && thread) return (handled(), pickModel());
   });
 
-  if (width < 80 || height < 24) {
+  if (width < 80 || height - bannerRows < 24) {
     return (
       <text>
-        habi needs 80x24 (now {width}x{height})
+        habi needs 80x{24 + bannerRows} (now {width}x{height})
       </text>
     );
   }
@@ -1316,7 +1324,7 @@ function Routed(
       <ImageScreen
         image={route.image}
         width={width}
-        height={height}
+        height={height - bannerRows}
         inlineImages={hasInlineImages(state.capabilities)}
       />
     );

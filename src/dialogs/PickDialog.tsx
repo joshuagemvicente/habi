@@ -1,8 +1,9 @@
-import { useKeyboard, useTerminalDimensions } from "@opentui/react";
+import { useKeyboard } from "@opentui/react";
 import { useState } from "react";
 import { Backdrop } from "../components/Backdrop";
 import { Clickable } from "../components/Clickable";
 import { rows } from "../components/Composer";
+import { useAppHeight } from "../components/DevBanner";
 import { Pane } from "../components/Pane";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { textStyle } from "../theme";
@@ -30,7 +31,7 @@ export function PickDialog(props: {
 }) {
   const theme = useTheme();
   const g = useGlyphs();
-  const { height } = useTerminalDimensions();
+  const height = useAppHeight();
   const [query, setQuery] = useState("");
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const choices = words.length
