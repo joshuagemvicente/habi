@@ -1,0 +1,161 @@
+---
+title: Release notes
+description: What changed in each version of Habi.
+---
+
+The newest version is first. To see your version, run `habi --version`.
+
+To get the newest version, run this command in a terminal that is not in Habi. Then close and open all Habi windows:
+
+```sh
+habi update
+```
+
+Refer to [Update Habi](/docs/installation#update-habi). Each version has a link to its page on GitHub. That page shows all the changes.
+
+## 0.6.3
+
+28 December 2026 · [GitHub](https://github.com/joshuagemvicente/habi/releases/tag/v0.6.3)
+
+**New**
+
+- **Accept and reject changes.** `Ctrl+G` opens with **To review**: what the agents changed and you did not accept yet. Press `a` to accept a block of changed lines and `x` to reject it, or `A` and `X` for the whole file. `u` takes the last decision back. You can review while the agent works. Refer to [Accept or reject changes](/docs/changes#accept-or-reject-changes).
+- **A rejection tells the agent.** When you reject a change, Habi adds a line about it to the prompt. Add the reason and press `Enter`.
+- **Quote a reply.** Drag across the text of a reply and click **Quote**, or press `Ctrl+Y`. The text goes into your prompt as a quote. Refer to [Quote a reply](/docs/prompts#quote-a-reply).
+- **Links and file paths.** Click a link in a reply to open it in the browser. Click a file path to show the file in Finder. Refer to [Transcript](/docs/tui#transcript).
+
+**Fixed**
+
+- A pasted image no longer divides `[Image #1]` between two lines, and no longer hides a line of the prompt.
+
+## 0.6.2
+
+27 December 2026 · [GitHub](https://github.com/joshuagemvicente/habi/releases/tag/v0.6.2)
+
+**New**
+
+- **Long threads open faster.** Habi loads the conversation of a thread when you open the thread, and shows the last part first. Scroll to the top to see the earlier messages. Refer to [Long threads](/docs/threads#long-threads).
+- **The service after an update.** When you start Habi after an update, Habi replaces the old service automatically if no turn is in progress. Refer to [After an update](/docs/service#after-an-update).
+
+**Fixed**
+
+- A large history no longer keeps Habi on **Reconnecting…**.
+- Habi waits for up to 2 minutes while the service loads a large history.
+- If the connection fails 5 times in a row, Habi stops and shows the reason. It no longer tries without an end.
+
+## 0.6.0
+
+27 December 2026 · [GitHub](https://github.com/joshuagemvicente/habi/releases/tag/v0.6.0)
+
+<Callout type="warn" title="This version changes the database format">
+  Habi first saves a copy of the database as `~/.habi/habi.db.schema9-<date>.bak`.
+  Habi 0.5.0 cannot open the new format. To go back to 0.5.0, do the steps on
+  the GitHub page of this version.
+</Callout>
+
+**New**
+
+- **Images in the prompt.** A pasted image is an `[Image #1]` block in the text. One `Backspace` deletes it. While the cursor is on the block, a preview shows at the bottom right. Sent images have the same preview. Refer to [Attach an image](/docs/prompts#attach-an-image).
+- **Images in queued prompts.** A prompt with images can wait in the queue.
+- **A clearer sidebar.** Each thread shows its status in words, with its time, folder, branch, agent, and model. Groups have headings. Refer to [Use the sidebar](/docs/threads#use-the-sidebar).
+- **Needs you.** Press `w` in the sidebar to see only the threads that wait for you.
+- **Show more.** The sidebar shows the 10 threads that you used last, and the older threads when you select **Show more**.
+- **Sidebar width.** Drag the right edge of the sidebar. Habi keeps the width.
+- **Weekly limit.** The status bar shows the 5-hour limit and the weekly limit of your account. Refer to [Read the context meter](/docs/prompts#read-the-context-meter).
+- **Code blocks.** Code in a reply is a shaded block with its language and a **Copy** button.
+- **Rainbow words.** `ultrathink` and `ultracode` show in rainbow letters in [Claude Code](/docs/claude-code#ultrathink-and-ultracode) threads.
+
+**Better**
+
+- The model list shows the models of each installed agent.
+- Agents show by name. Search for `agy` to find Antigravity.
+- A paste goes to the prompt from each pane. A paste without text attaches the image in the clipboard.
+- After you select an answer in a form, Habi goes to the next question or to **Send**.
+
+**Fixed**
+
+- **Send now** shows what the prompt waits for, and why Habi did not send it.
+- A long form scrolls, and **Send** stays in view.
+- `Esc` from an image, a diff, or the help goes back to the same position in the conversation.
+- Copy on macOS operates in all terminals.
+- A click operates also when the mouse moves by one cell.
+
+**Limits**
+
+- `ultracode` starts a Claude Code mode that can use much more of your limit.
+- The weekly limit shows for Claude Code and Codex. The separate limits of Claude for each model do not show.
+- If the terminal has fewer than 90 columns, you cannot change the width of the sidebar.
+
+## 0.5.0
+
+25 December 2026 · [GitHub](https://github.com/joshuagemvicente/habi/releases/tag/v0.5.0)
+
+**New**
+
+- **Overlap warnings.** A thread shows a warning above the prompt when a different thread changed the same files. This applies to the same checkout and to a different worktree. Refer to [See when two threads change the same file](/docs/worktrees#see-when-two-threads-change-the-same-file).
+- **Catch up.** `/catchup` shows where a thread stands: its prompts, the latest answer and plan, the changed files, and if the branch conflicts with its base. It uses no model. Refer to [Catch up on a thread](/docs/threads#catch-up-on-a-thread).
+- **This thread.** In `Ctrl+G`, press `v` to see only the files that this thread changed.
+- **File list in `Ctrl+D`.** An edit of more than one file shows the files in a list, with their added and removed lines. `[` and `]` go to the previous or next file.
+- **Handoff file.** When a thread changes to a different agent, Habi saves the conversation, the plan, and the edits in a file. The new agent can read this file. Refer to [Change the agent or model](/docs/threads#change-the-agent-or-model).
+
+**Better**
+
+- A message at the top right shows the full text of a folder problem, and what to do.
+- A project that is not a Git repository shows this, and how to add a repository.
+
+**Fixed**
+
+- A slow Git, or a Git that fails, no longer makes a folder show as not available. If a thread shows this, type `/workspace` and select **Check again**.
+
+**Limits**
+
+- Overlap warnings and **This thread** compare files, not lines. They use the time of the last change of a file.
+- The conflict check uses only commits. Git 2.38 or later is necessary.
+
+## 0.4.0
+
+24 December 2026 · [GitHub](https://github.com/joshuagemvicente/habi/releases/tag/v0.4.0)
+
+<Callout type="warn" title="This version changes the database format">
+  Habi saves a copy of the database before it changes the format. After the
+  update, run `habi service restart`. This stops all active turns.
+</Callout>
+
+**New**
+
+- **Worktrees.** Start a thread in the current checkout, in a different worktree of the repository, or in a new worktree with its own branch. Refer to [Worktrees and branches](/docs/worktrees).
+- **`/workspace`.** See the branch of a thread. Fetch, switch the branch, select a comparison base, find the pull request, and remove a worktree that Habi made.
+- **Git diff pane.** `Ctrl+G` shows the staged, unstaged, untracked, and committed changes.
+- **Tasks between agents.** An agent can give a task to a second agent and send it a follow-up. You see each task in Habi, and you answer its approval requests. Refer to [Delegation](/docs/delegation).
+- **Habi skill.** An optional skill that you can install tells an agent how to use the Habi tools. Refer to [Install the Habi skill](/docs/delegation#install-the-habi-skill).
+
+**Better**
+
+- Tool calls in the transcript have clearer names, groups, and shorter paths.
+- If Habi cannot find the folder of a thread, Habi does not send prompts and does not use a different folder.
+
+**Limits**
+
+- A new worktree contains only committed files. Habi does not copy `.env` or the dependencies.
+- Habi does not commit, push, or make pull requests.
+
+## 0.3.0
+
+23 December 2026 · [GitHub](https://github.com/joshuagemvicente/habi/releases/tag/v0.3.0)
+
+- **Prompts are safer.** A prompt that the service did not accept comes back to you with its files.
+- **Model list.** You can search and scroll the model list. It has groups, and the models that you used last are first.
+- **OpenCode.** Habi shows the connected providers of OpenCode, and you can sign in from Habi.
+
+## 0.2.0
+
+22 December 2026 · [GitHub](https://github.com/joshuagemvicente/habi/releases/tag/v0.2.0)
+
+The first public version.
+
+- The `habi` command, the installer at `habicli.cc`, and `habi update` with a notice for a new version.
+- Agents can give tasks to other agents. A strip below the prompt shows the active subagents, and `/tasks` lists all subagents.
+- OpenCode is a supported agent.
+- The model list has a step for the effort level.
+- The prompt keeps its history. `⌘C` or `Ctrl+Shift+C` copies the selected text.
+- The service connects again after a loss of connection.

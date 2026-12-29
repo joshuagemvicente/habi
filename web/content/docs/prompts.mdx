@@ -34,9 +34,13 @@ Type one of these characters at the start of a word. Habi opens a list. Press `�
 Use one of these methods:
 
 - Drag an image file into the terminal.
-- On macOS, copy an image and press `Ctrl+V`.
+- On macOS, copy an image and press `Ctrl+V`. In most terminals `⌘V` does it too.
 
-Habi accepts PNG, JPEG, GIF, and WebP files of 20 MB or less. The attachment shows above the prompt. To remove the last attachment, press `Backspace` in an empty prompt.
+Habi accepts PNG, JPEG, GIF, and WebP files of 20 MB or less. The image shows in the text of the prompt as a block, for example `[Image #1]`. You can type before and after the block. To remove the image, press `Backspace` one time after the block.
+
+While the cursor is on the block, a preview of the image shows at the bottom right. A sent image has the same preview: put the mouse on its block in the transcript. To see the full image, click the block or press `o`.
+
+A paste goes to the prompt also when a different pane is active.
 
 A prompt with an image cannot steer. If you send it during a turn, Habi puts it in the queue with its image.
 
@@ -86,6 +90,10 @@ The queue shows above the prompt. When the prompt is empty, press `↑` to selec
 | `x`      | Delete the prompt from the queue.                                               |
 | `Esc`    | Go back to the prompt.                                                          |
 
+You can also click **Steer**, **Send now**, **Edit**, or **Delete** on the row of a queued prompt.
+
+After **Send now**, the row shows what the prompt waits for. For example, `Sending now · stopping Codex…` shows while Habi stops the turn, and `Waiting for "…" to finish in this folder` shows while a different thread works in the same checkout.
+
 Habi sends the next queued prompt only if the turn ends normally. If you cancel the turn, or if the turn fails, the queue stays as it is. After the service starts again, Habi does not send queued prompts automatically.
 
 ## Cancel a turn
@@ -99,10 +107,10 @@ If an approval request is open, `Esc` rejects the request instead.
 An agent can ask you a question with a form.
 
 1. Press `↑` or `↓` to go to an answer.
-2. Press `Enter` to select it. If the question accepts more than one answer, press `Enter` on each answer.
+2. Press `Enter` to select it. Habi then goes to the next question, or to **Send**. If the question accepts more than one answer, press `Enter` on each answer.
 3. Go to **Send** and press `Enter`.
 
-To skip the question, press `Esc`.
+To skip the question, press `Esc`. A long form scrolls, and **Send** stays in view.
 
 ## Read the context meter
 

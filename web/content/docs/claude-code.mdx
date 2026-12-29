@@ -42,7 +42,7 @@ You can also run `claude auth login` in a terminal.
 2. Select **API key** and press `Enter`.
 3. Paste the key and press `Enter`.
 
-Habi keeps the key in the keychain of your operating system. It gives the key to Claude Code as `ANTHROPIC_API_KEY`. On Linux, this function needs `libsecret`.
+Habi keeps the key in the keychain of your operating system. It gives the key to Claude Code as `ANTHROPIC_API_KEY`. On Linux, `libsecret` is necessary for this function.
 
 To delete the key, press `s` in the dialog. This also signs you out of Claude Code.
 
@@ -51,6 +51,12 @@ To delete the key, press `s` in the dialog. This also signs you out of Claude Co
 The `/` list shows Claude Code commands, skills, and plugin commands. A skill shows as `/skill:name`. A plugin command shows as `/plugin:plugin-name:command`.
 
 Habi finds your skills in the `.claude/skills` and `.agents/skills` folders of the project and of your home folder.
+
+## `ultrathink` and `ultracode`
+
+The words `ultrathink` and `ultracode` in a prompt have a special function in Claude Code. In a Claude Code thread, Habi shows these words in rainbow letters. Thus you can see that they are active.
+
+`ultracode` starts a Claude Code mode that can use much more of your limit.
 
 ## Related information
 

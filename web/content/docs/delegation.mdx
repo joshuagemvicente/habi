@@ -80,7 +80,7 @@ This rule applies only to delegated edit tasks. Two threads that you start yours
 
 ### Limits
 
-A task above a limit is queued. It starts when a different task ends. The thread with the fewest active subagents goes first.
+Habi puts a task above a limit in the queue. It starts when a different task ends. The thread with the fewest active subagents goes first.
 
 | Limit                           | Quantity |
 | ------------------------------- | -------- |
@@ -90,7 +90,7 @@ A task above a limit is queued. It starts when a different task ends. The thread
 | Queued tasks of one thread      | 16       |
 | Queued tasks in the service     | 64       |
 
-If the queue is full, Habi refuses the task and tells the agent to try again later. Turns that you start yourself do not count toward these task limits. Editing turns still wait when another Habi turn uses the same checkout.
+If the queue is full, Habi refuses the task and tells the agent to try again later. Turns that you start yourself do not count toward these task limits. Turns that edit files still wait when another Habi turn uses the same checkout.
 
 These quantities are careful first values, not the result of measurements. Two accounts of the same agent count as two agents.
 
@@ -104,8 +104,8 @@ Ask the reviewer to explain its second finding.
 
 The subagent continues in the same thread with the same task type.
 
-- If the subagent has ended, it starts again immediately.
-- If the subagent works, it gets the follow-up after its current turn. If that turn fails or is cancelled, Habi does not send the follow-up.
+- If the subagent ended, it starts again immediately.
+- If the subagent works, it gets the follow-up after its current turn. If that turn fails or does not complete, Habi does not send the follow-up.
 - The text tells the subagent that an agent wrote it, not you.
 
 An agent can send follow-ups only to its own subagents. You can also type a prompt in the thread of a subagent yourself.
@@ -138,9 +138,9 @@ The first agent receives a maximum of 4,000 characters of the result. The full r
 
 ## If the service stops
 
-Queued and active tasks show **interrupted** after the service starts again. Habi does not start them again automatically, because a subagent can have changed some files already. Habi keeps the prompts, and the first agent gets a report with its next turn. To continue, tell the first agent to look at the changes and to continue the task.
+Queued and active tasks show **interrupted** after the service starts again. Habi does not start them again automatically, because it is possible that a subagent changed some files. Habi keeps the prompts, and the first agent gets a report with its next turn. To continue, tell the first agent to look at the changes and to continue the task.
 
-If an agent repeats a request because the answer was lost, Habi does not start a second subagent. This also applies after a restart.
+If an agent repeats a request because it did not get the answer, Habi does not start a second subagent. This also applies after a restart.
 
 ## Install the Habi skill
 
