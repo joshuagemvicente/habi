@@ -5,10 +5,10 @@ description: Examine the edits of an agent and the Git changes of the project.
 
 Habi has two views for changes:
 
-| View     | Key      | Shows                                          |
-| -------- | -------- | ---------------------------------------------- |
-| Edit     | `Ctrl+D` | One edit that the agent made or wants to make. |
-| Git diff | `Ctrl+G` | The changes in the checkout of the thread.     |
+| View     | Key      | Shows                                                          |
+| -------- | -------- | -------------------------------------------------------------- |
+| Edit     | `Ctrl+D` | One edit that the agent made, or that waits for your approval. |
+| Git diff | `Ctrl+G` | The changes in the checkout of the thread.                     |
 
 ## Examine one edit
 
@@ -31,7 +31,7 @@ The view shows one file at a time. When the edit changes more than one file, a l
 
 ## Accept or reject changes
 
-Press `Ctrl+G` to open the Git diff pane. It starts with **To review**: what agents changed and you have not accepted yet. You can review while the agent works.
+Press `Ctrl+G` to open the Git diff pane. It starts with **To review**: what agents changed and you did not accept yet. You can review while the agent works.
 
 A mark at the left shows the selected block of changed lines. Use the keys, or click a block and the buttons.
 
@@ -45,7 +45,7 @@ A mark at the left shows the selected block of changed lines. Use the keys, or c
 
 Habi asks before it rejects a whole file or a new file. To reject a new file deletes it.
 
-When you reject a change, Habi adds a line about it to the prompt. Add the reason if you want, and press `Enter`. If the agent works and can be steered, it gets the line at once. To say nothing, delete the line.
+When you reject a change, Habi adds a line about it to the prompt. If necessary, add the reason. Then press `Enter`. If the agent works and can steer, it gets the line immediately. To say nothing, delete the line.
 
 - To accept does not stage or commit. Your Git index does not change.
 - If the file changed after Habi read it, Habi does not change it. It shows the file again.

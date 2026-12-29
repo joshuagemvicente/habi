@@ -30,6 +30,7 @@
     "tui",
     "cli",
     "---Help---",
-    "troubleshooting"
+    "troubleshooting",
+    "release-notes"
   ]
 }

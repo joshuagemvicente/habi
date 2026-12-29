@@ -106,7 +106,7 @@ When you delete a thread, its worktree and its branch stay. Habi never deletes a
 
 ## A folder that is not available
 
-If the folder of a thread is gone, you can still read the thread. Habi does not send prompts and does not use a different folder.
+If Habi cannot find the folder of a thread, you can still read the thread. Habi does not send prompts and does not use a different folder.
 
 When you open the thread, a message at the top right gives the folder. It closes after 10 seconds, or when you click it. The status bar continues to show **Folder problem**.
 
@@ -123,5 +123,5 @@ Habi makes worktrees in `~/.habi/worktrees`. To use a different folder, set [`wo
 ## Limits
 
 - Habi makes no worktrees of a repository that has submodules, or that is bare. You can use a worktree that exists.
-- New worktrees need Git 2.39 or later.
+- Git 2.39 or later is necessary for new worktrees.
 - Habi does not commit, push, merge, or make pull requests. Use Git, or tell the agent.

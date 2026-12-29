@@ -12,7 +12,7 @@ Make sure that you have these items:
 - A computer with macOS or Linux.
 - A terminal window of 80 columns by 24 rows or larger.
 - An account for one of the [supported agents](/docs/agents).
-- A project folder. A Git repository is recommended, because you can then examine and undo changes.
+- A project folder. We recommend a Git repository, because you can then examine and undo changes.
 
 ## 1. Install Habi
 
@@ -28,7 +28,7 @@ Make sure that you have these items:
    habi --version
    ```
 
-   The terminal shows the version, for example `habi v0.2.0`.
+   The terminal shows the version, for example `habi v0.6.3`.
 
 If the shell cannot find `habi`, [add Habi to your PATH](/docs/installation#add-habi-to-your-path).
 
@@ -82,10 +82,13 @@ New threads start in Supervised mode. In this mode, the agent asks before it run
 
 ## 7. Examine the changes
 
-Press `Ctrl+G` to open the Git diff pane. Press `Ctrl+G` again to close it.
+Press `Ctrl+G` to open the Git diff pane. It shows the changes of the agent that you did not accept yet. Press `a` to accept a block of changed lines, or `x` to reject it. Refer to [Review changes](/docs/changes).
+
+Press `Ctrl+G` again to close the pane.
 
 ## Next steps
 
 - [Send follow-up prompts and attach files](/docs/prompts)
 - [Select a permission mode](/docs/permissions)
 - [Give a task to a second agent](/docs/delegation)
+- [See what is new in each version](/docs/release-notes)

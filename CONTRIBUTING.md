@@ -69,7 +69,7 @@ We write specs in `docs/specs/` for concrete iterations rather than numbered pha
 
 Versions follow [semver](https://semver.org): `v0.2.0` adds features, `v0.1.1` only fixes. Merging alone releases nothing.
 
-1. Raise `version` in `package.json` and merge it to `main`.
+1. Raise `version` in `package.json`, add the version to `web/content/docs/release-notes.mdx`, and merge both to `main`.
 2. Create the release:
 
    ```bash
