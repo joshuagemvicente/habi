@@ -116,7 +116,7 @@ describe("the tools' answers", () => {
   });
 
   test("list_tasks pages and filters; task_status gives a long result in pages, without splitting a character", async () => {
-    const long = "a".repeat(19_999) + "😀" + "b".repeat(10);
+    const long = "a".repeat(7_995) + "😀" + "b".repeat(10);
     const tasks = [5, 4, 3, 2, 1].map((n) =>
       task(n, n % 2 ? { result: long } : { status: "running" }),
     );
@@ -146,13 +146,49 @@ describe("the tools' answers", () => {
       JSON.parse((await call("task_status", { taskId: "t5", offset })).text);
     const start = await status();
     expect(start).toMatchObject({
-      nextOffset: 19_999,
+      nextOffset: 7_995,
       resultLength: long.length,
     });
     const rest = await status(start.nextOffset);
     expect(start.result + rest.result).toBe(long);
     expect(rest).not.toHaveProperty("nextOffset");
   });
+
+  test("every page of a result stays under Antigravity's 10 KB, also with wide and escaped characters", async () => {
+    const long = '日本語 "quoted"\n😀'.repeat(2_000);
+    const { call } = await toolsOf({
+      ...startingHost(() => []),
+      status: () => task(1, { result: long }),
+    });
+    let read = "";
+    for (let offset: number | undefined = 0; offset !== undefined;) {
+      const { text } = await call("task_status", { taskId: "t1", offset });
+      expect(Buffer.byteLength(text)).toBeLessThan(9_000);
+      const answer = JSON.parse(text);
+      read += answer.result;
+      offset = answer.nextOffset;
+    }
+    expect(read).toBe(long);
+  });
+
+  test("a call that waits longer than Bun's idle timeout still gets its result", async () => {
+    const { call } = await toolsOf({
+      ...startingHost(() => []),
+      delegate: async () => task(1, { status: "running" }),
+      wait: async () => {
+        await Bun.sleep(14_000);
+        return task(1, { result: "late" });
+      },
+    });
+    const answer = await call("delegate_task", {
+      requestId: "r",
+      title: "t",
+      prompt: "p",
+      mode: "review",
+      wait: true,
+    });
+    expect(JSON.parse(answer.text)).toMatchObject({ result: "late" });
+  }, 20_000);
 
   test("a wait that is refused after the start still gives the task", async () => {
     const { call } = await toolsOf({

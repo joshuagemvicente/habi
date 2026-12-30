@@ -173,7 +173,8 @@ export const UNAVAILABLE = {
   "threads.message": "Only this thread's own tasks can get a message.",
 } as const;
 
-const RESULT_PAGE = 20_000; // characters of a result in one answer
+// Antigravity writes an answer over about 10 KB to a file and gives the agent only its path.
+const RESULT_BYTES = 8_000; // of a result in one answer, as JSON
 const SUMMARY = 200;
 
 const text = (value: string, isError = false) => ({
@@ -183,12 +184,22 @@ const text = (value: string, isError = false) => ({
 const json = (value: unknown) => text(JSON.stringify(value));
 const refusal = (e: HostError) => text(`${e.error} [${e.code}]`, true);
 
+/** The start of `text` from `offset` that fits in RESULT_BYTES. */
+function resultPage(text: string, offset: number) {
+  let page = clip(text, offset, RESULT_BYTES);
+  for (;;) {
+    const bytes = Buffer.byteLength(JSON.stringify(page));
+    if (bytes <= RESULT_BYTES) return page;
+    page = clip(page, 0, Math.floor((page.length * RESULT_BYTES) / bytes));
+  }
+}
+
 /** One page of a long result, and where the next one starts. */
 function answer(state: TaskState | HostError, offset = 0) {
   if ("error" in state) return refusal(state);
   const { taskId, status, result, ...rest } = state;
   if (result === undefined) return json({ taskId, status, ...rest });
-  const page = clip(result, offset, RESULT_PAGE);
+  const page = resultPage(result, offset);
   const next = offset + page.length;
   return json({
     taskId,
