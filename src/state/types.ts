@@ -203,7 +203,8 @@ export type FocusPane = "sidebar" | "transcript" | "prompt" | "diff" | "tasks"; 
 
 export type Route =
   | { name: "main" }
-  | { name: "new-thread" }
+  | { name: "new-thread"; projectPath?: string }
+  | { name: "switch"; tab?: "all" | "threads" | "projects" }
   | { name: "settings" }
   | { name: "help" } // F1: every key
   | { name: "tasks" } // /tasks: every subagent, running and ended

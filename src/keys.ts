@@ -4,6 +4,7 @@ import type { TerminalCapabilities } from "@opentui/core";
 
 export type PaletteAction =
   | "new-thread"
+  | "switch"
   | "threads"
   | "help"
   | "settings"
@@ -302,6 +303,17 @@ const DEFAULT_BINDINGS: readonly BindingSpec[] = [
     display: "Ctrl+K",
     label: "command palette: run any action",
     rebindable: true,
+  },
+  {
+    id: "switch",
+    scope: "Global",
+    chords: ["ctrl+f", "super+p"],
+    display: "Ctrl+F, ⌘P",
+    label: "switch thread or project (or /switch, /projects)",
+    palette: "switch thread or project",
+    action: "switch",
+    rebindable: true,
+    yields: true,
   },
   {
     id: "help",
