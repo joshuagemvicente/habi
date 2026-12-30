@@ -124,6 +124,7 @@ export function Sidebar(props: {
   onResized?: (columns: number) => void; // and released
   onAction: (action: Action) => void;
   onNew: () => void;
+  onSwitch?: () => void;
   density?: Density;
   reduceMotion?: boolean; // the spinner of a working thread stands still
 }) {
@@ -330,6 +331,11 @@ export function Sidebar(props: {
         >
           {focused ? `${g.focus} Threads` : "Threads"}
         </text>
+        {props.onSwitch && (
+          <Clickable flexShrink={0} onClick={props.onSwitch}>
+            <text attributes={textStyle.muted}>^F</text>
+          </Clickable>
+        )}
       </box>
 
       <box flexDirection="row" flexShrink={0} paddingLeft={1} gap={1}>
