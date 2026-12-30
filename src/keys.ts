@@ -309,7 +309,7 @@ const DEFAULT_BINDINGS: readonly BindingSpec[] = [
     scope: "Global",
     chords: ["ctrl+f", "super+p"],
     display: "Ctrl+F, ⌘P",
-    label: "switch thread or project (or /switch, /projects)",
+    label: "switch thread or project",
     palette: "switch thread or project",
     action: "switch",
     rebindable: true,
