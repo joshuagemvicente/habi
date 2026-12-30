@@ -294,6 +294,7 @@ export type Action =
       agentId: AgentId;
       workspaceId?: string;
       subdir?: string;
+      allowed?: PermissionMode[];
     } // id made by the caller, the reducer stays pure; joins the cursor's group
   | { type: "sidebar-move"; dir: number } // cursor over the visible rows, clamped (Home/End pass ±rows); a thread row becomes active
   | { type: "sidebar-cursor"; cursor: SidebarCursor }
@@ -317,6 +318,7 @@ export type Action =
       threadId: string;
       agentId: AgentId;
       model?: string;
+      allowed?: PermissionMode[];
       from: string;
       to: string;
     } // from, to: the agents' labels; only while idle
