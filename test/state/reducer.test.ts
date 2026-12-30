@@ -1086,6 +1086,62 @@ describe("thread-agent (SPEC-phase2 step 25)", () => {
         .handoffFrom,
     ).toBeUndefined();
   });
+
+  test("switching to an agent without the current permission steps down to its highest supported mode", () => {
+    const full = {
+      ...base(),
+      threads: [
+        { ...base().threads[0]!, permission: "full" as const },
+        thread("t2"),
+      ],
+    };
+    const toAgy = reducer(full, {
+      type: "thread-agent",
+      threadId: "t1",
+      agentId: "antigravity",
+      allowed: ["supervised", "auto-edits", "auto"],
+      from: "Claude Code",
+      to: "Antigravity",
+    });
+    expect(toAgy.threads[0]!.permission).toBe("auto");
+
+    // Switching from auto to an agent that only has supervised/auto-edits/full never escalates to full.
+    const toGemini = reducer(toAgy, {
+      type: "thread-agent",
+      threadId: "t1",
+      agentId: "gemini",
+      allowed: ["supervised", "auto-edits", "full"],
+      from: "Antigravity",
+      to: "Gemini CLI",
+    });
+    expect(toGemini.threads[0]!.permission).toBe("auto-edits");
+
+    // An agent with no permission modes (like Pi) leaves the saved permission untouched.
+    const toPi = reducer(full, {
+      type: "thread-agent",
+      threadId: "t1",
+      agentId: "pi",
+      allowed: [],
+      from: "Claude Code",
+      to: "Pi",
+    });
+    expect(toPi.threads[0]!.permission).toBe("full");
+  });
+
+  test("thread-create fits defaultPermission to the agent's supported modes", () => {
+    const s = {
+      ...start(),
+      settings: { ...defaultSettings, defaultPermission: "full" as const },
+    };
+    const created = reducer(s, {
+      type: "thread-create",
+      id: "t3",
+      projectId: "p1",
+      agentId: "antigravity",
+      allowed: ["supervised", "auto-edits", "auto"],
+    });
+    expect(created.threads.at(-1)!.permission).toBe("auto");
+  });
 });
 
 describe("undo (SPEC-phase2 step 21)", () => {

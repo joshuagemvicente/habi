@@ -2,9 +2,11 @@
 import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
 import { describe, expect, test } from "bun:test";
 import {
+  antigravityModes,
   codexModes,
   codexSignIn,
   errorEvent,
+  geminiModes,
   mapUpdate,
   modelOption,
   modeEvent,
@@ -457,6 +459,12 @@ describe("permission mode → session mode", () => {
       ),
     ).toEqual({ type: "mode", permission: "auto-edits", plan: false });
     expect(modeEvent("acceptEdits", codexModes)).toBeUndefined(); // a claude id means nothing to codex
+  });
+
+  test("an unsupported mode steps down to the highest supported mode instead of jumping to supervised or escalating", () => {
+    expect(sessionMode("full", false, antigravityModes)).toBe("auto");
+    expect(sessionMode("auto", false, geminiModes)).toBe("autoEdit");
+    expect(sessionMode("full", false, geminiModes)).toBe("yolo");
   });
 });
 

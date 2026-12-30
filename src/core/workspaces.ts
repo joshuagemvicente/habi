@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { Agent } from "../agents/types";
+import { fitPermission, type Agent } from "../agents/types";
 import {
   operationEnded,
   type AppState,
@@ -525,7 +525,10 @@ export function createWorkspaces(options: WorkspacesOptions): Workspaces {
       approval: null,
       unread: false,
       turnStartedAt: null,
-      permission: settings.defaultPermission,
+      permission: fitPermission(
+        settings.defaultPermission,
+        options.agents.find((a) => a.id === request.agentId)?.permissions,
+      ),
       plan: settings.defaultPlan,
     };
   };

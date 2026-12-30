@@ -15,6 +15,7 @@ import type {
   Attachment,
   FormAnswer,
   Limit,
+  PermissionMode,
   SlashCommand,
 } from "../agents/types";
 import { ApprovalBar } from "../components/ApprovalBar";
@@ -123,6 +124,7 @@ export function MainScreen(props: {
   onOpenDiff?: () => void; // /diff
   onToggleLogs?: () => void; // /logs
   onOpenTasks?: () => void; // /tasks
+  onOpenSwitch?: (tab?: "all" | "threads" | "projects") => void; // Ctrl+F, /switch, /projects
   limits?: Limit[]; // the agent's, for the status bar
   projects: Project[];
   threads: Thread[];
@@ -160,6 +162,7 @@ export function MainScreen(props: {
   /** threadId: the thread the shown approval belongs to, this thread or one of its children. */
   onRespond: (threadId: string, optionId: string, answer?: FormAnswer) => void;
   onStopTask: (threadId: string) => void; // a running subagent, from the strip
+  permission?: PermissionMode; // fitted to the thread's agent; defaults to thread.permission
   showPermission?: boolean; // false when the thread's agent has no permission modes (SPEC-phase3 D3)
   onCyclePermission: () => void;
   onTogglePlan: () => void;
@@ -320,6 +323,7 @@ export function MainScreen(props: {
       .split(",")[0]!
       .trim();
   const kSidebar = compactKey(keymap.displayKeys("threads"));
+  const kSwitch = compactKey(keymap.displayKeys("switch"));
   const kNew = compactKey(keymap.displayKeys("new-thread"));
   const kPalette = compactKey(keymap.displayKeys("palette"));
   const kDiff = compactKey(keymap.displayKeys("diff"));
@@ -372,12 +376,19 @@ export function MainScreen(props: {
                 ? ["↑↓ choose", "Enter confirm", "Esc reject", "? help"]
                 : wide
                   ? [
+                      `${kSwitch} switch`,
                       `${kSidebar} sidebar`,
                       `${kNew} new`,
                       `${kPalette} palette`,
                       "/help",
                     ]
-                  : [`${kSidebar} threads`, `${kNew} new`, kPalette, "/help"];
+                  : [
+                      `${kSwitch} switch`,
+                      `${kSidebar} threads`,
+                      `${kNew} new`,
+                      kPalette,
+                      "/help",
+                    ];
 
   const jumpTo = (status: "running" | "waiting") => {
     const matches = props.threads.filter(
@@ -426,6 +437,9 @@ export function MainScreen(props: {
             }}
             onAction={props.onSidebarAction}
             onNew={props.onNewThread}
+            onSwitch={
+              props.onOpenSwitch ? () => props.onOpenSwitch?.("all") : undefined
+            }
             density={props.density}
             reduceMotion={props.reduceMotion}
           />
@@ -592,15 +606,30 @@ export function MainScreen(props: {
                                               props.onToggleLogs
                                             ? (props.onToggleLogs(), true)
                                             : !images.length &&
-                                                text.trim() === "/clear"
-                                              ? (props.onClear(), true)
-                                              : thread.status === "running"
-                                                ? images.length
-                                                  ? props.onQueue(text, images) // a steer is text only
-                                                  : (steers(other)
-                                                      ? props.onSteer
-                                                      : props.onQueue)(text)
-                                                : props.onSend(text, images)
+                                                text.trim() === "/switch" &&
+                                                props.onOpenSwitch
+                                              ? (props.onOpenSwitch("all"),
+                                                true)
+                                              : !images.length &&
+                                                  text.trim() === "/projects" &&
+                                                  props.onOpenSwitch
+                                                ? (props.onOpenSwitch(
+                                                    "projects",
+                                                  ),
+                                                  true)
+                                                : !images.length &&
+                                                    text.trim() === "/clear"
+                                                  ? (props.onClear(), true)
+                                                  : thread.status === "running"
+                                                    ? images.length
+                                                      ? props.onQueue(
+                                                          text,
+                                                          images,
+                                                        ) // a steer is text only
+                                                      : (steers(other)
+                                                          ? props.onSteer
+                                                          : props.onQueue)(text)
+                                                    : props.onSend(text, images)
                   }
                   commands={props.commands}
                   claude={claude}
@@ -667,7 +696,7 @@ export function MainScreen(props: {
         running={props.threads.filter((t) => t.status === "running").length}
         waiting={props.threads.filter((t) => t.status === "waiting").length}
         width={props.width}
-        permission={thread.permission}
+        permission={props.permission ?? thread.permission}
         showPermission={props.showPermission}
         plan={thread.plan}
         onCyclePermission={props.onCyclePermission}

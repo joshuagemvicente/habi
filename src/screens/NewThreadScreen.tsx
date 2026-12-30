@@ -86,6 +86,8 @@ const STEPS: Record<LaunchView, [number, string]> = {
 };
 
 export function NewThreadScreen(props: {
+  /** Pre-selected project folder (skips Step 1 Where and discovers immediately). */
+  initialPath?: string;
   /** The choices, kept by the app: a visit to the settings does not lose them. */
   launch: RefObject<Launch | null>;
   /** Set to what Esc does here; false: nothing, so the app closes the screen. */
@@ -111,7 +113,13 @@ export function NewThreadScreen(props: {
   const theme = useTheme();
   const { width } = useTerminalDimensions();
   const active = !props.inactive;
-  const [l, setLaunch] = useState(() => props.launch.current ?? newLaunch());
+  const [l, setLaunch] = useState(
+    () =>
+      props.launch.current ??
+      (props.initialPath
+        ? { ...newLaunch(), text: shortPath(props.initialPath) }
+        : newLaunch()),
+  );
   const set = (change: Partial<Launch>) =>
     setLaunch((now) => ({ ...now, ...change }));
   useLayoutEffect(() => void (props.launch.current = l), [l]);
@@ -152,6 +160,17 @@ export function NewThreadScreen(props: {
     )?.launch;
     setLaunch((now) => inFolder(now, d, last?.mode));
   };
+  const startedPath = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      props.initialPath &&
+      !l.found &&
+      startedPath.current !== props.initialPath
+    ) {
+      startedPath.current = props.initialPath;
+      void choose(props.initialPath);
+    }
+  }, [props.initialPath]);
   /** Reads the folder again and keeps the choices. */
   const refresh = async (to?: LaunchView) => {
     if (!found) return;

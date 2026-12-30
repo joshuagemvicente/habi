@@ -17,6 +17,7 @@ export function SidePanel(props: {
   width?: number; // none: it fills the screen, without a border
   onResize?: (columns: number) => void; // its border is dragged there
   onResized?: (columns: number) => void; // and released
+  action?: ReactNode; // at the end of the header
   paddingX?: number; // of what is under the header
   children: ReactNode;
 }) {
@@ -88,6 +89,7 @@ export function SidePanel(props: {
         >
           {focused ? `${g.focus} ${props.title}` : props.title}
         </text>
+        {props.action}
       </box>
       <box
         flexDirection="column"

@@ -2,6 +2,7 @@ import { SessionPickDialog } from "./dialogs/SessionPickDialog";
 import { ThemeDialog } from "./dialogs/ThemeDialog";
 import type { ThemeId } from "./theme";
 import { PaletteDialog } from "./dialogs/PaletteDialog";
+import { SwitchDialog } from "./dialogs/SwitchDialog";
 import { buildKeymap, keymapWarnings, type PaletteAction } from "./keys";
 import { KeymapContext, useKeymap } from "./hooks/useKeymap";
 import { CopyContext } from "./hooks/useCopy";
@@ -26,6 +27,7 @@ import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { TaskHost } from "./agents/mcp/habi-server";
 import {
+  fitPermission,
   NOT_SIGNED_IN,
   type Agent,
   type AgentId,
@@ -269,6 +271,14 @@ const habiCommands: SlashCommand[] = [
   {
     name: "catchup",
     description: "Where this thread stands: goal, last turn, conflicts (habi)",
+  },
+  {
+    name: "switch",
+    description: "Switch to any thread or project (habi)",
+  },
+  {
+    name: "projects",
+    description: "Browse projects and their threads (habi)",
   },
   { name: "logs", description: "Toggle the debug log console (habi)" },
 ];
@@ -820,10 +830,23 @@ function Routed(
 
   const launch = useRef<Launch | null>(null); // New Thread's choices
   const screenBack = useRef<(() => boolean) | null>(null); // what Esc does inside a screen of steps
-  const newThread = () => {
+  const newThread = (projectPath?: string) => {
     launch.current = null;
-    dispatch({ type: "route", route: { name: "new-thread" } });
+    dispatch({
+      type: "route",
+      route: projectPath
+        ? { name: "new-thread", projectPath }
+        : { name: "new-thread" },
+    });
   };
+  const openSwitcher = (tab?: "all" | "threads" | "projects") =>
+    dispatch({
+      type: "route",
+      route:
+        route.name === "switch" && !tab
+          ? { name: "main" }
+          : { name: "switch", ...(tab ? { tab } : {}) },
+    });
   /** The thread New Thread waited for. */
   const showThread = (threadId: string, note?: string) => {
     launch.current = null;
@@ -964,7 +987,8 @@ function Routed(
   const runAction = (action: PaletteAction) => {
     toRoute("main");
     const run: Record<PaletteAction, () => unknown> = {
-      "new-thread": newThread,
+      "new-thread": () => newThread(),
+      switch: () => openSwitcher("all"),
       threads: toggleSidebar,
       help: () => toRoute("help"),
       settings: () => toRoute("settings"),
@@ -1125,6 +1149,7 @@ function Routed(
           route: { name: route.name === "palette" ? "main" : "palette" },
         })
       );
+    if (keymap.matches(key, "switch")) return (handled(), openSwitcher());
     // Every route other than main goes back to main on Esc (spec section 5.4, rule 1); one with steps, a step first.
     if (keymap.matches(key, "git-diff") && route.name === "catchup")
       return (handled(), showChanges());
@@ -1229,6 +1254,7 @@ function Routed(
   if (route.name === "new-thread") {
     return (
       <NewThreadScreen
+        initialPath={route.projectPath}
         // On the start page the folder habi was started in comes first.
         projects={
           thread
@@ -1338,10 +1364,33 @@ function Routed(
   }
 
   const toMain = () => dispatch({ type: "route", route: { name: "main" } });
+  const modelOf = (t: Thread): [provider: string, model: string] => [
+    instances(state.settings).find((p) => p.id === t.agentId)?.name ??
+      agentLabel(t.agentId),
+    t.model ? modelName(t) : "default",
+  ];
   // Floating dialogs over MainScreen keep spatial context visible behind them; MainScreen gets focus=null while open.
   let overlayDialog: ReactNode = null;
   if (route.name === "palette") {
     overlayDialog = <PaletteDialog dialogWidth={width} onRun={runAction} />;
+  } else if (route.name === "switch") {
+    overlayDialog = (
+      <SwitchDialog
+        threads={threads}
+        projects={projects}
+        workspaces={state.workspaces}
+        groups={state.groups}
+        activeThreadId={state.activeThreadId}
+        modelOf={modelOf}
+        initialTab={route.tab}
+        dialogWidth={width}
+        reduceMotion={state.settings.reduceMotion}
+        back={screenBack}
+        onSelectThread={(threadId) => showThread(threadId)}
+        onNewInProject={(projectPath) => newThread(projectPath)}
+        onOpenFolder={() => newThread()}
+      />
+    );
   } else if (route.name === "waiting") {
     overlayDialog = (
       <PickDialog
@@ -1502,6 +1551,7 @@ function Routed(
             threadId,
             agentId,
             model: model || undefined,
+            allowed: to.permissions,
             from: own?.label ?? target.agentId,
             to: to.label,
           });
@@ -1662,8 +1712,13 @@ function Routed(
               ? [["i", "install an agent"] as [string, string]]
               : [["Ctrl+N", "start a thread"] as [string, string]]),
             ...(threads.length
-              ? [["Ctrl+B", "other threads"] as [string, string]]
-              : []),
+              ? [
+                  ["Ctrl+F", "switch thread or project"] as [string, string],
+                  ["Ctrl+B", "other threads"] as [string, string],
+                ]
+              : projects.length > 1
+                ? [["Ctrl+F", "projects"] as [string, string]]
+                : []),
             ["Ctrl+K", "command palette"],
             ["Ctrl+,", "settings"],
             ["Ctrl+C", "quit"],
@@ -1773,7 +1828,7 @@ function Routed(
           skillNames={props.skillNames}
           promptControl={promptControl}
           transcriptView={transcriptView}
-          onNewThread={newThread}
+          onNewThread={() => newThread()}
           onDraftChange={(id, draft) => (drafts.current[id] = draft)}
           onSend={(text, images) => send(thread.id, text, images)}
           onQueue={(text, images) => queue(thread.id, text, images)}
@@ -1807,15 +1862,15 @@ function Routed(
           }
           onRespond={respond}
           onStopTask={cancel}
+          permission={fitPermission(
+            thread.permission,
+            currentAgent?.permissions,
+          )}
           showPermission={showPermission}
           onCyclePermission={cyclePermission}
           onTogglePlan={() => togglePlan(thread.id)}
           workspaces={state.workspaces}
-          modelOf={(t) => [
-            instances(state.settings).find((p) => p.id === t.agentId)?.name ??
-              agentLabel(t.agentId),
-            t.model ? modelName(t) : "default",
-          ]}
+          modelOf={modelOf}
           model={(() => {
             const meta = metaOf(thread.agentId);
             const name = modelName(thread);
@@ -1837,6 +1892,7 @@ function Routed(
           onOpenDiff={openDiff}
           onToggleLogs={() => renderer.console.toggle()}
           onOpenTasks={() => toRoute("tasks")}
+          onOpenSwitch={openSwitcher}
           limits={metaOf(thread.agentId).limits}
           onClear={() =>
             dispatch({
@@ -1846,6 +1902,7 @@ function Routed(
               agentId: thread.agentId,
               workspaceId: thread.workspaceId,
               subdir: thread.subdir,
+              allowed: currentAgent?.permissions,
             })
           }
         />
