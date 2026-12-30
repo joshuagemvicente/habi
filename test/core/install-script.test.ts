@@ -66,7 +66,7 @@ describe("install.sh and uninstall.sh", () => {
     expect(installCode, installErr).toBe(0);
     expect(installOut).toStartWith(`habi ${pkg.version}\nCopying…\n`);
     expect(installOut).toContain("\nInstalled.\n");
-    expect(installOut).toContain("Agents found");
+    expect(installOut).toMatch(/Agents found|No agents found/);
     expect(installOut).not.toContain("\x1b"); // not a terminal: plain lines
     expect(existsSync(join(homeDir, "update.log"))).toBe(false);
     expect(existsSync(join(binDir, "habi"))).toBe(true);

@@ -59,6 +59,7 @@ latest_ref() {
 FANCY=0 WIDTH=32 WOVEN=0
 AMBER="" DIM="" RED="" BOLD="" RESET=""
 TMP_DIR="" LOG=/dev/null
+TILDE='~' # a plain ~ in ${NAME/#$HOME/~} becomes the home folder again in newer versions of bash
 
 ui_start() { # the version it replaces (empty on a first install), the new version
   case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in *UTF-8* | *utf-8* | *UTF8* | *utf8*) FANCY=1 ;; esac
@@ -137,7 +138,7 @@ ui_failed() { # what went wrong
   fi
   draw "$RED" "${RED}${message}${RESET}" -1
   say ""
-  say "  ${DIM}Details   ${LOG/#$HOME/~}${RESET}"
+  say "  ${DIM}Details   ${LOG/#$HOME/$TILDE}${RESET}"
   say ""
   exit 1
 }
@@ -272,7 +273,7 @@ main() {
     show_agents
   fi
   if ((new_bun)); then
-    say "  ${DIM}Also installed Bun, in ${BUN_BIN/#$HOME/~}${RESET}"
+    say "  ${DIM}Also installed Bun, in ${BUN_BIN/#$HOME/$TILDE}${RESET}"
     say ""
   fi
   case ":${PATH:-}:" in
