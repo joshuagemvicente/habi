@@ -1,10 +1,9 @@
 import {
-  MouseButton,
   type BoxRenderable,
   type MouseEvent,
   type ScrollBoxRenderable,
 } from "@opentui/core";
-import { useKeyboard, useRenderer } from "@opentui/react";
+import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
 import { useKeymap } from "../hooks/useKeymap";
@@ -30,6 +29,7 @@ import type {
 } from "../state/types";
 import { type AppTheme, textStyle } from "../theme";
 import { Clickable } from "./Clickable";
+import { SidePanel } from "./SidePanel";
 import { branchLabel } from "../workspace/context";
 import { Spinner } from "./Working";
 
@@ -264,80 +264,28 @@ export function Sidebar(props: {
     [props.filter],
   ); // Esc closed the filter
 
-  // The right border: dragging it changes the width.
-  const outer = useRef<BoxRenderable>(null);
-  const drag = useRef<"down" | number | null>(null); // a number: the width it was dragged to
-  const [edge, setEdge] = useState(false);
-  const renderer = useRenderer();
-  const onEdge = (e: MouseEvent) =>
-    props.width !== undefined &&
-    e.x === outer.current!.x + outer.current!.width - 1;
-  useEffect(() => {
-    if (!edge) return;
-    renderer.setMousePointer("col-resize");
-    return () => renderer.setMousePointer("default");
-  }, [edge, renderer]);
-
   const top = props.threads.filter((t) => !t.parentId);
   const needYou = top.filter(
     (t) => threadState(t, props.threads) === "needs-you",
   ).length;
 
   return (
-    <box
+    <SidePanel
+      side="left"
+      title="Threads"
+      focused={focused}
+      onFocus={props.onFocus}
       width={props.width}
-      flexGrow={props.width ? undefined : 1}
-      flexShrink={props.width ? 0 : 1}
-      flexDirection="column"
-      border={props.width ? ["right"] : false}
-      borderStyle={focused ? "heavy" : "single"}
-      customBorderChars={g.borderChars}
-      borderColor={
-        focused || edge ? theme.border.focused : theme.border.default
-      }
-      ref={outer}
-      onMouseDown={(e) => {
-        if (e.button === MouseButton.LEFT && onEdge(e)) drag.current = "down";
-        else props.onFocus();
-      }}
-      onMouseDrag={(e) => {
-        if (!drag.current) return;
-        drag.current = Math.max(1, e.x - outer.current!.x + 1);
-        props.onResize?.(drag.current);
-      }}
-      onMouseUp={() => {
-        if (typeof drag.current === "number") props.onResized?.(drag.current);
-        drag.current = null;
-        setEdge(false);
-      }}
-      onMouseMove={(e) => setEdge(onEdge(e))}
-      onMouseOut={() => drag.current || setEdge(false)}
-    >
-      {/* Header row with bottom rule matching the transcript header */}
-      <box
-        flexDirection="row"
-        flexShrink={0}
-        paddingLeft={1}
-        paddingRight={1}
-        border={["bottom"]}
-        borderStyle={focused ? "heavy" : "single"}
-        customBorderChars={g.borderChars}
-        borderColor={focused ? theme.border.focused : theme.border.default}
-      >
-        <text
-          fg={focused ? theme.text.accent : theme.text.primary}
-          attributes={textStyle.heading}
-          flexGrow={1}
-        >
-          {focused ? `${g.focus} Threads` : "Threads"}
-        </text>
-        {props.onSwitch && (
+      onResize={props.onResize}
+      onResized={props.onResized}
+      action={
+        props.onSwitch && (
           <Clickable flexShrink={0} onClick={props.onSwitch}>
             <text attributes={textStyle.muted}>^F</text>
           </Clickable>
-        )}
-      </box>
-
+        )
+      }
+    >
       <box flexDirection="row" flexShrink={0} paddingLeft={1} gap={1}>
         {(
           [
@@ -643,6 +591,6 @@ export function Sidebar(props: {
           </box>
         )}
       </box>
-    </box>
+    </SidePanel>
   );
 }

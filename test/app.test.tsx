@@ -4523,7 +4523,7 @@ test("Ctrl+G opens the git diff pane at the right with each file whole; n jumps 
   const paneLeft = frame
     .split("\n")
     .find((l) => l.includes("Git diff"))!
-    .indexOf("┏");
+    .indexOf("┃");
   expect(paneLeft).toBe(60); // half the terminal, at the right
 
   mockInput.pressKey("n");

@@ -21,7 +21,7 @@ import {
 import type { Thread } from "../state/types";
 import { textStyle } from "../theme";
 import { Clickable } from "./Clickable";
-import { Pane } from "./Pane";
+import { SidePanel } from "./SidePanel";
 
 export type GitDiffLoader = (
   root: string,
@@ -61,6 +61,8 @@ export function GitDiffPane(props: {
   onReviewed?: (done: Done, undone: boolean) => void;
   refresh: string;
   width: number;
+  onResize?: (columns: number) => void; // its left edge is dragged there
+  onResized?: (columns: number) => void; // and released
   focused: boolean;
   onFocus: () => void;
 }) {
@@ -239,6 +241,7 @@ export function GitDiffPane(props: {
           });
       }
     }
+    if (key.ctrl || key.meta) return; // Ctrl+B is the sidebar, not b
     const jump = (dir: 1 | -1) => {
       const box = scroll.current;
       if (!box || !file) return;
@@ -285,9 +288,13 @@ export function GitDiffPane(props: {
                   : `Nothing ${views.find((v) => v.id === view)!.label.toLowerCase()}`
             : null;
   return (
-    <Pane
+    <SidePanel
+      side="right"
+      paddingX={1}
       title={`Git diff${shown.length ? ` · ${shown.length} file${shown.length === 1 ? "" : "s"}` : ""}`}
       width={props.width}
+      onResize={props.onResize}
+      onResized={props.onResized}
       focused={props.focused}
       onFocus={props.onFocus}
     >
@@ -428,6 +435,6 @@ export function GitDiffPane(props: {
           </scrollbox>
         </>
       )}
-    </Pane>
+    </SidePanel>
   );
 }

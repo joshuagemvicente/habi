@@ -642,7 +642,8 @@ function Routed(
     ? `habi ${newVersion} is out · run habi update`
     : "";
   const [gitPane, setGitPane] = useState(false); // the Ctrl+G pane (SPEC-phase2 step 27); not saved
-  const sidebarCrowded = gitPane && !sidebarFits(width);
+  const sidebarCrowded =
+    gitPane && !sidebarFits(width, state.settings.diffWidth);
   const quitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(quitTimer.current), []);
   // Copy: the mouse is habi's (useMouse), so the terminal cannot select text; habi copies its own highlight with
@@ -1757,6 +1758,10 @@ function Routed(
           sidebarWidth={state.settings.sidebarWidth}
           onSidebarWidth={(sidebarWidth) =>
             changeSettings({ ...state.settings, sidebarWidth })
+          }
+          diffWidth={state.settings.diffWidth}
+          onDiffWidth={(diffWidth) =>
+            changeSettings({ ...state.settings, diffWidth })
           }
           thinking={state.settings.thinking}
           reduceMotion={state.settings.reduceMotion}

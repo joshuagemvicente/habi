@@ -82,18 +82,24 @@ const sidebarColumns = (room: number, chosen: number) =>
     : room - SIDEBAR_WIDE >= 80
       ? SIDEBAR_WIDE
       : SIDEBAR_WIDTH;
-/** The Ctrl+G pane takes half the terminal, at least 40 columns (SPEC-phase2 step 27, the user's choice). */
-export const gitPaneWidth = (width: number) =>
-  Math.max(40, Math.floor(width / 2));
+const GIT_MIN = 40;
+/** The Ctrl+G pane's width: the user's, as far as the conversation keeps its minimum, or else half the terminal. */
+const gitPaneWidth = (width: number, chosen: number) =>
+  Math.max(
+    GIT_MIN,
+    chosen ? Math.min(chosen, width - MAIN_MIN) : Math.floor(width / 2),
+  );
 /** Whether the sidebar still fits beside the main column and an open git pane; if not, the pane hides it first. */
-export const sidebarFits = (width: number) =>
-  width - gitPaneWidth(width) - SIDEBAR_WIDTH >= MAIN_MIN;
+export const sidebarFits = (width: number, diffWidth: number) =>
+  width - gitPaneWidth(width, diffWidth) - SIDEBAR_WIDTH >= MAIN_MIN;
 
 export function MainScreen(props: {
   width: number;
   sidebarOpen: boolean;
   sidebarWidth: number; // the setting; 0 = habi chooses
   onSidebarWidth: (columns: number) => void;
+  diffWidth: number; // the setting; 0 = half the terminal
+  onDiffWidth: (columns: number) => void;
   thinking: Thinking; // SPEC-phase2 step 30c
   reduceMotion: boolean; // SPEC-phase2 step 30d
   density?: Density; // SPEC-phase3 step 28
@@ -180,11 +186,15 @@ export function MainScreen(props: {
   // The width while the edge is dragged, and until the settings have it.
   const [dragged, setDragged] = useState<number | null>(null);
   useEffect(() => setDragged(null), [props.sidebarWidth]);
+  const [gitDragged, setGitDragged] = useState<number | null>(null);
+  useEffect(() => setGitDragged(null), [props.diffWidth]);
+  const diffWidth = gitDragged ?? props.diffWidth;
   // NOTE: under 90 columns the sidebar replaces the main column while it has focus (spec section 3).
   // On wide terminals, Ctrl+B collapses the sidebar (SPEC-phase2 step 26) and gives its width to main.
-  const gitWidth = props.gitPane ? gitPaneWidth(props.width) : 0;
+  const gitWidth = props.gitPane ? gitPaneWidth(props.width, diffWidth) : 0;
   const showSidebar = wide
-    ? props.sidebarOpen && (!props.gitPane || sidebarFits(props.width))
+    ? props.sidebarOpen &&
+      (!props.gitPane || sidebarFits(props.width, diffWidth))
     : props.focus === "sidebar";
   const showMain = wide || props.focus !== "sidebar";
   const sidebarWidth =
@@ -667,6 +677,15 @@ export function MainScreen(props: {
             onReviewed={props.onReviewed}
             refresh={gitRefresh}
             width={gitWidth}
+            onResize={setGitDragged}
+            onResized={(columns) => {
+              const chosen = gitPaneWidth(props.width, columns);
+              setGitDragged(chosen);
+              props.onDiffWidth(chosen);
+              // It took the sidebar's place: the keys do not stay there.
+              if (props.focus === "sidebar" && !showSidebar)
+                props.onFocus("diff");
+            }}
             focused={props.focus === "diff"}
             onFocus={() => props.onFocus("diff")}
           />
