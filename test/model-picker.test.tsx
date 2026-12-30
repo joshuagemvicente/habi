@@ -118,3 +118,45 @@ test("searching agy finds Antigravity", async () => {
   expect(f).not.toContain("Nothing matches.");
   r.renderer.destroy();
 });
+
+test("switching from a Full access agent to Antigravity switches permission to Auto", async () => {
+  const s = sampleState();
+  const agy = {
+    ...createFakeAgent({ id: "antigravity", label: "Antigravity", tickMs: 1 }),
+    permissions: ["supervised", "auto-edits", "auto"] as (
+      "supervised" | "auto-edits" | "auto" | "full"
+    )[],
+    models: [{ id: "gemini-3", name: "Gemini 3" }],
+  };
+  const r = await testRender(
+    <App
+      agents={[createFakeAgent({ tickMs: 1 }), agy]}
+      initialState={{
+        ...s,
+        threads: s.threads.map((t) => ({
+          ...t,
+          status: "idle" as const,
+          approval: null,
+          permission: "full" as const,
+        })),
+      }}
+      skillNames={noSkills}
+    />,
+    { width: 120, height: 40 },
+  );
+  const frame = async () => {
+    for (let i = 0; i < 4; i++) (await r.renderOnce(), await Bun.sleep(5));
+    return r.captureCharFrame();
+  };
+  expect(await frame()).toContain("Full access");
+  r.mockInput.pressKey("l", { ctrl: true });
+  await frame();
+  await r.mockInput.typeText("Gemini 3");
+  await frame();
+  r.mockInput.pressEnter();
+  const after = await frame();
+  expect(after).toContain("Switched agent: Fake -> Antigravity");
+  expect(after).toContain("Auto");
+  expect(after).not.toContain("Full access");
+  r.renderer.destroy();
+});

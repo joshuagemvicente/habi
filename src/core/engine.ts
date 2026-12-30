@@ -9,6 +9,7 @@ import {
   type TaskState,
 } from "../agents/mcp/habi-server";
 import {
+  fitPermission,
   permissionModes,
   sessionTitle,
   type Agent,
@@ -296,7 +297,7 @@ export function createEngine(options: EngineOptions): Engine {
     void agent.open?.({
       threadId: thread.id,
       cwd,
-      permission: thread.permission,
+      permission: fitPermission(thread.permission, agent.permissions),
       plan: thread.plan,
       sessionId: thread.sessionId,
       model: thread.model,
@@ -841,7 +842,7 @@ export function createEngine(options: EngineOptions): Engine {
           text,
           images,
           context,
-          permission: thread.permission,
+          permission: fitPermission(thread.permission, agent.permissions),
           plan: thread.plan,
           sessionId: thread.sessionId,
           model: thread.model,
@@ -1174,9 +1175,9 @@ export function createEngine(options: EngineOptions): Engine {
     const { permission } = rank(child) < rank(parent) ? child : parent;
     return {
       permission:
-        (review && !agent.planMode) || !agent.permissions.includes(permission)
+        (review && !agent.planMode) || !agent.permissions.length
           ? ("supervised" as const)
-          : permission,
+          : fitPermission(permission, agent.permissions),
       plan: agent.planMode && (review || child.plan),
     };
   };
@@ -1716,6 +1717,7 @@ export function createEngine(options: EngineOptions): Engine {
         id: threadId,
         projectId,
         agentId,
+        allowed: agent.permissions,
         ...at,
       });
       attach(threadId);
@@ -1744,7 +1746,10 @@ export function createEngine(options: EngineOptions): Engine {
           {
             threadId,
             cwd,
-            permission: settings.defaultPermission,
+            permission: fitPermission(
+              settings.defaultPermission,
+              agent.permissions,
+            ),
             plan: settings.defaultPlan && agent.planMode,
             sessionId: saved.sessionId,
             tools: true,

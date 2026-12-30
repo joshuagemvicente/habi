@@ -109,6 +109,20 @@ export const permissionModes: {
   },
 ];
 
+/** The highest mode in `allowed` that does not exceed `permission` (never escalates). Empty `allowed` keeps `permission`. */
+export function fitPermission(
+  permission: PermissionMode,
+  allowed?: readonly PermissionMode[],
+): PermissionMode {
+  if (!allowed?.length || allowed.includes(permission)) return permission;
+  const at = permissionModes.findIndex((m) => m.id === permission);
+  for (let i = at - 1; i >= 0; i--) {
+    const mode = permissionModes[i]!.id;
+    if (allowed.includes(mode)) return mode;
+  }
+  return permissionModes.find((m) => allowed.includes(m.id))?.id ?? allowed[0]!;
+}
+
 export type ApprovalOption = {
   id: string;
   label: string;

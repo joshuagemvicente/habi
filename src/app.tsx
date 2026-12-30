@@ -26,6 +26,7 @@ import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { TaskHost } from "./agents/mcp/habi-server";
 import {
+  fitPermission,
   NOT_SIGNED_IN,
   type Agent,
   type AgentId,
@@ -1501,6 +1502,7 @@ function Routed(
             threadId,
             agentId,
             model: model || undefined,
+            allowed: to.permissions,
             from: own?.label ?? target.agentId,
             to: to.label,
           });
@@ -1802,6 +1804,10 @@ function Routed(
           }
           onRespond={respond}
           onStopTask={cancel}
+          permission={fitPermission(
+            thread.permission,
+            currentAgent?.permissions,
+          )}
           showPermission={showPermission}
           onCyclePermission={cyclePermission}
           onTogglePlan={() => togglePlan(thread.id)}
@@ -1841,6 +1847,7 @@ function Routed(
               agentId: thread.agentId,
               workspaceId: thread.workspaceId,
               subdir: thread.subdir,
+              allowed: currentAgent?.permissions,
             })
           }
         />

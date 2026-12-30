@@ -15,6 +15,7 @@ import type {
   Attachment,
   FormAnswer,
   Limit,
+  PermissionMode,
   SlashCommand,
 } from "../agents/types";
 import { ApprovalBar } from "../components/ApprovalBar";
@@ -154,6 +155,7 @@ export function MainScreen(props: {
   /** threadId: the thread the shown approval belongs to, this thread or one of its children. */
   onRespond: (threadId: string, optionId: string, answer?: FormAnswer) => void;
   onStopTask: (threadId: string) => void; // a running subagent, from the strip
+  permission?: PermissionMode; // fitted to the thread's agent; defaults to thread.permission
   showPermission?: boolean; // false when the thread's agent has no permission modes (SPEC-phase3 D3)
   onCyclePermission: () => void;
   onTogglePlan: () => void;
@@ -648,7 +650,7 @@ export function MainScreen(props: {
         running={props.threads.filter((t) => t.status === "running").length}
         waiting={props.threads.filter((t) => t.status === "waiting").length}
         width={props.width}
-        permission={thread.permission}
+        permission={props.permission ?? thread.permission}
         showPermission={props.showPermission}
         plan={thread.plan}
         onCyclePermission={props.onCyclePermission}
