@@ -34,7 +34,7 @@ async function open() {
       await ui.renderOnce();
     }
   };
-  // Sections: General, Providers, Threads, Source control, Worktrees.
+  // Sections: General, Providers, Threads, Integrations, Worktrees.
   await press("down", "down", "down", "down", "enter");
   return { saved, frame, press };
 }

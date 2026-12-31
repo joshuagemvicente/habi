@@ -119,7 +119,7 @@ describe("parseSettings", () => {
     expect(sourcesOn(set)).toEqual(["gitlab"]);
     // Enter on a provider's row turns it on and off, whether or not its CLI is there
     const row = settingDefs.find((d) => d.key === "source-gitlab")!;
-    expect(row.section).toBe("Source control");
+    expect(row.section).toBe("Integrations");
     const turned = changed(defaultSettings, row);
     expect(sourcesOn(turned)).toEqual(["github", "gitlab"]);
     expect(sourcesOn(changed(turned, row))).toEqual(["github"]);
