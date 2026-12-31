@@ -29,7 +29,7 @@ test("sourceFor: the host's name picks the provider, out of the ones that are on
 
 test("sourceFor: a provider that is off says where to turn it on", () => {
   expect(() => sourceFor("https://gitlab.com/g/r.git", ["github"])).toThrow(
-    "GitLab is off. Turn it on in Settings › Source control.",
+    "GitLab is off. Turn it on in Settings › Integrations.",
   );
   expect(() => sourceFor("https://github.com/o/r", [])).toThrow(
     "GitHub is off",

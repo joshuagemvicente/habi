@@ -1,6 +1,6 @@
 // Claude's API key (docs/SPEC-providers.md, section 2): Claude Code has no key login, so habi keeps the key in
 // the OS keychain with Bun.secrets, never in a file, and gives it to Claude as ANTHROPIC_API_KEY at start.
-// This is habi's only stored secret. WARN: Bun.secrets is experimental; on Linux it needs libsecret.
+// The issue trackers' tokens are kept the same way (workspace/issues.ts). WARN: Bun.secrets is experimental; on Linux it needs libsecret.
 
 /** The part of Bun.secrets habi uses; tests give a Map-backed store. */
 export type SecretStore = {
