@@ -54,7 +54,7 @@ Two actions in the same table below cannot have the same key. If there is a conf
 
 Habi does not find conflicts between different tables. For example, do not use a letter without a modifier for an action in **All screens**. Then you cannot type this letter in the prompt.
 
-The action `quote` is different: if you give `Ctrl+Y` to another action, that action keeps it. Then use the **Quote** button, or give `quote` its own key.
+The actions `quote` and `switch` are different: if you give one of their keys to another action, that action keeps the key. Then use the **Quote** button or type `/switch`, or give `quote` or `switch` its own key.
 
 ## Action IDs
 
@@ -65,6 +65,7 @@ Only the actions in these tables can have a different key.
 | Action ID    | Default keys         | Function                         |
 | ------------ | -------------------- | -------------------------------- |
 | `new-thread` | `Ctrl+N`             | Start a thread.                  |
+| `switch`     | `Ctrl+F`, `⌘P`       | Go to a thread or a project.     |
 | `threads`    | `Ctrl+B`             | Show or hide the sidebar.        |
 | `focus-next` | `Tab`                | Go to the next pane.             |
 | `focus-prev` | `Shift+Tab`          | Go to the previous pane.         |
