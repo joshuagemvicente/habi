@@ -1,6 +1,6 @@
 {
   "name": "habi",
-  "version": "0.6.3",
+  "version": "0.6.5",
   "homepage": "https://habicli.cc",
   "module": "src/index.tsx",
   "bin": {
