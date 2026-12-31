@@ -237,10 +237,9 @@ export async function runUpdate(options: {
     return 1;
   }
 
-  say(`Updating habi ${current} to ${nameOf(tag)}...`);
+  // The installer shows the progress, and why it failed.
   try {
-    if (!(await (options.runInstaller ?? runInstaller)(tag, install)))
-      throw new Error("the installer failed");
+    if (!(await (options.runInstaller ?? runInstaller)(tag, install))) return 1;
   } catch (err) {
     say(`Update failed: ${(err as Error).message}`);
     return 1;
@@ -252,7 +251,6 @@ export async function runUpdate(options: {
     );
     return 1;
   }
-  say("Done. Close and reopen any habi window to use the new version.");
   return 0;
 }
 
