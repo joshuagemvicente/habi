@@ -109,7 +109,7 @@ export const permissionModes: {
   },
 ];
 
-/** The highest mode in `allowed` that does not exceed `permission` (never escalates). Empty `allowed` keeps `permission`. */
+/** The highest mode in `allowed` that does not exceed `permission` (never escalates). Empty `allowed` keeps `permission`. If every allowed mode is higher, the answer is `supervised`. */
 export function fitPermission(
   permission: PermissionMode,
   allowed?: readonly PermissionMode[],
@@ -120,7 +120,8 @@ export function fitPermission(
     const mode = permissionModes[i]!.id;
     if (allowed.includes(mode)) return mode;
   }
-  return permissionModes.find((m) => allowed.includes(m.id))?.id ?? allowed[0]!;
+  // Nothing at or below: a higher mode would give the agent more than the user set.
+  return "supervised";
 }
 
 export type ApprovalOption = {
