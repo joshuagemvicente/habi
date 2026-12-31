@@ -39,6 +39,15 @@ Git can use a branch in only one worktree. If the branch is in use, Habi shows w
 
 The list of remote branches is a local copy. To update it, select **Fetch**. Habi does not fetch automatically.
 
+### The name of the branch
+
+Habi suggests the name of a new branch. **Settings → Worktrees → Branch name** controls the name:
+
+- **Static prefix:** the name is the prefix and a short generated text, for example `habi-3f9a2c`. Set the prefix in **Prefix**. If the prefix ends with `/`, Habi adds no `-`: `feat/` gives `feat/3f9a2c`.
+- **Dynamic:** the worktree starts with the same type of name. With your first prompt, Habi tells the agent to give the branch a name for the task, for example `feat/dark-mode`. The agent uses `git branch -m`, and can ask for your approval first.
+
+In the two modes, a name that you type in **New name** stays. For **Dynamic**, Habi sends the instruction until the branch has a new name. It does not send it in plan mode or to subagents.
+
 ### Cancel or try again
 
 You can cancel while Git makes the worktree. If a branch or a folder already exists at that time, Habi keeps it and shows its path. **Try again** continues with the same request, and does not make a second worktree.
@@ -118,7 +127,7 @@ Type `/workspace`. Then select one of these actions:
 
 ## Where Habi keeps worktrees
 
-Habi makes worktrees in `~/.habi/worktrees`. To use a different folder, set [`worktreeRoot`](/docs/configuration#other-keys-in-the-file). The folder cannot be in a repository from which you make a worktree.
+Habi makes worktrees in `~/.habi/worktrees`. To use a different folder, change **Settings → Worktrees → Worktree folder** ([`worktreeRoot`](/docs/configuration#worktrees)). The folder cannot be in a repository from which you make a worktree.
 
 ## Limits
 

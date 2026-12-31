@@ -339,6 +339,7 @@ describe("a new worktree", () => {
     Bun.spawnSync(["chmod", "+x", join(repo, ".git/hooks/post-checkout")]);
     put(repo, "wip.txt", "stays\n");
     const d = await discover(client, join(repo, "packages/api"));
+    expect(d.fresh.branch).toBe(`habi-${d.fresh.workspaceId.slice(0, 6)}`);
     expect(d.fresh.folder).toBe(
       join(settings.worktreeRoot, d.repositoryId!, d.fresh.workspaceId),
     );
