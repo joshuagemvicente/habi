@@ -115,6 +115,29 @@ The list shows the 10 threads that you used last. To show 10 more, select **Show
 
 A pinned thread stays at the top of its group. A folded group shows how many of its threads are active and how many wait for you.
 
+## Go to a thread or a project
+
+Press `Ctrl+F` or `⌘P`, or type `/switch`. You can also click `^F` at the top of the sidebar. A list of your threads and projects opens. It operates from each screen.
+
+Type to search. The search uses the name of the thread, the project and its path, the branch, the group, the agent, the model, and the status. For example, type `needs you` to find the threads that wait for you.
+
+The threads that wait for you are first. Then come the threads that you used last. The **Threads** tab shows all threads, also those that the sidebar keeps behind **Show more**.
+
+| Key                  | Function                                                          |
+| -------------------- | ----------------------------------------------------------------- |
+| `↑`, `↓`             | Select a row.                                                     |
+| `PageUp`, `PageDown` | Go up or down one page.                                           |
+| `Enter`              | Open the thread. For a project, show its threads.                 |
+| `→`                  | Show the threads of the project, if the search field is empty.    |
+| `Tab`                | Go to the next tab: **All**, **Threads**, or **Projects**.        |
+| `Ctrl+N`             | Start a thread in the project of the row.                         |
+| `Backspace`          | In an empty search field, go back from a project to all projects. |
+| `Esc`                | Go back from a project to all projects. If not, close the list.   |
+
+When the list shows the threads of one project, the first row is **+ New thread in** with the name of the project. It opens the **Workspace** step of the new thread screen for that folder. **+ Open another folder…** opens the **Where** step.
+
+To open the list at the **Projects** tab, type `/projects`.
+
 ## Delete a thread
 
 1. In the sidebar, select the thread.
@@ -151,6 +174,8 @@ Habi opens the session in a new thread, with its history. The list does not show
 To change the agent, select a model below the heading of a different agent. Habi asks each installed agent for its models when you open the list. If an agent cannot give them, its heading tells you why, and you can select `default model`. If it is not signed in, select **Sign in to see its models**.
 
 If an agent is not in the list, open **Settings › Providers** or run `habi doctor`. The agent must be installed and on. For example, a version with `agy acp` is necessary for [Antigravity](/docs/antigravity), and the `pi-acp` adapter is necessary for [Pi](/docs/pi). Refer to the page of the agent for its installation and permissions.
+
+If the new agent does not have the permission mode of the thread, Habi selects the nearest lower mode that the agent has. For example, Full access becomes Auto for Antigravity. Refer to [Modes for each agent](/docs/permissions#modes-for-each-agent).
 
 The list has a heading for each agent. OpenCode has a heading for each provider. If you use more than one model, the models that you used last are at the top.
 
