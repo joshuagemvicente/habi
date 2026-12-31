@@ -116,7 +116,7 @@ export function sourceFor(
   if (named) {
     if (on.includes(named.id)) return named;
     throw new Error(
-      `${named.label} is off. Turn it on in Settings › Source control.`,
+      `${named.label} is off. Turn it on in Settings › Integrations.`,
     );
   }
   const others = sourceProviders.filter(
@@ -128,6 +128,6 @@ export function sourceFor(
       : sourceProviders.find((p) => on.includes(p.id));
   if (pick) return pick;
   throw new Error(
-    "No source control provider is on. Turn one on in Settings › Source control.",
+    "No source control provider is on. Turn one on in Settings › Integrations.",
   );
 }
