@@ -16,7 +16,7 @@ import {
   toCommands,
   unifiedDiff,
 } from "../../../../src/agents/transports/acp/map";
-import type { ToolCall } from "../../../../src/agents/types";
+import { fitPermission, type ToolCall } from "../../../../src/agents/types";
 
 const map = (update: SessionUpdate, calls = new Map<string, ToolCall>()) =>
   mapUpdate(update, calls);
@@ -420,6 +420,18 @@ describe("permission mode → session mode", () => {
     expect(sessionMode("auto", false)).toBe("auto");
     expect(sessionMode("full", false)).toBe("bypassPermissions");
     expect(sessionMode("full", true)).toBe("plan");
+  });
+
+  test("a mode the agent lacks steps down, and never up", () => {
+    expect(fitPermission("full", ["supervised", "auto-edits", "auto"])).toBe(
+      "auto",
+    );
+    expect(fitPermission("supervised", ["auto", "full"])).toBe("supervised");
+    expect(fitPermission("auto-edits", ["auto", "full"])).toBe("supervised");
+    // No mode for supervised: the agent keeps its own default.
+    expect(
+      sessionMode("supervised", false, { auto: "a", full: "f" }),
+    ).toBeUndefined();
   });
 
   test("current_mode_update gives a mode event; plan keeps the permission; an unknown mode gives none", () => {
