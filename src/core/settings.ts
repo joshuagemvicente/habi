@@ -15,6 +15,7 @@ import {
 } from "../agents/types";
 import { buildKeymap } from "../keys";
 import { themeOptions, type GlyphMode, type ThemeId } from "../theme";
+import { trackers } from "../workspace/issues";
 import { sourceProviders } from "../workspace/source";
 
 export type Settings = {
@@ -273,7 +274,7 @@ export const settingsSections: { header: string | null; sections: string[] }[] =
   [
     { header: null, sections: ["General"] },
     { header: "Agents", sections: ["Providers", "Threads"] },
-    { header: "Projects", sections: ["Source control", "Worktrees"] },
+    { header: "Projects", sections: ["Integrations", "Worktrees"] },
   ];
 
 // WARN: the alerts use the terminal's notification (OSC 9/777); terminals without it ignore them silently.
@@ -445,8 +446,8 @@ export const settingDefs: SettingDef[] = [
   },
   // A row per source control provider: Enter turns it on or off. Its prerequisites are the user's to run.
   ...sourceProviders.map((p): SettingDef => ({
-    section: "Source control",
-    group: "Providers",
+    section: "Integrations",
+    group: "Source control",
     key: `source-${p.id}`,
     kind: "info",
     title: p.label,
@@ -456,6 +457,16 @@ Prerequisites
   2. Sign in: ${p.signIn}
   Docs: ${p.cli.docsUrl}`,
     value: p.id === "github" ? "● on" : "○ off",
+  })),
+  // Read-only: what a tracker needs is set in its dialog and kept in the keychain, not in this file.
+  ...trackers.map((t): SettingDef => ({
+    section: "Integrations",
+    group: "Issue trackers",
+    key: `tracker-${t.id}`,
+    kind: "info",
+    title: t.label,
+    description: `${t.description} Type # in a prompt to list them.`,
+    value: "Enter: set up",
   })),
   {
     section: "Worktrees",

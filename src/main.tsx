@@ -143,6 +143,7 @@ if (command.kind === "daemon") {
       openPath={process.cwd()}
       reconnect={connect}
       systemCopy={systemCopy()}
+      trackers={{ secrets: Bun.secrets, fetch }}
       reviews={createReviews(reviewDir)}
       version={`v${pkg.version}`}
       devBuild={devBuild}
