@@ -22,11 +22,12 @@ Type one of these characters at the start of a word. Habi opens a list. Press `â
 | Character | List                                                                     |
 | --------- | ------------------------------------------------------------------------ |
 | `@`       | The files of the project.                                                |
-| `#`       | The open pull requests of the repository.                                |
+| `#`       | The open pull requests of the repository, and the open issues.           |
 | `/`       | The [slash commands](/docs/tui#slash-commands) of Habi and of the agent. |
 
 - In a Git repository, the `@` list does not include ignored files. The list has a maximum of 5,000 files.
-- The `#` list uses the [GitHub CLI](https://cli.github.com). Install `gh` and sign in before you use it.
+- The pull requests in the `#` list come from the [source control provider](/docs/configuration#source-control) of the project. For GitHub, install the [GitHub CLI](https://cli.github.com) and sign in before you use it.
+- The issues in the `#` list come from the [issue trackers](/docs/configuration#issue-trackers) that you set up.
 - Some agents send their commands only after the first reply. Until then, the `/` list shows only the Habi commands.
 
 ## Attach an image

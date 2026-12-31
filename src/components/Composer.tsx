@@ -28,6 +28,11 @@ import {
   pullReference,
   type PullRequest,
 } from "../workspace/pulls";
+import {
+  issueReference,
+  matchIssues,
+  type IssueList,
+} from "../workspace/issues";
 import { matchFiles } from "../workspace/files";
 import {
   COMMAND_COLORS,
@@ -109,6 +114,7 @@ export function Composer(props: {
   agentLabel?: string;
   onSlashOpen?: (open: boolean) => void; // while true, the popup owns Tab and Esc (app.tsx skips them)
   loadPulls?: () => Promise<PullRequest[]>; // the # popup: the project's open pull requests
+  loadIssues?: () => Promise<IssueList>; // the # popup too: the open issues of the trackers that are set up
   loadFiles?: () => Promise<string[]>; // the @ popup: the project's files (SPEC-phase2 step 17)
   skills?: Set<string>; // skill names (state/skills.ts): the popup shows these as /skill:name, a plugin's as /plugin:p:name
   context?: ContextPreview | null; // context window preview for the bottom border (SPEC-phase2 step 28)
@@ -391,6 +397,15 @@ export function Composer(props: {
     );
     return () => void (live = false);
   }, [hashing, loadPulls]);
+  const [tracked, setTracked] = useState<IssueList>(); // openIssues never throws: a tracker's reason is in errors
+  const { loadIssues } = props;
+  useEffect(() => {
+    if (!hashing || !loadIssues) return setTracked(undefined);
+    let live = true;
+    void loadIssues().then((list) => live && setTracked(list));
+    return () => void (live = false);
+  }, [hashing, loadIssues]);
+  const issues = tracked?.issues ?? [];
   // The @ popup (SPEC-phase2 step 17): while the last word is "@word", the project's files that match it.
   const mention = /(?:^|\s)@(\S*)$/.exec(words)?.[1];
   const [files, setFiles] = useState<string[] | string>(); // a string: why they could not load
@@ -420,14 +435,22 @@ export function Composer(props: {
         text: t,
       }))
     : hashing
-      ? Array.isArray(pulls)
-        ? matchPulls(pulls, hash!).map((pr) => ({
-            key: `#${pr.number}`,
-            label: `#${pr.number}`,
-            description: pr.title,
-            text: text.replace(/#\S*$/, `${pullReference(pr)} `),
-          }))
-        : []
+      ? [
+          ...(Array.isArray(pulls) ? matchPulls(pulls, hash!) : []).map(
+            (pr) => ({
+              key: `#${pr.number}`,
+              label: `#${pr.number}`,
+              description: pr.title,
+              text: text.replace(/#\S*$/, `${pullReference(pr)} `),
+            }),
+          ),
+          ...matchIssues(issues, hash!).map((issue) => ({
+            key: issue.url,
+            label: issue.id,
+            description: issue.title,
+            text: text.replace(/#\S*$/, `${issueReference(issue)} `),
+          })),
+        ]
       : mentioning
         ? Array.isArray(files)
           ? matchFiles(files, mention!).map((f) => ({
@@ -724,8 +747,15 @@ export function Composer(props: {
           <text attributes={textStyle.muted}>
             {search
               ? `Earlier prompts · ${matches.length} of ${earlier("").length} · ↑↓ choose · Enter or Tab put in the prompt · Esc back`
-              : `↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${hashing ? (pulls as PullRequest[]).length : mentioning ? (files as string[]).length : commands.length}`}
+              : `↑↓ choose · Tab or Enter pick · Esc close · ${matches.length} of ${hashing ? (Array.isArray(pulls) ? pulls.length : 0) + issues.length : mentioning ? (files as string[]).length : commands.length}`}
           </text>
+          {!search &&
+            hashing &&
+            tracked?.errors.map((error) => (
+              <text key={error} fg={theme.status.warning}>
+                {error}
+              </text>
+            ))}
           {!search && !hashing && !mentioning && props.agentCommandsPending && (
             <text attributes={textStyle.muted}>
               {`${props.agentLabel ?? "The agent"} lists its / commands after its first answer.`}
@@ -753,6 +783,11 @@ export function Composer(props: {
                   ? `No open pull request matches #${hash}.`
                   : "No open pull requests."}
           </text>
+          {tracked?.errors.map((error) => (
+            <text key={error} fg={theme.status.warning}>
+              {error}
+            </text>
+          ))}
         </box>
       )}
       {props.focused && !closed && !search && mentioning && !open && (

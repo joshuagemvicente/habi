@@ -50,8 +50,10 @@ export function SettingsScreen(props: {
   onAddProvider?: () => void; // a in Providers (SPEC-providers step 8)
   onDeleteProvider?: (agentId: string) => Promise<string>; // d on an agent's row: what happened, or why it cannot
   inactive?: boolean; // a provider dialog over the screen has the keys
-  providerValues?: Record<string, string>; // agent id (or a source control row's key) → its row's live status, e.g. "● signed in"
-  onRescan?: () => void; // r in Source control: looks for the CLIs again
+  providerValues?: Record<string, string>; // agent id (or an integration row's key) → its row's live status, e.g. "● signed in"
+  onRescan?: () => void; // r in Integrations: looks for the CLIs and the trackers again
+  onOpenTracker?: (trackerId: string) => void; // Enter on an issue tracker's row
+  onDeleteTracker?: (trackerId: string) => Promise<string>; // d on it: what happened
 }) {
   const theme = useTheme();
   const openUrl = useOpenUrl();
@@ -93,7 +95,7 @@ export function SettingsScreen(props: {
     setConfirmRestore(false);
     if (key.name === "a" && section === "Providers" && !search)
       return props.onAddProvider?.();
-    if (key.name === "r" && section === "Source control" && !search)
+    if (key.name === "r" && section === "Integrations" && !search)
       return props.onRescan?.();
     if (key.name === "/") return setPane("search");
     if (key.name === "tab")
@@ -122,6 +124,12 @@ export function SettingsScreen(props: {
       return void props
         .onDeleteProvider?.(def.key.slice("provider-".length))
         .then(setNotice);
+    if (def.key.startsWith("tracker-")) {
+      const id = def.key.slice("tracker-".length);
+      if (key.name === "return") return props.onOpenTracker?.(id);
+      if (key.name === "d")
+        return void props.onDeleteTracker?.(id).then(setNotice);
+    }
     // Enter on an agent's row opens its sign-in dialog (SPEC-providers step 5).
     if (
       key.name === "return" &&
@@ -344,7 +352,12 @@ export function SettingsScreen(props: {
                             <text fg={on ? theme.text.accent : undefined}>
                               {def.title}
                             </text>
-                            <text attributes={DIM}>{def.description}</text>
+                            <text attributes={DIM}>
+                              {/* A provider's prerequisites only on its own row, so the page stays short. */}
+                              {def.key.startsWith("source-") && !on
+                                ? def.description.split("\n")[0]
+                                : def.description}
+                            </text>
                           </box>
                           <Control
                             def={def}
@@ -382,8 +395,10 @@ export function SettingsScreen(props: {
             <span attributes={DIM}>
               {section === "Providers"
                 ? " │ Tab pane · ↑↓ move · Enter sign in / install · a add provider · d delete · / search · Esc close"
-                : section === "Source control"
-                  ? " │ Tab pane · ↑↓ move · Enter on/off · o open docs · r check again · / search · Esc close"
+                : section === "Integrations"
+                  ? defs[row]?.key.startsWith("tracker-")
+                    ? " │ Tab pane · ↑↓ move · Enter set up · d disconnect · r check again · / search · Esc close"
+                    : " │ Tab pane · ↑↓ move · Enter on/off · o open docs · r check again · / search · Esc close"
                   : " │ Tab pane · ↑↓ move · ←→ change · Space toggle · / search · R restore · Esc close"}
             </span>
           </text>

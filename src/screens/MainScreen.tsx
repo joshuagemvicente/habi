@@ -36,6 +36,7 @@ import { Transcript, type TranscriptView } from "../components/Transcript";
 import { branchLabel, type Place } from "../workspace/context";
 import type { Done, Reviews } from "../workspace/review";
 import type { PullRequest } from "../workspace/pulls";
+import type { IssueList } from "../workspace/issues";
 import type { Density, FollowUp, Thinking } from "../core/settings";
 import type { Unsent } from "../core/service-client";
 import type { SidebarRow } from "../state/sidebar";
@@ -173,6 +174,7 @@ export function MainScreen(props: {
   onPickModel: () => void;
   onClear: () => void; // a bare /clear: a fresh thread on the same folder and agent (as T3 Code); the old one stays
   pulls?: (cwd: string) => Promise<PullRequest[]>; // the # popup's loader
+  issues?: (cwd: string) => Promise<IssueList>; // and its issues, from the trackers that are set up
   files?: (cwd: string) => Promise<string[]>; // the @ popup's loader
   skillNames?: (cwd: string) => Set<string>; // state/skills.ts
   transcriptView?: RefObject<TranscriptView | null>; // the place to come back to after another screen
@@ -238,6 +240,11 @@ export function MainScreen(props: {
     () => (pulls && cwd ? () => pulls(cwd) : undefined),
     [pulls, cwd],
   ); // stable: Composer loads when it changes
+  const { issues } = props;
+  const loadIssues = useMemo(
+    () => (issues && cwd ? () => issues(cwd) : undefined),
+    [issues, cwd],
+  );
   // Enter does the setting's follow-up, Cmd/Ctrl+Enter the other; an agent that cannot steer always queues.
   const steers = (other: boolean) =>
     props.canSteer && (props.followUp === "steer") !== other;
@@ -639,6 +646,7 @@ export function MainScreen(props: {
                   }
                   onSlashOpen={props.onSlashOpen}
                   loadPulls={loadPulls}
+                  loadIssues={loadIssues}
                   loadFiles={loadFiles}
                   skills={skills}
                   context={ctx}
