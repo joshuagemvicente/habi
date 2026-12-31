@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AmbientVideo, TerminalBackdrop } from "@/components/landing-media";
 import { HabiMark } from "@/components/habi-mark";
 import { habiRepoUrl, homeImageUrl, homeJsonLd, pageMeta } from "@/lib/shared";
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/")({
     scripts: [
       {
         type: "application/ld+json",
-        children: JSON.stringify(homeJsonLd),
+        children: JSON.stringify(homeJsonLd(faq)),
       },
     ],
   }),
@@ -109,7 +109,12 @@ function BrandIcon({ slug }: { slug: string }) {
   // Its press kit has the icon as an image only.
   if (slug === "rex")
     return (
-      <img className="landing-product-icon" src="/brands/rex.png" alt="" />
+      <img
+        className="landing-product-icon"
+        src="/brands/rex.png"
+        alt=""
+        loading="lazy"
+      />
     );
 
   return (
@@ -142,6 +147,67 @@ const terminals = [
   ["warp", "Warp"],
 ];
 
+/** The questions on the page and in its FAQ data. `a` is the plain text; `body` shows it with links. */
+const faq: { q: string; a: string; body?: ReactNode }[] = [
+  {
+    q: "What is Habi?",
+    a: "Habi is an open-source terminal application that runs the coding agents installed on your computer. It runs Claude Code, Codex, Antigravity, Gemini CLI, OpenCode, and Pi in threads, with approvals and delegation between agents.",
+  },
+  {
+    q: "Which coding agents does Habi support?",
+    a: "Claude Code, Codex, Antigravity, Gemini CLI, OpenCode, and Pi. Habi starts the agent program that is on your computer, and can install a missing one for you.",
+  },
+  {
+    q: "How do I install Habi?",
+    a: `Run ${installCommand} in your terminal. The installer adds Bun if it is missing. Then run habi in your project and press Ctrl+N to start a thread.`,
+    body: (
+      <>
+        Run <code>{installCommand}</code> in your terminal. The installer adds
+        Bun if it is missing. Then run <code>habi</code> in your project and
+        press <code>Ctrl+N</code> to start a thread.
+      </>
+    ),
+  },
+  {
+    q: "Is Habi free?",
+    a: "Yes. Habi is free and open source under the MIT license. It does not call a model API. Each agent uses its own account and plan.",
+  },
+  {
+    q: "Do I need a separate account for Habi?",
+    a: "No. Each agent uses its own account or API keys. Refer to the agents overview to sign in.",
+    body: (
+      <>
+        No. Each agent uses its own account or API keys. Refer to the{" "}
+        <Link to="/docs/$" params={{ _splat: "agents" }}>
+          agents overview
+        </Link>{" "}
+        to sign in.
+      </>
+    ),
+  },
+  {
+    q: "Which systems and terminals does Habi run on?",
+    a: `Habi runs on macOS and Linux, in a terminal of 80 columns by 24 rows or larger. Native Windows is not tested. It works in ${terminals.map(([, name]) => name).join(", ")}, and other terminals.`,
+  },
+  {
+    q: "Where do agents make changes?",
+    a: "Agents work directly in the folder you select. Threads in the same folder share files, so commit your work before starting.",
+  },
+  {
+    q: "How can I give feedback?",
+    a: "Share your experience or report an issue on GitHub.",
+    body: (
+      <>
+        Share your experience or report an issue on{" "}
+        <a href={`${habiRepoUrl}/issues`}>
+          <Product name="github" />
+        </a>
+        .
+      </>
+    ),
+  },
+];
+
 function TerminalScreenshot() {
   return (
     <figure className="landing-preview landing-screenshot">
@@ -151,6 +217,8 @@ function TerminalScreenshot() {
         alt="Habi’s terminal interface with the new thread dialog open"
         width="2022"
         height="1116"
+        loading="lazy"
+        decoding="async"
       />
     </figure>
   );
@@ -370,33 +438,12 @@ function Home() {
         >
           <h2 id="faq-title">Before you start.</h2>
           <div>
-            <details>
-              <summary>Do I need a separate account for Habi?</summary>
-              <p>
-                No. Each agent uses its own account or API keys. Refer to the{" "}
-                <Link to="/docs/$" params={{ _splat: "agents" }}>
-                  agents overview
-                </Link>{" "}
-                to sign in.
-              </p>
-            </details>
-            <details>
-              <summary>Where do agents make changes?</summary>
-              <p>
-                Agents work directly in the folder you select. Threads in the
-                same folder share files, so commit your work before starting.
-              </p>
-            </details>
-            <details>
-              <summary>How can I give feedback?</summary>
-              <p>
-                Share your experience or report an issue on{" "}
-                <a href={`${habiRepoUrl}/issues`}>
-                  <Product name="github" />
-                </a>
-                .
-              </p>
-            </details>
+            {faq.map(({ q, a, body }) => (
+              <details key={q}>
+                <summary>{q}</summary>
+                <p>{body ?? a}</p>
+              </details>
+            ))}
           </div>
         </section>
       </main>
