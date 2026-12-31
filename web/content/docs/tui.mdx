@@ -11,23 +11,24 @@ This page shows the default keys. To change them, refer to [Key bindings](/docs/
 
 ## All screens
 
-| Key                  | Function                                                                |
-| -------------------- | ----------------------------------------------------------------------- |
-| `Ctrl+K`, `⌘K`, `F5` | Open the command palette.                                               |
-| `Ctrl+N`             | Start a thread.                                                         |
-| `Ctrl+B`             | Show or hide the sidebar.                                               |
-| `Tab`, `Shift+Tab`   | Go to the next or previous pane.                                        |
-| `Ctrl+,`, `⌘,`, `F2` | Open the settings.                                                      |
-| `F4`                 | Open the sign-in dialog for the agent of the thread.                    |
-| `Ctrl+D`, `F3`       | [Examine one edit](/docs/changes#examine-one-edit).                     |
-| `Ctrl+G`             | [Open the Git diff pane](/docs/changes#accept-or-reject-changes).       |
-| `Ctrl+T`             | [Select the active subagents](/docs/delegation#watch-active-subagents). |
-| `Ctrl+\`, `F12`      | Show or hide the log console.                                           |
-| `?`, `F1`            | Open the help. `?` operates only outside a text field.                  |
-| `⌘C`, `Ctrl+Shift+C` | Copy the selected text.                                                 |
-| `Ctrl+Y`             | [Quote a reply](/docs/prompts#quote-a-reply) in the prompt.             |
-| `Esc`                | Close a screen, or go back to the prompt.                               |
-| `Ctrl+C`             | Clear the prompt. If the prompt is empty, close Habi.                   |
+| Key                  | Function                                                                  |
+| -------------------- | ------------------------------------------------------------------------- |
+| `Ctrl+K`, `⌘K`, `F5` | Open the command palette.                                                 |
+| `Ctrl+N`             | Start a thread.                                                           |
+| `Ctrl+F`, `⌘P`       | [Go to a thread or a project](/docs/threads#go-to-a-thread-or-a-project). |
+| `Ctrl+B`             | Show or hide the sidebar.                                                 |
+| `Tab`, `Shift+Tab`   | Go to the next or previous pane.                                          |
+| `Ctrl+,`, `⌘,`, `F2` | Open the settings.                                                        |
+| `F4`                 | Open the sign-in dialog for the agent of the thread.                      |
+| `Ctrl+D`, `F3`       | [Examine one edit](/docs/changes#examine-one-edit).                       |
+| `Ctrl+G`             | [Open the Git diff pane](/docs/changes#accept-or-reject-changes).         |
+| `Ctrl+T`             | [Select the active subagents](/docs/delegation#watch-active-subagents).   |
+| `Ctrl+\`, `F12`      | Show or hide the log console.                                             |
+| `?`, `F1`            | Open the help. `?` operates only outside a text field.                    |
+| `⌘C`, `Ctrl+Shift+C` | Copy the selected text.                                                   |
+| `Ctrl+Y`             | [Quote a reply](/docs/prompts#quote-a-reply) in the prompt.               |
+| `Esc`                | Close a screen, or go back to the prompt.                                 |
+| `Ctrl+C`             | Clear the prompt. If the prompt is empty, close Habi.                     |
 
 ## Prompt
 
@@ -78,20 +79,22 @@ A terminal does not tell Habi that you hold `⌘`. Thus a click without `⌘` al
 
 Type the command in the prompt and press `Enter`. Do not add other text.
 
-| Command                | Function                                                           |
-| ---------------------- | ------------------------------------------------------------------ |
-| `/catchup`             | See [where the thread stands](/docs/threads#catch-up-on-a-thread). |
-| `/clear`               | Start a new thread with the same folder and agent.                 |
-| `/config`, `/settings` | Open the settings.                                                 |
-| `/connect`, `/login`   | Open the sign-in dialog for the agent of the thread.               |
-| `/diff`                | Examine one edit.                                                  |
-| `/effort`              | Select the effort level, if the agent supplies levels.             |
-| `/help`                | Show the active keys and the key conflicts.                        |
-| `/logs`                | Show or hide the log console.                                      |
-| `/model`               | Select a model or an agent.                                        |
-| `/resume`              | Open an earlier session of the folder.                             |
-| `/tasks`               | Show the subagents of all threads.                                 |
-| `/theme`               | Select a theme.                                                    |
-| `/workspace`           | See and change the [workspace](/docs/worktrees) of the thread.     |
+| Command                | Function                                                                  |
+| ---------------------- | ------------------------------------------------------------------------- |
+| `/catchup`             | See [where the thread stands](/docs/threads#catch-up-on-a-thread).        |
+| `/clear`               | Start a new thread with the same folder and agent.                        |
+| `/config`, `/settings` | Open the settings.                                                        |
+| `/connect`, `/login`   | Open the sign-in dialog for the agent of the thread.                      |
+| `/diff`                | Examine one edit.                                                         |
+| `/effort`              | Select the effort level, if the agent supplies levels.                    |
+| `/help`                | Show the active keys and the key conflicts.                               |
+| `/logs`                | Show or hide the log console.                                             |
+| `/model`               | Select a model or an agent.                                               |
+| `/projects`            | Show your projects and their threads.                                     |
+| `/resume`              | Open an earlier session of the folder.                                    |
+| `/switch`              | [Go to a thread or a project](/docs/threads#go-to-a-thread-or-a-project). |
+| `/tasks`               | Show the subagents of all threads.                                        |
+| `/theme`               | Select a theme.                                                           |
+| `/workspace`           | See and change the [workspace](/docs/worktrees) of the thread.            |
 
 The `/` list also shows the commands of the agent. Habi sends these commands to the agent.
