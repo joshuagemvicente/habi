@@ -15,6 +15,7 @@ import {
 } from "../agents/types";
 import { buildKeymap } from "../keys";
 import { themeOptions, type GlyphMode, type ThemeId } from "../theme";
+import { sourceProviders } from "../workspace/source";
 
 export type Settings = {
   notifyApprovals: boolean; // alert when a background thread needs approval
@@ -37,7 +38,15 @@ export type Settings = {
   keybindings: Record<string, string>; // action id → key chord overrides (SPEC-phase3 step 23)
   worktreeRoot: string; // where habi makes worktrees; "" = worktrees in habi's home
   providers: ProviderSetting[]; // SPEC-providers: on/off per agent (more fields come with step 7's instances)
+  sourceControl: Record<string, boolean>; // source control provider id → on; no entry: only GitHub is on
 };
+
+/** Whether habi asks this source control provider for pull requests. GitHub is on until it is turned off. */
+export const sourceOn = (settings: Settings, id: string) =>
+  settings.sourceControl[id] ?? id === "github";
+/** The ids of the source control providers that are on. */
+export const sourcesOn = (settings: Settings) =>
+  sourceProviders.filter((p) => sourceOn(settings, p.id)).map((p) => p.id);
 
 /** One agent's provider settings. An agent with no entry is on. No secret is kept here.
  * With `agent` (and a name) it is an instance: a second Claude or Codex account (SPEC-providers step 7). */
@@ -113,6 +122,7 @@ export const defaultSettings: Settings = {
   keybindings: {},
   worktreeRoot: "",
   providers: [],
+  sourceControl: {},
 };
 
 /** All of habi's files (SPEC-v1 section 3). HABI_HOME replaces it, for tests and a second habi. */
@@ -204,6 +214,7 @@ export const settingsSections: { header: string | null; sections: string[] }[] =
   [
     { header: null, sections: ["General"] },
     { header: "Agents", sections: ["Providers", "Threads"] },
+    { header: "Projects", sections: ["Source control"] },
   ];
 
 // WARN: the alerts use the terminal's notification (OSC 9/777); terminals without it ignore them silently.
@@ -373,6 +384,20 @@ export const settingDefs: SettingDef[] = [
     description:
       "What Enter does while the agent works. Steer: the agent reads the prompt at its next step (agents that can steer; others queue). Queue: it waits for the turn to end. Cmd+Enter or Ctrl+Enter does the other one.",
   },
+  // A row per source control provider: Enter turns it on or off. Its prerequisites are the user's to run.
+  ...sourceProviders.map((p): SettingDef => ({
+    section: "Source control",
+    group: "Providers",
+    key: `source-${p.id}`,
+    kind: "info",
+    title: p.label,
+    description: `${p.request[0]!.toUpperCase()}${p.request.slice(1)}s through the ${p.cli.label} (${p.cli.binary}).
+Prerequisites
+  1. Install: ${p.cli.install}
+  2. Sign in: ${p.signIn}
+  Docs: ${p.cli.docsUrl}`,
+    value: p.id === "github" ? "● on" : "○ off",
+  })),
 ];
 
 /** All settings rows: the fixed ones, with a live keybindings summary and a row per instance. */
@@ -422,6 +447,14 @@ export function changed(
   def: SettingDef,
   dir: 1 | -1 = 1,
 ): Settings {
+  if (def.key.startsWith("source-")) {
+    const id = def.key.slice("source-".length);
+    const sourceControl = {
+      ...settings.sourceControl,
+      [id]: !sourceOn(settings, id),
+    };
+    return { ...settings, sourceControl };
+  }
   if (def.kind === "info") return settings; // the same object: callers skip the save
   if (def.kind === "switch")
     return { ...settings, [def.key]: !settings[def.key] };
@@ -473,6 +506,12 @@ export function parseSettings(raw: unknown): Settings {
     /^(\/|~\/)/.test(file.worktreeRoot.trim())
   )
     settings.worktreeRoot = file.worktreeRoot.trim();
+  if (file.sourceControl && typeof file.sourceControl === "object")
+    for (const p of sourceProviders) {
+      const on = (file.sourceControl as Record<string, unknown>)[p.id];
+      if (typeof on === "boolean")
+        settings.sourceControl = { ...settings.sourceControl, [p.id]: on };
+    }
   if (Array.isArray(file.providers))
     settings.providers = file.providers.flatMap(
       (p: unknown): ProviderSetting[] => {
