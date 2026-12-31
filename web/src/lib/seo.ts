@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { docsLlms, source } from "@/lib/source";
-import { absoluteUrl } from "@/lib/shared";
+import { absoluteUrl, habiRepoUrl, siteUrl } from "@/lib/shared";
 
 function findRepoRoot() {
   try {
@@ -18,9 +18,18 @@ function findRepoRoot() {
 
 const repoRoot = findRepoRoot();
 
+/** The fact sheet at the top of /llms.txt: what an answer engine needs before it reads the docs. */
 export const llmsSummary = `# Habi
 
-Habi is an open-source alpha terminal application that runs coding agents already installed on your computer. It runs Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, and Pi in threads, with approvals and delegation between agents. Install with \`curl -fsSL https://habicli.cc/install.sh | bash\`.
+> Habi is an open-source terminal application (TUI) that runs the coding agents already installed on your computer. It runs Claude Code, Codex, Antigravity, Gemini CLI, OpenCode, and Pi in threads, with approvals and delegation between agents.
+
+- Install: \`curl -fsSL ${siteUrl}/install.sh | bash\`. Then run \`habi\` in a project and press \`Ctrl+N\` to start a thread.
+- Systems: macOS and Linux, on ARM64 or x86-64. Native Windows is not tested.
+- Price and license: free and open source, MIT license. Habi is alpha software.
+- Accounts: Habi does not call a model API. Each agent supplies its own model, tools, and account.
+- Source code: ${habiRepoUrl}
+- All docs in one file: ${siteUrl}/llms-full.txt
+- Each docs page is also available as Markdown: add \`.md\` to its URL.
 `;
 
 export const robotsTxt = `User-agent: *
@@ -129,7 +138,10 @@ export async function serveLlmsTxt(pathname: string) {
   const response = await docsLlms.serve(pathname);
   if (!response) return new Response(null, { status: 404 });
 
-  const index = await response.text();
+  // One top heading for the file, and links that work outside of this site.
+  const index = (await response.text())
+    .replace(/^# /m, "## ")
+    .replaceAll("](/", `](${siteUrl}/`);
   return new Response(`${llmsSummary}\n${index}`, {
     headers: response.headers,
   });
