@@ -2,6 +2,7 @@ import { type ScrollBoxRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
 import { Clickable } from "../components/Clickable";
+import { useOpenUrl } from "../hooks/useOpenUrl";
 import { useTheme } from "../hooks/useTheme";
 import {
   changed,
@@ -13,6 +14,7 @@ import {
   type Settings,
 } from "../core/settings";
 import { glyph, textStyle } from "../theme";
+import { findSource } from "../workspace/source";
 
 // A screen only arranges components; the settings come in and go out through props.
 //
@@ -49,9 +51,11 @@ export function SettingsScreen(props: {
   onAddProvider?: () => void; // a in Providers (SPEC-providers step 8)
   onDeleteProvider?: (agentId: string) => Promise<string>; // d on an agent's row: what happened, or why it cannot
   inactive?: boolean; // a provider dialog over the screen has the keys
-  providerValues?: Record<string, string>; // agent id → its row's live status, e.g. "● signed in"
+  providerValues?: Record<string, string>; // agent id (or a source control row's key) → its row's live status, e.g. "● signed in"
+  onRescan?: () => void; // r in Source control: looks for the CLIs again
 }) {
   const theme = useTheme();
+  const openUrl = useOpenUrl();
   const { settings, onChange } = props;
   const [pane, setPane] = useState<
     "sections" | "options" | "search" | "edit" // edit: typing in a text setting's field
@@ -104,6 +108,8 @@ export function SettingsScreen(props: {
     setConfirmRestore(false);
     if (key.name === "a" && section === "Providers" && !search)
       return props.onAddProvider?.();
+    if (key.name === "r" && section === "Source control" && !search)
+      return props.onRescan?.();
     if (key.name === "/") return setPane("search");
     if (key.name === "tab")
       return setPane((p) => (p === "sections" ? "options" : "sections"));
@@ -138,6 +144,8 @@ export function SettingsScreen(props: {
       def.key.startsWith("provider-")
     )
       return props.onOpenProvider?.(def.key.slice("provider-".length));
+    if (key.name === "o" && def.key.startsWith("source-"))
+      return openUrl(findSource(def.key.slice("source-".length))!.cli.docsUrl);
     if (def.kind === "text")
       return key.name === "return"
         ? setPane("edit")
@@ -397,7 +405,9 @@ export function SettingsScreen(props: {
                 ? " │ Enter save · Tab cancel · Esc close"
                 : section === "Providers"
                   ? " │ Tab pane · ↑↓ move · Enter sign in / install · a add provider · d delete · / search · Esc close"
-                  : " │ Tab pane · ↑↓ move · ←→ change · Space toggle · Enter edit text · / search · R restore · Esc close"}
+                  : section === "Source control"
+                    ? " │ Tab pane · ↑↓ move · Enter on/off · o open docs · r check again · / search · Esc close"
+                    : " │ Tab pane · ↑↓ move · ←→ change · Space toggle · Enter edit text · / search · R restore · Esc close"}
             </span>
           </text>
         )}

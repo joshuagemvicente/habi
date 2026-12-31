@@ -56,6 +56,7 @@ import {
   installSpecFor,
 } from "./agents/catalog";
 import type { BinaryCheck, InstallRunner, InstallSpec } from "./agents/install";
+import { sourceProviders } from "./workspace/source";
 import { mkdirSync } from "node:fs";
 import { CatchUpScreen } from "./screens/CatchUpScreen";
 import { DiffScreen } from "./screens/DiffScreen";
@@ -71,6 +72,7 @@ import {
   defaultSettings,
   instances,
   isEnabled,
+  sourcesOn,
   withEnabled,
   type Settings,
 } from "./core/settings";
@@ -98,6 +100,7 @@ import {
 import {
   branchPull,
   openPullRequests,
+  sourceStatus,
   type PullContext,
   type PullRequest,
 } from "./workspace/pulls";
@@ -157,6 +160,7 @@ export function App(props: {
   reconnect?: () => Promise<ClientLink>;
   pulls?: (cwd: string) => Promise<PullRequest[]>;
   pull?: (cwd: string) => Promise<PullContext>;
+  sourceStatus?: typeof sourceStatus; // whether a source control CLI is there and signed in (tests)
   files?: (cwd: string) => Promise<string[]>;
   skillNames?: (cwd: string) => Set<string>;
   gitDiff?: GitDiffLoader;
@@ -192,8 +196,9 @@ export function App(props: {
             <Screens
               agents={agents}
               openPath={props.openPath}
-              pulls={props.pulls ?? openPullRequests}
-              pull={props.pull ?? branchPull}
+              pulls={props.pulls}
+              pull={props.pull}
+              sourceStatus={props.sourceStatus}
               files={props.files ?? projectFiles}
               skillNames={props.skillNames ?? skillNames}
               gitDiff={props.gitDiff ?? workingDiff}
@@ -309,8 +314,9 @@ type AgentInfo = Pick<
 type ScreensProps = {
   openPath?: string;
   agents: AgentInfo[];
-  pulls: (cwd: string) => Promise<PullRequest[]>;
-  pull: (cwd: string) => Promise<PullContext>;
+  pulls?: (cwd: string) => Promise<PullRequest[]>; // not set: the CLIs of the providers that are on
+  pull?: (cwd: string) => Promise<PullContext>;
+  sourceStatus?: typeof sourceStatus;
   files: (cwd: string) => Promise<string[]>;
   skillNames: (cwd: string) => Set<string>;
   gitDiff: GitDiffLoader;
@@ -399,6 +405,37 @@ function Screens(props: ScreensProps) {
   );
   const isInstalled = (id: AgentId) => installed[id] !== false;
 
+  // Settings › Source control: each provider's row says whether it is on, and what its CLI still needs.
+  const on = sourcesOn(state.settings);
+  const onKey = on.join();
+  const [sources, setSources] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!onSettings) return;
+    let live = true;
+    for (const p of sourceProviders) {
+      const isOn = on.includes(p.id);
+      void (props.sourceStatus ?? sourceStatus)(p, isOn).then((s) => {
+        const value = !s.installed
+          ? `${isOn ? "● on" : "○ off"} · ${p.cli.binary} not found`
+          : !isOn
+            ? "○ off"
+            : s.account === null
+              ? "● on · not signed in"
+              : `● signed in${s.account ? ` as ${s.account}` : ""}`;
+        if (live) setSources((old) => ({ ...old, [`source-${p.id}`]: value }));
+      });
+    }
+    return () => void (live = false);
+  }, [onSettings, refreshKey, onKey]);
+  const pulls = useMemo(
+    () => props.pulls ?? ((cwd: string) => openPullRequests(cwd, on)),
+    [props.pulls, onKey],
+  );
+  const pull = useMemo(
+    () => props.pull ?? ((cwd: string) => branchPull(cwd, on)),
+    [props.pull, onKey],
+  );
+
   const specForAgent = (id: AgentId): InstallSpec | undefined => {
     const inst = instances(state.settings).find((p) => p.id === id);
     return installSpecFor(id, inst?.agent);
@@ -456,7 +493,10 @@ function Screens(props: ScreensProps) {
     <KeymapContext.Provider value={keymap}>
       <Routed
         {...props}
-        providerValues={providerValues}
+        pulls={pulls}
+        pull={pull}
+        providerValues={{ ...providerValues, ...sources }}
+        onRescan={() => setRefreshKey((k) => k + 1)}
         isInstalled={isInstalled}
         openProvider={openProvider}
         openInstall={(id) => openInstall(id, false)}
@@ -534,7 +574,10 @@ function Screens(props: ScreensProps) {
 // Routed owns the global keys and picks the screen. Screens and components only display.
 function Routed(
   props: ScreensProps & {
+    pulls: (cwd: string) => Promise<PullRequest[]>;
+    pull: (cwd: string) => Promise<PullContext>;
     providerValues: Record<string, string>;
+    onRescan: () => void;
     isInstalled: (id: AgentId) => boolean;
     openProvider: (id: AgentId) => void;
     openInstall: (id: AgentId) => void;
@@ -1297,6 +1340,7 @@ function Routed(
         onOpenProvider={(id: string) => props.openProvider(id as AgentId)}
         inactive={props.dialogOpen}
         providerValues={props.providerValues}
+        onRescan={props.onRescan}
         onAddProvider={props.onAddProvider}
         onDeleteProvider={props.onDeleteProvider}
       />

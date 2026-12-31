@@ -16,6 +16,7 @@ import {
   parseSettings,
   saveSettings,
   settingDefs,
+  sourcesOn,
   withEnabled,
   withText,
 } from "../../src/core/settings";
@@ -104,8 +105,26 @@ describe("parseSettings", () => {
       branchNaming: "dynamic" as const,
       branchPrefix: "gem/wip",
       providers: [{ id: "codex", enabled: false }],
+      sourceControl: { github: false, gitlab: true },
     };
     expect(parseSettings(raw)).toEqual(raw);
+  });
+
+  test("source control: only GitHub is on until the file says otherwise; an unknown provider is dropped", () => {
+    expect(sourcesOn(defaultSettings)).toEqual(["github"]);
+    const set = parseSettings({
+      sourceControl: { github: false, gitlab: true, svn: true, gitcafe: "yes" },
+    });
+    expect(set.sourceControl).toEqual({ github: false, gitlab: true });
+    expect(sourcesOn(set)).toEqual(["gitlab"]);
+    // Enter on a provider's row turns it on and off, whether or not its CLI is there
+    const row = settingDefs.find((d) => d.key === "source-gitlab")!;
+    expect(row.section).toBe("Source control");
+    const turned = changed(defaultSettings, row);
+    expect(sourcesOn(turned)).toEqual(["github", "gitlab"]);
+    expect(sourcesOn(changed(turned, row))).toEqual(["github"]);
+    expect(row.description).toContain("Install: brew install glab");
+    expect(row.description).toContain("Sign in: glab auth login");
   });
 
   test("serviceGraceSeconds: accepts positive finite numbers and rejects 0, negative, or non-finite values", () => {
