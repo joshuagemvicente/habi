@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import type { Agent } from "../agents/types";
+import { fitPermission, type Agent } from "../agents/types";
 import {
   operationEnded,
   type AppState,
@@ -67,7 +67,7 @@ import {
 } from "../workspace/worktree";
 import { savedOperation } from "./db";
 import type { Engine } from "./engine";
-import { isEnabled, worktreeRoot } from "./settings";
+import { freshBranch, isEnabled, worktreeRoot } from "./settings";
 
 export type WorkspacesOptions = {
   engine: Engine;
@@ -296,7 +296,10 @@ export function createWorkspaces(options: WorkspacesOptions): Workspaces {
     if (at.kind === "missing") return no(`not a folder: ${input}`);
     const fresh = () => {
       const workspaceId = shortId();
-      return { workspaceId, branch: `habi/${workspaceId.slice(0, 6)}` };
+      return {
+        workspaceId,
+        branch: freshBranch(state().settings, workspaceId),
+      };
     };
     const nothing = {
       checkouts: [],
@@ -525,7 +528,10 @@ export function createWorkspaces(options: WorkspacesOptions): Workspaces {
       approval: null,
       unread: false,
       turnStartedAt: null,
-      permission: settings.defaultPermission,
+      permission: fitPermission(
+        settings.defaultPermission,
+        options.agents.find((a) => a.id === request.agentId)?.permissions,
+      ),
       plan: settings.defaultPlan,
     };
   };

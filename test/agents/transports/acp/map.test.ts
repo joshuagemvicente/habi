@@ -2,9 +2,11 @@
 import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
 import { describe, expect, test } from "bun:test";
 import {
+  antigravityModes,
   codexModes,
   codexSignIn,
   errorEvent,
+  geminiModes,
   mapUpdate,
   modelOption,
   modeEvent,
@@ -14,7 +16,7 @@ import {
   toCommands,
   unifiedDiff,
 } from "../../../../src/agents/transports/acp/map";
-import type { ToolCall } from "../../../../src/agents/types";
+import { fitPermission, type ToolCall } from "../../../../src/agents/types";
 
 const map = (update: SessionUpdate, calls = new Map<string, ToolCall>()) =>
   mapUpdate(update, calls);
@@ -420,6 +422,18 @@ describe("permission mode → session mode", () => {
     expect(sessionMode("full", true)).toBe("plan");
   });
 
+  test("a mode the agent lacks steps down, and never up", () => {
+    expect(fitPermission("full", ["supervised", "auto-edits", "auto"])).toBe(
+      "auto",
+    );
+    expect(fitPermission("supervised", ["auto", "full"])).toBe("supervised");
+    expect(fitPermission("auto-edits", ["auto", "full"])).toBe("supervised");
+    // No mode for supervised: the agent keeps its own default.
+    expect(
+      sessionMode("supervised", false, { auto: "a", full: "f" }),
+    ).toBeUndefined();
+  });
+
   test("current_mode_update gives a mode event; plan keeps the permission; an unknown mode gives none", () => {
     expect(
       map({
@@ -457,6 +471,12 @@ describe("permission mode → session mode", () => {
       ),
     ).toEqual({ type: "mode", permission: "auto-edits", plan: false });
     expect(modeEvent("acceptEdits", codexModes)).toBeUndefined(); // a claude id means nothing to codex
+  });
+
+  test("an unsupported mode steps down to the highest supported mode instead of jumping to supervised or escalating", () => {
+    expect(sessionMode("full", false, antigravityModes)).toBe("auto");
+    expect(sessionMode("auto", false, geminiModes)).toBe("autoEdit");
+    expect(sessionMode("full", false, geminiModes)).toBe("yolo");
   });
 });
 

@@ -2,16 +2,19 @@ import { type ScrollBoxRenderable } from "@opentui/core";
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useRef, useState } from "react";
 import { Clickable } from "../components/Clickable";
+import { useOpenUrl } from "../hooks/useOpenUrl";
 import { useTheme } from "../hooks/useTheme";
 import {
   changed,
   defaultSettings,
   settingDefsFor,
   settingsSections,
+  withText,
   type SettingDef,
   type Settings,
 } from "../core/settings";
 import { glyph, textStyle } from "../theme";
+import { findSource } from "../workspace/source";
 
 // A screen only arranges components; the settings come in and go out through props.
 //
@@ -48,19 +51,24 @@ export function SettingsScreen(props: {
   onAddProvider?: () => void; // a in Providers (SPEC-providers step 8)
   onDeleteProvider?: (agentId: string) => Promise<string>; // d on an agent's row: what happened, or why it cannot
   inactive?: boolean; // a provider dialog over the screen has the keys
-  providerValues?: Record<string, string>; // agent id → its row's live status, e.g. "● signed in"
+  providerValues?: Record<string, string>; // agent id (or an integration row's key) → its row's live status, e.g. "● signed in"
+  onRescan?: () => void; // r in Integrations: looks for the CLIs and the trackers again
+  onOpenTracker?: (trackerId: string) => void; // Enter on an issue tracker's row
+  onDeleteTracker?: (trackerId: string) => Promise<string>; // d on it: what happened
 }) {
   const theme = useTheme();
+  const openUrl = useOpenUrl();
   const { settings, onChange } = props;
-  const [pane, setPane] = useState<"sections" | "options" | "search">(
-    "sections",
-  );
+  const [pane, setPane] = useState<
+    "sections" | "options" | "search" | "edit" // edit: typing in a text setting's field
+  >("sections");
   const [section, setSection] = useState(sections[0]!);
   const [cursor, setCursor] = useState(0);
   const [search, setSearch] = useState("");
   const [confirmRestore, setConfirmRestore] = useState(false);
   const [notice, setNotice] = useState(""); // the last d's answer, until the next key
   const scroll = useRef<ScrollBoxRenderable>(null);
+  const inOptions = pane === "options" || pane === "edit";
   const defs = visibleDefs(section, search, settings);
   const row = Math.min(cursor, Math.max(0, defs.length - 1));
 
@@ -68,6 +76,14 @@ export function SettingsScreen(props: {
 
   // A preview row gives back the same object: nothing changes, nothing is saved.
   const apply = (next: Settings) => next !== settings && onChange(next);
+
+  /** Enter in a text setting's field: saves a valid value and leaves the field; says why not for another. */
+  const submit = (def: Extract<SettingDef, { kind: "text" }>, raw: string) => {
+    if (def.clean(raw) === null) return setNotice(def.invalid);
+    setNotice("");
+    apply(withText(settings, def, raw));
+    setPane("options");
+  };
 
   // Restore asks first: the first R (or click) arms it, the second restores, any other key disarms it.
   const restore = () => {
@@ -84,11 +100,18 @@ export function SettingsScreen(props: {
         setPane("options");
       return;
     }
+    // The field gets the letters and Enter; Tab leaves it without saving.
+    if (pane === "edit") {
+      if (key.name === "tab") (setNotice(""), setPane("options"));
+      return;
+    }
     setNotice("");
     if (key.name === "r" && key.shift) return restore();
     setConfirmRestore(false);
     if (key.name === "a" && section === "Providers" && !search)
       return props.onAddProvider?.();
+    if (key.name === "r" && section === "Integrations" && !search)
+      return props.onRescan?.();
     if (key.name === "/") return setPane("search");
     if (key.name === "tab")
       return setPane((p) => (p === "sections" ? "options" : "sections"));
@@ -116,6 +139,12 @@ export function SettingsScreen(props: {
       return void props
         .onDeleteProvider?.(def.key.slice("provider-".length))
         .then(setNotice);
+    if (def.key.startsWith("tracker-")) {
+      const id = def.key.slice("tracker-".length);
+      if (key.name === "return") return props.onOpenTracker?.(id);
+      if (key.name === "d")
+        return void props.onDeleteTracker?.(id).then(setNotice);
+    }
     // Enter on an agent's row opens its sign-in dialog (SPEC-providers step 5).
     if (
       key.name === "return" &&
@@ -123,6 +152,14 @@ export function SettingsScreen(props: {
       def.key.startsWith("provider-")
     )
       return props.onOpenProvider?.(def.key.slice("provider-".length));
+    if (key.name === "o" && def.key.startsWith("source-"))
+      return openUrl(findSource(def.key.slice("source-".length))!.cli.docsUrl);
+    if (def.kind === "text")
+      return key.name === "return"
+        ? setPane("edit")
+        : key.name === "left" || key.name === "h"
+          ? setPane("sections")
+          : undefined;
     if (key.name === "space" || key.name === "return")
       return apply(changed(settings, def));
     if (def.kind === "choice" && (key.name === "left" || key.name === "right"))
@@ -147,10 +184,8 @@ export function SettingsScreen(props: {
           flexShrink={0}
           flexDirection="column"
           border={["right"]}
-          borderStyle={pane !== "options" ? "heavy" : "single"}
-          borderColor={
-            pane !== "options" ? theme.border.focused : theme.border.default
-          }
+          borderStyle={!inOptions ? "heavy" : "single"}
+          borderColor={!inOptions ? theme.border.focused : theme.border.default}
           onMouseDown={() => setPane("sections")}
         >
           <box
@@ -159,16 +194,16 @@ export function SettingsScreen(props: {
             paddingLeft={1}
             paddingRight={1}
             border={["bottom"]}
-            borderStyle={pane !== "options" ? "heavy" : "single"}
+            borderStyle={!inOptions ? "heavy" : "single"}
             borderColor={
-              pane !== "options" ? theme.border.focused : theme.border.default
+              !inOptions ? theme.border.focused : theme.border.default
             }
           >
             <text
-              fg={pane !== "options" ? theme.text.accent : theme.text.primary}
+              fg={!inOptions ? theme.text.accent : theme.text.primary}
               attributes={textStyle.heading}
             >
-              {pane !== "options" ? `${glyph.focus} Settings` : "Settings"}
+              {!inOptions ? `${glyph.focus} Settings` : "Settings"}
             </text>
           </box>
           <box
@@ -237,17 +272,17 @@ export function SettingsScreen(props: {
             paddingLeft={1}
             paddingRight={1}
             border={["bottom"]}
-            borderStyle={pane === "options" ? "heavy" : "single"}
+            borderStyle={inOptions ? "heavy" : "single"}
             borderColor={
-              pane === "options" ? theme.border.focused : theme.border.default
+              inOptions ? theme.border.focused : theme.border.default
             }
           >
             <text
-              fg={pane === "options" ? theme.text.accent : theme.text.primary}
+              fg={inOptions ? theme.text.accent : theme.text.primary}
               attributes={textStyle.heading}
               flexGrow={1}
             >
-              {pane === "options" ? `${glyph.focus} ${title}` : title}
+              {inOptions ? `${glyph.focus} ${title}` : title}
             </text>
             <Clickable flexShrink={0} onClick={restore}>
               <text
@@ -317,14 +352,14 @@ export function SettingsScreen(props: {
                           paddingRight={1}
                           backgroundColor={
                             on
-                              ? pane === "options"
+                              ? inOptions
                                 ? theme.bg.overlay
                                 : theme.bg.surface
                               : undefined
                           }
                           onClick={() => (
                             setCursor(i),
-                            setPane("options"),
+                            setPane(def.kind === "text" ? "edit" : "options"),
                             apply(changed(settings, def))
                           )}
                         >
@@ -336,11 +371,18 @@ export function SettingsScreen(props: {
                             <text fg={on ? theme.text.accent : undefined}>
                               {def.title}
                             </text>
-                            <text attributes={DIM}>{def.description}</text>
+                            <text attributes={DIM}>
+                              {/* A provider's prerequisites only on its own row, so the page stays short. */}
+                              {def.key.startsWith("source-") && !on
+                                ? def.description.split("\n")[0]
+                                : def.description}
+                            </text>
                           </box>
                           <Control
                             def={def}
                             settings={settings}
+                            editing={on && pane === "edit" && !props.inactive}
+                            onSubmit={submit}
                             value={
                               props.providerValues?.[
                                 def.key.replace(/^provider-/, "")
@@ -372,9 +414,15 @@ export function SettingsScreen(props: {
               habi
             </span>
             <span attributes={DIM}>
-              {section === "Providers"
-                ? " │ Tab pane · ↑↓ move · Enter sign in / install · a add provider · d delete · / search · Esc close"
-                : " │ Tab pane · ↑↓ move · ←→ change · Space toggle · / search · R restore · Esc close"}
+              {pane === "edit"
+                ? " │ Enter save · Tab cancel · Esc close"
+                : section === "Providers"
+                  ? " │ Tab pane · ↑↓ move · Enter sign in / install · a add provider · d delete · / search · Esc close"
+                  : section === "Integrations"
+                    ? defs[row]?.key.startsWith("tracker-")
+                      ? " │ Tab pane · ↑↓ move · Enter set up · d disconnect · r check again · / search · Esc close"
+                      : " │ Tab pane · ↑↓ move · Enter on/off · o open docs · r check again · / search · Esc close"
+                    : " │ Tab pane · ↑↓ move · ←→ change · Space toggle · Enter edit text · / search · R restore · Esc close"}
             </span>
           </text>
         )}
@@ -388,9 +436,36 @@ function Control(props: {
   def: SettingDef;
   settings: Settings;
   value?: string;
+  editing?: boolean;
+  onSubmit?: (def: Extract<SettingDef, { kind: "text" }>, raw: string) => void;
 }) {
   const theme = useTheme();
   const { def, settings } = props;
+  if (def.kind === "text") {
+    const value = settings[def.key];
+    if (!props.editing)
+      return (
+        <text flexShrink={0} attributes={value ? 0 : DIM}>
+          {value || def.placeholder}
+        </text>
+      );
+    return (
+      <box
+        flexShrink={0}
+        width={Math.max(24, value.length + 4)}
+        backgroundColor={theme.bg.surface}
+      >
+        <input
+          flexGrow={1}
+          value={value}
+          placeholder={def.placeholder}
+          focused
+          // The input's own value: a paste then Enter can arrive before the next render.
+          onSubmit={(raw) => props.onSubmit?.(def, `${raw}`)}
+        />
+      </box>
+    );
+  }
   if (def.kind === "info")
     return (
       <text flexShrink={0} attributes={DIM}>

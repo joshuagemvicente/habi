@@ -10,16 +10,17 @@ import type {
   ToolCallUpdate,
 } from "@agentclientprotocol/sdk/unstable"; // the same entry as acp-agent.ts
 import { createTwoFilesPatch, FILE_HEADERS_ONLY } from "diff";
-import type {
-  AgentEvent,
-  AgentImage,
-  ApprovalRequest,
-  FormField,
-  Model,
-  PermissionMode,
-  PlanEntry,
-  SlashCommand,
-  ToolCall,
+import {
+  fitPermission,
+  type AgentEvent,
+  type AgentImage,
+  type ApprovalRequest,
+  type FormField,
+  type Model,
+  type PermissionMode,
+  type PlanEntry,
+  type SlashCommand,
+  type ToolCall,
 } from "../../types";
 
 const sameKinds = new Set<string>([
@@ -380,7 +381,10 @@ export function sessionMode(
 ): string | undefined {
   if (modes === null) return undefined;
   if (plan) return "plan";
-  return modes[permission] ?? modes.supervised;
+  const allowed = (Object.keys(modes) as PermissionMode[]).filter(
+    (k) => modes[k] !== undefined,
+  );
+  return modes[fitPermission(permission, allowed)] ?? modes.supervised;
 }
 
 /** The reverse of sessionMode, for a mode the agent changed by itself (current_mode_update). An unknown mode or null modes gives no event. */

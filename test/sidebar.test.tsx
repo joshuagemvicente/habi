@@ -493,3 +493,66 @@ test("dragging the right edge sets the width live, within limits; the settings k
   expect(await ui.columns()).toBe(60);
   ui.renderer.destroy();
 });
+
+test("the git diff pane is dragged by its left edge in the same way; the sidebar makes room for it", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "habi-")), "settings.json");
+  const start = async (settings: Settings, width = 160) => {
+    const ui = await testRender(
+      <App
+        agents={[createFakeAgent()]}
+        initialState={{ ...base, settings }}
+        settingsPath={path}
+        gitDiff={async () => ({ files: [] })}
+      />,
+      { width, height: 40, useMouse: true, autoFocus: false },
+    );
+    const frame = async () => {
+      for (let i = 0; i < 3; i++) (await ui.renderOnce(), await Bun.sleep(5));
+      return ui.captureCharFrame();
+    };
+    const columns = async () => {
+      const line = (await frame()).split("\n").find((l) => /Git diff/.test(l))!;
+      return width - line.search(/[│┃] (▸ )?Git diff/);
+    };
+    await frame();
+    ui.mockInput.pressKey("g", { ctrl: true });
+    return { ...ui, frame, columns };
+  };
+  let ui = await start(defaultSettings);
+  expect(await ui.columns()).toBe(80); // half
+  expect(await ui.frame()).toContain("+ New thread");
+
+  await ui.mockMouse.click(5, 0); // the sidebar has the keys
+  expect(await ui.frame()).toContain("▸ Threads");
+  let selected = 0;
+  ui.renderer.on("selection", () => selected++);
+  await ui.mockMouse.pressDown(80, 10);
+  await ui.mockMouse.moveTo(100, 12);
+  expect(await ui.columns()).toBe(60); // before the release
+  await ui.mockMouse.moveTo(158, 12);
+  expect(await ui.columns()).toBe(40);
+  await ui.mockMouse.moveTo(2, 12);
+  expect(await ui.columns()).toBe(120);
+  expect(await ui.frame()).not.toContain("+ New thread");
+  await ui.mockMouse.moveTo(60, 30);
+  expect(await Bun.file(path).exists()).toBe(false);
+  await ui.mockMouse.release(60, 30);
+  expect(await ui.columns()).toBe(100);
+  expect(await ui.frame()).toContain("▸ Git diff"); // the sidebar is hidden, so its keys come here
+  const kept = async () =>
+    (await Bun.file(path).exists()) &&
+    (await loadSettings(path)).diffWidth === 100;
+  for (let i = 0; i < 100 && !(await kept()); i++) await Bun.sleep(10);
+  expect(await kept()).toBe(true);
+  expect(selected).toBe(0);
+
+  await ui.mockMouse.drag(90, 20, 120, 20); // a drag from inside it changes nothing
+  expect(await ui.columns()).toBe(100);
+  ui.mockInput.pressKey("b", { ctrl: true }); // closes the pane to show the sidebar
+  expect(await ui.frame()).toContain("+ New thread");
+  ui.renderer.destroy();
+
+  ui = await start(await loadSettings(path), 120); // a smaller window
+  expect(await ui.columns()).toBe(80);
+  ui.renderer.destroy();
+});

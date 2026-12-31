@@ -92,7 +92,7 @@ export function WorkspaceScreen(props: {
   back: RefObject<(() => boolean) | null>;
   workspace: ServiceClient["workspace"];
   dispatch: (action: Action) => void;
-  /** Asks GitHub for the branch's pull request. */
+  /** Asks the remote's source control provider for the branch's pull request. */
   pull: (cwd: string) => Promise<PullContext>;
   openUrl: (url: string) => void;
   onShowChanges: () => void;
@@ -235,7 +235,7 @@ export function WorkspaceScreen(props: {
   const lookUp = async () => {
     if (!current || !thread) return;
     setError(null);
-    setBusy("Asking GitHub…");
+    setBusy("Looking up the pull request…");
     try {
       const pull = await props.pull(current.root);
       if (!live.current) return;
@@ -398,8 +398,10 @@ export function WorkspaceScreen(props: {
                 : []),
               {
                 id: "pr",
-                label: known ? "Ask GitHub again" : "Look up the pull request",
-                note: "asks GitHub once, with gh",
+                label: known
+                  ? "Look up the pull request again"
+                  : "Look up the pull request",
+                note: "asks the source control provider once, with its CLI",
                 off: gone
                   ? "The folder is not there"
                   : current.branch === null

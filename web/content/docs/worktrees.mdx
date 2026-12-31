@@ -39,6 +39,15 @@ Git can use a branch in only one worktree. If the branch is in use, Habi shows w
 
 The list of remote branches is a local copy. To update it, select **Fetch**. Habi does not fetch automatically.
 
+### The name of the branch
+
+Habi suggests the name of a new branch. **Settings → Worktrees → Branch name** controls the name:
+
+- **Static prefix:** the name is the prefix and a short generated text, for example `habi-3f9a2c`. Set the prefix in **Prefix**. If the prefix ends with `/`, Habi adds no `-`: `feat/` gives `feat/3f9a2c`.
+- **Dynamic:** the worktree starts with the same type of name. With your first prompt, Habi tells the agent to give the branch a name for the task, for example `feat/dark-mode`. The agent uses `git branch -m`, and can ask for your approval first.
+
+In the two modes, a name that you type in **New name** stays. For **Dynamic**, Habi sends the instruction until the branch has a new name. It does not send it in plan mode or to subagents.
+
 ### Cancel or try again
 
 You can cancel while Git makes the worktree. If a branch or a folder already exists at that time, Habi keeps it and shows its path. **Try again** continues with the same request, and does not make a second worktree.
@@ -72,16 +81,16 @@ Habi compares the names of files, not the lines. It checks when you open a threa
 
 Type `/workspace`. The screen shows the path, the branch, the changes, and the threads that use the workspace. Select an action and press `Enter`:
 
-| Action                       | Function                                                                        |
-| ---------------------------- | ------------------------------------------------------------------------------- |
-| **Choose another worktree**  | Moves the thread to a different worktree of the repository. No file moves.      |
-| **Review changes**           | Opens the [Git diff pane](/docs/changes#examine-all-project-changes).           |
-| **Comparison base**          | Selects the branch or commit with which the pane compares your commits.         |
-| **Fetch**                    | Updates the local copy of the remote branches.                                  |
-| **Switch branch**            | Switches the branch of this checkout, for all its threads.                      |
-| **Look up the pull request** | Finds the pull request of the branch with the GitHub CLI. Then you can open it. |
-| **Remove Habi worktree**     | Removes the folder of a worktree that Habi made. The branch stays.              |
-| **All workspaces**           | Shows all workspaces, and Git work that did not complete.                       |
+| Action                       | Function                                                                                                                                       |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Choose another worktree**  | Moves the thread to a different worktree of the repository. No file moves.                                                                     |
+| **Review changes**           | Opens the [Git diff pane](/docs/changes#examine-all-project-changes).                                                                          |
+| **Comparison base**          | Selects the branch or commit with which the pane compares your commits.                                                                        |
+| **Fetch**                    | Updates the local copy of the remote branches.                                                                                                 |
+| **Switch branch**            | Switches the branch of this checkout, for all its threads.                                                                                     |
+| **Look up the pull request** | Finds the pull request of the branch with the tool of the [source control provider](/docs/configuration#source-control). Then you can open it. |
+| **Remove Habi worktree**     | Removes the folder of a worktree that Habi made. The branch stays.                                                                             |
+| **All workspaces**           | Shows all workspaces, and Git work that did not complete.                                                                                      |
 
 If an action is not available, the screen shows why.
 
@@ -118,7 +127,7 @@ Type `/workspace`. Then select one of these actions:
 
 ## Where Habi keeps worktrees
 
-Habi makes worktrees in `~/.habi/worktrees`. To use a different folder, set [`worktreeRoot`](/docs/configuration#other-keys-in-the-file). The folder cannot be in a repository from which you make a worktree.
+Habi makes worktrees in `~/.habi/worktrees`. To use a different folder, change **Settings → Worktrees → Worktree folder** ([`worktreeRoot`](/docs/configuration#worktrees)). The folder cannot be in a repository from which you make a worktree.
 
 ## Limits
 

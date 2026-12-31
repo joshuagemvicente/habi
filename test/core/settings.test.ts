@@ -4,16 +4,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   changed,
+  cleanPrefix,
   defaultSettings,
+  freshBranch,
   instances,
   isEnabled,
   settingDefsFor,
   loadSettings,
   moveOldSettings,
+  namingRequest,
   parseSettings,
   saveSettings,
   settingDefs,
+  sourcesOn,
   withEnabled,
+  withText,
 } from "../../src/core/settings";
 
 const def = (key: string) => settingDefs.find((d) => d.key === key)!;
@@ -92,13 +97,34 @@ describe("parseSettings", () => {
       reduceMotion: true,
       sidebarOpen: false,
       sidebarWidth: 44,
+      diffWidth: 70,
       serviceGraceSeconds: 300,
       updateCheck: false,
       keybindings: { "git-diff": "ctrl+y" },
       worktreeRoot: "~/trees",
+      branchNaming: "dynamic" as const,
+      branchPrefix: "gem/wip",
       providers: [{ id: "codex", enabled: false }],
+      sourceControl: { github: false, gitlab: true },
     };
     expect(parseSettings(raw)).toEqual(raw);
+  });
+
+  test("source control: only GitHub is on until the file says otherwise; an unknown provider is dropped", () => {
+    expect(sourcesOn(defaultSettings)).toEqual(["github"]);
+    const set = parseSettings({
+      sourceControl: { github: false, gitlab: true, svn: true, gitcafe: "yes" },
+    });
+    expect(set.sourceControl).toEqual({ github: false, gitlab: true });
+    expect(sourcesOn(set)).toEqual(["gitlab"]);
+    // Enter on a provider's row turns it on and off, whether or not its CLI is there
+    const row = settingDefs.find((d) => d.key === "source-gitlab")!;
+    expect(row.section).toBe("Integrations");
+    const turned = changed(defaultSettings, row);
+    expect(sourcesOn(turned)).toEqual(["github", "gitlab"]);
+    expect(sourcesOn(changed(turned, row))).toEqual(["github"]);
+    expect(row.description).toContain("Install: brew install glab");
+    expect(row.description).toContain("Sign in: glab auth login");
   });
 
   test("serviceGraceSeconds: accepts positive finite numbers and rejects 0, negative, or non-finite values", () => {
@@ -272,5 +298,75 @@ describe("moveOldSettings", () => {
     await Bun.write(from, '{"defaultPlan":false}');
     await moveOldSettings(from, to);
     expect(await Bun.file(to).text()).toBe('{"defaultPlan":true}');
+  });
+});
+
+describe("worktree branch names", () => {
+  const id = "3f9a2c7d1e";
+
+  test("static: the prefix and the start of the workspace's id; a prefix that ends in / joins without -", () => {
+    expect(freshBranch(defaultSettings, id)).toBe("habi-3f9a2c");
+    expect(freshBranch({ ...defaultSettings, branchPrefix: "gem" }, id)).toBe(
+      "gem-3f9a2c",
+    );
+    expect(freshBranch({ ...defaultSettings, branchPrefix: "feat/" }, id)).toBe(
+      "feat/3f9a2c",
+    );
+    // A value git would refuse, from a file edited by hand: the default.
+    expect(freshBranch({ ...defaultSettings, branchPrefix: "a..b" }, id)).toBe(
+      "habi-3f9a2c",
+    );
+  });
+
+  test("a prefix is trimmed; one git cannot use is refused; empty means the default", () => {
+    expect(cleanPrefix("  gem- ")).toBe("gem");
+    expect(cleanPrefix("team/gem/")).toBe("team/gem/");
+    expect(cleanPrefix("")).toBe("");
+    for (const bad of ["-x", "a b", "a..b", "a//b", "x.lock", "refs/x", "a~b"])
+      expect(cleanPrefix(bad)).toBeNull();
+    expect(parseSettings({ branchPrefix: "a b" }).branchPrefix).toBe("habi");
+    expect(parseSettings({ branchNaming: "ai" }).branchNaming).toBe("static");
+    expect(parseSettings({ worktreeRoot: "trees" }).worktreeRoot).toBe("");
+  });
+
+  test("withText saves a valid value, turns an empty one into the default, and keeps the object for a bad one", () => {
+    const prefix = def("branchPrefix") as Parameters<typeof withText>[1];
+    expect(withText(defaultSettings, prefix, "gem").branchPrefix).toBe("gem");
+    expect(withText(defaultSettings, prefix, "a b")).toBe(defaultSettings);
+    const gem = { ...defaultSettings, branchPrefix: "gem" };
+    expect(withText(gem, prefix, " ").branchPrefix).toBe("habi");
+    expect(changed(defaultSettings, prefix)).toBe(defaultSettings);
+  });
+
+  test("the prefix row shows only for a static prefix", () => {
+    const keys = (s: typeof defaultSettings) =>
+      settingDefsFor(s)
+        .filter((d) => d.section === "Worktrees")
+        .map((d) => d.key);
+    expect(keys(defaultSettings)).toEqual([
+      "branchNaming",
+      "branchPrefix",
+      "worktreeRoot",
+    ]);
+    expect(keys({ ...defaultSettings, branchNaming: "dynamic" })).toEqual([
+      "branchNaming",
+      "worktreeRoot",
+    ]);
+  });
+
+  test("dynamic: the agent is asked to rename only habi's own worktree that still has the proposed name", () => {
+    const dynamic = { ...defaultSettings, branchNaming: "dynamic" as const };
+    const mine = { id, owner: "habi", branch: "refs/heads/habi-3f9a2c" };
+    expect(namingRequest(dynamic, mine)).toContain("git branch -m");
+    expect(namingRequest(dynamic, mine)).toContain("habi-3f9a2c");
+    expect(namingRequest(defaultSettings, mine)).toBeUndefined();
+    expect(
+      namingRequest(dynamic, { ...mine, branch: "refs/heads/feat/dark-mode" }),
+    ).toBeUndefined(); // typed by the user, or renamed already
+    expect(
+      namingRequest(dynamic, { ...mine, owner: "external" }),
+    ).toBeUndefined();
+    expect(namingRequest(dynamic, { ...mine, branch: null })).toBeUndefined();
+    expect(namingRequest(dynamic, undefined)).toBeUndefined();
   });
 });

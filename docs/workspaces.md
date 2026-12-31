@@ -23,7 +23,7 @@ Git is the source of truth. A workspace record says what git said at `observedAt
 | `src/workspace/requests.ts`            | Commands and answers; zod checks every command in the service                         |
 | `src/core/workspaces.ts`               | The lifecycle: discover, start, fetch, switch, remove, move, cancel, retry, reconcile |
 | `src/core/engine.ts`                   | Turns: one that edits per checkout, `hold` while git changes one, `whyNotHere`        |
-| `src/workspace/gitdiff.ts`, `pulls.ts` | Review views; the branch's pull request through `gh`                                  |
+| `src/workspace/gitdiff.ts`, `pulls.ts` | Review views; the branch's pull request through its provider's CLI (`source.ts`)      |
 
 ## A new worktree
 

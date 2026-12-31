@@ -97,16 +97,57 @@ This is the time in seconds that the service continues when no client is open an
 
 When this setting is on, Habi asks GitHub for the latest version a maximum of one time each hour. To install an update, refer to [Update Habi](/docs/installation#update-habi).
 
+## Worktrees
+
+| Setting         | Key in the file | Values                              | Default             |
+| --------------- | --------------- | ----------------------------------- | ------------------- |
+| Branch name     | `branchNaming`  | `static`, `dynamic`                 | `static`            |
+| Prefix          | `branchPrefix`  | Text that Git accepts in a branch   | `habi`              |
+| Worktree folder | `worktreeRoot`  | A path that starts with `/` or `~/` | `~/.habi/worktrees` |
+
+To change **Prefix** or **Worktree folder**, select the row and press `Enter`. Type the value and press `Enter` again. An empty value gives the default.
+
+These settings control the branch of a new [worktree](/docs/worktrees#the-name-of-the-branch). A change of **Worktree folder** applies only to new worktrees.
+
+## Integrations
+
+The **Integrations** page of the settings has the source control providers and the issue trackers.
+
+### Source control
+
+Habi gets the pull requests of a project from the provider of its `origin` remote, and uses the command-line tool of that provider. Habi does not install the tool.
+
+| Provider      | Tool     | Sign in                                       | Default |
+| ------------- | -------- | --------------------------------------------- | ------- |
+| GitHub        | `gh`     | `gh auth login`                               | On      |
+| GitLab        | `glab`   | `glab auth login`                             | Off     |
+| GitCafe       | `cafe`   | `cafe auth login --host https://git.cafe/api` | Off     |
+| Cursor Origin | `origin` | `origin auth login`                           | Off     |
+
+Select a provider to see how to install its tool. Press `Enter` to turn the provider on or off, `r` to check again, and `o` to open its documentation.
+
+### Issue trackers
+
+Habi can list your open issues when you type `#` in a prompt. Open **Settings**, select **Integrations**, and press `Enter` on a tracker. Fill in the fields and press `Enter` again. Habi asks the tracker whose token it is, and saves the values only when the tracker accepts them.
+
+| Tracker       | What you set                   | Where you make the token                                                                                                                                               | Issues in the `#` list                                   |
+| ------------- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Linear        | A personal API key             | Linear: **Settings › Account › Security & access**. Read access is sufficient.                                                                                         | The open issues that are assigned to you.                |
+| GitHub Issues | A personal access token        | [github.com/settings/personal-access-tokens](https://github.com/settings/personal-access-tokens). Give a fine-grained token **Issues: Read-only** on the repositories. | The open issues of the GitHub repository of the project. |
+| Jira Cloud    | The site, your e-mail, a token | [id.atlassian.com/manage-profile/security/api-tokens](https://id.atlassian.com/manage-profile/security/api-tokens). Make a token without scopes.                       | The open issues that are assigned to you.                |
+
+- Habi keeps these values in the keychain of the system, not in the settings file. On Linux, the keychain needs `libsecret`.
+- A Jira token expires after one year at most. When the `#` list shows that Jira refused the token, make a new token and set it again.
+- To remove a tracker, select its row and press `d`.
+
 ## Other keys in the file
 
-| Key            | Function                                                                                            | Default             |
-| -------------- | --------------------------------------------------------------------------------------------------- | ------------------- |
-| `keybindings`  | Your [key bindings](/docs/keybindings).                                                             | Empty               |
-| `sidebarOpen`  | Shows the sidebar on a wide terminal. `Ctrl+B` changes it.                                          | `true`              |
-| `sidebarWidth` | The width of the sidebar in columns. Drag its right edge to change it. `0`: Habi selects the width. | `0`                 |
-| `worktreeRoot` | The folder for new [worktrees](/docs/worktrees). Start the path with `/` or `~/`.                   | `~/.habi/worktrees` |
-
-A change of `worktreeRoot` applies only to new worktrees.
+| Key            | Function                                                                                               | Default |
+| -------------- | ------------------------------------------------------------------------------------------------------ | ------- |
+| `keybindings`  | Your [key bindings](/docs/keybindings).                                                                | Empty   |
+| `sidebarOpen`  | Shows the sidebar on a wide terminal. `Ctrl+B` changes it.                                             | `true`  |
+| `sidebarWidth` | The width of the sidebar in columns. Drag its right edge to change it. `0`: Habi selects the width.    | `0`     |
+| `diffWidth`    | The width of the Git diff pane in columns. Drag its left edge to change it. `0`: half of the terminal. | `0`     |
 
 ## Edit the settings file
 

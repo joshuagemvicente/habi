@@ -13,6 +13,38 @@ habi update
 
 Refer to [Update Habi](/docs/installation#update-habi). Each version has a link to its page on GitHub. That page shows all the changes.
 
+## 0.6.5
+
+31 December 2026 · [GitHub](https://github.com/joshuagemvicente/habi/releases/tag/v0.6.5)
+
+**New**
+
+- **Go to a thread or a project.** Press `Ctrl+F` or `⌘P`, or type `/switch`, to search all your threads and projects from each screen. `Ctrl+N` on a row starts a thread in that project. Refer to [Go to a thread or a project](/docs/threads#go-to-a-thread-or-a-project).
+- **Issues in the `#` list.** Type `#` in a prompt to list your open issues from Linear, GitHub Issues, and Jira Cloud, with the pull requests. Refer to [Issue trackers](/docs/configuration#issue-trackers).
+- **More source control providers.** The `#` list and **Look up the pull request** also operate with GitLab, GitCafe, and Cursor Origin. Refer to [Source control](/docs/configuration#source-control).
+- **Integrations page.** The settings have an **Integrations** page for the source control providers and the issue trackers.
+- **Worktrees page.** The settings have a **Worktrees** page for the name of the branch of a new worktree and for the worktree folder. With **Dynamic**, the agent gives the branch a name for the task. Refer to [The name of the branch](/docs/worktrees#the-name-of-the-branch).
+- **Width of the Git diff pane.** Drag the left edge of the `Ctrl+G` pane. Habi keeps the width.
+- **Rex.** Rex is a supported terminal, with notifications. Refer to [Terminals](/docs/terminals).
+
+**Better**
+
+- The installer and `habi update` show a strip of cloth that grows after each step, and not the output of Bun. Refer to [Install with the shell installer](/docs/installation#install-with-the-shell-installer).
+- The name that Habi suggests for a new branch is now `habi-3f9a2c`, not `habi/3f9a2c`. To get the old form, set **Prefix** to `habi/`.
+
+**Fixed**
+
+- When you change a thread to an agent that does not have its permission mode, Habi selects the nearest lower mode. The status bar shows the mode that the agent uses.
+- An agent that waits for a task no longer gets an error after 10 seconds. This occurred with Codex.
+- Antigravity reads a long result of a subagent in fewer steps.
+- The installer shows `~` for the home folder with newer versions of bash too.
+- Habi no longer writes a notification code to the terminal after the screen closes.
+
+**Limits**
+
+- GitLab, GitCafe, and Cursor Origin are off until you turn them on. Habi does not install their tools.
+- Habi keeps the values of the issue trackers in the keychain of the system. On Linux, the keychain needs `libsecret`.
+
 ## 0.6.3
 
 28 December 2026 · [GitHub](https://github.com/joshuagemvicente/habi/releases/tag/v0.6.3)

@@ -60,6 +60,7 @@ export function startLocalHttpMcpServer(
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
+    idleTimeout: 0, // Bun's 10 s would cut a delegate_task that waits (Codex then gets an error)
     async fetch(request) {
       if (!tokenMatches(request.headers.get("authorization"), token)) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {

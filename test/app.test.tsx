@@ -1821,13 +1821,13 @@ describe("/ commands", () => {
       "/compact",
       "Summarise the conversation",
       "/review [branch]",
-      "17 of 17",
+      "19 of 19",
     ])
       expect(frame).toContain(text);
     await mockInput.typeText("rev");
     frame = await show();
     expect(frame).not.toContain("/compact");
-    expect(frame).toContain("1 of 17");
+    expect(frame).toContain("1 of 19");
     mockInput.pressEnter(); // picks: the prompt holds "/review "
     frame = await show();
     expect(frame).not.toContain("Tab or Enter pick");
@@ -1845,7 +1845,7 @@ describe("/ commands", () => {
     mockInput.pressEnter(); // picks "/review "
     await show();
     await mockInput.typeText("and /comp");
-    expect(await show()).toContain("1 of 17");
+    expect(await show()).toContain("1 of 19");
     mockInput.pressEnter(); // picks: "/review and /compact "
     await show();
     await mockInput.typeText("now");
@@ -1876,7 +1876,7 @@ describe("/ commands", () => {
     expect(frame).toContain("/plugin:tools:lint");
     await ui.mockInput.typeText("skill");
     frame = await show();
-    expect(frame).toContain("1 of 18");
+    expect(frame).toContain("1 of 20");
     ui.mockInput.pressEnter(); // picks
     await show();
     await ui.mockInput.typeText("main");
@@ -4523,7 +4523,7 @@ test("Ctrl+G opens the git diff pane at the right with each file whole; n jumps 
   const paneLeft = frame
     .split("\n")
     .find((l) => l.includes("Git diff"))!
-    .indexOf("┏");
+    .indexOf("┃");
   expect(paneLeft).toBe(60); // half the terminal, at the right
 
   mockInput.pressKey("n");
@@ -4828,4 +4828,96 @@ describe("in-app agent installation and hiding uninstalled agents", () => {
     expect(shown).not.toContain("Supervised");
     renderer.destroy();
   });
+});
+
+test("F2 › Integrations: source control and issue trackers on one page; Enter sets a tracker up with only its fields; # then lists its issues; d disconnects", async () => {
+  const { memoryTrackers } = await import("../src/workspace/issues");
+  const trackers = memoryTrackers(async (_url, init) =>
+    Response.json(
+      String(init?.body).includes("assignedIssues")
+        ? {
+            data: {
+              viewer: {
+                assignedIssues: {
+                  nodes: [
+                    {
+                      identifier: "ENG-12",
+                      title: "Fix login",
+                      url: "https://linear.app/x/ENG-12",
+                    },
+                  ],
+                },
+              },
+            },
+          }
+        : { data: { viewer: { name: "Ann" } } },
+    ),
+  );
+  const ui = await testRender(
+    <App
+      trackers={trackers}
+      sourceStatus={async () => ({ installed: true, account: "ann" })}
+      pulls={async () => []}
+    />,
+    {
+      width: 120,
+      height: 40,
+    },
+  );
+  const show = async () => (
+    await Bun.sleep(30),
+    await ui.renderOnce(),
+    ui.captureCharFrame()
+  );
+  ui.mockInput.pressKey("F2");
+  await show();
+  for (let i = 0; i < 3; i++)
+    (ui.mockInput.pressArrow("down"), await ui.renderOnce()); // General → Providers → Threads → Integrations
+  ui.mockInput.pressEnter(); // to its rows; the source control providers are first
+  let frame = await show();
+  expect(frame).toContain("Settings / Integrations");
+  for (const text of [
+    "Source control",
+    "● signed in as ann",
+    "Issue trackers",
+    "Linear",
+    "GitHub Issues",
+    "Jira",
+    "Enter: set up",
+  ])
+    expect(frame).toContain(text);
+  for (let i = 0; i < 4; i++) (ui.mockInput.pressArrow("down"), await show()); // past the four providers
+  ui.mockInput.pressEnter();
+  await show();
+  await ui.mockInput.typeText("lin_key");
+  ui.mockInput.pressEnter();
+  frame = await show();
+  expect(frame).toContain("Connected as Ann.");
+  expect(frame).not.toContain("lin_key");
+  ui.mockInput.pressEscape(); // the dialog; settings stay
+  frame = await show();
+  expect(frame).toContain("● connected");
+  ui.mockInput.pressEscape(); // settings
+  await show();
+  await ui.mockInput.typeText("do #eng");
+  frame = await show();
+  for (const text of ["ENG-12", "Fix login", "1 of 1"])
+    expect(frame).toContain(text);
+  ui.mockInput.pressEnter();
+  frame = await show();
+  expect(frame).toContain(
+    "do ENG-12 (Fix login · https://linear.app/x/ENG-12)",
+  );
+  ui.mockInput.pressKey("F2");
+  await show();
+  for (let i = 0; i < 3; i++)
+    (ui.mockInput.pressArrow("down"), await ui.renderOnce());
+  ui.mockInput.pressEnter();
+  await show();
+  for (let i = 0; i < 4; i++) (ui.mockInput.pressArrow("down"), await show());
+  ui.mockInput.pressKey("d");
+  frame = await show();
+  expect(frame).toContain("Disconnected Linear.");
+  expect(frame).not.toContain("● connected");
+  ui.renderer.destroy();
 });

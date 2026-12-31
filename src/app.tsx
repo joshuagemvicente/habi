@@ -2,6 +2,7 @@ import { SessionPickDialog } from "./dialogs/SessionPickDialog";
 import { ThemeDialog } from "./dialogs/ThemeDialog";
 import type { ThemeId } from "./theme";
 import { PaletteDialog } from "./dialogs/PaletteDialog";
+import { SwitchDialog } from "./dialogs/SwitchDialog";
 import { buildKeymap, keymapWarnings, type PaletteAction } from "./keys";
 import { KeymapContext, useKeymap } from "./hooks/useKeymap";
 import { CopyContext } from "./hooks/useCopy";
@@ -26,6 +27,7 @@ import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { TaskHost } from "./agents/mcp/habi-server";
 import {
+  fitPermission,
   NOT_SIGNED_IN,
   type Agent,
   type AgentId,
@@ -45,6 +47,7 @@ import { ImageScreen } from "./screens/ImageScreen";
 import { ProviderDialog } from "./dialogs/ProviderDialog";
 import { runInTerminal } from "./hooks/runInTerminal";
 import { AddProviderDialog } from "./dialogs/AddProviderDialog";
+import { TrackerDialog } from "./dialogs/TrackerDialog";
 import { InstallAgentDialog } from "./dialogs/InstallAgentDialog";
 import { expandHome, type AgentInstance } from "./agents/instance";
 import {
@@ -54,6 +57,7 @@ import {
   installSpecFor,
 } from "./agents/catalog";
 import type { BinaryCheck, InstallRunner, InstallSpec } from "./agents/install";
+import { sourceProviders } from "./workspace/source";
 import { mkdirSync } from "node:fs";
 import { CatchUpScreen } from "./screens/CatchUpScreen";
 import { DiffScreen } from "./screens/DiffScreen";
@@ -69,6 +73,7 @@ import {
   defaultSettings,
   instances,
   isEnabled,
+  sourcesOn,
   withEnabled,
   type Settings,
 } from "./core/settings";
@@ -96,9 +101,22 @@ import {
 import {
   branchPull,
   openPullRequests,
+  sourceStatus,
   type PullContext,
   type PullRequest,
 } from "./workspace/pulls";
+import {
+  connectTracker,
+  memoryTrackers,
+  openIssues,
+  removeTracker,
+  savedTracker,
+  trackers,
+  type IssueList,
+  type TrackerHost,
+  type TrackerId,
+  type TrackerValues,
+} from "./workspace/issues";
 import { placeOf, shortRef } from "./workspace/context";
 import { projectFiles } from "./workspace/files";
 import type { Launch } from "./workspace/launch";
@@ -154,7 +172,9 @@ export function App(props: {
   openPath?: string; // the folder habi was started in
   reconnect?: () => Promise<ClientLink>;
   pulls?: (cwd: string) => Promise<PullRequest[]>;
+  trackers?: TrackerHost; // the issue trackers' keychain and network; not set: kept in memory (tests)
   pull?: (cwd: string) => Promise<PullContext>;
+  sourceStatus?: typeof sourceStatus; // whether a source control CLI is there and signed in (tests)
   files?: (cwd: string) => Promise<string[]>;
   skillNames?: (cwd: string) => Set<string>;
   gitDiff?: GitDiffLoader;
@@ -170,6 +190,7 @@ export function App(props: {
   devBuild?: boolean; // started with `bun dev`
 }) {
   const agents = useRef(props.agents ?? []).current;
+  const trackerHost = useRef(props.trackers ?? memoryTrackers()).current;
   return (
     <AppProvider
       agents={agents}
@@ -190,8 +211,10 @@ export function App(props: {
             <Screens
               agents={agents}
               openPath={props.openPath}
-              pulls={props.pulls ?? openPullRequests}
-              pull={props.pull ?? branchPull}
+              pulls={props.pulls}
+              pull={props.pull}
+              sourceStatus={props.sourceStatus}
+              trackers={trackerHost}
               files={props.files ?? projectFiles}
               skillNames={props.skillNames ?? skillNames}
               gitDiff={props.gitDiff ?? workingDiff}
@@ -270,6 +293,14 @@ const habiCommands: SlashCommand[] = [
     name: "catchup",
     description: "Where this thread stands: goal, last turn, conflicts (habi)",
   },
+  {
+    name: "switch",
+    description: "Switch to any thread or project (habi)",
+  },
+  {
+    name: "projects",
+    description: "Browse projects and their threads (habi)",
+  },
   { name: "logs", description: "Toggle the debug log console (habi)" },
 ];
 // Always include habi's own / commands even before the agent sends its own list, so /help, /config, /model, etc. are always discoverable.
@@ -299,8 +330,10 @@ type AgentInfo = Pick<
 type ScreensProps = {
   openPath?: string;
   agents: AgentInfo[];
-  pulls: (cwd: string) => Promise<PullRequest[]>;
-  pull: (cwd: string) => Promise<PullContext>;
+  pulls?: (cwd: string) => Promise<PullRequest[]>; // not set: the CLIs of the providers that are on
+  pull?: (cwd: string) => Promise<PullContext>;
+  sourceStatus?: typeof sourceStatus;
+  trackers: TrackerHost;
   files: (cwd: string) => Promise<string[]>;
   skillNames: (cwd: string) => Set<string>;
   gitDiff: GitDiffLoader;
@@ -389,6 +422,80 @@ function Screens(props: ScreensProps) {
   );
   const isInstalled = (id: AgentId) => installed[id] !== false;
 
+  // Settings › Integrations: each provider's row says whether it is on, and what its CLI still needs.
+  const on = sourcesOn(state.settings);
+  const onKey = on.join();
+  const [sources, setSources] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!onSettings) return;
+    let live = true;
+    for (const p of sourceProviders) {
+      const isOn = on.includes(p.id);
+      void (props.sourceStatus ?? sourceStatus)(p, isOn).then((s) => {
+        const value = !s.installed
+          ? `${isOn ? "● on" : "○ off"} · ${p.cli.binary} not found`
+          : !isOn
+            ? "○ off"
+            : s.account === null
+              ? "● on · not signed in"
+              : `● signed in${s.account ? ` as ${s.account}` : ""}`;
+        if (live) setSources((old) => ({ ...old, [`source-${p.id}`]: value }));
+      });
+    }
+    return () => void (live = false);
+  }, [onSettings, refreshKey, onKey]);
+  const pulls = useMemo(
+    () => props.pulls ?? ((cwd: string) => openPullRequests(cwd, on)),
+    [props.pulls, onKey],
+  );
+  const pull = useMemo(
+    () => props.pull ?? ((cwd: string) => branchPull(cwd, on)),
+    [props.pull, onKey],
+  );
+
+  // Issue trackers: what is set up is in the keychain, so it is read when Settings opens and after a change.
+  const [tracker, setTracker] = useState<TrackerId | null>(null);
+  const [tracked, setTracked] = useState<
+    Partial<Record<TrackerId, TrackerValues | null>>
+  >({});
+  const { trackers: trackerHost } = props;
+  const readTrackers = () =>
+    void Promise.all(
+      trackers.map(
+        async (t) => [t.id, await savedTracker(trackerHost, t.id)] as const,
+      ),
+    ).then((all) => setTracked(Object.fromEntries(all)));
+  useEffect(() => {
+    if (state.route.name === "settings") readTrackers();
+  }, [state.route.name, refreshKey]);
+  const trackerValues = Object.fromEntries(
+    trackers.flatMap((t) => {
+      const saved = tracked[t.id];
+      return saved
+        ? [
+            [
+              `tracker-${t.id}`,
+              `● ${saved.site?.replace(/^https:\/\//, "") ?? "connected"}`,
+            ],
+          ]
+        : [];
+    }),
+  );
+  const disconnect = (id: string) => {
+    const t = trackers.find((t) => t.id === id)!;
+    return removeTracker(trackerHost, t.id).then(
+      (was) => (
+        readTrackers(),
+        was ? `Disconnected ${t.label}.` : `${t.label} is not set up.`
+      ),
+      (e: Error) => `The keychain did not remove it: ${e.message}`,
+    );
+  };
+  const issues = useCallback(
+    (cwd: string) => openIssues(trackerHost, cwd),
+    [trackerHost],
+  );
+
   const specForAgent = (id: AgentId): InstallSpec | undefined => {
     const inst = instances(state.settings).find((p) => p.id === id);
     return installSpecFor(id, inst?.agent);
@@ -436,7 +543,8 @@ function Screens(props: ScreensProps) {
   };
 
   const activeSpec = agent ? specForAgent(agent.id) : undefined;
-  const dialogOpen = Boolean(agent) || adding || Boolean(installTarget);
+  const dialogOpen =
+    Boolean(agent) || adding || Boolean(installTarget) || Boolean(tracker);
   const keymap = useMemo(
     () => buildKeymap(state.settings.keybindings),
     [state.settings.keybindings],
@@ -446,14 +554,32 @@ function Screens(props: ScreensProps) {
     <KeymapContext.Provider value={keymap}>
       <Routed
         {...props}
-        providerValues={providerValues}
+        pulls={pulls}
+        pull={pull}
+        providerValues={{ ...providerValues, ...sources, ...trackerValues }}
+        onRescan={() => setRefreshKey((k) => k + 1)}
         isInstalled={isInstalled}
         openProvider={openProvider}
         openInstall={(id) => openInstall(id, false)}
         onAddProvider={() => setAdding(true)}
         onDeleteProvider={remove}
+        openTracker={setTracker}
+        onDeleteTracker={disconnect}
+        issues={issues}
         dialogOpen={dialogOpen}
       />
+      {tracker && (
+        <TrackerDialog
+          key={tracker}
+          tracker={trackers.find((t) => t.id === tracker)!}
+          saved={tracked[tracker]}
+          onSave={(values) =>
+            connectTracker(trackerHost, tracker, values).finally(readTrackers)
+          }
+          onClose={() => setTracker(null)}
+          width={width}
+        />
+      )}
       {adding && (
         <AddProviderDialog
           taken={[
@@ -524,12 +650,18 @@ function Screens(props: ScreensProps) {
 // Routed owns the global keys and picks the screen. Screens and components only display.
 function Routed(
   props: ScreensProps & {
+    pulls: (cwd: string) => Promise<PullRequest[]>;
+    pull: (cwd: string) => Promise<PullContext>;
     providerValues: Record<string, string>;
+    onRescan: () => void;
     isInstalled: (id: AgentId) => boolean;
     openProvider: (id: AgentId) => void;
     openInstall: (id: AgentId) => void;
     onAddProvider: () => void;
     onDeleteProvider: (id: string) => Promise<string>;
+    openTracker: (id: TrackerId) => void;
+    onDeleteTracker: (id: string) => Promise<string>;
+    issues: (cwd: string) => Promise<IssueList>;
     dialogOpen: boolean;
   },
 ) {
@@ -632,7 +764,8 @@ function Routed(
     ? `habi ${newVersion} is out · run habi update`
     : "";
   const [gitPane, setGitPane] = useState(false); // the Ctrl+G pane (SPEC-phase2 step 27); not saved
-  const sidebarCrowded = gitPane && !sidebarFits(width);
+  const sidebarCrowded =
+    gitPane && !sidebarFits(width, state.settings.diffWidth);
   const quitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(quitTimer.current), []);
   // Copy: the mouse is habi's (useMouse), so the terminal cannot select text; habi copies its own highlight with
@@ -819,10 +952,23 @@ function Routed(
 
   const launch = useRef<Launch | null>(null); // New Thread's choices
   const screenBack = useRef<(() => boolean) | null>(null); // what Esc does inside a screen of steps
-  const newThread = () => {
+  const newThread = (projectPath?: string) => {
     launch.current = null;
-    dispatch({ type: "route", route: { name: "new-thread" } });
+    dispatch({
+      type: "route",
+      route: projectPath
+        ? { name: "new-thread", projectPath }
+        : { name: "new-thread" },
+    });
   };
+  const openSwitcher = (tab?: "all" | "threads" | "projects") =>
+    dispatch({
+      type: "route",
+      route:
+        route.name === "switch" && !tab
+          ? { name: "main" }
+          : { name: "switch", ...(tab ? { tab } : {}) },
+    });
   /** The thread New Thread waited for. */
   const showThread = (threadId: string, note?: string) => {
     launch.current = null;
@@ -963,7 +1109,8 @@ function Routed(
   const runAction = (action: PaletteAction) => {
     toRoute("main");
     const run: Record<PaletteAction, () => unknown> = {
-      "new-thread": newThread,
+      "new-thread": () => newThread(),
+      switch: () => openSwitcher("all"),
       threads: toggleSidebar,
       help: () => toRoute("help"),
       settings: () => toRoute("settings"),
@@ -1124,6 +1271,7 @@ function Routed(
           route: { name: route.name === "palette" ? "main" : "palette" },
         })
       );
+    if (keymap.matches(key, "switch")) return (handled(), openSwitcher());
     // Every route other than main goes back to main on Esc (spec section 5.4, rule 1); one with steps, a step first.
     if (keymap.matches(key, "git-diff") && route.name === "catchup")
       return (handled(), showChanges());
@@ -1228,6 +1376,7 @@ function Routed(
   if (route.name === "new-thread") {
     return (
       <NewThreadScreen
+        initialPath={route.projectPath}
         // On the start page the folder habi was started in comes first.
         projects={
           thread
@@ -1270,8 +1419,11 @@ function Routed(
         onOpenProvider={(id: string) => props.openProvider(id as AgentId)}
         inactive={props.dialogOpen}
         providerValues={props.providerValues}
+        onRescan={props.onRescan}
         onAddProvider={props.onAddProvider}
         onDeleteProvider={props.onDeleteProvider}
+        onOpenTracker={(id: string) => props.openTracker(id as TrackerId)}
+        onDeleteTracker={props.onDeleteTracker}
       />
     );
   if (route.name === "workspace")
@@ -1337,10 +1489,33 @@ function Routed(
   }
 
   const toMain = () => dispatch({ type: "route", route: { name: "main" } });
+  const modelOf = (t: Thread): [provider: string, model: string] => [
+    instances(state.settings).find((p) => p.id === t.agentId)?.name ??
+      agentLabel(t.agentId),
+    t.model ? modelName(t) : "default",
+  ];
   // Floating dialogs over MainScreen keep spatial context visible behind them; MainScreen gets focus=null while open.
   let overlayDialog: ReactNode = null;
   if (route.name === "palette") {
     overlayDialog = <PaletteDialog dialogWidth={width} onRun={runAction} />;
+  } else if (route.name === "switch") {
+    overlayDialog = (
+      <SwitchDialog
+        threads={threads}
+        projects={projects}
+        workspaces={state.workspaces}
+        groups={state.groups}
+        activeThreadId={state.activeThreadId}
+        modelOf={modelOf}
+        initialTab={route.tab}
+        dialogWidth={width}
+        reduceMotion={state.settings.reduceMotion}
+        back={screenBack}
+        onSelectThread={(threadId) => showThread(threadId)}
+        onNewInProject={(projectPath) => newThread(projectPath)}
+        onOpenFolder={() => newThread()}
+      />
+    );
   } else if (route.name === "waiting") {
     overlayDialog = (
       <PickDialog
@@ -1501,6 +1676,7 @@ function Routed(
             threadId,
             agentId,
             model: model || undefined,
+            allowed: to.permissions,
             from: own?.label ?? target.agentId,
             to: to.label,
           });
@@ -1661,8 +1837,13 @@ function Routed(
               ? [["i", "install an agent"] as [string, string]]
               : [["Ctrl+N", "start a thread"] as [string, string]]),
             ...(threads.length
-              ? [["Ctrl+B", "other threads"] as [string, string]]
-              : []),
+              ? [
+                  ["Ctrl+F", "switch thread or project"] as [string, string],
+                  ["Ctrl+B", "other threads"] as [string, string],
+                ]
+              : projects.length > 1
+                ? [["Ctrl+F", "projects"] as [string, string]]
+                : []),
             ["Ctrl+K", "command palette"],
             ["Ctrl+,", "settings"],
             ["Ctrl+C", "quit"],
@@ -1702,6 +1883,10 @@ function Routed(
           sidebarWidth={state.settings.sidebarWidth}
           onSidebarWidth={(sidebarWidth) =>
             changeSettings({ ...state.settings, sidebarWidth })
+          }
+          diffWidth={state.settings.diffWidth}
+          onDiffWidth={(diffWidth) =>
+            changeSettings({ ...state.settings, diffWidth })
           }
           thinking={state.settings.thinking}
           reduceMotion={state.settings.reduceMotion}
@@ -1764,11 +1949,12 @@ function Routed(
           }
           onSlashOpen={onSlashOpen}
           pulls={props.pulls}
+          issues={props.issues}
           files={props.files}
           skillNames={props.skillNames}
           promptControl={promptControl}
           transcriptView={transcriptView}
-          onNewThread={newThread}
+          onNewThread={() => newThread()}
           onDraftChange={(id, draft) => (drafts.current[id] = draft)}
           onSend={(text, images) => send(thread.id, text, images)}
           onQueue={(text, images) => queue(thread.id, text, images)}
@@ -1802,15 +1988,15 @@ function Routed(
           }
           onRespond={respond}
           onStopTask={cancel}
+          permission={fitPermission(
+            thread.permission,
+            currentAgent?.permissions,
+          )}
           showPermission={showPermission}
           onCyclePermission={cyclePermission}
           onTogglePlan={() => togglePlan(thread.id)}
           workspaces={state.workspaces}
-          modelOf={(t) => [
-            instances(state.settings).find((p) => p.id === t.agentId)?.name ??
-              agentLabel(t.agentId),
-            t.model ? modelName(t) : "default",
-          ]}
+          modelOf={modelOf}
           model={(() => {
             const meta = metaOf(thread.agentId);
             const name = modelName(thread);
@@ -1832,6 +2018,7 @@ function Routed(
           onOpenDiff={openDiff}
           onToggleLogs={() => renderer.console.toggle()}
           onOpenTasks={() => toRoute("tasks")}
+          onOpenSwitch={openSwitcher}
           limits={metaOf(thread.agentId).limits}
           onClear={() =>
             dispatch({
@@ -1841,6 +2028,7 @@ function Routed(
               agentId: thread.agentId,
               workspaceId: thread.workspaceId,
               subdir: thread.subdir,
+              allowed: currentAgent?.permissions,
             })
           }
         />

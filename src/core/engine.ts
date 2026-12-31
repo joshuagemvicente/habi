@@ -9,6 +9,7 @@ import {
   type TaskState,
 } from "../agents/mcp/habi-server";
 import {
+  fitPermission,
   permissionModes,
   sessionTitle,
   type Agent,
@@ -72,7 +73,12 @@ import { createReviews } from "../workspace/review";
 import { overlapsIn, type Overlaps } from "../workspace/overlap";
 import { worktreeOf } from "../workspace/worktree";
 import { handoffFiles } from "./handoff-file";
-import { isEnabled, saveSettings, type Settings } from "./settings";
+import {
+  isEnabled,
+  namingRequest,
+  saveSettings,
+  type Settings,
+} from "./settings";
 
 export type EngineActions = {
   dispatch: (action: Action) => void;
@@ -296,7 +302,7 @@ export function createEngine(options: EngineOptions): Engine {
     void agent.open?.({
       threadId: thread.id,
       cwd,
-      permission: thread.permission,
+      permission: fitPermission(thread.permission, agent.permissions),
       plan: thread.plan,
       sessionId: thread.sessionId,
       model: thread.model,
@@ -789,6 +795,16 @@ export function createEngine(options: EngineOptions): Engine {
       }
     }
 
+    // Dynamic branch names: the agent names the worktree's branch, once it knows the task.
+    const naming =
+      !thread.parentId && edits(thread)
+        ? namingRequest(state.settings, placeOf(state, thread).workspace)
+        : undefined;
+    if (naming) {
+      context = [context, naming].filter(Boolean).join("\n\n");
+      if (fullContext) fullContext += `\n\n${naming}`;
+    }
+
     dispatch({
       type: "user-message",
       id,
@@ -841,7 +857,7 @@ export function createEngine(options: EngineOptions): Engine {
           text,
           images,
           context,
-          permission: thread.permission,
+          permission: fitPermission(thread.permission, agent.permissions),
           plan: thread.plan,
           sessionId: thread.sessionId,
           model: thread.model,
@@ -1174,9 +1190,9 @@ export function createEngine(options: EngineOptions): Engine {
     const { permission } = rank(child) < rank(parent) ? child : parent;
     return {
       permission:
-        (review && !agent.planMode) || !agent.permissions.includes(permission)
+        (review && !agent.planMode) || !agent.permissions.length
           ? ("supervised" as const)
-          : permission,
+          : fitPermission(permission, agent.permissions),
       plan: agent.planMode && (review || child.plan),
     };
   };
@@ -1716,6 +1732,7 @@ export function createEngine(options: EngineOptions): Engine {
         id: threadId,
         projectId,
         agentId,
+        allowed: agent.permissions,
         ...at,
       });
       attach(threadId);
@@ -1744,7 +1761,10 @@ export function createEngine(options: EngineOptions): Engine {
           {
             threadId,
             cwd,
-            permission: settings.defaultPermission,
+            permission: fitPermission(
+              settings.defaultPermission,
+              agent.permissions,
+            ),
             plan: settings.defaultPlan && agent.planMode,
             sessionId: saved.sessionId,
             tools: true,

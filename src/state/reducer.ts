@@ -1,5 +1,9 @@
 // Every state change of the app, as one pure function: no React, no timers, no agent (spec section 7).
-import { permissionModes, type AgentEvent } from "../agents/types";
+import {
+  fitPermission,
+  permissionModes,
+  type AgentEvent,
+} from "../agents/types";
 import { withoutBlocks } from "./image-blocks";
 import { operationEnded } from "./types";
 import {
@@ -284,7 +288,10 @@ function apply(state: AppState, action: Action): AppState {
         approval: null,
         unread: false,
         turnStartedAt: null,
-        permission: state.settings.defaultPermission,
+        permission: fitPermission(
+          state.settings.defaultPermission,
+          action.allowed,
+        ),
         plan: state.settings.defaultPlan,
         groupId: cursorGroup(state),
       };
@@ -304,7 +311,8 @@ function apply(state: AppState, action: Action): AppState {
           ? permissionModes.filter((m) => action.allowed!.includes(m.id))
           : permissionModes;
         if (list.length === 0) return t;
-        const at = list.findIndex((m) => m.id === t.permission);
+        const current = fitPermission(t.permission, action.allowed);
+        const at = list.findIndex((m) => m.id === current);
         return {
           ...t,
           permission: list[(at + 1) % list.length]!.id,
@@ -355,6 +363,7 @@ function apply(state: AppState, action: Action): AppState {
           ...t,
           agentId: action.agentId,
           model: action.model,
+          permission: fitPermission(t.permission, action.allowed),
           sessionId: back?.sessionId,
           handoffFrom: back?.sessionId ? back.seen : 0,
           agentSessions: {

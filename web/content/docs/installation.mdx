@@ -28,6 +28,12 @@ The installer does these steps:
 3. It puts the application in `~/.habi/app`.
 4. It puts the `habi` command in `~/.local/bin`.
 
+While the installer works, it shows a strip of cloth that grows after each step. After a first installation, it lists the agents that it found on your computer.
+
+If a step fails, the strip becomes red and the installer stops. An installed version of Habi stays as it was. The file `~/.habi/update.log` contains the details.
+
+The installer shows plain text if its output is not a terminal, or if you set `NO_COLOR`.
+
 ### Installer options
 
 Set these environment variables to change the installation:
