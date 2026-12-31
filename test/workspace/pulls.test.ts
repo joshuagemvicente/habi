@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
 import {
+  cafeContext,
+  mergeContext,
+  originContext,
   matchPulls,
   isPullUrl,
   openPullRequests,
@@ -59,4 +62,79 @@ test("pullContext: state and checks in words; only a pull request's page is a li
   });
   expect(() => pullContext({ ...pr, url: "file:///etc/passwd" })).toThrow();
   expect(isPullUrl("https://github.com/o/r/pull/41/../../x")).toBe(false);
+});
+
+test("isPullUrl: each provider's own page shape, and nothing else", () => {
+  expect(isPullUrl("https://gitlab.com/g/sub/r/-/merge_requests/7")).toBe(true);
+  expect(isPullUrl("https://git.cafe/o/r/pulls/7")).toBe(true);
+  expect(isPullUrl("https://cursor.com/codebase/o/r/pull/7")).toBe(true);
+  expect(isPullUrl("https://evil.dev/codebase/o/r/pull/7")).toBe(false);
+  expect(isPullUrl("https://gitlab.com/g/r/-/merge_requests/7/diffs")).toBe(
+    false,
+  );
+  expect(isPullUrl("http://gitlab.com/g/r/-/merge_requests/7")).toBe(false);
+});
+
+test("mergeContext: a GitLab merge request, its pipeline as the checks", () => {
+  const mr = {
+    iid: 7,
+    title: "Fix login",
+    web_url: "https://gitlab.com/g/r/-/merge_requests/7",
+    state: "opened",
+    draft: true,
+    source_branch: "fix-login",
+    target_branch: "main",
+    head_pipeline: { status: "failed" },
+  };
+  expect(mergeContext(mr)).toEqual({
+    number: 7,
+    title: "Fix login",
+    url: mr.web_url,
+    base: "main",
+    state: "draft",
+    checks: "1 failed",
+  });
+  expect(
+    mergeContext({ ...mr, state: "merged", head_pipeline: null }),
+  ).toMatchObject({ state: "merged", checks: "" });
+});
+
+test("cafeContext, originContext: the page address and the checks of the last commit", () => {
+  const checks = [
+    { status: "completed", conclusion: "success" },
+    { status: "completed", conclusion: "failure" },
+    { status: "in_progress", conclusion: null },
+  ];
+  expect(
+    cafeContext(
+      {
+        number: 3,
+        title: "Add search",
+        state: "open",
+        draft: false,
+        sourceBranch: "search",
+        targetBranch: "main",
+      },
+      "git@git.cafe:o/r.git",
+      checks,
+    ),
+  ).toEqual({
+    number: 3,
+    title: "Add search",
+    url: "https://git.cafe/o/r/pulls/3",
+    base: "main",
+    state: "open",
+    checks: "1 failed, 1 running, 1 passed",
+  });
+  expect(
+    originContext({
+      number: "12",
+      title: "Add search",
+      state: "closed",
+      merged: true,
+      head: { ref: "search" },
+      base: { ref: "main" },
+      webUrl: "https://cursor.com/codebase/o/r/pull/12",
+    }),
+  ).toMatchObject({ number: 12, state: "merged", checks: "" });
 });
