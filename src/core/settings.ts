@@ -36,6 +36,8 @@ export type Settings = {
   updateCheck: boolean; // ask GitHub once an hour for a newer habi
   keybindings: Record<string, string>; // action id → key chord overrides (SPEC-phase3 step 23)
   worktreeRoot: string; // where habi makes worktrees; "" = worktrees in habi's home
+  branchNaming: BranchNaming; // who names a new worktree's branch: the prefix below, or the thread's agent
+  branchPrefix: string; // static: a new worktree's branch is <prefix>-<slug>
   providers: ProviderSetting[]; // SPEC-providers: on/off per agent (more fields come with step 7's instances)
 };
 
@@ -89,6 +91,8 @@ export type Density = "comfortable" | "compact";
 export type NotifyFallback = "bell" | "none";
 /** A prompt sent while a turn runs: steer it into the turn (agents that can), or queue it for after (T3 Code's names). */
 export type FollowUp = "steer" | "queue";
+/** Static: habi names a new worktree's branch <prefix>-<slug>. Dynamic: the thread's agent renames it after the task. */
+export type BranchNaming = "static" | "dynamic";
 /** Thinking blocks start folded (hide) or open (show), as OpenCode's session.thinking. */
 export type Thinking = "hide" | "show";
 
@@ -112,6 +116,8 @@ export const defaultSettings: Settings = {
   updateCheck: true,
   keybindings: {},
   worktreeRoot: "",
+  branchNaming: "static",
+  branchPrefix: "habi",
   providers: [],
 };
 
@@ -136,6 +142,47 @@ export const worktreeRoot = (settings: Settings) =>
   settings.worktreeRoot
     ? expandHome(settings.worktreeRoot)
     : join(habiHome, "worktrees");
+
+/** A folder that means the same place for every service start, or "" for habi's own; null: neither. */
+const cleanRoot = (raw: string) =>
+  !raw.trim() || /^(\/|~\/)/.test(raw.trim()) ? raw.trim() : null;
+
+/** A prefix git takes at the start of a branch name; null: it cannot be one. "" = the default. */
+export const cleanPrefix = (raw: string): string | null => {
+  // A "/" at the end stays: feat/ gives feat/3f9a2c, and feat gives feat-3f9a2c.
+  const prefix = raw.trim().replace(/[-.]+$|[-/.]+(?=\/$)/g, "");
+  if (!prefix || prefix === "/") return "";
+  const ok =
+    prefix.length <= 40 &&
+    /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(prefix) &&
+    !/\.\.|\/\/|\/\.|\.lock(\/|$)|^refs\//.test(prefix);
+  return ok ? prefix : null;
+};
+
+/** The branch habi proposes for a new worktree. Its end is the start of the workspace's id. */
+export const freshBranch = (settings: Settings, workspaceId: string) => {
+  const prefix =
+    cleanPrefix(settings.branchPrefix) || defaultSettings.branchPrefix;
+  return `${prefix}${prefix.endsWith("/") ? "" : "-"}${workspaceId.slice(0, 6)}`;
+};
+
+/**
+ * What tells the agent to name the branch, while a worktree habi made still has the name habi proposed.
+ * A name the user typed, or one the agent already gave, is left alone.
+ */
+export const namingRequest = (
+  settings: Settings,
+  workspace?: { id: string; owner: string; branch?: string | null },
+): string | undefined => {
+  const branch = workspace?.branch?.replace(/^refs\/heads\//, "");
+  if (
+    settings.branchNaming !== "dynamic" ||
+    workspace?.owner !== "habi" ||
+    !branch?.endsWith(workspace.id.slice(0, 6)) // any prefix: the setting can have changed since
+  )
+    return;
+  return `Habi made this worktree on a branch with a placeholder name: ${branch}. Before other work, rename it after the task in the prompt: run git branch -m <type>/<slug>, where <type> is feat, fix, chore, docs, refactor or test, and <slug> is 2 to 5 lower-case words joined by "-". If that name is taken, choose another. Do not ask about the name, and mention it only if the rename fails.`;
+};
 
 type Base = {
   section: string;
@@ -196,6 +243,18 @@ export type SettingDef = Base &
         kind: "choice";
         options: { value: number; label: string }[];
       }
+    | {
+        key: "branchNaming";
+        kind: "choice";
+        options: { value: BranchNaming; label: string }[];
+      }
+    | {
+        key: "branchPrefix" | "worktreeRoot";
+        kind: "text";
+        placeholder: string; // shown for "", which means the default
+        clean: (raw: string) => string | null; // the value to save; null: not valid
+        invalid: string; // what to say then
+      }
     | { key: string; kind: "info"; value: string } // read-only preview row: not saved, never changes
   );
 
@@ -204,6 +263,7 @@ export const settingsSections: { header: string | null; sections: string[] }[] =
   [
     { header: null, sections: ["General"] },
     { header: "Agents", sections: ["Providers", "Threads"] },
+    { header: "Git", sections: ["Worktrees"] },
   ];
 
 // WARN: the alerts use the terminal's notification (OSC 9/777); terminals without it ignore them silently.
@@ -373,6 +433,44 @@ export const settingDefs: SettingDef[] = [
     description:
       "What Enter does while the agent works. Steer: the agent reads the prompt at its next step (agents that can steer; others queue). Queue: it waits for the turn to end. Cmd+Enter or Ctrl+Enter does the other one.",
   },
+  {
+    section: "Worktrees",
+    group: "Branches",
+    key: "branchNaming",
+    kind: "choice",
+    options: [
+      { value: "static", label: "Static prefix" },
+      { value: "dynamic", label: "Dynamic" },
+    ],
+    title: "Branch name",
+    description:
+      "How habi names the branch of a new worktree. Static prefix: the prefix below and a generated slug. Dynamic: the agent renames the branch after your first prompt, e.g. feat/dark-mode. You can still type a name on the new-thread screen.",
+  },
+  {
+    section: "Worktrees",
+    group: "Branches",
+    key: "branchPrefix",
+    kind: "text",
+    placeholder: "habi",
+    clean: cleanPrefix,
+    invalid:
+      "Not a valid branch prefix. Use letters, digits, . _ - and /, at most 40.",
+    title: "Prefix",
+    description:
+      "The start of a new worktree's branch name: habi gives habi-3f9a2c. Enter edits it.",
+  },
+  {
+    section: "Worktrees",
+    group: "Location",
+    key: "worktreeRoot",
+    kind: "text",
+    placeholder: "~/.habi/worktrees",
+    clean: cleanRoot,
+    invalid: "Start the path with / or ~/.",
+    title: "Worktree folder",
+    description:
+      "Where habi makes new worktrees. It cannot be inside a repository you make worktrees of. A change applies only to new worktrees. Enter edits it.",
+  },
 ];
 
 /** All settings rows: the fixed ones, with a live keybindings summary and a row per instance. */
@@ -413,7 +511,10 @@ export function settingDefsFor(settings: Settings): SettingDef[] {
     ...settingDefs.slice(generalEnd, at),
     ...rows,
     ...settingDefs.slice(at),
-  ];
+    // The agent chooses the whole name, so there is no prefix to set.
+  ].filter(
+    (d) => d.key !== "branchPrefix" || settings.branchNaming === "static",
+  );
 }
 
 /** The new settings after one change of a setting: a switch flips, a choice moves by dir and wraps. */
@@ -422,12 +523,26 @@ export function changed(
   def: SettingDef,
   dir: 1 | -1 = 1,
 ): Settings {
-  if (def.kind === "info") return settings; // the same object: callers skip the save
+  if (def.kind === "info" || def.kind === "text") return settings; // the same object: callers skip the save
   if (def.kind === "switch")
     return { ...settings, [def.key]: !settings[def.key] };
   const at = def.options.findIndex((o) => o.value === settings[def.key]);
   const n = def.options.length;
   return { ...settings, [def.key]: def.options[(at + dir + n) % n]!.value };
+}
+
+/** The settings with a typed value in a text setting; the same object when it is not valid or not new. */
+export function withText(
+  settings: Settings,
+  def: Extract<SettingDef, { kind: "text" }>,
+  raw: string,
+): Settings {
+  const value = def.clean(raw);
+  if (value === null) return settings;
+  const next = value || defaultSettings[def.key];
+  return next === settings[def.key]
+    ? settings
+    : { ...settings, [def.key]: next };
 }
 
 /** The file is outside the project, so each field is checked; a bad or missing field gets its default. */
@@ -441,6 +556,8 @@ export function parseSettings(raw: unknown): Settings {
       settings[def.key] = value;
     if (def.kind === "choice" && def.options.some((o) => o.value === value))
       Object.assign(settings, { [def.key]: value });
+    if (def.kind === "text" && typeof value === "string")
+      settings[def.key] = def.clean(value) || defaultSettings[def.key];
   }
   if (typeof file.sidebarOpen === "boolean")
     settings.sidebarOpen = file.sidebarOpen;
@@ -467,12 +584,6 @@ export function parseSettings(raw: unknown): Settings {
     }
     settings.keybindings = clean;
   }
-  // Relative to what? Only a path that means the same folder for every service start counts.
-  if (
-    typeof file.worktreeRoot === "string" &&
-    /^(\/|~\/)/.test(file.worktreeRoot.trim())
-  )
-    settings.worktreeRoot = file.worktreeRoot.trim();
   if (Array.isArray(file.providers))
     settings.providers = file.providers.flatMap(
       (p: unknown): ProviderSetting[] => {
