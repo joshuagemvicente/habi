@@ -9,7 +9,13 @@ import {
   MarkdownCopyButton,
   ViewOptionsPopover,
 } from "fumadocs-ui/layouts/docs/page";
-import { appName, getPageImageUrl, pageMeta } from "@/lib/shared";
+import {
+  absoluteUrl,
+  appName,
+  docsJsonLd,
+  getPageImageUrl,
+  pageMeta,
+} from "@/lib/shared";
 import { staticFunctionMiddleware } from "@tanstack/start-static-server-functions";
 import { Suspense, use } from "react";
 import { useMDXComponents } from "@/components/mdx";
@@ -22,15 +28,33 @@ export const Route = createFileRoute("/docs/$")({
     await docsClient.getPage(data.path)?.preload();
     return data;
   },
-  head: ({ loaderData }) => ({
-    ...(loaderData
-      ? pageMeta({
-          ...loaderData,
-          title: `${loaderData.title} — ${appName}`,
-          path: loaderData.url,
-        })
-      : {}),
-  }),
+  head: ({ loaderData }) => {
+    if (!loaderData) return {};
+    const head = pageMeta({
+      ...loaderData,
+      title: `${loaderData.title} — ${appName}`,
+      path: loaderData.url,
+    });
+
+    return {
+      ...head,
+      links: [
+        ...head.links,
+        // The same page as Markdown, for agents and answer engines.
+        {
+          rel: "alternate",
+          type: "text/markdown",
+          href: absoluteUrl(loaderData.markdownUrl),
+        },
+      ],
+      scripts: [
+        {
+          type: "application/ld+json",
+          children: JSON.stringify(docsJsonLd(loaderData)),
+        },
+      ],
+    };
+  },
 });
 
 const loader = createServerFn({
@@ -47,6 +71,7 @@ const loader = createServerFn({
       url: page.url,
       title: page.data.title,
       description: page.data.description,
+      modified: page.data.lastModified?.toISOString(),
       markdownUrl: `${page.url}.md`,
       imageUrl: getPageImageUrl(page).url,
     };
