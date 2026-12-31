@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { App } from "../src/app";
 
-// Settings › Source control: habi finds the CLIs and lists what they need. It never installs one.
+// Settings › Integrations, source control: habi finds the CLIs and lists what they need. It never installs one.
 test("a provider's row lists its prerequisites; Enter only turns it on or off; r checks again; o opens its docs", async () => {
   const path = join(mkdtempSync(join(tmpdir(), "habi-source-")), "s.json");
   const have = new Set(["gh"]);
@@ -35,17 +35,20 @@ test("a provider's row lists its prerequisites; Enter only turns it on or off; r
   );
   await renderOnce();
   (mockInput.pressKey("F2"), await frame());
-  for (let i = 0; i < 3; i++) (mockInput.pressArrow("down"), await frame()); // General → Source control
+  for (let i = 0; i < 3; i++) (mockInput.pressArrow("down"), await frame()); // General → Integrations
   let shown = await frame();
-  expect(shown).toContain("Settings / Source control");
+  expect(shown).toContain("Settings / Integrations");
   expect(shown).toContain("● signed in as octo"); // GitHub: on from the start
   expect(shown).toContain("○ off · glab not found");
-  expect(shown).toContain("1. Install: brew install glab");
-  expect(shown).toContain("2. Sign in: glab auth login");
-  expect(shown).toContain("Docs: https://cursor.com/origin");
+  expect(shown).toContain("1. Install: brew install gh"); // the prerequisites of the chosen row only
+  expect(shown).not.toContain("brew install glab");
 
   (mockInput.pressEnter(), await frame()); // into the rows: GitHub
   (mockInput.pressArrow("down"), await frame()); // GitLab
+  shown = await frame();
+  expect(shown).toContain("1. Install: brew install glab");
+  expect(shown).toContain("2. Sign in: glab auth login");
+  expect(shown).toContain("Docs: https://gitlab.com/gitlab-org/cli");
   mockInput.pressEnter();
   shown = await frame();
   expect(shown).toContain("● on · glab not found");

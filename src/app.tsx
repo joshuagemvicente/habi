@@ -47,6 +47,7 @@ import { ImageScreen } from "./screens/ImageScreen";
 import { ProviderDialog } from "./dialogs/ProviderDialog";
 import { runInTerminal } from "./hooks/runInTerminal";
 import { AddProviderDialog } from "./dialogs/AddProviderDialog";
+import { TrackerDialog } from "./dialogs/TrackerDialog";
 import { InstallAgentDialog } from "./dialogs/InstallAgentDialog";
 import { expandHome, type AgentInstance } from "./agents/instance";
 import {
@@ -104,6 +105,18 @@ import {
   type PullContext,
   type PullRequest,
 } from "./workspace/pulls";
+import {
+  connectTracker,
+  memoryTrackers,
+  openIssues,
+  removeTracker,
+  savedTracker,
+  trackers,
+  type IssueList,
+  type TrackerHost,
+  type TrackerId,
+  type TrackerValues,
+} from "./workspace/issues";
 import { placeOf, shortRef } from "./workspace/context";
 import { projectFiles } from "./workspace/files";
 import type { Launch } from "./workspace/launch";
@@ -159,6 +172,7 @@ export function App(props: {
   openPath?: string; // the folder habi was started in
   reconnect?: () => Promise<ClientLink>;
   pulls?: (cwd: string) => Promise<PullRequest[]>;
+  trackers?: TrackerHost; // the issue trackers' keychain and network; not set: kept in memory (tests)
   pull?: (cwd: string) => Promise<PullContext>;
   sourceStatus?: typeof sourceStatus; // whether a source control CLI is there and signed in (tests)
   files?: (cwd: string) => Promise<string[]>;
@@ -176,6 +190,7 @@ export function App(props: {
   devBuild?: boolean; // started with `bun dev`
 }) {
   const agents = useRef(props.agents ?? []).current;
+  const trackerHost = useRef(props.trackers ?? memoryTrackers()).current;
   return (
     <AppProvider
       agents={agents}
@@ -199,6 +214,7 @@ export function App(props: {
               pulls={props.pulls}
               pull={props.pull}
               sourceStatus={props.sourceStatus}
+              trackers={trackerHost}
               files={props.files ?? projectFiles}
               skillNames={props.skillNames ?? skillNames}
               gitDiff={props.gitDiff ?? workingDiff}
@@ -317,6 +333,7 @@ type ScreensProps = {
   pulls?: (cwd: string) => Promise<PullRequest[]>; // not set: the CLIs of the providers that are on
   pull?: (cwd: string) => Promise<PullContext>;
   sourceStatus?: typeof sourceStatus;
+  trackers: TrackerHost;
   files: (cwd: string) => Promise<string[]>;
   skillNames: (cwd: string) => Set<string>;
   gitDiff: GitDiffLoader;
@@ -405,7 +422,7 @@ function Screens(props: ScreensProps) {
   );
   const isInstalled = (id: AgentId) => installed[id] !== false;
 
-  // Settings › Source control: each provider's row says whether it is on, and what its CLI still needs.
+  // Settings › Integrations: each provider's row says whether it is on, and what its CLI still needs.
   const on = sourcesOn(state.settings);
   const onKey = on.join();
   const [sources, setSources] = useState<Record<string, string>>({});
@@ -434,6 +451,49 @@ function Screens(props: ScreensProps) {
   const pull = useMemo(
     () => props.pull ?? ((cwd: string) => branchPull(cwd, on)),
     [props.pull, onKey],
+  );
+
+  // Issue trackers: what is set up is in the keychain, so it is read when Settings opens and after a change.
+  const [tracker, setTracker] = useState<TrackerId | null>(null);
+  const [tracked, setTracked] = useState<
+    Partial<Record<TrackerId, TrackerValues | null>>
+  >({});
+  const { trackers: trackerHost } = props;
+  const readTrackers = () =>
+    void Promise.all(
+      trackers.map(
+        async (t) => [t.id, await savedTracker(trackerHost, t.id)] as const,
+      ),
+    ).then((all) => setTracked(Object.fromEntries(all)));
+  useEffect(() => {
+    if (state.route.name === "settings") readTrackers();
+  }, [state.route.name, refreshKey]);
+  const trackerValues = Object.fromEntries(
+    trackers.flatMap((t) => {
+      const saved = tracked[t.id];
+      return saved
+        ? [
+            [
+              `tracker-${t.id}`,
+              `● ${saved.site?.replace(/^https:\/\//, "") ?? "connected"}`,
+            ],
+          ]
+        : [];
+    }),
+  );
+  const disconnect = (id: string) => {
+    const t = trackers.find((t) => t.id === id)!;
+    return removeTracker(trackerHost, t.id).then(
+      (was) => (
+        readTrackers(),
+        was ? `Disconnected ${t.label}.` : `${t.label} is not set up.`
+      ),
+      (e: Error) => `The keychain did not remove it: ${e.message}`,
+    );
+  };
+  const issues = useCallback(
+    (cwd: string) => openIssues(trackerHost, cwd),
+    [trackerHost],
   );
 
   const specForAgent = (id: AgentId): InstallSpec | undefined => {
@@ -483,7 +543,8 @@ function Screens(props: ScreensProps) {
   };
 
   const activeSpec = agent ? specForAgent(agent.id) : undefined;
-  const dialogOpen = Boolean(agent) || adding || Boolean(installTarget);
+  const dialogOpen =
+    Boolean(agent) || adding || Boolean(installTarget) || Boolean(tracker);
   const keymap = useMemo(
     () => buildKeymap(state.settings.keybindings),
     [state.settings.keybindings],
@@ -495,15 +556,30 @@ function Screens(props: ScreensProps) {
         {...props}
         pulls={pulls}
         pull={pull}
-        providerValues={{ ...providerValues, ...sources }}
+        providerValues={{ ...providerValues, ...sources, ...trackerValues }}
         onRescan={() => setRefreshKey((k) => k + 1)}
         isInstalled={isInstalled}
         openProvider={openProvider}
         openInstall={(id) => openInstall(id, false)}
         onAddProvider={() => setAdding(true)}
         onDeleteProvider={remove}
+        openTracker={setTracker}
+        onDeleteTracker={disconnect}
+        issues={issues}
         dialogOpen={dialogOpen}
       />
+      {tracker && (
+        <TrackerDialog
+          key={tracker}
+          tracker={trackers.find((t) => t.id === tracker)!}
+          saved={tracked[tracker]}
+          onSave={(values) =>
+            connectTracker(trackerHost, tracker, values).finally(readTrackers)
+          }
+          onClose={() => setTracker(null)}
+          width={width}
+        />
+      )}
       {adding && (
         <AddProviderDialog
           taken={[
@@ -583,6 +659,9 @@ function Routed(
     openInstall: (id: AgentId) => void;
     onAddProvider: () => void;
     onDeleteProvider: (id: string) => Promise<string>;
+    openTracker: (id: TrackerId) => void;
+    onDeleteTracker: (id: string) => Promise<string>;
+    issues: (cwd: string) => Promise<IssueList>;
     dialogOpen: boolean;
   },
 ) {
@@ -1343,6 +1422,8 @@ function Routed(
         onRescan={props.onRescan}
         onAddProvider={props.onAddProvider}
         onDeleteProvider={props.onDeleteProvider}
+        onOpenTracker={(id: string) => props.openTracker(id as TrackerId)}
+        onDeleteTracker={props.onDeleteTracker}
       />
     );
   if (route.name === "workspace")
@@ -1868,6 +1949,7 @@ function Routed(
           }
           onSlashOpen={onSlashOpen}
           pulls={props.pulls}
+          issues={props.issues}
           files={props.files}
           skillNames={props.skillNames}
           promptControl={promptControl}
