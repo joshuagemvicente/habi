@@ -97,6 +97,18 @@ This is the time in seconds that the service continues when no client is open an
 
 When this setting is on, Habi asks GitHub for the latest version a maximum of one time each hour. To install an update, refer to [Update Habi](/docs/installation#update-habi).
 
+## Worktrees
+
+| Setting         | Key in the file | Values                              | Default             |
+| --------------- | --------------- | ----------------------------------- | ------------------- |
+| Branch name     | `branchNaming`  | `static`, `dynamic`                 | `static`            |
+| Prefix          | `branchPrefix`  | Text that Git accepts in a branch   | `habi`              |
+| Worktree folder | `worktreeRoot`  | A path that starts with `/` or `~/` | `~/.habi/worktrees` |
+
+To change **Prefix** or **Worktree folder**, select the row and press `Enter`. Type the value and press `Enter` again. An empty value gives the default.
+
+These settings control the branch of a new [worktree](/docs/worktrees#the-name-of-the-branch). A change of **Worktree folder** applies only to new worktrees.
+
 ## Integrations
 
 The **Integrations** page of the settings has the source control providers and the issue trackers.
@@ -130,15 +142,12 @@ Habi can list your open issues when you type `#` in a prompt. Open **Settings**,
 
 ## Other keys in the file
 
-| Key            | Function                                                                                               | Default             |
-| -------------- | ------------------------------------------------------------------------------------------------------ | ------------------- |
-| `keybindings`  | Your [key bindings](/docs/keybindings).                                                                | Empty               |
-| `sidebarOpen`  | Shows the sidebar on a wide terminal. `Ctrl+B` changes it.                                             | `true`              |
-| `sidebarWidth` | The width of the sidebar in columns. Drag its right edge to change it. `0`: Habi selects the width.    | `0`                 |
-| `diffWidth`    | The width of the Git diff pane in columns. Drag its left edge to change it. `0`: half of the terminal. | `0`                 |
-| `worktreeRoot` | The folder for new [worktrees](/docs/worktrees). Start the path with `/` or `~/`.                      | `~/.habi/worktrees` |
-
-A change of `worktreeRoot` applies only to new worktrees.
+| Key            | Function                                                                                               | Default |
+| -------------- | ------------------------------------------------------------------------------------------------------ | ------- |
+| `keybindings`  | Your [key bindings](/docs/keybindings).                                                                | Empty   |
+| `sidebarOpen`  | Shows the sidebar on a wide terminal. `Ctrl+B` changes it.                                             | `true`  |
+| `sidebarWidth` | The width of the sidebar in columns. Drag its right edge to change it. `0`: Habi selects the width.    | `0`     |
+| `diffWidth`    | The width of the Git diff pane in columns. Drag its left edge to change it. `0`: half of the terminal. | `0`     |
 
 ## Edit the settings file
 

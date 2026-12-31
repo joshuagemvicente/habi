@@ -73,7 +73,12 @@ import { createReviews } from "../workspace/review";
 import { overlapsIn, type Overlaps } from "../workspace/overlap";
 import { worktreeOf } from "../workspace/worktree";
 import { handoffFiles } from "./handoff-file";
-import { isEnabled, saveSettings, type Settings } from "./settings";
+import {
+  isEnabled,
+  namingRequest,
+  saveSettings,
+  type Settings,
+} from "./settings";
 
 export type EngineActions = {
   dispatch: (action: Action) => void;
@@ -788,6 +793,16 @@ export function createEngine(options: EngineOptions): Engine {
         context = [context, file].filter(Boolean).join("\n\n");
         if (fullContext) fullContext += `\n\n${file}`;
       }
+    }
+
+    // Dynamic branch names: the agent names the worktree's branch, once it knows the task.
+    const naming =
+      !thread.parentId && edits(thread)
+        ? namingRequest(state.settings, placeOf(state, thread).workspace)
+        : undefined;
+    if (naming) {
+      context = [context, naming].filter(Boolean).join("\n\n");
+      if (fullContext) fullContext += `\n\n${naming}`;
     }
 
     dispatch({
