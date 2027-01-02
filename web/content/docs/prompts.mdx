@@ -78,6 +78,18 @@ To change the default:
 2. Select **Threads**.
 3. Set **Follow-up** to **Steer** or **Queue**.
 
+## Set a goal
+
+Claude Code and Codex have a `/goal` command. Type `/goal` and a condition, for example `/goal all tests pass`. The agent then works until it meets the condition.
+
+Habi marks this prompt with **Goal**. A line above the composer shows the goal and its time.
+
+- **The turn ends:** The line goes away. Read the last reply to see if the agent met the goal.
+- **You cancel the turn:** The line stays and shows that the goal is stopped. Your next prompt continues the goal.
+- **Type `/goal clear`:** The agent forgets the goal, and the line goes away.
+
+Codex works on a goal in more than one step. Habi shows all the steps in one turn.
+
 ## Manage the queue
 
 The queue shows above the prompt. When the prompt is empty, press `↑` to select a queued prompt. Then use these keys:

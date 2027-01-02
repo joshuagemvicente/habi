@@ -116,6 +116,7 @@ type Turn = {
   approvals: Approval[]; // open requests; the first one is shown (Thread.approval holds one)
   sessionId?: string;
   cancelled: boolean;
+  textId?: string; // the message whose text came last, with nothing after it
   loading?: boolean; // a session/load: its replayed user chunks become "user" events
   prompted: Promise<void>; // resolves when session/prompt is sent, or when the turn ends without it
   markPrompted: () => void;
@@ -135,6 +136,8 @@ type Process = {
   servers: McpServer[]; // declared in the mcpServers of a session with tools
 };
 
+/** How long an agent with a goal rests before its turn is over. Codex starts the next step within a few ms. */
+const GOAL_REST_MS = 1000;
 /** How long an agent has to list its models. */
 const MODELS_MS = 20_000;
 
@@ -362,7 +365,17 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
           options.modes,
           extractParentId,
         );
-        if (event) turn.emit(event);
+        if (!event) return;
+        if (event.type === "usage") return turn.emit(event); // not in the transcript, so it separates nothing
+        const textId =
+          u.sessionUpdate === "agent_message_chunk" && event.type === "text"
+            ? (u.messageId ?? undefined)
+            : undefined;
+        // Two messages in a row: without a break the second goes on in the last line of the first.
+        if (turn.textId && textId && textId !== turn.textId)
+          turn.emit({ type: "text", delta: "\n\n" });
+        turn.textId = textId;
+        turn.emit(event);
       })
       .onRequest("mcp/message", mcp.handleRequest)
       .onRequest("session/request_permission", ({ params }) => {
@@ -747,7 +760,31 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       stopReason: Parameters<typeof stopEvent>[0];
     }>("session/prompt", { sessionId: session.sessionId, prompt });
     turn.markPrompted();
-    return stopEvent((await result).stopReason);
+    const end = stopEvent((await result).stopReason);
+    return request.goal && end.type === "done" && end.reason === "end"
+      ? goOn(proc, turn, session)
+      : end;
+  }
+
+  /**
+   * Codex ends the prompt after one step of a goal and takes the next steps by itself. They belong to habi's turn, which
+   * so shows them, asks for their approvals, and can stop them. It is over when the agent rests for a moment.
+   */
+  async function goOn(
+    proc: Process,
+    turn: Turn,
+    session: Session,
+  ): Promise<AgentEvent> {
+    if (session.active === undefined) return { type: "done", reason: "end" }; // it does not tell: Claude, whose turn is the whole goal
+    for (
+      let rest = Date.now() + GOAL_REST_MS;
+      session.active || (!turn.cancelled && Date.now() < rest);
+      await Bun.sleep(50)
+    ) {
+      if (current !== proc.managed) throw new Error("The agent stopped.");
+      if (session.active) rest = Date.now() + GOAL_REST_MS;
+    }
+    return { type: "done", reason: turn.cancelled ? "cancelled" : "end" };
   }
 
   /** Takes the models from a new session, which is removed again: OpenCode keeps an empty one in its history. */

@@ -204,6 +204,7 @@ export type PromptRequest = {
   sessionId?: string; // the thread's saved agent session, resumed when the agent has none in memory
   model?: string; // the thread's model id; none = the agent's default (SPEC-v2 step 3)
   effort?: string; // the thread's reasoning effort id; none = the agent's default (SPEC-phase2 step 18)
+  goal?: boolean; // the thread has a goal that is not finished: the agent may go on with it after this prompt
   tools?: boolean; // declare habi's MCP server to the session (SPEC-v2 step 5); false for a child thread (depth 1)
 };
 

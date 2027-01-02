@@ -722,6 +722,37 @@ test("forget drops the thread's session: the next prompt in that thread gets a n
   expect(events[0]).toEqual({ type: "session", sessionId: said(events) });
 });
 
+describe("a goal that the agent goes on with after its prompt", () => {
+  const goal = (agent: Agent, text: string, events: AgentEvent[] = []) =>
+    agent
+      .prompt(
+        {
+          ...{ threadId: "t1", cwd: process.cwd(), text, goal: true },
+          ...{ permission: "supervised", plan: false },
+        },
+        (e) => events.push(e),
+      )
+      .then(() => events);
+
+  test("the turn lasts until the agent rests, and the steps are two paragraphs", async () => {
+    const at = Date.now();
+    const events = await goal(make(), "/goal short");
+    expect(said(events)).toBe("step one\n\nstep two");
+    expect(events.at(-1)).toEqual({ type: "done", reason: "end" });
+    expect(Date.now() - at).toBeGreaterThan(2000); // longer than one rest: the second step counts
+  });
+
+  test("a cancel stops a step that the agent took by itself", async () => {
+    const agent = make();
+    const events: AgentEvent[] = [];
+    const done = goal(agent, "/goal long", events);
+    while (!said(events).includes("step two")) await Bun.sleep(10);
+    agent.cancel("t1");
+    await done;
+    expect(events.at(-1)).toEqual({ type: "done", reason: "cancelled" });
+  });
+});
+
 describe("release closes a session that has no turn", () => {
   const closable = (env: Record<string, string> = {}) => {
     const log = join(mkdtempSync(join(tmpdir(), "habi-close-")), "log");

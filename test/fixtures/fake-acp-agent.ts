@@ -15,6 +15,7 @@
 // FAKE_LOG=<path>: write "new <id>" and "delete <id>" there; then sessions can be deleted. FAKE_SIGNED_OUT=1: no session without a sign-in.
 // FAKE_CLOSE=<path>: sessions can be closed; write "close <id>", "closed <id>" and "resume <id>" there. "background:claude" and
 // "background:codex" leave a command running after the turn, each as its connector tells it; "goes on" says it still works.
+// "/goal …" works in two steps, the second after the prompt's answer, as Codex; "/goal long" ends only with a cancel.
 // FAKE_PID_FILE=<path>: write "<own pid> <sleep pid>" there at start (the sleep only with FAKE_NO_INIT).
 import {
   agent,
@@ -343,6 +344,35 @@ const app = agent()
             },
           },
         });
+      return { stopReason: "end_turn" };
+    }
+    if (text.startsWith("/goal ")) {
+      // As codex-acp: the prompt ends after the first step; the agent takes the second by itself, until a cancel.
+      const status = (type: string) =>
+        update({
+          sessionUpdate: "session_info_update",
+          _meta: { codex: { threadStatus: { type } } },
+        });
+      const step = (messageId: string, t: string) =>
+        update({
+          sessionUpdate: "agent_message_chunk",
+          messageId,
+          content: { type: "text", text: t },
+        });
+      await status("active");
+      await step("m1", "step one");
+      await update({ sessionUpdate: "usage_update", used: 1, size: 10 });
+      await status("idle");
+      void (async () => {
+        await Bun.sleep(20);
+        await status("active");
+        await step("m2", "step two");
+        await Promise.race([
+          Bun.sleep(text === "/goal long" ? 60_000 : 1300),
+          cancelled,
+        ]);
+        await status("idle");
+      })();
       return { stopReason: "end_turn" };
     }
     if (text === "goes on") {

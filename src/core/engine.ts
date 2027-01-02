@@ -908,6 +908,7 @@ export function createEngine(options: EngineOptions): Engine {
           model: thread.model,
           effort: thread.effort,
           tools: !thread.parentId,
+          goal: Boolean(openGoal(find(threadId).thread!.messages)),
           fullContext,
         },
         emit,
