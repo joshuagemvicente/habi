@@ -21,6 +21,7 @@ import {
   type TaskStatus,
 } from "../agents/types";
 import { editedPaths } from "../state/edited";
+import { openGoal } from "../state/goal";
 import { handoffMarkdown, handoffText } from "../state/handoff";
 import { reducer } from "../state/reducer";
 import { isEmpty } from "../state/summary";
@@ -307,8 +308,10 @@ export function createEngine(options: EngineOptions): Engine {
       if (closed || detached || quitting || !thread || busy(threadId)) return; // the end of a turn starts it again
       const left = since + restMs.viewed - Date.now();
       if (left > 0 && isViewed?.(threadId)) return rest(threadId, left, since);
-      // Its next turn is near: a child's result wakes it.
+      // A goal that was stopped: Codex goes on with it as soon as its session is open again, without a prompt.
+      // Or its next turn is near: a child's result wakes it.
       if (
+        openGoal(thread.messages) ||
         state.threads.some(
           (t) => t.parentId === threadId && (busy(t.id) || queuedRun(t) >= 0),
         )
@@ -338,6 +341,8 @@ export function createEngine(options: EngineOptions): Engine {
     // A look at an old thread needs no process, once the agent has told its commands and models.
     const old = thread.sessionId || thread.summary || thread.messages.length;
     if (old && !start && agent.commands.length) return;
+    loadThread(threadId);
+    if (openGoal(find(threadId).thread!.messages)) return; // only a prompt goes on with a goal
     rest(thread.id);
     void agent.open?.({
       threadId: thread.id,

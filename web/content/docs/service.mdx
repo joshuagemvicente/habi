@@ -25,6 +25,7 @@ Habi does not close a session in these conditions:
 - A turn is in progress. A turn that waits for your answer or approval is in progress.
 - A subagent of the thread works.
 - The agent started work that continues after the turn, for example a development server.
+- You stopped a turn that works on a `/goal`, and the goal is not complete.
 - The agent cannot close a session and resume it.
 
 ## Control the service

@@ -120,6 +120,34 @@ describe("createEngine (headless orchestrator)", () => {
     engine.detach();
   });
 
+  test("a goal that was stopped: its session stays open, and typing does not start the agent", async () => {
+    const calls: string[] = [];
+    let finish!: (reason: "end" | "cancelled") => void;
+    const agent: Agent = {
+      ...createFakeAgent({ tickMs: 1 }),
+      open: async () => void calls.push("open"),
+      prompt: (_request, emit) =>
+        new Promise<void>((resolve) => {
+          finish = (reason) => (emit({ type: "done", reason }), resolve());
+        }),
+      release: async () => (calls.push("release"), true),
+    };
+    const engine = createEngine({
+      agents: [agent],
+      initialState: sampleState(defaultSettings),
+      restMs: { idle: 20, viewed: 20 },
+    });
+    expect(await engine.send("t4", "/goal all tests pass")).toBe(true);
+    finish("cancelled");
+    await Bun.sleep(120);
+    engine.openThread("t4", true);
+    expect(calls).toEqual([]);
+    expect(await engine.send("t4", "go on")).toBe(true);
+    finish("end");
+    await waitFor(() => calls.includes("release"));
+    engine.detach();
+  });
+
   test("delegate_task serializes edit children per folder while running review children immediately", async () => {
     let finishParent!: () => void;
     let finishChild!: () => void;
