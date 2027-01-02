@@ -3437,6 +3437,35 @@ test("a click on a link in an agent reply opens it (⌘click comes as a plain cl
   renderer.destroy();
 });
 
+test("the first character of a prompt gets the session ready; a turn that waits for it says so", async () => {
+  const opened: string[] = [];
+  let emit!: (event: AgentEvent) => void;
+  const agent: Agent = {
+    ...createFakeAgent(),
+    open: async (request) => void opened.push(request.threadId),
+    prompt: (_request, send) => ((emit = send), new Promise<void>(() => {})),
+  };
+  const ui = await testRender(<App agents={[agent]} />, {
+    width: 120,
+    height: 40,
+  });
+  await ui.renderOnce();
+  await Bun.sleep(30);
+  expect(opened).toEqual([]); // a look at a thread with a history
+  await ui.mockInput.typeText("go on");
+  await Bun.sleep(30);
+  expect(opened).toEqual(["t1"]);
+  ui.mockInput.pressEnter();
+  await Bun.sleep(60);
+  emit({ type: "resuming", on: true });
+  await shows(ui, "Resuming session…");
+  emit({ type: "resuming", on: false });
+  await Bun.sleep(60);
+  await ui.renderOnce();
+  expect(ui.captureCharFrame()).not.toContain("Resuming session…");
+  ui.renderer.destroy();
+});
+
 test("an agent's questionnaire shows in place of the composer; the picks reach the agent (SPEC-phase2 step 14)", async () => {
   const mock = createFakeAgent({ tickMs: 1 });
   const got: unknown[][] = [];

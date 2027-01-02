@@ -51,6 +51,75 @@ describe("createEngine (headless orchestrator)", () => {
     db.close();
   });
 
+  test("a session closes a while after its turn: later while a terminal shows the thread, never during a turn", async () => {
+    const released: string[] = [];
+    let can = true;
+    let finish!: () => void;
+    const agent: Agent = {
+      ...createFakeAgent({ tickMs: 1 }),
+      prompt: (_request, emit) =>
+        new Promise<void>((resolve) => {
+          finish = () => (emit({ type: "done", reason: "end" }), resolve());
+        }),
+      release: async (id) => (released.push(id), can),
+    };
+    let viewed = true;
+    const engine = createEngine({
+      agents: [agent],
+      initialState: sampleState(defaultSettings),
+      isViewed: (id) => viewed && id === "t4",
+      restMs: { idle: 40, viewed: 400 },
+    });
+    const ended = () =>
+      waitFor(
+        () =>
+          engine.getState().threads.find((t) => t.id === "t4")?.status ===
+          "idle",
+      );
+    expect(await engine.send("t4", "one")).toBe(true);
+    await Bun.sleep(100);
+    expect(released).toEqual([]); // the turn runs
+    finish();
+    await ended();
+    await Bun.sleep(150);
+    expect(released).toEqual([]); // on screen
+    await waitFor(() => released.length === 1);
+
+    viewed = false;
+    can = false;
+    expect(await engine.send("t4", "two")).toBe(true);
+    finish();
+    await ended();
+    await waitFor(() => released.length === 3); // refused: it asks again
+    can = true;
+    await waitFor(() => released.length === 4);
+    await Bun.sleep(100);
+    expect(new Set(released)).toEqual(new Set(["t4"]));
+    expect(released).toHaveLength(4);
+    engine.detach();
+  });
+
+  test("a look at a thread with a history starts no agent once the agent is known; typing does", async () => {
+    const opened: string[] = [];
+    const agent: Agent = {
+      ...createFakeAgent({ tickMs: 1 }),
+      commands: [],
+      open: async (request) => void opened.push(request.threadId),
+    };
+    const engine = createEngine({
+      agents: [agent],
+      initialState: sampleState(defaultSettings),
+    });
+    engine.openThread("t4"); // the first one: its commands and models are not known yet
+    expect(opened).toEqual(["t4"]);
+    agent.commands.push({ name: "init", description: "Set up" });
+    engine.openThread("t4");
+    expect(opened).toEqual(["t4"]);
+    engine.openThread("t4", true);
+    expect(opened).toEqual(["t4", "t4"]);
+    engine.detach();
+  });
+
   test("delegate_task serializes edit children per folder while running review children immediately", async () => {
     let finishParent!: () => void;
     let finishChild!: () => void;

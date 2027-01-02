@@ -77,6 +77,8 @@ export type ServiceCoreOptions = {
   /** Called when the service stops due to idle grace timeout. */
   onIdleShutdown?: () => void;
   quitTimeoutMs?: number;
+  /** When sessions without a turn close (tests). */
+  restMs?: { idle: number; viewed: number };
   /** How the git work of workspaces runs (tests). */
   workspaces?: Pick<WorkspacesOptions, "timeoutMs" | "write">;
 };
@@ -98,7 +100,11 @@ export type ServiceCore = {
 };
 
 type RingEntry = SequencedEvent & { bytes: number };
-type PeerState = { clientId?: string; subscribed: boolean };
+type PeerState = {
+  clientId?: string;
+  subscribed: boolean;
+  viewing?: string; // the thread it opened last
+};
 
 /** What an ack says; the extras answer one question and are not kept as a receipt. */
 type Answer = Receipt & {
@@ -325,6 +331,8 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
       if (isDomainAction(action)) broadcastDomainAction(action);
     },
     onTurnChange: () => scheduleIdleCheck(),
+    isViewed: (id) => [...peers.values()].some((p) => p.viewing === id),
+    restMs: options.restMs,
     onAgentsChange: broadcastAgentMeta,
   });
 
@@ -541,7 +549,7 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
         );
         return { ok: true };
       case "open-thread":
-        engine.openThread(cmd.threadId);
+        engine.openThread(cmd.threadId, cmd.start);
         return { ok: true };
       case "thread-create":
         engine.dispatch(cmd);
@@ -675,6 +683,7 @@ export function createServiceCore(options: ServiceCoreOptions): ServiceCore {
           return;
         }
         if (running.has(frame.commandId)) return; // a copy: the first one answers
+        if (frame.cmd.type === "open-thread") meta.viewing = frame.cmd.threadId;
         const answer = (result: Answer) => {
           running.delete(frame.commandId);
           const { sessions, workspace, ok, error } = result;

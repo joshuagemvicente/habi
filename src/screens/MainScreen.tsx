@@ -151,6 +151,7 @@ export function MainScreen(props: {
   onSlashOpen: (open: boolean) => void;
   onNewThread: () => void;
   onDraftChange: (threadId: string, draft: Draft) => void;
+  onStart: () => void; // the user begins a prompt in the active thread
   onSend: (text: string, images?: Attachment[]) => boolean | string;
   onQueue: (text: string, images?: Attachment[]) => boolean | string;
   canSteer: boolean; // the thread's agent can steer a running turn (SPEC-v1 step 13)
@@ -565,6 +566,7 @@ export function MainScreen(props: {
                   }
                   focused={props.focus === "prompt"}
                   onFocus={() => props.onFocus("prompt")}
+                  onStart={props.onStart}
                   onDraftChange={(draft) =>
                     props.onDraftChange(thread.id, draft)
                   }

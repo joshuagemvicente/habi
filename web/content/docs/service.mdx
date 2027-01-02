@@ -14,6 +14,19 @@ The service stops when these two conditions are true for 60 seconds:
 
 To change this time, refer to [Idle shutdown](/docs/configuration#background-service).
 
+## When Habi closes a session
+
+Each open session of an agent uses memory, also for the MCP servers that the agent starts. Thus Habi closes the session of a thread 2 minutes after its last turn. If the thread is on the screen, this time is 8 minutes.
+
+Your next prompt opens the session again, and the agent remembers the conversation. The thread shows **Resuming session…** until the agent is ready. Habi starts this when you type the first character. When you only read a thread, its session stays closed.
+
+Habi does not close a session in these conditions:
+
+- A turn is in progress. A turn that waits for your answer or approval is in progress.
+- A subagent of the thread works.
+- The agent started work that continues after the turn, for example a development server.
+- The agent cannot close a session and resume it.
+
 ## Control the service
 
 | Command                | Function                                            |
