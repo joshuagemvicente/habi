@@ -285,7 +285,8 @@ export const settingDefs: SettingDef[] = [
     key: "notifyApprovals",
     kind: "switch",
     title: "Approval alerts",
-    description: "Alert when a thread you are not looking at needs approval.",
+    description:
+      "Alert when a thread you are not looking at needs approval or has a question.",
   },
   {
     section: "General",

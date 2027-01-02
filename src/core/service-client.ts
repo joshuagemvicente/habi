@@ -42,8 +42,10 @@ export type ServiceClientOptions = {
   clientId?: string;
   /** Optional local agents (used in tests / in-memory mode so agent getter updates trigger re-renders). */
   agents?: Agent[];
-  /** Called when a background thread emits an approval request or finishes/fails. */
+  /** Called when a thread the user is not looking at asks for something, finishes, or fails. */
   onNotify?: (message: string) => void;
+  /** False while the terminal says its window is not the active one: then the open thread alerts too. */
+  isFocused?: () => boolean;
   /** Called when the active thread changes (used to warm up sessions in in-memory mode). */
   onOpenThread?: (threadId: string) => void;
   /** Called when quit() finishes closing this client (and optional owned service). */
@@ -206,6 +208,7 @@ export function createServiceClient(
   const {
     agents = [],
     onNotify,
+    isFocused = () => true, // also for a terminal that does not report focus
     onOpenThread,
     onQuit,
     stopOwnedService,
@@ -366,14 +369,18 @@ export function createServiceClient(
 
   const notifyForEvents = (threadId: string, events: AgentEvent[]) => {
     if (!onNotify) return;
-    if (threadId === state.activeThreadId && state.route.name === "main")
+    if (
+      threadId === state.activeThreadId &&
+      state.route.name === "main" &&
+      isFocused()
+    )
       return;
     const title =
       state.threads.find((t) => t.id === threadId)?.title ?? "A thread";
     for (const e of events) {
       const message =
         e.type === "approval-request" && state.settings.notifyApprovals
-          ? `${title} needs approval`
+          ? `${title} ${e.request.form ? "has a question for you" : "needs approval"}`
           : e.type === "done" &&
               e.reason === "end" &&
               state.settings.notifyTurnEnd
