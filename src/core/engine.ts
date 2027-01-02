@@ -21,6 +21,7 @@ import {
   type TaskStatus,
 } from "../agents/types";
 import { editedPaths } from "../state/edited";
+import { openGoal } from "../state/goal";
 import { handoffMarkdown, handoffText } from "../state/handoff";
 import { reducer } from "../state/reducer";
 import { isEmpty } from "../state/summary";
@@ -132,7 +133,7 @@ export type Engine = EngineActions & {
   /** Brings a thread's messages from the database into the state, if they are not there. */
   loadThread: (threadId: string) => void;
   /** Opens a specific thread's session without a prompt (used by the background service). */
-  openThread: (threadId: string) => void;
+  openThread: (threadId: string, start?: boolean) => void;
   /** True while a turn runs or a prompt/task waits to start. */
   hasActiveTurns: () => boolean;
   /** dispatch, but saved first: throws, and changes nothing, when it cannot be saved. */
@@ -176,6 +177,10 @@ export type EngineOptions = {
   onAction?: (action: Action) => void;
   /** Called whenever a turn starts or finishes (used by ServiceCore for idle grace shutdown). */
   onTurnChange?: () => void;
+  /** Whether a terminal shows the thread: then its session stays open longer after a turn. */
+  isViewed?: (threadId: string) => boolean;
+  /** How long after a turn a session closes, and how long while a terminal shows the thread. */
+  restMs?: { idle: number; viewed: number };
   /** Called when the agents, or what they offer (commands, models, limits), change. */
   onAgentsChange?: () => void;
   /** Called for background thread notifications (e.g. OSC 9/777 in the TUI). */
@@ -203,6 +208,8 @@ export function createEngine(options: EngineOptions): Engine {
     db = null,
     onAction,
     onTurnChange,
+    isViewed,
+    restMs = { idle: 2 * 60_000, viewed: 8 * 60_000 },
     onAgentsChange,
     onNotify,
     onQuit,
@@ -291,7 +298,39 @@ export function createEngine(options: EngineOptions): Engine {
     }
   };
 
-  const openThread = (threadId: string) => {
+  // By thread: closes its session when it has had no turn for a while, as each one keeps a process and its tools.
+  const resting = new Map<string, ReturnType<typeof setTimeout>>();
+  const rest = (threadId: string, ms = restMs.idle, since = Date.now()) => {
+    clearTimeout(resting.get(threadId));
+    const timer = setTimeout(() => {
+      resting.delete(threadId);
+      const { thread } = find(threadId);
+      if (closed || detached || quitting || !thread || busy(threadId)) return; // the end of a turn starts it again
+      const left = since + restMs.viewed - Date.now();
+      if (left > 0 && isViewed?.(threadId)) return rest(threadId, left, since);
+      // A goal that was stopped: Codex goes on with it as soon as its session is open again, without a prompt.
+      // Or its next turn is near: a child's result wakes it.
+      if (
+        openGoal(thread.messages) ||
+        state.threads.some(
+          (t) => t.parentId === threadId && (busy(t.id) || queuedRun(t) >= 0),
+        )
+      )
+        return rest(threadId);
+      // Every agent: one that the thread used before a switch can still have its session.
+      void Promise.all(agents.map((a) => a.release?.(threadId) ?? true)).then(
+        (released) => {
+          if (released.includes(false) && !resting.has(threadId))
+            rest(threadId); // work goes on in it: look again later
+        },
+      );
+    }, ms);
+    timer.unref();
+    resting.set(threadId, timer);
+  };
+
+  /** start: also the agent's session of a thread that has a history. Else that waits until the user types. */
+  const openThread = (threadId: string, start = false) => {
     const thread = state.threads.find((t) => t.id === threadId);
     const agent = agents.find((a) => a.id === thread?.agentId);
     if (thread) scanOverlaps(thread.workspaceId); // also what was changed outside habi
@@ -299,6 +338,12 @@ export function createEngine(options: EngineOptions): Engine {
     attach(thread.id);
     const { cwd, error } = whereIs(thread.id);
     if (error) return; // the conversation stays readable; a send says why it cannot go on
+    // A look at an old thread needs no process, once the agent has told its commands and models.
+    const old = thread.sessionId || thread.summary || thread.messages.length;
+    if (old && !start && agent.commands.length) return;
+    loadThread(threadId);
+    if (openGoal(find(threadId).thread!.messages)) return; // only a prompt goes on with a goal
+    rest(thread.id);
     void agent.open?.({
       threadId: thread.id,
       cwd,
@@ -885,6 +930,7 @@ export function createEngine(options: EngineOptions): Engine {
       turns.delete(threadId);
       editing.delete(threadId);
       if (closed) return;
+      rest(threadId);
       cancelling.delete(threadId);
       for (const claim of [...claims])
         if (find(claim.taskId).thread?.parentId === threadId) claim.take(null);
@@ -1782,6 +1828,7 @@ export function createEngine(options: EngineOptions): Engine {
           turns.delete(threadId);
           onTurnChange?.();
           if (!find(threadId).thread) return agent.forget(threadId); // deleted during the load
+          rest(threadId);
           const failed = events.some((e) => e.type === "error");
           if (!failed)
             events.push({

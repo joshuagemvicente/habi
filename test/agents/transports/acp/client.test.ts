@@ -107,16 +107,18 @@ function started(agent: Agent, text: string) {
     events: done.then(() => events.filter((e) => e.type !== "model")),
   };
 }
-// Without the model event, for the session tests.
+const quiet = ["model", "resuming"]; // events with their own tests
+// Without those, for the session tests.
 const withSession = async (
   agent: Agent,
   text: string,
   opts: TurnOptions = {},
-) => (await allEvents(agent, text, opts)).filter((e) => e.type !== "model");
-// Without the session and model events, which have their own tests.
+) =>
+  (await allEvents(agent, text, opts)).filter((e) => !quiet.includes(e.type));
+// Also without the session event.
 const turn = async (agent: Agent, text: string, opts: TurnOptions = {}) =>
   (await allEvents(agent, text, opts)).filter(
-    (e) => e.type !== "session" && e.type !== "model",
+    (e) => e.type !== "session" && !quiet.includes(e.type),
   );
 
 const said = (events: AgentEvent[]) =>
@@ -718,6 +720,60 @@ test("forget drops the thread's session: the next prompt in that thread gets a n
   const events = await withSession(agent, "session?");
   expect(said(events)).not.toBe(first);
   expect(events[0]).toEqual({ type: "session", sessionId: said(events) });
+});
+
+describe("release closes a session that has no turn", () => {
+  const closable = (env: Record<string, string> = {}) => {
+    const log = join(mkdtempSync(join(tmpdir(), "habi-close-")), "log");
+    const agent = make({ env: { FAKE_CLOSE: log, ...env } });
+    return { agent, log: () => readFileSync(log, "utf8").trim().split("\n") };
+  };
+
+  test("the next prompt says that it resumes, waits for the close, and goes on in the same session", async () => {
+    const { agent, log } = closable();
+    const id = said(await turn(agent, "session?"));
+    const released = agent.release!("t1");
+    await Bun.sleep(5); // the close is on its way
+    const events = await allEvents(agent, "session?", { sessionId: id });
+    expect(events.filter((e) => e.type !== "model")).toEqual([
+      { type: "resuming", on: true },
+      { type: "resuming", on: false },
+      { type: "text", delta: id },
+      { type: "done", reason: "end" },
+    ]);
+    expect(await released).toBe(true);
+    expect(log()).toEqual([`close ${id}`, `closed ${id}`, `resume ${id}`]);
+    // Open again: nothing to resume.
+    expect(
+      (await allEvents(agent, "ping", { sessionId: id })).some(
+        (e) => e.type === "resuming",
+      ),
+    ).toBe(false);
+  });
+
+  test.each(["background:claude", "background:codex", "goes on"])(
+    "%s: work goes on after the turn, so the session stays",
+    async (prompt) => {
+      const { agent } = closable();
+      const id = said(await turn(agent, "session?"));
+      await turn(agent, prompt);
+      expect(await agent.release!("t1")).toBe(false);
+      expect(said(await turn(agent, "session?"))).toBe(id);
+    },
+  );
+
+  test("not during a turn, and not for an agent that cannot close", async () => {
+    const { agent } = closable();
+    const running = started(agent, "wait");
+    await running.sent;
+    expect(await agent.release!("t1")).toBe(false);
+    agent.cancel("t1");
+    await running.events;
+
+    const other = make();
+    await turn(other, "ping");
+    expect(await other.release!("t1")).toBe(false);
+  });
 });
 
 test("a session that cannot be resumed: a notice, a new session, and the turn ends normally", async () => {

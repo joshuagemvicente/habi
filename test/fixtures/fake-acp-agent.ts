@@ -13,6 +13,8 @@
 // FAKE_STUBBORN=1: ignore stdin EOF and SIGTERM, so only SIGKILL stops it.
 // FAKE_NO_INIT=1: never answer initialize, and start a `sleep` in the process group (REVIEW-acp X1).
 // FAKE_LOG=<path>: write "new <id>" and "delete <id>" there; then sessions can be deleted. FAKE_SIGNED_OUT=1: no session without a sign-in.
+// FAKE_CLOSE=<path>: sessions can be closed; write "close <id>", "closed <id>" and "resume <id>" there. "background:claude" and
+// "background:codex" leave a command running after the turn, each as its connector tells it; "goes on" says it still works.
 // FAKE_PID_FILE=<path>: write "<own pid> <sleep pid>" there at start (the sleep only with FAKE_NO_INIT).
 import {
   agent,
@@ -108,6 +110,7 @@ const legacyModelsPayload = (sessionId: string) => ({
   ],
 });
 const noModes = process.env.FAKE_NO_MODES === "1";
+const closeLog = process.env.FAKE_CLOSE;
 const noResume = process.env.FAKE_NO_RESUME === "1";
 const legacyModels = process.env.FAKE_LEGACY_MODELS === "1";
 /** As claude-agent-acp: the command list right after a session setup answers, before any prompt. */
@@ -152,6 +155,7 @@ const app = agent()
                 ...(noResume ? {} : { resume: {} }),
                 list: {},
                 ...(process.env.FAKE_LOG ? { delete: {} } : {}),
+                ...(closeLog ? { close: {} } : {}),
               },
             },
             authMethods: [],
@@ -192,6 +196,11 @@ const app = agent()
         ? { models: legacyModelsPayload(sessionId) }
         : { configOptions: modelConfig(sessionId) }),
     };
+  })
+  .onRequest("session/close", async ({ params }) => {
+    appendFileSync(closeLog!, `close ${params.sessionId}\n`);
+    await Bun.sleep(30);
+    appendFileSync(closeLog!, `closed ${params.sessionId}\n`);
   })
   .onRequest("session/list", ({ params }) => ({
     sessions: [
@@ -240,6 +249,7 @@ const app = agent()
     };
   })
   .onRequest("session/resume", ({ params, client }) => {
+    if (closeLog) appendFileSync(closeLog, `resume ${params.sessionId}\n`);
     if (params.sessionId.startsWith("bad"))
       throw RequestError.resourceNotFound(params.sessionId);
     sendCommands(client, params.sessionId);
@@ -312,6 +322,36 @@ const app = agent()
       });
     const update = (u: SessionUpdate) =>
       client.notify("session/update", { sessionId, update: u });
+    if (text.startsWith("background:")) {
+      const claude = text.endsWith("claude");
+      await update({
+        sessionUpdate: "tool_call",
+        toolCallId: "bg1",
+        title: "bun dev",
+        kind: "execute",
+        status: "in_progress",
+      });
+      if (claude)
+        await update({
+          sessionUpdate: "tool_call_update",
+          toolCallId: "bg1",
+          status: "completed",
+          _meta: {
+            claudeCode: {
+              toolName: "Bash",
+              toolResponse: { backgroundTaskId: "b1" },
+            },
+          },
+        });
+      return { stopReason: "end_turn" };
+    }
+    if (text === "goes on") {
+      await update({
+        sessionUpdate: "session_info_update",
+        _meta: { codex: { threadStatus: { type: "active" } } },
+      });
+      return { stopReason: "end_turn" };
+    }
     if (text === "sessions?")
       return (await say(String(made)), { stopReason: "end_turn" });
     if (text === "context?")

@@ -624,6 +624,8 @@ function applyEvent(t: Thread, event: AgentEvent, at: number): Thread {
       };
     case "notice":
       return add(t, at, { role: "notice", text: event.text });
+    case "resuming":
+      return { ...t, resuming: event.on || undefined };
     case "context-sent": // the store clears the pending handoff (handoff-sent)
       return t;
     case "user": // a replay sends a message in chunks
@@ -706,6 +708,7 @@ function endTurn(
     ...t,
     messages: [...settled, ...extra, footer],
     steers: undefined,
+    resuming: undefined,
     status: reason === "error" ? "error" : "idle",
     approval: null,
     turnStartedAt: null,

@@ -168,6 +168,7 @@ export type AgentEvent =
   | { type: "model"; model: string } // the session's model, when it is not the one the request asked for
   | { type: "notice"; text: string } // a line in the transcript; does not end the turn
   | { type: "user"; text: string } // a loaded session's replayed user message (a chunk of it); only from load()
+  | { type: "resuming"; on: boolean } // the turn waits for the agent to open the thread's saved session again
   | { type: "context-sent" } // the prompt that carries the request's context was sent (the handoff is delivered)
   | { type: "usage"; used: number; size: number; cost?: number } // context tokens used of size; cost: the session's USD so far
   // NOTE: on "done" and "error" the UI marks tool calls still pending or running as failed, so no spinner outlives the turn.
@@ -264,6 +265,11 @@ export interface Agent {
   cancel(threadId: string): void;
   /** The thread was deleted: drop its session, so no agent process is kept for it. */
   forget(threadId: string): void;
+  /**
+   * Closes the thread's session, which stops its process and tools; the next prompt resumes it. Resolves false, and closes
+   * nothing, when the agent cannot do that or something still runs in the session.
+   */
+  release?(threadId: string): Promise<boolean>;
   /** Stops everything, without further events. Called once from quit(). */
   dispose(): void | Promise<void>;
   auth?: ProviderAuth; // sign-in status and methods

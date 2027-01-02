@@ -687,6 +687,7 @@ function Routed(
     changeSettings,
     quit,
     openSession,
+    startThread,
     listModels,
     listSessions,
     workspace,
@@ -1956,6 +1957,7 @@ function Routed(
           transcriptView={transcriptView}
           onNewThread={() => newThread()}
           onDraftChange={(id, draft) => (drafts.current[id] = draft)}
+          onStart={() => startThread(thread.id)}
           onSend={(text, images) => send(thread.id, text, images)}
           onQueue={(text, images) => queue(thread.id, text, images)}
           canSteer={metaOf(thread.agentId).canSteer}

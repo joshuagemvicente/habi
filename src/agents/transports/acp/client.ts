@@ -10,6 +10,7 @@ import {
   modelOption,
   parentToolUseId,
   sessionMode,
+  startsBackground,
   stopEvent,
   toApprovalRequest,
   toCommands,
@@ -151,6 +152,9 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     effortConfig?: string;
     tools: boolean;
     notice?: string;
+    background?: boolean; // it started work that goes on after the turn: closing the session would stop that
+    active?: boolean; // the agent says it works, also outside a turn of habi (Codex goes on with a goal by itself)
+    revoke: () => void; // its tool servers
   };
   const sessions = new Map<string, Session>(); // by thread
   const turns = new Map<string, Turn>(); // by thread
@@ -163,6 +167,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   const listeners = new Set<() => void>(); // onChange: commands or models changed
   const changed = () => listeners.forEach((listener) => listener());
   const opening = new Map<string, Promise<Session>>(); // by thread: a session setup in flight (open, or a prompt)
+  const closing = new Map<string, Promise<unknown>>(); // by thread: a session/close in flight, so a resume comes after it
   const extractParentId = options.parentId ?? parentToolUseId;
   let httpMcpServer: LocalHttpMcpServer | undefined;
 
@@ -304,6 +309,23 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
                 .get(params.sessionId)
                 ?.emit({ type: "model", model: s.model });
           }
+        }
+        const session = [...sessions.values()].find(
+          (s) => s.sessionId === params.sessionId,
+        );
+        if (
+          session &&
+          (params.update.sessionUpdate === "tool_call" ||
+            params.update.sessionUpdate === "tool_call_update") &&
+          startsBackground(params.update)
+        )
+          session.background = true;
+        if (session && params.update.sessionUpdate === "session_info_update") {
+          const status = (
+            params.update._meta?.codex as
+              { threadStatus?: { type?: string } } | undefined
+          )?.threadStatus;
+          if (status) session.active = status.type === "active";
         }
         const turn = bySession.get(params.sessionId);
         if (!turn) return; // NOTE: updates for a thread with no live turn are dropped
@@ -500,6 +522,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     const pending = opening.get(threadId);
     if (pending) return pending;
     const setup = (async () => {
+      await closing.get(threadId);
       // Declared on new, resume, and load: a reopened session has only the servers its setup request names.
       const agent = proc.connection.agent;
       let reason = "";
@@ -519,6 +542,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
               sessionId: saved,
               mode: resumed.modes?.currentModeId,
               tools: alloc.mcpServers.length > 0,
+              revoke: alloc.revoke,
             };
             noteModels(
               session,
@@ -545,6 +569,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
               sessionId: saved,
               mode: loaded.modes?.currentModeId,
               tools: alloc.mcpServers.length > 0,
+              revoke: alloc.revoke,
             };
             noteModels(
               session,
@@ -570,6 +595,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
           fresh: true,
           mode: made.modes?.currentModeId,
           tools: alloc.mcpServers.length > 0,
+          revoke: alloc.revoke,
         };
         if (reason)
           session.notice = `Could not resume the earlier session (${reason}). This is a new session; the agent does not remember this thread.`;
@@ -614,7 +640,10 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       tools,
     } = request;
     const agent = proc.connection.agent;
+    const resuming = Boolean(saved) && !sessions.has(turn.threadId);
+    if (resuming) turn.emit({ type: "resuming", on: true });
     const session = await sessionFor(proc, turn.threadId, request);
+    if (resuming) turn.emit({ type: "resuming", on: false });
     if (session.notice)
       (turn.emit({ type: "notice", text: session.notice }),
         delete session.notice);
@@ -882,6 +911,12 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         dropApprovals(turn);
         turns.delete(request.threadId);
         if (turn.sessionId) bySession.delete(turn.sessionId);
+        const session = sessions.get(request.threadId);
+        if (
+          session &&
+          [...turn.calls.values()].some((c) => c.status === "running")
+        )
+          session.background = true;
       }
       emit(last);
     },
@@ -947,6 +982,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
           sessionId,
           mode: loaded.modes?.currentModeId,
           tools: alloc.mcpServers.length > 0,
+          revoke: alloc.revoke,
         };
         noteModels(
           session,
@@ -1029,6 +1065,30 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
             : undefined,
         )
         .catch(() => {}); // the thread is gone either way
+    },
+
+    async release(threadId) {
+      const proc = await started?.catch(() => undefined);
+      const session = sessions.get(threadId);
+      if (!proc || !session) return true;
+      if (
+        turns.has(threadId) ||
+        session.background ||
+        session.active ||
+        !proc.canClose ||
+        !(proc.canResume || proc.canLoad)
+      )
+        return false;
+      sessions.delete(threadId);
+      withTools.delete(session.sessionId);
+      session.revoke();
+      const closed = proc.connection.agent
+        .request("session/close", { sessionId: session.sessionId })
+        .catch(() => {}) // the next prompt resumes it, or says why it cannot
+        .finally(() => closing.delete(threadId));
+      closing.set(threadId, closed);
+      await closed;
+      return true;
     },
 
     async dispose() {
