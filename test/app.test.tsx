@@ -3437,6 +3437,87 @@ test("a click on a link in an agent reply opens it (⌘click comes as a plain cl
   renderer.destroy();
 });
 
+test("the first character of a prompt gets the session ready; a turn that waits for it says so", async () => {
+  const opened: string[] = [];
+  let emit!: (event: AgentEvent) => void;
+  const agent: Agent = {
+    ...createFakeAgent(),
+    open: async (request) => void opened.push(request.threadId),
+    prompt: (_request, send) => ((emit = send), new Promise<void>(() => {})),
+  };
+  const ui = await testRender(<App agents={[agent]} />, {
+    width: 120,
+    height: 40,
+  });
+  await ui.renderOnce();
+  await Bun.sleep(30);
+  expect(opened).toEqual([]); // a look at a thread with a history
+  await ui.mockInput.typeText("go on");
+  await Bun.sleep(30);
+  expect(opened).toEqual(["t1"]);
+  ui.mockInput.pressEnter();
+  await Bun.sleep(60);
+  emit({ type: "resuming", on: true });
+  await shows(ui, "Resuming session…");
+  emit({ type: "resuming", on: false });
+  await Bun.sleep(60);
+  await ui.renderOnce();
+  expect(ui.captureCharFrame()).not.toContain("Resuming session…");
+  ui.renderer.destroy();
+});
+
+test("/goal: a mark on the prompt and a line above the composer, until the goal's turn ends or it is cleared", async () => {
+  let emit!: (event: AgentEvent) => void;
+  let finish!: () => void;
+  const asked: (boolean | undefined)[] = [];
+  const agent: Agent = {
+    ...createFakeAgent(),
+    commands: [{ name: "goal", description: "Set a goal" }],
+    prompt: (request, send) => (
+      asked.push(request.goal),
+      (emit = send),
+      new Promise<void>((done) => (finish = done))
+    ),
+  };
+  const ui = await testRender(<App agents={[agent]} />, {
+    width: 120,
+    height: 40,
+  });
+  const say = async (text: string) => {
+    const before = asked.length;
+    await ui.mockInput.typeText(text);
+    await ui.renderOnce();
+    ui.mockInput.pressEnter();
+    for (let i = 0; i < 100 && asked.length === before; i++)
+      await Bun.sleep(10);
+    expect(asked).toHaveLength(before + 1);
+  };
+  const end = async (reason: "end" | "cancelled") => {
+    emit({ type: "done", reason });
+    finish();
+    await Bun.sleep(80);
+    await ui.renderOnce();
+    return ui.captureCharFrame();
+  };
+  await ui.renderOnce();
+
+  await say("/goal all tests pass");
+  const frame = await shows(ui, "Goal all tests pass · 0:0");
+  expect(frame).toMatch(/┃ Goal\s/); // the mark on the prompt
+  expect(await end("cancelled")).toContain(
+    "Goal all tests pass · stopped, your next prompt goes on with it",
+  );
+  await say("go on");
+  expect(await end("end")).not.toContain("Goal all tests pass");
+
+  await say("/goal ship it");
+  expect(await end("cancelled")).toContain("Goal ship it · stopped");
+  await say("/goal clear");
+  expect(await end("end")).not.toContain("Goal ship it");
+  expect(asked).toEqual([true, true, true, false]);
+  ui.renderer.destroy();
+});
+
 test("an agent's questionnaire shows in place of the composer; the picks reach the agent (SPEC-phase2 step 14)", async () => {
   const mock = createFakeAgent({ tickMs: 1 });
   const got: unknown[][] = [];

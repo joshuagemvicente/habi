@@ -125,7 +125,8 @@ export type ServiceCommand =
       workspaceId?: string; // none = the project's folder
       subdir?: string;
     }
-  | { type: "open-thread"; threadId: string }
+  /** start: the user begins a prompt, so the agent's session is made ready. */
+  | { type: "open-thread"; threadId: string; start?: boolean }
   /** Registers a folder as a project, once however it is written. The ack carries the project's id. */
   | { type: "open-folder"; path: string }
   /** The ack carries the sessions. */

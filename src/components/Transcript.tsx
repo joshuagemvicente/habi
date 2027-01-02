@@ -459,7 +459,11 @@ export function Transcript(props: {
                 ) : (
                   <Working
                     indent="  "
-                    label={agentLabel(thread.agentId)}
+                    label={
+                      thread.resuming
+                        ? `Resuming session${g.ellipsis}`
+                        : agentLabel(thread.agentId)
+                    }
                     sep={` ${g.sep} `}
                     since={thread.turnStartedAt ?? now}
                     reduceMotion={Boolean(props.reduceMotion)}

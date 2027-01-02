@@ -35,6 +35,28 @@ export type ParentIdExtractor = (update: {
   _meta?: { [key: string]: unknown } | null;
 }) => string | undefined;
 
+/** Claude's tools that go on after their turn. */
+const KEEPS_RUNNING = ["Monitor", "Workflow", "CronCreate", "ScheduleWakeup"];
+
+/** Whether the update tells of work that goes on after the turn. Claude says so; Codex leaves the call running. */
+export function startsBackground(update: {
+  rawInput?: unknown;
+  _meta?: { [key: string]: unknown } | null;
+}): boolean {
+  const { toolName, toolResponse } = (update._meta?.claudeCode ?? {}) as {
+    toolName?: string;
+    toolResponse?: { backgroundTaskId?: unknown; isAsync?: unknown } | null;
+  };
+  const input = update.rawInput as
+    { run_in_background?: unknown } | null | undefined;
+  return (
+    Boolean(toolResponse?.backgroundTaskId) ||
+    toolResponse?.isAsync === true ||
+    input?.run_in_background === true ||
+    KEEPS_RUNNING.includes(toolName ?? "")
+  );
+}
+
 /** The Task call a subagent's update belongs to: claude-agent-acp's `_meta.claudeCode.parentToolUseId` (sdk-to-acp.js:9-16). */
 export function parentToolUseId(update: {
   _meta?: { [key: string]: unknown } | null;

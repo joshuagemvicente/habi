@@ -17,6 +17,7 @@ import {
   type ToolCall,
 } from "../agents/types";
 import { cellOffset, imageBlocks, withBlocks } from "../state/image-blocks";
+import { goalIn } from "../state/goal";
 import { queueText } from "../state/tasks";
 import type { Thread } from "../state/types";
 import { useGlyphs, useTheme } from "../hooks/useTheme";
@@ -169,6 +170,7 @@ export function MessageView(props: {
             {m.steer && (
               <text fg={theme.text.accent}>{steerLabel[m.steer]}</text>
             )}
+            {goalIn(m.text) && <text fg={theme.text.accent}>Goal</text>}
             {!m.steer && props.isTaskPrompt && (
               <text fg={theme.text.accent}>Task</text>
             )}

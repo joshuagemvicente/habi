@@ -174,6 +174,7 @@ export type Thread = {
   subdir?: string; // the folder inside the workspace; none = its root
   compareRef?: string; // the branch its committed changes are reviewed against
   pull?: { number: number; url: string; base?: string }; // the PR the user looked up; its target is not the upstream
+  resuming?: boolean; // its turn waits for the agent to open the saved session again; not saved
   waitingCheckout?: boolean; // its next queued prompt starts when the checkout is free; not saved
   groupId: string | null; // null = Ungrouped; independent of projectId
   status: ThreadStatus;

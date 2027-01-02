@@ -26,6 +26,7 @@ import {
   type PromptControl,
 } from "../components/Composer";
 import { GitDiffPane, type GitDiffLoader } from "../components/GitDiffPane";
+import { GoalLine } from "../components/GoalLine";
 import { ImagePreview } from "../components/ImagePreview";
 import { OverlapWarnings } from "../components/OverlapWarnings";
 import { QueueList } from "../components/QueueList";
@@ -40,6 +41,7 @@ import type { IssueList } from "../workspace/issues";
 import type { Density, FollowUp, Thinking } from "../core/settings";
 import type { Unsent } from "../core/service-client";
 import type { SidebarRow } from "../state/sidebar";
+import { openGoal } from "../state/goal";
 import { sendingText } from "../state/queue";
 import { unsentPrompts } from "../state/tasks";
 import { diffStat } from "../state/transcript";
@@ -151,6 +153,7 @@ export function MainScreen(props: {
   onSlashOpen: (open: boolean) => void;
   onNewThread: () => void;
   onDraftChange: (threadId: string, draft: Draft) => void;
+  onStart: () => void; // the user begins a prompt in the active thread
   onSend: (text: string, images?: Attachment[]) => boolean | string;
   onQueue: (text: string, images?: Attachment[]) => boolean | string;
   canSteer: boolean; // the thread's agent can steer a running turn (SPEC-v1 step 13)
@@ -414,6 +417,13 @@ export function MainScreen(props: {
   };
 
   // Git is read again when a turn ends or a tool call (an approved edit) finishes.
+  // An agent without the command takes "/goal …" as plain text.
+  const hasGoals =
+    props.agentCommandsPending || props.commands.some((c) => c.name === "goal");
+  const goal = useMemo(
+    () => (hasGoals ? openGoal(thread.messages) : undefined),
+    [hasGoals, thread.messages],
+  );
   const gitRefresh = `${thread.id}:${thread.status}:${thread.messages.filter((m) => m.role === "tool" && m.call.status === "done").length}`;
   const ctx = contextPreview(thread.usage, mainWidth - 4);
 
@@ -499,6 +509,15 @@ export function MainScreen(props: {
                 />
               </box>
             )}
+            {goal && (
+              <GoalLine
+                goal={goal}
+                working={
+                  thread.status === "running" || thread.status === "waiting"
+                }
+                width={mainWidth}
+              />
+            )}
             {asker && approval ? (
               <ApprovalBar
                 key={approval.id}
@@ -565,6 +584,7 @@ export function MainScreen(props: {
                   }
                   focused={props.focus === "prompt"}
                   onFocus={() => props.onFocus("prompt")}
+                  onStart={props.onStart}
                   onDraftChange={(draft) =>
                     props.onDraftChange(thread.id, draft)
                   }

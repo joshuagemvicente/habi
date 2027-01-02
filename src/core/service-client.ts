@@ -128,6 +128,8 @@ export type ServiceClient = Omit<
     session: SavedSession,
     at?: { workspaceId?: string; subdir?: string },
   ) => Promise<string | undefined>;
+  /** The user begins a prompt: the agent gets the thread's session ready meanwhile. */
+  startThread: (threadId: string) => void;
   /** AGENT_BUSY: a turn runs; force stops it. */
   restartAgent: (id: AgentId, force?: boolean) => Promise<string | undefined>;
   addProvider: (instance: AgentInstance) => Promise<string | undefined>;
@@ -757,12 +759,20 @@ export function createServiceClient(
         agentId,
         session,
       }),
+    startThread(threadId) {
+      if (ready())
+        void sendCommand({ type: "open-thread", threadId, start: true });
+    },
     async restartAgent(agentId, force) {
       const refused = await whyNot({ type: "restart-agent", agentId, force });
       const shown = state.threads.find((t) => t.id === state.activeThreadId);
       // The new process lists its models when a thread opens.
       if (!refused && shown?.agentId === agentId)
-        void sendCommand({ type: "open-thread", threadId: shown.id });
+        void sendCommand({
+          type: "open-thread",
+          threadId: shown.id,
+          start: true,
+        });
       return refused;
     },
     addProvider: (instance) => whyNot({ type: "provider-add", instance }),

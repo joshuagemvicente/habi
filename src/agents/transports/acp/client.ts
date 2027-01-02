@@ -10,6 +10,7 @@ import {
   modelOption,
   parentToolUseId,
   sessionMode,
+  startsBackground,
   stopEvent,
   toApprovalRequest,
   toCommands,
@@ -115,6 +116,7 @@ type Turn = {
   approvals: Approval[]; // open requests; the first one is shown (Thread.approval holds one)
   sessionId?: string;
   cancelled: boolean;
+  textId?: string; // the message whose text came last, with nothing after it
   loading?: boolean; // a session/load: its replayed user chunks become "user" events
   prompted: Promise<void>; // resolves when session/prompt is sent, or when the turn ends without it
   markPrompted: () => void;
@@ -134,6 +136,8 @@ type Process = {
   servers: McpServer[]; // declared in the mcpServers of a session with tools
 };
 
+/** How long an agent with a goal rests before its turn is over. Codex starts the next step within a few ms. */
+const GOAL_REST_MS = 1000;
 /** How long an agent has to list its models. */
 const MODELS_MS = 20_000;
 
@@ -151,6 +155,9 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     effortConfig?: string;
     tools: boolean;
     notice?: string;
+    background?: boolean; // it started work that goes on after the turn: closing the session would stop that
+    active?: boolean; // the agent says it works, also outside a turn of habi (Codex goes on with a goal by itself)
+    revoke: () => void; // its tool servers
   };
   const sessions = new Map<string, Session>(); // by thread
   const turns = new Map<string, Turn>(); // by thread
@@ -163,6 +170,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
   const listeners = new Set<() => void>(); // onChange: commands or models changed
   const changed = () => listeners.forEach((listener) => listener());
   const opening = new Map<string, Promise<Session>>(); // by thread: a session setup in flight (open, or a prompt)
+  const closing = new Map<string, Promise<unknown>>(); // by thread: a session/close in flight, so a resume comes after it
   const extractParentId = options.parentId ?? parentToolUseId;
   let httpMcpServer: LocalHttpMcpServer | undefined;
 
@@ -305,6 +313,23 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
                 ?.emit({ type: "model", model: s.model });
           }
         }
+        const session = [...sessions.values()].find(
+          (s) => s.sessionId === params.sessionId,
+        );
+        if (
+          session &&
+          (params.update.sessionUpdate === "tool_call" ||
+            params.update.sessionUpdate === "tool_call_update") &&
+          startsBackground(params.update)
+        )
+          session.background = true;
+        if (session && params.update.sessionUpdate === "session_info_update") {
+          const status = (
+            params.update._meta?.codex as
+              { threadStatus?: { type?: string } } | undefined
+          )?.threadStatus;
+          if (status) session.active = status.type === "active";
+        }
         const turn = bySession.get(params.sessionId);
         if (!turn) return; // NOTE: updates for a thread with no live turn are dropped
         // A subagent's own text is its Task call's output, not the reply (PLAN-inline-subagents phase 3); its thinking is dropped.
@@ -340,7 +365,17 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
           options.modes,
           extractParentId,
         );
-        if (event) turn.emit(event);
+        if (!event) return;
+        if (event.type === "usage") return turn.emit(event); // not in the transcript, so it separates nothing
+        const textId =
+          u.sessionUpdate === "agent_message_chunk" && event.type === "text"
+            ? (u.messageId ?? undefined)
+            : undefined;
+        // Two messages in a row: without a break the second goes on in the last line of the first.
+        if (turn.textId && textId && textId !== turn.textId)
+          turn.emit({ type: "text", delta: "\n\n" });
+        turn.textId = textId;
+        turn.emit(event);
       })
       .onRequest("mcp/message", mcp.handleRequest)
       .onRequest("session/request_permission", ({ params }) => {
@@ -500,6 +535,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
     const pending = opening.get(threadId);
     if (pending) return pending;
     const setup = (async () => {
+      await closing.get(threadId);
       // Declared on new, resume, and load: a reopened session has only the servers its setup request names.
       const agent = proc.connection.agent;
       let reason = "";
@@ -519,6 +555,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
               sessionId: saved,
               mode: resumed.modes?.currentModeId,
               tools: alloc.mcpServers.length > 0,
+              revoke: alloc.revoke,
             };
             noteModels(
               session,
@@ -545,6 +582,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
               sessionId: saved,
               mode: loaded.modes?.currentModeId,
               tools: alloc.mcpServers.length > 0,
+              revoke: alloc.revoke,
             };
             noteModels(
               session,
@@ -570,6 +608,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
           fresh: true,
           mode: made.modes?.currentModeId,
           tools: alloc.mcpServers.length > 0,
+          revoke: alloc.revoke,
         };
         if (reason)
           session.notice = `Could not resume the earlier session (${reason}). This is a new session; the agent does not remember this thread.`;
@@ -614,7 +653,10 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       tools,
     } = request;
     const agent = proc.connection.agent;
+    const resuming = Boolean(saved) && !sessions.has(turn.threadId);
+    if (resuming) turn.emit({ type: "resuming", on: true });
     const session = await sessionFor(proc, turn.threadId, request);
+    if (resuming) turn.emit({ type: "resuming", on: false });
     if (session.notice)
       (turn.emit({ type: "notice", text: session.notice }),
         delete session.notice);
@@ -718,7 +760,31 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
       stopReason: Parameters<typeof stopEvent>[0];
     }>("session/prompt", { sessionId: session.sessionId, prompt });
     turn.markPrompted();
-    return stopEvent((await result).stopReason);
+    const end = stopEvent((await result).stopReason);
+    return request.goal && end.type === "done" && end.reason === "end"
+      ? goOn(proc, turn, session)
+      : end;
+  }
+
+  /**
+   * Codex ends the prompt after one step of a goal and takes the next steps by itself. They belong to habi's turn, which
+   * so shows them, asks for their approvals, and can stop them. It is over when the agent rests for a moment.
+   */
+  async function goOn(
+    proc: Process,
+    turn: Turn,
+    session: Session,
+  ): Promise<AgentEvent> {
+    if (session.active === undefined) return { type: "done", reason: "end" }; // it does not tell: Claude, whose turn is the whole goal
+    for (
+      let rest = Date.now() + GOAL_REST_MS;
+      session.active || (!turn.cancelled && Date.now() < rest);
+      await Bun.sleep(50)
+    ) {
+      if (current !== proc.managed) throw new Error("The agent stopped.");
+      if (session.active) rest = Date.now() + GOAL_REST_MS;
+    }
+    return { type: "done", reason: turn.cancelled ? "cancelled" : "end" };
   }
 
   /** Takes the models from a new session, which is removed again: OpenCode keeps an empty one in its history. */
@@ -882,6 +948,12 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
         dropApprovals(turn);
         turns.delete(request.threadId);
         if (turn.sessionId) bySession.delete(turn.sessionId);
+        const session = sessions.get(request.threadId);
+        if (
+          session &&
+          [...turn.calls.values()].some((c) => c.status === "running")
+        )
+          session.background = true;
       }
       emit(last);
     },
@@ -947,6 +1019,7 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
           sessionId,
           mode: loaded.modes?.currentModeId,
           tools: alloc.mcpServers.length > 0,
+          revoke: alloc.revoke,
         };
         noteModels(
           session,
@@ -1029,6 +1102,30 @@ export function createAcpAgent(options: AcpAgentOptions): Agent {
             : undefined,
         )
         .catch(() => {}); // the thread is gone either way
+    },
+
+    async release(threadId) {
+      const proc = await started?.catch(() => undefined);
+      const session = sessions.get(threadId);
+      if (!proc || !session) return true;
+      if (
+        turns.has(threadId) ||
+        session.background ||
+        session.active ||
+        !proc.canClose ||
+        !(proc.canResume || proc.canLoad)
+      )
+        return false;
+      sessions.delete(threadId);
+      withTools.delete(session.sessionId);
+      session.revoke();
+      const closed = proc.connection.agent
+        .request("session/close", { sessionId: session.sessionId })
+        .catch(() => {}) // the next prompt resumes it, or says why it cannot
+        .finally(() => closing.delete(threadId));
+      closing.set(threadId, closed);
+      await closed;
+      return true;
     },
 
     async dispose() {

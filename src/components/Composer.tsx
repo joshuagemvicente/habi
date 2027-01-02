@@ -107,6 +107,7 @@ export function Composer(props: {
     images: Attachment[],
   ) => boolean | string; // other: Cmd+Enter or Ctrl+Enter; false or why, when the prompt was not sent
   onDraftChange: (draft: Draft) => void; // called on unmount, saves the draft
+  onStart?: () => void; // the first character of a prompt
   unsent?: readonly Unsent[]; // prompts that left the composer and are not known to be accepted
   onDismissUnsent?: (id: string) => void;
   commands?: SlashCommand[]; // the agent's / commands + habi's built-in / commands (SPEC-phase2 step 11)
@@ -871,7 +872,9 @@ export function Composer(props: {
                 markCommands();
                 readImages();
                 findNear();
+                const before = draft.current;
                 draft.current = ref.current?.plainText ?? "";
+                if (!before && draft.current) props.onStart?.();
                 countLines();
                 setText(draft.current);
                 setClosed(false);
