@@ -54,6 +54,7 @@ export function AppProvider(props: {
   const renderer = useRenderer();
   const ringBell = props.onBell ?? (() => void process.stdout.write("\x07"));
   const clientRef = useRef<ServiceClient | null>(null);
+  const focused = useRef(true); // until the terminal reports that it lost the focus; some never do
   if (!clientRef.current) {
     const initialState: AppState = {
       ...props.initialState,
@@ -80,6 +81,7 @@ export function AppProvider(props: {
         ? (threadId) => ownedService.engine.openThread(threadId)
         : undefined,
       stopOwnedService: ownedService ? () => ownedService.stop() : undefined,
+      isFocused: () => focused.current,
       onNotify: (message) => {
         const current = clientRef.current?.getState();
         const rex = rexNotification(current?.capabilities ?? null, message);
@@ -115,8 +117,14 @@ export function AppProvider(props: {
       });
     }
     renderer.on("capabilities", onCapabilities);
+    const onFocus = () => void (focused.current = true);
+    const onBlur = () => void (focused.current = false);
+    renderer.on("focus", onFocus);
+    renderer.on("blur", onBlur);
     return () => {
       renderer.off("capabilities", onCapabilities);
+      renderer.off("focus", onFocus);
+      renderer.off("blur", onBlur);
       client.detach();
     };
   }, [client, renderer]);

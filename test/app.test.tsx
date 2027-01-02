@@ -981,6 +981,36 @@ test("a background thread that needs approval sends a notification; the open thr
   renderer.destroy();
 });
 
+test("the open thread notifies only while the terminal does not have the focus", async () => {
+  const agents = [createFakeAgent({ tickMs: 1 })];
+  const ui = await testRender(<App agents={agents} />, {
+    width: 120,
+    height: 40,
+  });
+  const { mockInput, renderOnce, renderer } = ui;
+  const sent: string[] = [];
+  renderer.triggerNotification = (message: string) => (
+    sent.push(message),
+    true
+  );
+  renderer.emit(
+    "capabilities",
+    setRendererCapabilities(renderer, { notifications: true }),
+  );
+  await renderOnce();
+  renderer.emit("blur"); // the user goes to another window
+  await mockInput.typeText("edit the settings page");
+  mockInput.pressEnter();
+  await shows(ui, "Approval needed");
+  expect(sent).toEqual(["design demo needs approval"]);
+
+  renderer.emit("focus"); // and comes back
+  mockInput.pressEnter(); // "Yes" (allow once)
+  await shows(ui, "The toggle is in.");
+  expect(sent).toEqual(["design demo needs approval"]);
+  renderer.destroy();
+});
+
 test("settings: fast changes are saved in order, so the file has the last value", async () => {
   const path = join(
     mkdtempSync(join(tmpdir(), "habi-settings-")),
@@ -3474,11 +3504,19 @@ test("an agent's questionnaire shows in place of the composer; the picks reach t
   };
   const { mockInput, renderOnce, captureCharFrame, renderer } =
     await testRender(<App agents={[agent]} />, { width: 120, height: 40 });
+  const sent: string[] = [];
+  renderer.triggerNotification = (message) => (sent.push(message), true);
+  renderer.emit(
+    "capabilities",
+    setRendererCapabilities(renderer, { notifications: true }),
+  );
+  renderer.emit("blur");
   await renderOnce();
   await mockInput.typeText("pick one");
   await renderOnce();
   mockInput.pressEnter();
   await shows({ mockInput, renderOnce, captureCharFrame }, "( ) Node");
+  expect(sent).toEqual(["design demo has a question for you"]);
   for (const key of ["down", "enter", "enter"] as const) {
     key === "down" ? mockInput.pressArrow("down") : mockInput.pressEnter();
     await Bun.sleep(30);
